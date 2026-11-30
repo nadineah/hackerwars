@@ -73,6 +73,11 @@ export interface VisualEdit {
   updatedAt: number;
   /** Who changed it last: Claude (from a chat reply); absent means the user, in the editor. */
   by?: 'claude';
+  /**
+   * Who set its text colour (color, -webkit-text-fill-color), kept apart from `by`: a colour picked by hand stays
+   * protected from readability corrections when Claude later changes something else of the element.
+   */
+  colourBy?: 'claude';
 }
 
 /** An element's own edit, excluding shared and "all like this" edits that also mark it. */
@@ -275,6 +280,7 @@ export function validateEdits(raw: unknown): VisualEdit[] {
       ...(move ? { move } : {}),
       updatedAt: Number.isFinite(e.updatedAt) ? Number(e.updatedAt) : Date.now(),
       ...(e.by === 'claude' ? { by: 'claude' as const } : {}),
+      ...(e.colourBy === 'claude' ? { colourBy: 'claude' as const } : {}),
     });
   }
   return out;
@@ -290,6 +296,8 @@ export const GOOGLE_FONTS = [
 export const EDIT_ATTR = 'data-ww-e';
 /** Marks an element whose text colour was set by hand: readability corrections (for Claude's changes) leave it alone. */
 export const HAND_COLOUR_ATTR = 'data-ww-ec';
+/** The properties that set an element's text colour. */
+export const COLOUR_PROPS = ['color', '-webkit-text-fill-color'];
 
 /**
  * The stylesheet for a set of edits. Each rule targets the marker attribute three times so it beats the design's own
@@ -488,9 +496,11 @@ export function upsertEdit(
     text = undefined;
     move = undefined;
   }
+  // who set its text colour: whoever changes it now, else whoever did before
+  const colourBy = !opts.slot && COLOUR_PROPS.some((p) => p in patch) ? opts.by : old?.colourBy;
   const others = edits.filter((e) => e.id !== old?.id);
   if (!hasContent({ css: ownCss, text, insert: old?.insert, move, ...slots })) return { edits: others, editId: undefined };
   const id = old?.id ?? newEditId();
-  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), updatedAt: Date.now(), ...(opts.by ? { by: opts.by } : {}) };
+  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), updatedAt: Date.now(), ...(opts.by ? { by: opts.by } : {}), ...(colourBy ? { colourBy } : {}) };
   return { edits: old ? edits.map((e) => (e.id === id ? next : e)) : [...edits, next], editId: id };
 }

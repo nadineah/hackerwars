@@ -443,6 +443,34 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
       ok('…so leaving Edit Mode makes the first edits a version of their own', handChat()?.messages.at(-1).kind === 'edits' && handChat()?.messages.at(-1).changes?.[0] === 'Heading: color', handChat()?.messages);
       await mut({ action: 'delete', id: made.designId });
 
+      // hand edits made while Claude is working: saved as their own version before the reply, so undo keeps them
+      (globalThis as any).__antQueue = [['submit_design', { name: 'Garden', plan: 'p', reply: 'Did slow.', css: 'body{color:#777}', checklist: [] }]];
+      deferred = null;
+      (globalThis as any).__hold = true;
+      const slow = send({ type: 'ww:generate', tabId: 1, prompt: 'slow one', scope: 'site', requestId: 'r-slow', conversationId: cid });
+      for (let i = 0; i < 100 && !deferred; i++) await new Promise((r) => setTimeout(r, 5));
+      await mut({ action: 'setEdits', id: did, edits: heading({ color: '#abc', padding: '24px' }) });
+      (globalThis as any).__hold = false;
+      (deferred as any)?.resolve();
+      deferred = null;
+      const slowDone = await slow;
+      (globalThis as any).__antQueue = undefined;
+      const during = convo().messages.at(-3);
+      ok('hand edits made while Claude was working become a version of their own, before the reply', slowDone.ok && during?.kind === 'edits' && during.snapshot.edits[0].css.color === '#abc', convo().messages.slice(-3));
+      await mut({ action: 'stepRevision', conversationId: cid, dir: -1 });
+      ok('…so undoing the reply keeps them', design()?.edits?.[0].css.color === '#abc' && !design()?.css.includes('#777'), design());
+      await mut({ action: 'stepRevision', conversationId: cid, dir: 1 });
+
+      // the version on the page was saved before element edits were kept: undo goes back, no version is added
+      const legacy = mem[`convo:${cid}`];
+      const legacyRevs = legacy.messages.filter((m: any) => m.role === 'assistant' && m.snapshot && !m.discarded);
+      delete legacyRevs[legacyRevs.length - 1].snapshot.edits;
+      mem[`convo:${cid}`] = legacy;
+      const before = legacy.messages.length;
+      await mut({ action: 'stepRevision', conversationId: cid, dir: -1 });
+      ok('undo from a version saved before edits were kept: back one version, no hand-edit version added', convo().messages.length === before && convo().revisionIndex === legacyRevs.length - 2, { n: convo().messages.length, before, idx: convo().revisionIndex });
+      await mut({ action: 'stepRevision', conversationId: cid, dir: 1 });
+
       // a version saved before element edits were kept: undo onto it keeps the edits, and redo still works
       const old = mem[`convo:${cid}`];
       const revsNow = old.messages.filter((m: any) => m.role === 'assistant' && m.snapshot && !m.discarded);

@@ -120,6 +120,13 @@ const ruleFor = (id: string) => sheet()?.cssRules.find((r) => r.selectorText.inc
   const byClaude = upsertEdit([], baseA, { color: 'red' }, { by: 'claude' }).edits;
   await setWorkingEdits('d1', byClaude);
   ok('a colour Claude set is not marked (readability still applies to Claude’s changes)', !a.hasAttribute('data-ww-ec'));
+  const picked = upsertEdit([], baseA, { color: 'teal' });
+  const shadowByClaude = upsertEdit(picked.edits, { ...baseA, editId: picked.editId }, { 'box-shadow': '0 0 4px black' }, { by: 'claude' }).edits;
+  await setWorkingEdits('d1', shadowByClaude);
+  ok('a colour picked by hand stays protected when Claude later changes something else of it', a.hasAttribute('data-ww-ec') && shadowByClaude[0].by === 'claude' && !shadowByClaude[0].colourBy, shadowByClaude[0]);
+  const recolouredByClaude = upsertEdit(shadowByClaude, { ...baseA, editId: picked.editId }, { color: 'navy' }, { by: 'claude' }).edits;
+  await setWorkingEdits('d1', recolouredByClaude);
+  ok('…until Claude changes the colour itself', !a.hasAttribute('data-ww-ec') && recolouredByClaude[0].colourBy === 'claude');
   const padOnly = upsertEdit([], baseA, { padding: '4px' }).edits;
   await setWorkingEdits('d1', padOnly);
   previewChanged('d1', [{ ...padOnly[0], css: { padding: '4px', color: 'red' } }]);

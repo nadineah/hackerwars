@@ -801,6 +801,10 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   }, [fileId, ready, switchRetry]);
   useEffect(() => {
     onTarget?.(target?.designId ?? null);
+    // a design whose version was saved before element edits were kept gets them as its baseline now, so the edits
+    // made in this session become a version of their own
+    const t = targetRef.current;
+    if (t?.designId) void mutate(t.bucket, { action: 'saveVersion', id: t.designId, baseline: true }).catch(() => undefined);
   }, [target?.designId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Save: saves now (edits are also saved by themselves as they are made) and stays in Edit Mode. */

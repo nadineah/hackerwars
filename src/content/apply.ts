@@ -279,7 +279,9 @@ function makeRunner(op: Exclude<DomOp, { op: 'hide' }>, designId: string, bounda
         e.setAttribute('data-ww', designId);
         if (op.text) e.textContent = op.text;
         if (op.className) e.className = op.className;
-        if (op.style) e.setAttribute('style', withArt(op.style));
+        // pointer-events without !important: it still ignores the mouse, but Edit Mode can find it (its hit test beats
+        // every rule except an inline !important), so a picture a design inserted can be picked and edited
+        if (op.style) e.setAttribute('style', withArt(op.style).replace(/(pointer-events\s*:\s*[a-z-]+)\s*!\s*important/gi, '$1'));
         if (op.src && e instanceof HTMLImageElement) e.src = withArt(op.src);
         return e;
       };
@@ -378,14 +380,25 @@ export function withDesignCss<T>(id: string, css: string, read: () => T): T | nu
   if (!a || !own || !('adoptedStyleSheets' in document)) return null;
   const trial = new CSSStyleSheet();
   trial.replaceSync(compileCss({ css, scope: undefined, ops: [] }, MEDIA_BOUNDARY));
+  // adopted sheets come after every <style>: the designs after this one in the cascade (a page design over a site
+  // design) are put after the trial too, so equal rules are decided as they would be with the real replacement
+  const later = [...active.values()].filter((x) => x !== a && !!x.styleEl.sheet && !!(a.styleEl.compareDocumentPosition(x.styleEl) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const copies = later.map((x) => {
+    const copy = new CSSStyleSheet();
+    copy.replaceSync(x.styleEl.textContent ?? '');
+    return copy;
+  });
+  const ours = new Set<CSSStyleSheet>([trial, ...copies]);
   own.disabled = true;
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, trial];
+  for (const x of later) x.styleEl.sheet!.disabled = true;
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, trial, ...copies];
   try {
     return read();
   } finally {
-    // the trial sheet is taken out by name: in Chrome the list is live, so a list kept from before would already hold
-    // it, and putting that back left Claude's stylesheet on the page for good (beyond the reach of undo)
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== trial);
+    // taken out by name: in Chrome the list is live, so a list kept from before would already hold them, and putting
+    // that back left Claude's stylesheet on the page for good (beyond the reach of undo)
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => !ours.has(s));
+    for (const x of later) x.styleEl.sheet!.disabled = false;
     own.disabled = false;
   }
 }

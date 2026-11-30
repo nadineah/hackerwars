@@ -296,8 +296,11 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   | { action: 'restore'; conversationId: string; messageId: string }
   /** Undo (-1) or redo (+1) one version of a chat's design: by the chat, or by its design (from the editor). */
   | { action: 'stepRevision'; conversationId?: string; designId?: string; dir: -1 | 1 }
-  /** Save or leaving Edit Mode: the hand edits of design `id` since its last version become a version. */
-  | { action: 'saveVersion'; id: string }
+  /**
+   * Save or leaving Edit Mode: the hand edits of design `id` since its last version become a version. baseline (Edit Mode
+   * starting): only a version saved before edits were kept takes the current ones as its own.
+   */
+  | { action: 'saveVersion'; id: string; baseline?: boolean }
   /** Saves the visual-editor edits of design `id`, or creates a design for them (`create`) when none applies here. */
   | { action: 'setEdits'; id?: string; create?: { scope: 'site' | 'page'; path: string }; edits: unknown; expectVersion?: number }
   /** A new, empty theme made by hand (with its own chat); it becomes the one switched on here. */

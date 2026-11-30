@@ -128,5 +128,12 @@ activate({ ...design('custom', [{ op: 'setText', selector: '#play', text: 'Wrong
 ok('player controls and effects on their ancestors are protected on other sites', $('#play').textContent === 'Play' && ($('style[data-whimsyweb="custom"]').textContent ?? '').includes(':not(:has(:is('));
 deactivate('custom');
 
+// a picture a design inserts, made to ignore the mouse: still findable by Edit Mode (no inline !important)
+reset('<header id="top"><h1>Title</h1></header>');
+activate(design('art', [{ op: 'insert', target: '#top', position: 'afterbegin', tag: 'div', style: 'position:absolute;inset:0;pointer-events: none !important;background:red' }]));
+const art = document.querySelector('[data-ww="art"]') as HTMLElement | null;
+ok('an inserted element keeps ignoring the mouse, without the !important that hid it from Edit Mode', !!art && /pointer-events:s*none/.test(art.getAttribute('style') ?? '') && !/important/.test(art.getAttribute('style') ?? ''), art?.getAttribute('style'));
+deactivate('art');
+
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

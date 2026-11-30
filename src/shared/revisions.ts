@@ -65,11 +65,15 @@ const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
 
 /** Edits compared by what they do (not when or by whom they were saved). */
-const editKey = (e: VisualEdit) => JSON.stringify(sorted({ ...e, updatedAt: 0, by: undefined }));
+const editKey = (e: VisualEdit) => JSON.stringify(sorted({ ...e, updatedAt: 0, by: undefined, colourBy: undefined }));
 
-/** Whether these element edits differ from the applied version's (hand edits not yet in a version). */
+/**
+ * Whether these element edits differ from the applied version's (hand edits not yet in a version). A version saved
+ * before edits were kept has no baseline: nothing counts as new until one is set (see captureHandEdits).
+ */
 export function editsSinceVersion(c: Pick<Conversation, 'messages' | 'revisionIndex'>, edits: VisualEdit[] | undefined): boolean {
-  const kept = activeEdits(c) ?? [];
+  const kept = activeEdits(c);
+  if (!kept) return false;
   const now = edits ?? [];
   return kept.length !== now.length || kept.some((e, i) => editKey(e) !== editKey(now[i]));
 }

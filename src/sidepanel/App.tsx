@@ -75,7 +75,7 @@ type MutateAction =
   | { action: 'deleteConversation'; id: string }
   | { action: 'restore'; conversationId: string; messageId: string }
   | { action: 'stepRevision'; conversationId?: string; designId?: string; dir: -1 | 1 }
-  | { action: 'saveVersion'; id: string }
+  | { action: 'saveVersion'; id: string; baseline?: boolean }
   | { action: 'newTheme'; scope: 'site' | 'page'; path: string }
   | { action: 'dropIfEmpty'; id: string };
 
@@ -868,15 +868,18 @@ export function App() {
   const chatOn = view === 'chat' && !settingsOpen;
   const pinned = useRef(true);
   const chatScroll = useRef<Record<string, { y: number; pinned: boolean }>>({});
+  // Set before a version request: storage can update the conversation before the request resolves.
+  const versionScroll = useRef<{ id: string; events: Set<string>; messages: Set<string> } | null>(null);
   /** Where the page should scroll to show the latest message: the bottom of the page, unless that would push the latest message's top out of view. */
   const latestY = (): number | null => {
     const thread = threadRef.current;
     if (!thread) return null;
-    const bubbles = thread.querySelectorAll('.bubble');
-    const last = bubbles[bubbles.length - 1] as HTMLElement | undefined;
+    const entries = thread.querySelectorAll('.bubble, .activity');
+    const last = entries[entries.length - 1] as HTMLElement | undefined;
     const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     if (!last) return maxY;
-    const lastTop = last.getBoundingClientRect().top + window.scrollY - 12;
+    const header = document.querySelector<HTMLElement>('.topbar');
+    const lastTop = last.getBoundingClientRect().top + window.scrollY - (header?.getBoundingClientRect().height ?? 0) - 12;
     return Math.max(0, Math.min(maxY, lastTop));
   };
   const toLatest = () => {
@@ -916,6 +919,20 @@ export function App() {
     toLatest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending]);
+  // A version action should show its resulting activity, even when the user was reading an earlier message.
+  useLayoutEffect(() => {
+    const want = versionScroll.current;
+    if (!want) return;
+    if (!chatOn || currentId !== want.id) {
+      versionScroll.current = null;
+      return;
+    }
+    if (!current || !(current.events?.some((e) => !want.events.has(e.id)) || current.messages.some((m) => m.kind === 'restore' && !want.messages.has(m.id)))) return;
+    versionScroll.current = null;
+    pinned.current = true;
+    toLatest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatOn, currentId, current?.updatedAt, current?.events, current?.messages]);
   // a new message arrived: follow it if you were at the latest one
   useLayoutEffect(() => {
     if (chatOn && pinned.current) toLatest();
@@ -1292,11 +1309,14 @@ export function App() {
   /** Undo, redo, "go back to this version": the background saves hand edits first, applies it and saves the design. */
   const navigate = async (action: { action: 'stepRevision'; dir: -1 | 1 } | { action: 'restore'; messageId: string }) => {
     if (!current || navBusy) return;
+    const scroll = { id: current.id, events: new Set((current.events ?? []).map((e) => e.id)), messages: new Set(current.messages.map((m) => m.id)) };
+    versionScroll.current = scroll;
     setNavBusy(true);
     try {
       await mutate(current.host, { ...action, conversationId: current.id });
       setError(null);
     } catch (e) {
+      if (versionScroll.current === scroll) versionScroll.current = null;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setNavBusy(false);

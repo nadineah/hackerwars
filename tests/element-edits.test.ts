@@ -73,7 +73,7 @@ const c = chat([msg({ role: 'user', text: 'cosy library' }), v1, v2, ask, v3], 1
 ok('hand edits differ from the applied version until they are in one', editsSinceVersion(c, [{ ...h, css: { color: 'red' } }]) && !editsSinceVersion(c, [{ ...h, updatedAt: 99, by: 'claude' }]));
 const reordered = { ...h, target: { tag: 'h1', selectors: ['h1'] }, css: { padding: '24px', color: '#333' } } as VisualEdit;
 ok('the same edit with its keys in another order is no change', !editsSinceVersion(chat([msg({ snapshot: { css: '', ops: [], edits: [h] } })]), [reordered]));
-ok('a version saved before edits were kept counts as none', editsSinceVersion(chat([msg({ snapshot: { css: '', ops: [] } })]), [h]) && !editsSinceVersion(chat([msg({ snapshot: { css: '', ops: [] } })]), []));
+ok('a version saved before edits were kept has no baseline: its edits are not taken for new hand edits', !editsSinceVersion(chat([msg({ snapshot: { css: '', ops: [] } })]), [h]));
 const note = designHistoryNote(c);
 ok('the history note says which versions are hand edits', note.includes('Version 2 is hand edits made by the user in the editor.'), note);
 ok('…and what was tried and undone, briefly', note.includes('Undone by the user: "add a subtle paper texture"'), note);

@@ -1,4 +1,4 @@
-import { ADD_ATTR, EDIT_ATTR, HAND_COLOUR_ATTR, INSERT_TAG, MOVE_ATTR, SLOTS, compileEdits, editRules, validateEdits, type Slot, type VisualEdit } from '../shared/edits';
+import { ADD_ATTR, COLOUR_PROPS, EDIT_ATTR, HAND_COLOUR_ATTR, INSERT_TAG, MOVE_ATTR, SLOTS, compileEdits, editRules, validateEdits, type Slot, type VisualEdit } from '../shared/edits';
 import { tokensIn } from '../shared/art';
 import { sanitizeCss } from '../shared/validate';
 import type { Design } from '../shared/types';
@@ -351,7 +351,7 @@ export const moveGaveUp = (id: string): boolean => !!moved.get(id)?.gaveUp;
 export const movedHome = (id: string): Moved['home'] | null => moved.get(id)?.home ?? null;
 
 /** A text colour set by hand (not by Claude): readability corrections are only for Claude's changes. */
-const setsHandColour = (e: VisualEdit) => e.by !== 'claude' && ('color' in e.css || '-webkit-text-fill-color' in e.css);
+const setsHandColour = (e: VisualEdit) => e.colourBy !== 'claude' && COLOUR_PROPS.some((p) => p in e.css);
 
 /**
  * Marks the elements whose text colour was set by hand, so the readability layer leaves them (and the text inside

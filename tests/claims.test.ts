@@ -58,5 +58,18 @@ try {
 ok('a read that fails still leaves nothing behind', live.length === 1 && live[0] === theirs && own.disabled === false, live);
 ok('a design not on this page: nothing is read or added', withDesignCss('nope', 'h1{}', () => 1) === null && live.length === 1);
 
+// a design after it in the cascade (a page design over a site design) stays after the trial while values are read
+const later = { ...design, id: 'd2', css: 'h1{color:green}' } as Design;
+activate(later, 1);
+const laterSheet = (document.querySelector('style[data-whimsyweb="d2"]') as HTMLStyleElement).sheet!;
+let order: string[] = [];
+let laterOff = false;
+withDesignCss('d1', 'h1{color:blue}', () => {
+  order = live.map((x) => (x === theirs ? 'theirs' : (x as FakeSheet).text.includes('green') ? 'later' : (x as FakeSheet).text.includes('blue') ? 'trial' : '?'));
+  laterOff = laterSheet.disabled;
+});
+ok('the designs after it are read after the trial, as they come after the real one', order.join() === 'theirs,trial,later' && laterOff, order);
+ok('…and are back as they were afterwards', live.length === 1 && live[0] === theirs && laterSheet.disabled === false && own.disabled === false, live);
+
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

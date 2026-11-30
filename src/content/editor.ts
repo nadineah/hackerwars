@@ -63,7 +63,8 @@ let lastClick: { x: number; y: number; hit: Element } | null = null;
  * to that click, so it stays put while the person moves into the toolbar and browses it; null when the selection came
  * from anywhere else.
  */
-let layers: Element[] | null = null;
+/** The Layers list of the last click: elements and the decorations drawn there, front to back. */
+let layers: Sel[] | null = null;
 /** How dragging the move handle moves things: within the layout (the element itself is placed elsewhere) or freely. */
 let moveMode: MoveMode = 'layout';
 /** The element showing its hover/focus look for the panel's Hover/Focus tab (the state attribute is on it). */
@@ -564,7 +565,7 @@ function guard(e: Event): void {
   if (e.type === 'click' && (e as MouseEvent).button === 0) {
     const me = e as MouseEvent;
     const add = me.ctrlKey || me.metaKey || me.shiftKey;
-    const stack = stackAt(me.clientX, me.clientY);
+    const { stack, list } = underPoint(me.clientX, me.clientY);
     // Visual elements: the frontmost thing that draws the spot clicked (looking through invisible overlays and
     // wrappers; a card's padding selects the card). All elements: the element itself as before, or the host of a
     // component whose insides are private (a shadow root).
@@ -575,14 +576,14 @@ function guard(e: Event): void {
       lastClick = null;
       if (add) return select(deco, false, true);
       ui?.closeLayers();
-      layers = null;
-      return select(deco, false, false);
+      layers = list.some((x) => same(x, deco)) ? list : null;
+      return select(deco, false, false, true);
     }
     if (!hit) return; // a blank spot (only the page itself): the selection stays as it is
     // a button's hover overlay shows while the pointer is on it, so a click lands on it: the button is meant (its
     // overlay has options there; Layers still lists the overlay itself)
     let el = overlayOwner(hit) ?? hit;
-    if (el !== hit && !stack.includes(el)) stack.splice(stack.indexOf(hit) + 1, 0, el);
+    if (el !== hit && !list.some((x) => !x.pseudo && x.el === el)) list.splice(list.findIndex((x) => !x.pseudo && x.el === hit) + 1, 0, { el });
     if (add) {
       lastClick = null;
       return select({ el }, false, true);
@@ -593,10 +594,10 @@ function guard(e: Event): void {
     if (again && sel && !sel.pseudo && !extra.length && (sel.el === el || sel.el.contains(el))) {
       const up = sitsIn(sel.el);
       if (up) el = up;
-      if (!stack.includes(el)) stack.push(el);
+      if (!list.some((x) => !x.pseudo && x.el === el)) list.push({ el });
     }
     ui?.closeLayers();
-    layers = stack.includes(el) ? stack : null;
+    layers = list.some((x) => !x.pseudo && x.el === el) ? list : null;
     select({ el }, false, false, true);
   }
 }
@@ -605,16 +606,42 @@ function guard(e: Event): void {
  * The editable elements under a point, front to back, for page clicks and Layers: also ones that ignore the mouse
  * (pointer-events: none), never our own toolbar; in Visual elements only visual ones (never the page itself).
  */
-function stackAt(x: number, y: number): Element[] {
+function stackAt(x: number, y: number, hits = elementsAt(x, y)): Element[] {
   invalidateVisual(); // a click is a good moment for fresh answers (hover styles may have changed)
   const out: Element[] = [];
-  for (const el of elementsAt(x, y)) {
+  for (const el of hits) {
     if (out.includes(el) || el === document.documentElement || !isEditable(el)) continue;
     if (ui && (el === ui.host || ui.host.contains(el))) continue;
     if (visualMode && !isVisual(el)) continue;
     out.push(el);
   }
   return out;
+}
+
+/** Elements under a point that can carry a design's decoration: editable ones, and the page itself (<html>). */
+const canDecorate = (el: Element) => el === document.documentElement || isEditable(el);
+
+/**
+ * What is under a point: the stack (see stackAt), and the Layers list, which also has the decorations drawn there
+ * (a ::before / ::after is no element, so the browser's hit test never names it), each just in front of the element it
+ * belongs to. Large ones too: a picture a design drew across a whole header, which a click leaves to the header, is
+ * picked here. Decorations of elements the stack leaves out (wrappers in Visual elements, the page) are listed too.
+ */
+function underPoint(x: number, y: number): { stack: Element[]; list: Sel[] } {
+  const hits = elementsAt(x, y);
+  const stack = stackAt(x, y, hits);
+  const list: Sel[] = [];
+  for (const el of hits) {
+    // its decorations first: they are drawn over its own background (front to back)
+    if (canDecorate(el) && !(ui && (el === ui.host || ui.host.contains(el)))) {
+      for (const pseudo of decorationsOf(el)) {
+        const r = decorationRect(el, pseudo);
+        if (r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) list.push({ el, pseudo });
+      }
+    }
+    if (stack.includes(el)) list.push({ el });
+  }
+  return { stack, list };
 }
 
 /**
@@ -913,16 +940,28 @@ function sitsIn(el: Element): Element | null {
 }
 
 /** The Layers list as it is now: candidates the page has removed since the click are skipped. */
-function liveLayers(): Element[] {
+function liveLayers(): Sel[] {
   if (!layers) return [];
-  layers = layers.filter((el) => el.isConnected && isEditable(el));
+  layers = layers.filter((x) => x.el.isConnected && canDecorate(x.el) && (x.pseudo ? decorationsOf(x.el).includes(x.pseudo) : isEditable(x.el)));
   return layers;
 }
 
 /** A row of the Layers list was picked: select it, keeping the list (and the page's scroll position). */
-function pickLayer(el: Element): void {
-  if (sel && sel.el === el && !sel.pseudo && !extra.length) return;
-  select({ el }, false, false, true);
+function pickLayer(s: Sel): void {
+  if (sel && same(sel, s) && !extra.length) return;
+  select(s, false, false, true);
+}
+
+/** A Layers row's name and detail: an element as everywhere, a decoration by what it draws and whose it is. */
+function layerLabel(s: Sel): { label: string; detail: string } {
+  if (!s.pseudo) {
+    const { label, detail } = labelOf(s.el);
+    return { label: s.el.getAttribute(ADD_ATTR) || originOf(s.el) === 'webloom' ? `✦ ${label}` : label, detail };
+  }
+  const cs = getComputedStyle(s.el, s.pseudo);
+  const picture = /url\(/.test(cs.backgroundImage) || /url\(/.test(cs.content);
+  const owner = s.el === document.documentElement ? 'the page' : labelOf(s.el).label;
+  return { label: `✦ ${picture ? 'Picture' : 'Decoration'} · ${s.pseudo === '::before' ? 'before' : 'after'}`, detail: owner };
 }
 
 function onKeyUp(e: KeyboardEvent): void {
@@ -2084,7 +2123,7 @@ class Overlay {
   private layersEl: HTMLElement;
   private layersOpen = false;
   private peek: HTMLElement;
-  private peekEl: Element | null = null;
+  private peekEl: Sel | null = null;
   /** Shift went down in the list and nothing else happened since: its release selects the next layer. */
   private shiftAlone = false;
   /** Moving in the layout: a see-through copy of the outline follows the pointer, a line shows where it would land. */
@@ -2395,8 +2434,8 @@ class Overlay {
     add('parent', 'Select the element around it', () => parent && isEditable(parent) && parent !== document.documentElement && select({ el: parent }, false), { disabled: !!s.pseudo || !parent || parent === document.documentElement });
     // what else is under the spot that was clicked (a badge over a picture over a card)
     const stack = liveLayers();
-    const at = stack.indexOf(s.el);
-    if (!info.multi && !s.pseudo && stack.length > 1 && at >= 0) {
+    const at = stack.findIndex((x) => same(x, s));
+    if (!info.multi && stack.length > 1 && at >= 0) {
       const b = add('layers', 'Layers: everything under the spot you clicked', () => this.toggleLayers(), { text: `${svg('layers')}<span>Layers · ${at + 1} of ${stack.length}</span>` });
       b.classList.add('layers-btn');
       b.setAttribute('aria-haspopup', 'dialog');
@@ -2484,7 +2523,7 @@ class Overlay {
   }
   /** Where the selection is in the list (-1: not in it). */
   currentLayer(): number {
-    return sel && !sel.pseudo ? liveLayers().indexOf(sel.el) : -1;
+    return sel ? liveLayers().findIndex((x) => same(x, sel!)) : -1;
   }
   /** The event happened in the Layers list (keys typed there are ours alone). */
   inLayers(e: Event): boolean {
@@ -2542,7 +2581,7 @@ class Overlay {
     rows.setAttribute('role', 'listbox');
     rows.setAttribute('aria-label', 'Layers, front to back');
     list.forEach((el, i) => {
-      const { label, detail } = labelOf(el);
+      const { label, detail } = layerLabel(el);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'row';
@@ -2554,7 +2593,7 @@ class Overlay {
       n.textContent = i === cur ? '✓' : String(i + 1);
       const name = document.createElement('span');
       name.className = 'name';
-      name.textContent = el.getAttribute(ADD_ATTR) || originOf(el) === 'webloom' ? `✦ ${label}` : label;
+      name.textContent = label;
       const d = document.createElement('span');
       d.className = 'detail';
       d.textContent = detail;
@@ -2579,25 +2618,26 @@ class Overlay {
 
   /** Selects the layer in row i; the list stays open, the focus stays on that row. */
   private pickRow(i: number): void {
-    const el = liveLayers()[i];
-    if (!el) return this.renderLayers();
-    pickLayer(el); // show() marks it in the list
+    const layer = liveLayers()[i];
+    if (!layer) return this.renderLayers();
+    pickLayer(layer); // show() marks it in the list
     if (this.layersOpen) this.focusRow(i);
     this.setPeek(null);
   }
 
   /** Outlines a row's element while it is hovered or focused (not the selected one: that is outlined already). */
-  private setPeek(el: Element | null): void {
-    this.peekEl = el && !(sel && sel.el === el) ? el : null;
+  private setPeek(layer: Sel | null): void {
+    this.peekEl = layer && !(sel && same(sel, layer)) ? layer : null;
     this.placePeek();
   }
   private placePeek(): void {
-    const el = this.peekEl;
-    if (!el || !el.isConnected || !this.layersOpen) {
+    const layer = this.peekEl;
+    // a decoration is outlined where it is drawn
+    const r = layer?.el.isConnected && this.layersOpen ? (layer.pseudo ? decorationRect(layer.el, layer.pseudo) : layer.el.getBoundingClientRect()) : null;
+    if (!r) {
       this.peek.style.display = 'none';
       return;
     }
-    const r = el.getBoundingClientRect();
     Object.assign(this.peek.style, { display: 'block', left: `${r.left - 2}px`, top: `${r.top - 2}px`, width: `${Math.max(4, r.width + 4)}px`, height: `${Math.max(4, r.height + 4)}px` });
   }
 

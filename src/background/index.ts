@@ -272,10 +272,28 @@ function discardForward(c: Conversation): ChatMessage[] {
  */
 async function captureHandEdits(convo: Conversation): Promise<Conversation> {
   const design = convo.designId ? await findDesign(convo.host, convo.designId) : undefined;
-  if (!design || !editsSinceVersion(convo, design.edits)) return convo;
+  if (!design) return convo;
+  const based = await settleBaseline(convo, design);
+  if (based !== convo || !editsSinceVersion(convo, design.edits)) return based;
   const now = Date.now();
   const entry: ChatMessage = { id: newId(), role: 'assistant', kind: 'edits', text: '', createdAt: now, snapshot: snapshotOf(design), changes: editChanges(activeEdits(convo) ?? [], design.edits ?? []) };
   const next: Conversation = { ...convo, messages: [...discardForward(convo), entry], revisionIndex: undefined, updatedAt: now };
+  await putConversation(next);
+  return next;
+}
+
+/**
+ * The applied version was saved before element edits were kept: when they were made is unknown, so it takes the ones
+ * there are now as its own (a baseline), instead of their being taken for new hand edits. Edit Mode sets it when it
+ * starts, so the edits made in that session still become a version of their own.
+ */
+async function settleBaseline(convo: Conversation, known?: Design): Promise<Conversation> {
+  const revs = revisionsOf(convo);
+  if (!revs.length || activeEdits(convo)) return convo;
+  const design = known ?? (convo.designId ? await findDesign(convo.host, convo.designId) : undefined);
+  if (!design) return convo;
+  const active = revs[activeIndex(convo)];
+  const next: Conversation = { ...convo, messages: convo.messages.map((m) => (m.id === active.id ? { ...m, snapshot: { ...m.snapshot!, edits: design.edits ?? [] } } : m)), updatedAt: Date.now() };
   await putConversation(next);
   return next;
 }
@@ -488,7 +506,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
     case 'saveVersion': {
       // Save in Edit Mode, or leaving it: the hand edits since the last version become one
       const convo = await chatOf(String(msg.id));
-      if (convo) await captureHandEdits(convo);
+      if (convo) await (msg.baseline ? settleBaseline(convo) : captureHandEdits(convo));
       return;
     }
     case 'copyDesign': {
@@ -957,6 +975,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       return { ok: false as const, error: 'That conversation was deleted while Whimsy Web was working, so nothing was saved.' };
     }
 
+    // Hand edits made while Claude was working become a version of their own first, so undoing this reply keeps them
+    const chatNow = latestExisting && latestBase && (latestBase.editsUpdatedAt ?? 0) !== (base?.editsUpdatedAt ?? 0) ? await captureHandEdits(latestExisting) : latestExisting;
+
     // Claude's changes to the element edits, on the edits as saved now (Edit Mode may have changed them meanwhile)
     const editsBefore = latestBase?.edits ?? [];
     const routed = takeEditRules(rawCss, editsBefore);
@@ -1004,18 +1025,18 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       ...(editsChanged.length ? { changes: editsChanged } : {}),
       usage: out.usage,
     };
-    const convo: Conversation = latestExisting
+    const convo: Conversation = chatNow
       ? {
-          ...latestExisting,
+          ...chatNow,
           ...(naming ? { title: (prompt || out.name).slice(0, 60) } : {}),
           designId: design.id,
           scope: scopeOf(design),
           path: design.path,
-          pageContext: latestExisting.pageContext ?? { host: page.host, path: page.path, text: contextText },
+          pageContext: chatNow.pageContext ?? { host: page.host, path: page.path, text: contextText },
           updatedAt: now,
-          messages: [...discardForward(latestExisting), userMsg, botMsg],
+          messages: [...discardForward(chatNow), userMsg, botMsg],
           revisionIndex: undefined,
-          ...(session && !latestExisting.session ? { session } : {}),
+          ...(session && !chatNow.session ? { session } : {}),
         }
       : {
           id: newId(),

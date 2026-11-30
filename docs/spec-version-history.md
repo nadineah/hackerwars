@@ -31,7 +31,9 @@ A version is the whole theme: Claude's stylesheet, its page changes **and** the 
 makes the page look exactly as it did then.
 
 Versions made before this change have no element edits saved. Restoring one of those leaves the current element edits
-as they are (today's behaviour), and the version takes them on from then on.
+as they are (today's behaviour), and the version takes them on from then on. The same happens when Edit Mode starts
+on such a version, so the edits made in that session still become a version of their own; until then, edits there are
+never taken for new hand edits.
 
 **The start.** A chat's first version is its start when nothing was asked before it: the welcome entry of a theme
 begun by hand, a first chat for an existing theme, a cleared chat, a copy. It can be gone back to but has no number:

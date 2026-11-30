@@ -1,4 +1,4 @@
-import type { EditBase, EditTarget, InsertKind, InsertPosition, Origin, Slot, VisualEdit } from './edits';
+import type { EditBase, EditTarget, GroupScope, InsertKind, InsertPosition, Origin, Slot, VisualEdit } from './edits';
 import type { AiContextKind } from './types';
 
 export type EditState = 'normal' | 'hover' | 'focus';
@@ -55,6 +55,8 @@ export interface TreeNode {
   /** Hidden by a change made here (the tree's eye shows it again); otherwise the site hides it. */
   hiddenByYou?: boolean;
   edited?: boolean;
+  /** Claude made the latest change to its edits (the tree shows ✦ instead of the dot). */
+  byClaude?: boolean;
   /** Visual elements: a layout element (draws nothing itself) shown only while it is selected, e.g. by Select parent. */
   layout?: boolean;
   /**
@@ -75,6 +77,8 @@ export interface SelectionInfo {
   target: EditTarget;
   /** The edit (in the design being edited) that styles it, if any. */
   editId?: string;
+  /** When Claude made the latest change to its edits (absent: the user did, or nothing is edited). */
+  claudeAt?: number;
   editCss: Record<string, string>;
   /** Its hover / focus looks and the other style sets of its edit. */
   editSlots: Partial<Record<Slot, Record<string, string>>>;
@@ -124,6 +128,9 @@ export interface SelectionInfo {
     count: number;
     /** "Select similar" is on: one edit for every element matching this selector (also ones that load later). */
     group?: string;
+    /** With `group`: how many were left out (Shift-click), and who a change reaches (see settleGroupChange). */
+    left?: number;
+    scope?: GroupScope;
     /** Every selected element's tree id, for highlighting. */
     ids: string[];
     /** What each change is written to. */
@@ -167,6 +174,8 @@ export type ToPage =
   | { t: 'setEdits'; edits: VisualEdit[] }
   /** A live preview while a slider or colour is being dragged; not kept. */
   | { t: 'preview'; edits: VisualEdit[] }
+  /** A live preview step that only changes these edits (the rest are as last sent): the page updates them in place. */
+  | { t: 'previewChanged'; edits: VisualEdit[] }
   /** Show the selection's hover or focus look on the page (while that tab is open in the panel). */
   | { t: 'state'; state: EditState }
   /** How dragging moves the selection: within the layout, or freely (a visual offset). */

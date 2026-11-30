@@ -189,13 +189,20 @@ export function stillMatches(el: Element, t: EditTarget): boolean {
   return el.isConnected && fits(el, t, t.selectors.length > 0 && isStrongSelector(t.selectors[0]));
 }
 
+/** The most elements one "All like this" group changes (the editor counts and outlines the same ones). */
+export const GROUP_LIMIT = 500;
+
+/** The elements an "All like this" group is now: matching its selector, of its tag, editable (throws on a bad selector). */
+export const groupMembers = (selector: string, tag: string): Element[] =>
+  [...document.querySelectorAll(selector)].filter((e) => e.tagName.toLowerCase() === tag && isEditable(e)).slice(0, GROUP_LIMIT);
+
 /** The element(s) an edit applies to now; empty when it cannot be found reliably. */
 export function resolveTarget(t: EditTarget): Element[] {
   if (t.all) {
     try {
       // "*": a shared style's rule, which may style several kinds of element
       if (t.tag === '*') return [...document.querySelectorAll(t.all)].filter(isEditable).slice(0, 2000);
-      return [...document.querySelectorAll(t.all)].filter((e) => e.tagName.toLowerCase() === t.tag && isEditable(e)).slice(0, 500);
+      return groupMembers(t.all, t.tag);
     } catch {
       return [];
     }

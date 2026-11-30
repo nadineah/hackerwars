@@ -9,6 +9,7 @@ import { begin as previewBegin, end as previewEnd } from './preview';
 import { cancelSnip, snip } from './snip';
 import { loadArt } from './art';
 import { hasEdits, render as renderEdits, setAppliedEdits } from './editLayer';
+import { editClaims } from './claims';
 import { startEditor, stopEditor } from './editor';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
 
@@ -158,7 +159,9 @@ async function sync(): Promise<void> {
   // reverse order and re-apply the wanted designs in order; otherwise turning off a lower layer
   // can resurrect its text after the layers above it are gone.
   const wantKey = applicable.map((d) => `${d.id}@${d.updatedAt}:${d.intensity ?? ''}`).join('|');
-  const nextReadabilityKey = applicable.map((d) => `${d.id}@${d.updatedAt}:${d.intensity ?? ''}#${d.editsUpdatedAt ?? 0}`).join('|');
+  // Readability is checked again only when a design changes: hand edits (their own save time) are the user's choices,
+  // never checked or corrected; Claude's changes to element edits come with a new design version
+  const nextReadabilityKey = wantKey;
   const changed = nextReadabilityKey !== readabilityKey;
   // A scan for the previous design must not write after this swap. Keep its marks until the new scan is ready.
   if (changed) remeasureContrast();
@@ -416,6 +419,9 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       return;
     case 'ww:contrastReview':
       sendResponse(!original && !document.hidden && normalizePath(location.pathname) === msg.path && activeVersions()[msg.designId] === msg.version ? getContrastReviewTargets() : []);
+      return;
+    case 'ww:editClaims':
+      sendResponse(original ? [] : editClaims(msg.designId, msg.css));
       return;
     case 'ww:getState': {
       const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), theme: getThemeStats() };

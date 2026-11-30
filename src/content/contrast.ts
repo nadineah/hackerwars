@@ -1,7 +1,8 @@
 import { fixColor, over, parseColor, ratio, targetFor, toHex, type Fix, type Rgba } from '../shared/contrast';
 import type { ContrastReviewTarget } from '../shared/types';
 import { isProtectedMedia, mediaRepairExclusion } from './media';
-import { addContrastGroup, canLearnContrastGroup, clearContrastGroups, contrastTemplate, discardDetachedContrastExceptions, INDIVIDUAL_CONTRAST, samePaint, setIndividualContrast, sharedCorrection } from './contrast-groups';
+import { addContrastGroup, canLearnContrastGroup, clearContrastGroups, contrastTemplate, discardDetachedContrastExceptions, INDIVIDUAL_CONTRAST, NOT_HAND_COLOUR, samePaint, setIndividualContrast, sharedCorrection } from './contrast-groups';
+import { HAND_COLOUR_ATTR } from '../shared/edits';
 
 /**
  * Makes text readable after a design is applied, with no AI. For every piece of visible text it works out the colour that
@@ -226,6 +227,8 @@ function fixForPair(fg: Rgba, bg: Rgba, target: number, opacity: number): Fix | 
 /** Is this text readable on what is behind it, and if not, what colour fixes it? */
 function judge(el: Element, cache: Map<Element, Surface>, refresh: boolean, individual: Map<Element, boolean>): Verdict {
   if (el.closest(OVERLAYS) || isProtectedMedia(el)) return { kind: 'skip' };
+  // a colour set by hand is the user's choice: readability corrections are only for Claude's changes
+  if (el.closest(`[${HAND_COLOUR_ATTR}]`)) return { kind: 'skip' };
   const { style: cs } = surfaceOf(el, cache);
   if (!isVisible(el, cs)) return { kind: 'skip' };
   // gradient or background-clipped text, and disabled controls, are left as they are
@@ -438,7 +441,7 @@ function syncPalette(): void {
   for (const marker of palette.keys()) {
     if (installedRules.has(marker)) continue;
     // Enough specificity to win against normal themed ID rules using !important.
-    const selector = `[${ATTR}="${marker}"]:is(#ww-contrast-style#ww-contrast-style,[${ATTR}])${mediaRepairExclusion()}`;
+    const selector = `[${ATTR}="${marker}"]:is(#ww-contrast-style#ww-contrast-style,[${ATTR}])${NOT_HAND_COLOUR}${mediaRepairExclusion()}`;
     const colour = '#' + marker.slice(2);
     const pseudo = marker.startsWith('p-') ? '::placeholder' : '';
     sheet.insertRule(`${selector}${pseudo}{color:${colour}!important;-webkit-text-fill-color:${colour}!important}`, sheet.cssRules.length);

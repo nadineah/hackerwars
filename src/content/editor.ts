@@ -1,8 +1,8 @@
-import { ADD_ATTR, EDIT_ATTR, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, removeAdded, upsertEdit, type EditBase, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
+import { ADD_ATTR, EDIT_ATTR, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, individualEdit, previewDelta, removeAdded, settleGroupChange, upsertEdit, type EditBase, type GroupScope, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
 import type { EditState, ElementView, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import type { AiContextKind } from '../shared/types';
-import { currentEdits, moveGaveUp, movedHome, setWorkingEdits } from './editLayer';
-import { buildTarget, decorationsOf, isEditable, labelOf, leafText, openingTag, originOf, resolveTarget, similarOf, themeRulesFor } from './identity';
+import { currentEdits, moveGaveUp, movedHome, previewChanged, setWorkingEdits } from './editLayer';
+import { buildTarget, decorationsOf, groupMembers, isEditable, labelOf, leafText, openingTag, originOf, resolveTarget, similarOf, themeRulesFor } from './identity';
 import { canHold, findIcon, findOverlay, inRow, isControl, isPointable, layoutOf, svgAsMask, sameBox, stateEffectsOf, stateLookOf, svgPaint, wrapsControl, type IconType } from './parts';
 import { childRange } from '../shared/treeRange';
 import { alphaOf, elementsAt, forcedElement, hasVisualChild, inVisualTree, invalidateVisual, isVisual, setForced, setView, visualChildren, visualParent, visualStateChanged } from './visual';
@@ -36,6 +36,8 @@ let sel: Sel | null = null;
 let extra: Sel[] = [];
 /** "Select similar" is on: the selector every element like the main one matches. */
 let group: string | null = null;
+/** With `group`: elements left out of it (Shift-click). A change to the group keeps them as they are. */
+let leftOut: Sel[] = [];
 const MAX_SELECTED = 300;
 let selTarget: ReturnType<typeof buildTarget> | null = null;
 let expanded = new Set<string>();
@@ -117,6 +119,7 @@ export function startEditor(p: chrome.runtime.Port): void {
 function begin(id: string, list: VisualEdit[]): void {
   designId = id;
   edits = list;
+  dragIds.clear();
   void setWorkingEdits(designId, edits);
   if (!ui) {
     ui = new Overlay();
@@ -135,6 +138,9 @@ function begin(id: string, list: VisualEdit[]): void {
 }
 
 export function stopEditor(): void {
+  cancelAnimationFrame(previewRaf);
+  previewRaf = 0;
+  pendingPreview = null;
   clearFakeHover();
   for (const t of BLOCKED) window.removeEventListener(t, guard, { capture: true } as EventListenerOptions);
   window.removeEventListener('keydown', onKey, true);
@@ -171,7 +177,33 @@ export function stopEditor(): void {
   }
 }
 
+/**
+ * The panel's live preview steps (a slider or colour being dragged) are drawn at most once per frame: a step that
+ * arrives while the last one is still waiting replaces it, so a slow page never falls behind the pointer.
+ */
+let pendingPreview: Extract<ToPage, { t: 'preview' | 'previewChanged' }> | null = null;
+let previewRaf = 0;
+
 function onPanel(m: ToPage): void {
+  if (m.t === 'preview' || m.t === 'previewChanged') {
+    pendingPreview = m;
+    if (!previewRaf) previewRaf = requestAnimationFrame(flushPreview);
+    return;
+  }
+  // anything else (the change being kept, undo, a new selection) comes after the step sent before it
+  flushPreview();
+  handlePanel(m);
+}
+
+function flushPreview(): void {
+  cancelAnimationFrame(previewRaf);
+  previewRaf = 0;
+  const m = pendingPreview;
+  pendingPreview = null;
+  if (m) handlePanel(m);
+}
+
+function handlePanel(m: ToPage): void {
   switch (m.t) {
     case 'start':
       useView(m.view ?? 'smart');
@@ -250,6 +282,8 @@ function onPanel(m: ToPage): void {
       return;
     case 'setEdits':
       edits = m.edits;
+      dragIds.clear();
+      ui?.release();
       ui?.quiet(); // a change just made (a colour picked, a slider let go): seen without the outline for a moment
       void setWorkingEdits(designId, edits).then(() => {
         sendInfo();
@@ -257,8 +291,12 @@ function onPanel(m: ToPage): void {
       });
       return;
     case 'preview':
-      ui?.quiet(); // the outline steps back while a change is being made, so the change itself can be seen
-      void setWorkingEdits(designId, m.edits).then(() => ui?.place());
+      ui?.hold(); // the outline is off while a change is being made, so the change itself can be seen
+      void setWorkingEdits(designId, m.edits);
+      return;
+    case 'previewChanged':
+      ui?.hold();
+      previewChanged(designId, m.edits);
       return;
     case 'state':
       showState(m.state);
@@ -979,7 +1017,11 @@ function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): vo
     layers = null;
     ui?.closeLayers();
   }
+  // Shift/Ctrl-click while "All like this" is on: that element is left out of the group, or taken back in. The group
+  // stays, so elements that load later still join it.
+  if (add && sel && group && !s.pseudo && !same(sel, s) && groupNow().includes(s.el)) return toggleLeftOut(s, fromPanel);
   group = null;
+  leftOut = [];
   if (!add || !sel) {
     lastSeen = null;
     showsOnHover = false;
@@ -1039,19 +1081,61 @@ function selectSimilar(): void {
   if (!sim) return;
   let found: Element[] = [];
   try {
-    found = [...document.querySelectorAll(sim.selector)].filter((e) => isEditable(e) && e.tagName === sel!.el.tagName);
+    found = groupMembers(sim.selector, sel.el.tagName.toLowerCase());
   } catch {
     return;
   }
   extra = found.filter((e) => e !== sel!.el).slice(0, MAX_SELECTED - 1).map((el) => ({ el }));
   group = sim.selector;
+  leftOut = [];
   ui?.show(sel);
   post({ t: 'selected', info: infoFor(sel), path: pathOf(sel) });
+}
+
+/** The elements of the group now (the same ones its edit changes; empty when there is none). */
+function groupNow(): Element[] {
+  if (!group || !sel) return [];
+  try {
+    return groupMembers(group, sel.el.tagName.toLowerCase());
+  } catch {
+    return [];
+  }
+}
+
+function toggleLeftOut(s: Sel, fromPanel: boolean): void {
+  if (leftOut.some((x) => same(x, s))) {
+    leftOut = leftOut.filter((x) => !same(x, s));
+    if (extra.length < MAX_SELECTED - 1) extra.push(s);
+  } else {
+    if (!canKeep(s)) return; // it could not be kept as it is after a reload (canKeep says why)
+    leftOut.push(s);
+    extra = extra.filter((x) => !same(x, s));
+  }
+  if (fromPanel) bringIntoView(s.el);
+  ui?.show(sel!);
+  post({ t: 'selected', info: infoFor(sel!), path: pathOf(s) });
+}
+
+/** Who a change to the group reaches (see settleGroupChange): its members' own edits, and the elements left out. */
+function groupScope(): GroupScope {
+  const left = leftOut.filter((x) => x.el.isConnected);
+  const out = new Set(left.map((x) => x.el));
+  const included = groupNow().filter((el) => !out.has(el)).flatMap((el) => editOf({ el })?.id ?? []);
+  return { included, left: left.map((x) => ({ base: baseFor(x), now: lookNow(x.el) })) };
+}
+
+/** Shorthands the editor's options change, read as well as PROPS' longhands. */
+const SHORTHANDS = ['margin', 'padding', 'border', 'border-width', 'border-style', 'border-color', 'border-radius', 'background', 'font', 'inset', 'outline', 'text-decoration'];
+/** What an element left out of a group change shows now, for every property the editor changes. */
+function lookNow(el: Element): Record<string, string> {
+  const cs = getComputedStyle(el);
+  return Object.fromEntries([...PROPS, ...SHORTHANDS].map((p) => [p, cs.getPropertyValue(p)] as const).filter(([, v]) => v));
 }
 
 function selectOnly(): void {
   extra = [];
   group = null;
+  leftOut = [];
   sendInfo();
 }
 
@@ -1066,6 +1150,7 @@ function clearSelection(): void {
   showState('normal');
   extra = [];
   group = null;
+  leftOut = [];
   sel = null;
   selTarget = null;
   lastSeen = null;
@@ -1186,8 +1271,7 @@ function pathOf(s: Sel): string[] {
 /** The edit (of the design being edited) for this element, if any. */
 function editOf(s: Sel): VisualEdit | undefined {
   const marks = (s.el.getAttribute(EDIT_ATTR) ?? '').split(' ').filter(Boolean);
-  const mine = edits.filter((e) => marks.includes(e.id) && e.target.pseudo === s.pseudo);
-  return mine.find((e) => !e.target.all) ?? mine[0];
+  return individualEdit(edits, marks, s.pseudo);
 }
 
 const PROPS = [
@@ -1242,11 +1326,11 @@ function withHoverOwner(t: EditTarget, el: Element, pseudo?: string): EditTarget
   return t;
 }
 
-function partInfo(role: 'icon' | 'overlay', p: Sel, mainEdit: VisualEdit | undefined, iconType?: IconType): PartInfo {
+function partInfo(role: 'icon' | 'overlay', p: Sel, iconType?: IconType): PartInfo {
   const cs = getComputedStyle(p.el, p.pseudo);
   const tag = p.el.tagName.toLowerCase();
   const label = role === 'icon' ? `Icon · ${labelOf(sel!.el).label}`.slice(0, 80) : `Hover overlay · ${labelOf(sel!.el).label}`.slice(0, 80);
-  const hostAll = group ?? mainEdit?.target.all ?? null;
+  const hostAll = group;
   let base: EditBase | null = null;
   if (hostAll) {
     let all: string | null = null;
@@ -1352,10 +1436,10 @@ function infoFor(s: Sel): SelectionInfo {
   let words: boolean | undefined;
   if (!pseudo && !page && (many.length <= 1 || group)) {
     const icon = findIcon(el);
-    if (icon) parts.icon = partInfo('icon', { el: icon.el }, edit, icon.type);
+    if (icon) parts.icon = partInfo('icon', { el: icon.el }, icon.type);
     if (icon) words = wordsBesides(el, icon.el);
     const overlay = icon && icon.el === el ? null : findOverlay(el);
-    if (overlay) parts.overlay = { ...partInfo('overlay', overlay, edit), ...(overlay.around ? { around: true } : {}) };
+    if (overlay) parts.overlay = { ...partInfo('overlay', overlay), ...(overlay.around ? { around: true } : {}) };
   }
   computed['placeholder-color'] = /^(INPUT|TEXTAREA)$/.test(el.tagName) ? getComputedStyle(el, '::placeholder').color : '';
   const html = pseudo
@@ -1370,6 +1454,7 @@ function infoFor(s: Sel): SelectionInfo {
     ...(pseudo ? { pseudo } : {}),
     target: withHoverOwner(edit?.target ?? buildTarget(el, pseudo), el, pseudo),
     ...(edit ? { editId: edit.id, editCss: edit.css, editText: edit.text, editAll: edit.target.all } : { editCss: {} }),
+    ...byClaude(el),
     editSlots: slotsOf(edit),
     states,
     parts,
@@ -1396,7 +1481,9 @@ function infoFor(s: Sel): SelectionInfo {
     ...(repeated >= 2 ? { repeated } : {}),
     ...(textWidth > 0 && textWidth < r.width * 0.85 ? { textWidth } : {}),
     ...(showsOnHover ? { showsOnHover: true } : {}),
-    ...(many.length > 1 ? { multi: { count: many.length, ...(group ? { group } : {}), ids: many.map((x) => idOf(x.el) + (x.pseudo ?? '')), bases: bases() } } : {}),
+    ...(many.length > 1 || group
+      ? { multi: { count: group ? groupNow().length - leftOut.length : many.length, ...(group ? { group, left: leftOut.length, scope: groupScope() } : {}), ids: many.map((x) => idOf(x.el) + (x.pseudo ?? '')), bases: bases() } }
+      : {}),
   };
 }
 
@@ -1413,9 +1500,15 @@ function bases(): EditBase[] {
 }
 
 /** The same change for every selected element, or (each) one worked out per element, e.g. a nudge from where it is. */
-function applyEach(fn: (s: Sel) => Record<string, string | null>): VisualEdit[] | null {
+function applyEach(fn: (s: Sel) => Record<string, string | null>, preview = false): VisualEdit[] | null {
   if (!sel) return null;
-  if (group) return upsertEdit(edits, bases()[0], fn(sel)).edits;
+  if (group) {
+    // the group's edit, with what it replaces settled: the latest change wins for exactly the elements it includes
+    const patch = fn(sel);
+    const base = bases()[0];
+    const before = base.editId ? edits.find((e) => e.id === base.editId) : undefined;
+    return settleGroupChange(upsertEdit(edits, base, patch).edits, before, patch, undefined, groupScope(), { preview });
+  }
   const all = allSelected();
   if (!all.every((x) => canKeep(x, true))) return null;
   let next = edits;
@@ -1426,12 +1519,27 @@ function applyEach(fn: (s: Sel) => Record<string, string | null>): VisualEdit[] 
 /** Applies a change to the selection locally (no history entry): used while dragging or sliding. */
 /** The toolbar's sliders and colour fields: the outline steps back while they change it (the toolbar itself stays). */
 function previewPatch(patch: Record<string, string | null>): void {
-  ui?.quiet(true);
+  ui?.hold(true);
   previewEach(() => patch);
 }
+/** The ids new edits keep during one drag on the page (see previewDelta). */
+const dragIds = new Map<string, string>();
 function previewEach(fn: (s: Sel) => Record<string, string | null>): void {
-  const next = applyEach(fn);
-  if (next) void setWorkingEdits(designId, next).then(() => ui?.place());
+  const next = applyEach(fn, true);
+  if (!next) return;
+  // only the changed edits, updated in place (the outline follows on its next frame)
+  const step = previewDelta(edits, next, dragIds);
+  if (step.changed) previewChanged(designId, step.changed);
+  else void setWorkingEdits(designId, step.edits);
+}
+
+/** When Claude made the latest change to the edits marking this element (none: the user did, or nothing is edited). */
+function byClaude(el: Element): { claudeAt?: number } {
+  const ids = (el.getAttribute(EDIT_ATTR) ?? '').split(' ').filter(Boolean);
+  if (!ids.length) return {};
+  let last: VisualEdit | undefined;
+  for (const e of currentEdits()) if (ids.includes(e.id) && (!last || e.updatedAt > last.updatedAt)) last = e;
+  return last?.by === 'claude' ? { claudeAt: last.updatedAt } : {};
 }
 
 /** Applies a change to the selection and hands it to the panel as one undo step. */
@@ -1707,6 +1815,8 @@ function toggleHidden(id: string): void {
 
 function commit(next: VisualEdit[], label: string): void {
   edits = next;
+  dragIds.clear();
+  ui?.release();
   // send THIS change's list (a later change may replace `edits` before pictures finish loading)
   void setWorkingEdits(designId, next).then(() => {
     post({ t: 'commit', edits: next, label });
@@ -1744,7 +1854,7 @@ function nodeFor(el: Element): TreeNode {
     hasChildren: kids,
     ...(hidden ? { hidden: true } : {}),
     ...(hidden && hiddenByUs({ el }) ? { hiddenByYou: true } : {}),
-    ...(el.hasAttribute(EDIT_ATTR) ? { edited: true } : {}),
+    ...(el.hasAttribute(EDIT_ATTR) ? { edited: true, ...(byClaude(el).claudeAt ? { byClaude: true } : {}) } : {}),
     ...(visualMode && !hidden && el !== document.body && !isVisual(el) ? { layout: true } : {}),
     ...withText(bgOf(el, cs), kind, cs),
   };
@@ -1893,6 +2003,8 @@ const STYLE = `
 :host(.quiet) .box { opacity: .14; }
 :host(.quiet) .chip, :host(.quiet) .h, :host(.quiet) .hint { opacity: 0; }
 :host(.quiet:not(.keep-bar)) .bar { opacity: 0; pointer-events: none; }
+:host(.held) .box, :host(.held) .chip, :host(.held) .h, :host(.held) .hint { visibility: hidden; }
+:host(.held:not(.keep-bar)) .bar { visibility: hidden; }
 .box { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px solid var(--c); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.85), 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent); display: none; }
 .box.hidden-el { border-style: dashed; }
 /* a selection only shown on hover, now away: nothing is drawn where it was (it covered the page; off for now) */
@@ -2039,6 +2151,29 @@ class Overlay {
    * comes from the toolbar's own slider or colour field, which stays.
    */
   private quietTimer = 0;
+  /**
+   * A change is being dragged (a slider, a colour): the outline is off and not moved, since measuring the element
+   * after every step makes the browser lay out the page there and then. It comes back, placed once, when the change
+   * is kept or a moment after the last step. keepBar: the toolbar's own slider or colour field, which stays.
+   */
+  private held = false;
+  private holdTimer = 0;
+  hold(keepBar = false): void {
+    window.clearTimeout(this.quietTimer);
+    this.host.classList.remove('quiet');
+    this.host.classList.add('held');
+    this.host.classList.toggle('keep-bar', keepBar);
+    this.held = true;
+    window.clearTimeout(this.holdTimer);
+    this.holdTimer = window.setTimeout(() => this.release(), 600);
+  }
+  release(): void {
+    window.clearTimeout(this.holdTimer);
+    if (!this.held) return;
+    this.held = false;
+    this.host.classList.remove('held', 'keep-bar');
+    this.place();
+  }
   quiet(keepBar = false): void {
     this.host.classList.add('quiet');
     this.host.classList.toggle('keep-bar', keepBar);
@@ -2180,6 +2315,7 @@ class Overlay {
 
   /** Keeps everything on the element as it scrolls, resizes or moves, and the toolbar inside the window. */
   place(): void {
+    if (this.held) return;
     const s = this.shown;
     if (!s) {
       this.drawOthers([]);

@@ -36,6 +36,7 @@ import type {
   CaptureMessage,
   CaptureResponse,
   ChatMessage,
+  ContentMessage,
   Conversation,
   Design,
   DesignScope,
@@ -48,9 +49,10 @@ import { MAX_ATTACHMENTS, providerOf, supportsImages, clampIntensity, clampPolis
 import { runPolish } from './polish';
 import { learnedKey, validateLearned } from '../shared/learned';
 import { addElementWithAi, editElementWithAi } from './elementAi';
-import { validateEdits } from '../shared/edits';
+import { validateEdits, type VisualEdit } from '../shared/edits';
+import { applyClaims, takeEditRules, type EditClaim } from '../shared/claudeEdits';
 import { artKey, isArtRecord } from '../shared/art';
-import { activeIndex, appliedMessages, designHistoryNote, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
+import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { exportDraftFor, initCommunity } from '../community';
 import { generateDesign, unfulfilledNote, generateDesignWithArt, MAX_CLAUDE_PICTURES, type PaintedPicture } from './anthropic';
@@ -203,14 +205,15 @@ const handIntro = (name: string, how: 'new' | 'edited' | 'existing') =>
 
 /**
  * A theme made by hand: named "My edits" (then "My edits 2", ...), with its own chat, so the chat continues the same
- * theme Edit Mode changes. exclusive: it becomes the one switched on here (the + of the theme menu).
+ * theme Edit Mode changes. exclusive: it becomes the one switched on here (the + of the theme menu). The chat's start
+ * is the page as it was, so the first hand edits become a version of their own ("✋ 1 hand edit · v1").
  */
 async function makeHandTheme(host: string, scopeIn: string, pathIn: string, edits: Design['edits'], exclusive: boolean, how: 'new' | 'edited'): Promise<{ design: Design; convo: Conversation }> {
   const now = Date.now();
   const scope = scopeIn === 'page' ? 'page' : 'site';
   const name = nextHandName((await getDesignsForHost(host)).map((d) => d.name));
   const design: Design = { id: newId(), host, scope, path: scope === 'page' ? normalizePath(pathIn) : undefined, name, prompt: 'Edited by hand', css: '', ops: [], enabled: true, edits, editsUpdatedAt: now, createdAt: now, updatedAt: now };
-  const convo: Conversation = { id: newId(), host, title: name, createdAt: now, updatedAt: now, designId: design.id, scope, path: design.path, messages: [{ id: newId(), role: 'assistant', text: handIntro(name, how), createdAt: now, snapshot: { css: '', ops: [] } }] };
+  const convo: Conversation = { id: newId(), host, title: name, createdAt: now, updatedAt: now, designId: design.id, scope, path: design.path, messages: [{ id: newId(), role: 'assistant', text: handIntro(name, how), createdAt: now, snapshot: { ...snapshotOf(design), edits: [] } }] };
   await commitDesignAndConversation(design, convo, { exclusive });
   chatChecked.add(design.id);
   return { design, convo };
@@ -228,18 +231,31 @@ async function ensureChatFor(host: string, designId: string): Promise<void> {
   const d = (await getDesignsForHost(host)).find((x) => x.id === designId);
   if (!d) return;
   const now = Date.now();
-  await putConversation({ id: newId(), host, title: d.name.slice(0, 60), createdAt: now, updatedAt: now, designId: d.id, scope: scopeOf(d), path: d.path, messages: [{ id: newId(), role: 'assistant', text: handIntro(d.name, 'existing'), createdAt: now, snapshot: { css: d.css, ops: d.ops } }] });
+  await putConversation({ id: newId(), host, title: d.name.slice(0, 60), createdAt: now, updatedAt: now, designId: d.id, scope: scopeOf(d), path: d.path, messages: [{ id: newId(), role: 'assistant', text: handIntro(d.name, 'existing'), createdAt: now, snapshot: snapshotOf(d) }] });
 }
 
 declare const __WW_E2E__: boolean;
 // Test-only hook, compiled in solely by `WHIMSYWEB_E2E=1` builds, so end-to-end tests can drive the worker. Not in dist/.
 if (typeof __WW_E2E__ !== 'undefined' && __WW_E2E__) (globalThis as unknown as { __ww: unknown }).__ww = { mutate: (m: MutateMessage) => enqueue(() => handleMutate(m)), generate: (m: BackgroundMessage) => handleGenerate(m) };
 
-/**
- * Applies revision `index` of a chat's design: the design becomes exactly that snapshot (CSS and ops; its pictures are
- * kept because every snapshot still refers to them), the chat remembers it as the applied revision, and an activity
- * event is recorded. Design and chat are saved in ONE write, so the version you land on is the one kept.
- */
+// ------------------------------------------------------------------------------------------- versions
+
+/** A version of a design: its stylesheet, page changes and element edits. */
+const snapshotOf = (d: Pick<Design, 'css' | 'ops' | 'edits'>): NonNullable<ChatMessage['snapshot']> => ({ css: d.css, ops: d.ops, edits: d.edits ?? [] });
+
+async function findDesign(host: string, id: string): Promise<Design | undefined> {
+  for (const h of [host, GLOBAL_HOST]) {
+    const d = (await getDesignsForHost(h)).find((x) => x.id === id);
+    if (d) return d;
+  }
+  return undefined;
+}
+
+/** The chat of a design (the latest, if there ever were several). */
+async function chatOf(designId: string): Promise<Conversation | undefined> {
+  return (await getAllConversations()).filter((c) => c.designId === designId).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+}
+
 /** The chat's messages with the revisions after the applied one marked discarded (when the user had gone back). */
 function discardForward(c: Conversation): ChatMessage[] {
   const revs = revisionsOf(c);
@@ -249,31 +265,86 @@ function discardForward(c: Conversation): ChatMessage[] {
   return c.messages.map((m) => (gone.has(m.id) ? { ...m, discarded: true } : m));
 }
 
-async function navigateRevision(conversationId: string, index: number): Promise<void> {
-  const convo = await getConversation(conversationId);
-  if (!convo?.designId) throw new Error('This chat has no design to go back to.');
+/**
+ * Hand edits not in a version yet (made in Edit Mode since the applied one) become a version of their own, so nothing
+ * made by hand is lost when the page leaves this state: Save or leaving Edit Mode, undo or redo, going to a version,
+ * a message to Claude. Returns the chat as it is now.
+ */
+async function captureHandEdits(convo: Conversation): Promise<Conversation> {
+  const design = convo.designId ? await findDesign(convo.host, convo.designId) : undefined;
+  if (!design || !editsSinceVersion(convo, design.edits)) return convo;
+  const now = Date.now();
+  const entry: ChatMessage = { id: newId(), role: 'assistant', kind: 'edits', text: '', createdAt: now, snapshot: snapshotOf(design), changes: editChanges(activeEdits(convo) ?? [], design.edits ?? []) };
+  const next: Conversation = { ...convo, messages: [...discardForward(convo), entry], revisionIndex: undefined, updatedAt: now };
+  await putConversation(next);
+  return next;
+}
+
+/** What an open editor needs after its design changed under it: the element edits now saved, and their version. */
+type EditsNow = { edits: VisualEdit[]; editsVersion: number };
+
+/**
+ * Applies revision `index` of a chat's design: the design becomes exactly that snapshot (its element edits too, when
+ * the version has them; pictures are kept because every snapshot still refers to them), the chat remembers it as the
+ * applied revision, and an activity event is recorded. Design and chat are saved in ONE write, so the version you land
+ * on is the one kept.
+ */
+async function applyRevision(convo: Conversation, index: number): Promise<EditsNow> {
   const revs = revisionsOf(convo);
   if (!Number.isInteger(index) || index < 0 || index >= revs.length) throw new Error('That version is no longer available.');
-  const from = activeIndex(convo);
-  let design: Design | undefined;
-  for (const h of [convo.host, GLOBAL_HOST]) {
-    design = (await getDesignsForHost(h)).find((d) => d.id === convo.designId);
-    if (design) break;
-  }
+  const design = convo.designId ? await findDesign(convo.host, convo.designId) : undefined;
   if (!design) throw new Error('This conversation’s design was deleted.');
+  const from = activeIndex(convo);
   const snap = revs[index].snapshot!;
   const now = Date.now();
   const event: RevisionEvent | null = from === index ? null : { id: newId(), kind: index < from ? 'back' : 'forward', from, to: index, createdAt: now };
+  // a version saved before element edits were kept takes the ones it is shown with, so from now on it is a whole
+  // version (else the edits on the page would look like hand edits made since, and redo would be ruled out)
+  const target = revs[index];
+  const messages = snap.edits ? convo.messages : convo.messages.map((m) => (m.id === target.id ? { ...m, snapshot: { ...snap, edits: design.edits ?? [] } } : m));
   const next: Conversation = {
     ...convo,
+    messages,
     revisionIndex: index === revs.length - 1 ? undefined : index,
     events: event ? [...(convo.events ?? []), event].slice(-50) : convo.events,
     updatedAt: now,
   };
-  await commitDesignAndConversation({ ...design, css: sanitizeCss(snap.css), ops: sanitizeOps(snap.ops), enabled: true, updatedAt: now }, next, { exclusive: true });
+  const edits = snap.edits ? validateEdits(snap.edits) : design.edits ?? [];
+  const editsVersion = snap.edits ? Math.max(now, (design.editsUpdatedAt ?? 0) + 1) : design.editsUpdatedAt ?? 0;
+  const withEdits = snap.edits ? { edits: edits.length ? edits : undefined, editsUpdatedAt: editsVersion } : {};
+  await commitDesignAndConversation({ ...design, css: sanitizeCss(snap.css), ops: sanitizeOps(snap.ops), ...withEdits, enabled: true, updatedAt: now }, next, { exclusive: true });
+  return { edits, editsVersion };
 }
 
-async function handleMutate(msg: MutateMessage): Promise<{ conversationId?: string; preview?: string; reason?: string; cleared?: number; designId?: string; token?: string; version?: number; conflict?: unknown; name?: string } | void> {
+/** Undo (-1) or redo (+1) one version, after saving hand edits that are not in one yet. */
+async function stepRevision(convo: Conversation, dir: -1 | 1): Promise<EditsNow> {
+  const c = await captureHandEdits(convo);
+  return applyRevision(c, activeIndex(c) + dir);
+}
+
+/**
+ * "Go back to this version" on a chat entry. A replaced version (undone, then replaced by a newer change) comes back
+ * as a new version, so nothing is thrown away and redo stays as it was.
+ */
+async function restoreVersion(convo: Conversation, messageId: string): Promise<EditsNow> {
+  const c = await captureHandEdits(convo);
+  const index = revisionsOf(c).findIndex((m) => m.id === messageId);
+  if (index >= 0) return applyRevision(c, index);
+  const old = c.messages.find((m) => m.id === messageId);
+  if (!old?.snapshot) throw new Error('That version is no longer available.');
+  const back: ChatMessage = { id: newId(), role: 'assistant', kind: 'restore', text: '', createdAt: Date.now(), snapshot: old.snapshot };
+  const next: Conversation = { ...c, messages: [...discardForward(c), back], revisionIndex: undefined };
+  return applyRevision(next, revisionsOf(next).length - 1);
+}
+
+/** The chat a version action is for: by its id (the chat), or by its design (the editor). */
+async function versionChat(msg: { conversationId?: string; designId?: string }): Promise<Conversation> {
+  const c = msg.conversationId ? await getConversation(String(msg.conversationId)) : msg.designId ? await chatOf(String(msg.designId)) : undefined;
+  if (!c?.designId) throw new Error('This chat has no design to go back to.');
+  return c;
+}
+
+async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: string; preview?: string; reason?: string; cleared?: number; designId?: string; token?: string; version?: number; conflict?: unknown; name?: string } & Partial<EditsNow>) | void> {
   if (typeof msg.host !== 'string' || !msg.host) throw new Error('Missing host');
   switch (msg.action) {
     case 'activate':
@@ -367,7 +438,7 @@ async function handleMutate(msg: MutateMessage): Promise<{ conversationId?: stri
         title: d.name.slice(0, 60),
         designId: d.id,
         updatedAt: now,
-        messages: [{ id: newId(), role: 'assistant', text: intro, createdAt: now, snapshot: { css: d.css, ops: d.ops } }],
+        messages: [{ id: newId(), role: 'assistant', text: intro, createdAt: now, snapshot: snapshotOf(d) }],
         revisionIndex: undefined,
       } as Conversation;
       await putConversation(convo);
@@ -410,15 +481,16 @@ async function handleMutate(msg: MutateMessage): Promise<{ conversationId?: stri
       markArtFresh(artKey(token)); // its edit is saved a moment later: not cleaned up meanwhile
       return { token };
     }
-    case 'restore': {
-      // "Go to this version" on a reply: the same as moving Back/Forward to it
-      const convo = await getConversation(msg.conversationId);
-      const index = convo ? revisionsOf(convo).findIndex((m) => m.id === msg.messageId) : -1;
-      if (index < 0) throw new Error('That version is no longer available.');
-      return navigateRevision(msg.conversationId, index);
+    case 'restore':
+      return restoreVersion(await versionChat(msg), String(msg.messageId));
+    case 'stepRevision':
+      return stepRevision(await versionChat(msg), msg.dir === 1 ? 1 : -1);
+    case 'saveVersion': {
+      // Save in Edit Mode, or leaving it: the hand edits since the last version become one
+      const convo = await chatOf(String(msg.id));
+      if (convo) await captureHandEdits(convo);
+      return;
     }
-    case 'navigateRevision':
-      return navigateRevision(String(msg.conversationId), Number(msg.index));
     case 'copyDesign': {
       // Applies a saved design somewhere new WITHOUT calling the model, then opens a conversation
       // so the user can say what to change. msg.host is the target site.
@@ -453,7 +525,7 @@ async function handleMutate(msg: MutateMessage): Promise<{ conversationId?: stri
         const srcChat = (await getAllConversations()).filter((c) => c.designId === src.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
         const convo: Conversation = srcChat
           ? { ...structuredClone(srcChat), id: newId(), host: msg.host, title: design.name, createdAt: now, updatedAt: now, designId: design.id, scope, path: design.path }
-          : { id: newId(), host: msg.host, title: design.name, createdAt: now, updatedAt: now, designId: design.id, scope, path: design.path, messages: [{ id: newId(), role: 'assistant', text: `This is “${design.name}”, a copy of “${src.name}”. Change it here; the original stays as it was.`, createdAt: now, snapshot: { css, ops } }] };
+          : { id: newId(), host: msg.host, title: design.name, createdAt: now, updatedAt: now, designId: design.id, scope, path: design.path, messages: [{ id: newId(), role: 'assistant', text: `This is “${design.name}”, a copy of “${src.name}”. Change it here; the original stays as it was.`, createdAt: now, snapshot: snapshotOf(design) }] };
         await commitDesignAndConversation(design, convo, { exclusive: true });
         chatChecked.add(design.id);
         return { conversationId: convo.id, designId: design.id, name: design.name };
@@ -473,7 +545,7 @@ async function handleMutate(msg: MutateMessage): Promise<{ conversationId?: stri
         designId: design.id,
         scope,
         path: design.path,
-        messages: [{ id: newId(), role: 'assistant', text: intro, createdAt: now, snapshot: { css, ops } }],
+        messages: [{ id: newId(), role: 'assistant', text: intro, createdAt: now, snapshot: snapshotOf(design) }],
       };
       await commitDesignAndConversation(design, convo, { exclusive: true });
       return { conversationId: convo.id };
@@ -604,6 +676,19 @@ async function readPage(tabId: number): Promise<PageContext> {
   }
 }
 
+const isClaim = (c: unknown): c is EditClaim => !!c && typeof c === 'object' && ['id', 'prop', 'value'].every((k) => typeof (c as Record<string, unknown>)[k] === 'string');
+
+/**
+ * Asks the page which element-edit values a new stylesheet for design `designId` changes (the safety net for a reply
+ * that styled a hand-edited element its own way). None when the page cannot tell in time.
+ */
+async function editClaims(tabId: number, designId: string, css: string): Promise<EditClaim[]> {
+  const ask = chrome.tabs.sendMessage(tabId, { type: 'ww:editClaims', designId, css } satisfies ContentMessage).catch(() => []);
+  const late = new Promise<unknown>((r) => setTimeout(() => r([]), 2000));
+  const got = await Promise.race([ask, late]);
+  return Array.isArray(got) ? got.filter(isClaim).slice(0, 200) : [];
+}
+
 /**
  * The page as it looked BEFORE any Whimsy Web design: the designs are switched off for a moment (the same as the
  * Show original button), the outline is read, and the caller puts them back.
@@ -670,6 +755,14 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     return { ok: false, error: await unreadableMessage(msg.tabId, e) };
   }
 
+  // Hand edits made since the last version become one first, so undoing this reply goes back to them.
+  if (!fresh && msg.conversationId) {
+    const id = String(msg.conversationId);
+    await enqueue(async () => {
+      const c = await getConversation(id);
+      if (c) await captureHandEdits(c);
+    });
+  }
   // Fresh: no earlier chat, no current design, nothing applied: only the original site and the request.
   const existing = !fresh && msg.conversationId ? await getConversation(msg.conversationId) : undefined;
   if (!fresh && msg.conversationId && !existing) return { ok: false, error: 'That conversation no longer exists.' };
@@ -828,9 +921,13 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     }
   }
 
-  const css = sanitizeCss(rawCss);
+  // Claude's rules for element edits are taken out of its stylesheet; they change the edits instead (when saving)
+  const forEdits = takeEditRules(rawCss, base?.edits);
+  const css = sanitizeCss(forEdits.css);
   const ops = scope === 'global' ? [] : sanitizeOps(rawOps); // all-sites designs are CSS-only
-  if (!css.trim() && !ops.length) return { ok: false, error: 'The model returned an empty design. Try rephrasing.' };
+  if (!css.trim() && !ops.length && !forEdits.touched.size) return { ok: false, error: 'The model returned an empty design. Try rephrasing.' };
+  // the safety net: element-edit values the new stylesheet changes, seen on the page itself
+  const claims = base?.edits?.length ? await editClaims(msg.tabId, base.id, css) : [];
 
   const saved = await enqueue(async () => {
     const now = Date.now();
@@ -860,11 +957,18 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       return { ok: false as const, error: 'That conversation was deleted while Whimsy Web was working, so nothing was saved.' };
     }
 
-    const usedTokens = new Set(tokensIn(`${css}\n${JSON.stringify(ops)}`));
+    // Claude's changes to the element edits, on the edits as saved now (Edit Mode may have changed them meanwhile)
+    const editsBefore = latestBase?.edits ?? [];
+    const routed = takeEditRules(rawCss, editsBefore);
+    const edits = applyClaims(routed.edits, claims, routed.touched);
+    const editsChanged = editChanges(editsBefore, edits);
+    const withEdits = latestBase && editsChanged.length ? { edits: edits.length ? edits : undefined, editsUpdatedAt: Math.max(now, (latestBase.editsUpdatedAt ?? 0) + 1) } : {};
+
+    const usedTokens = new Set(tokensIn(`${css}\n${JSON.stringify(ops)}\n${JSON.stringify(edits)}`));
     const art = new Map([...newArt].filter(([t]) => usedTokens.has(t)));
 
     const design: Design = latestBase
-      ? { ...latestBase, intensity, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
+      ? { ...latestBase, intensity, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
       : {
           id: newId(),
           host: scope === 'global' ? GLOBAL_HOST : page.host,
@@ -896,7 +1000,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       role: 'assistant',
       text: reply,
       createdAt: now + 1,
-      snapshot: { css, ops },
+      snapshot: snapshotOf({ css, ops, edits: latestBase ? edits : undefined }),
+      ...(editsChanged.length ? { changes: editsChanged } : {}),
       usage: out.usage,
     };
     const convo: Conversation = latestExisting

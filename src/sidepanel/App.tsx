@@ -9,7 +9,7 @@ import { Notices, type Notice } from './Notices';
 import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon } from './Icons';
 import { Editor } from './Editor';
 import { FileMenu } from './FileMenu';
-import { activeIndex, revisionsOf, type RevisionEvent } from '../shared/revisions';
+import { activeIndex, editsSinceVersion, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
 import { DesignRow, GroupHead, HistoryView, LibraryView, siteName, type LibCtx } from './Library';
 import { applyTheme, cacheTheme, cachedTheme } from './theme';
 import {
@@ -74,7 +74,8 @@ type MutateAction =
   | { action: 'setFolder'; id: string; folder: string }
   | { action: 'deleteConversation'; id: string }
   | { action: 'restore'; conversationId: string; messageId: string }
-  | { action: 'navigateRevision'; conversationId: string; index: number }
+  | { action: 'stepRevision'; conversationId?: string; designId?: string; dir: -1 | 1 }
+  | { action: 'saveVersion'; id: string }
   | { action: 'newTheme'; scope: 'site' | 'page'; path: string }
   | { action: 'dropIfEmpty'; id: string };
 
@@ -148,6 +149,9 @@ const byLastActive = (host: string) => (a: Design, b: Design) => {
   const when = (d: Design) => d.lastActiveAt ?? d.updatedAt ?? d.createdAt ?? 0;
   return onHere(b) - onHere(a) || when(b) - when(a) || a.name.localeCompare(b.name);
 };
+
+/** "1 hand edit", "3 hand edits". */
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Messages and Back/Forward events in time order. */
 function timeline(c: Conversation): ({ m: ChatMessage } | RevisionEvent)[] {
@@ -544,6 +548,8 @@ export function App() {
   }, [file?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The design Edit Mode saved on last (the chat opens it when Edit Mode closes). */
   const editorDesign = useRef<string | null>(null);
+  /** The same, for the editor's undo and redo (they go on through that design's versions). */
+  const [editorDesignId, setEditorDesignId] = useState<string | null>(null);
   /** A chat for the File's design, shown on this tab. */
   const showChatOf = (designId: string | null) => {
     if (!tab || !designId) return;
@@ -1278,19 +1284,79 @@ export function App() {
   /** The open chat's theme is not on this page (switched off, skipped here, or replaced); sending turns it back on. */
   const themeOff = !!current && !!currentDesign && canSend && !busy && !fresh && !designOnHere;
   const canNavigate = !!current && !!currentDesign && onThisSite && !busy && !navBusy;
-  const canGoBack = canNavigate && activeRev > 0;
-  const canGoForward = canNavigate && activeRev >= 0 && activeRev < revisions.length - 1;
-  const goToRevision = async (index: number) => {
+  /** Hand edits since the applied version: undo first saves them as a version, and takes them back. */
+  const editsPending = !!current && !!currentDesign && editsSinceVersion(current, currentDesign.edits);
+  const canGoBack = canNavigate && (activeRev > 0 || editsPending);
+  // new hand edits replace the versions that had been undone, so there is nothing to redo
+  const canGoForward = canNavigate && !editsPending && activeRev >= 0 && activeRev < revisions.length - 1;
+  /** Undo, redo, "go back to this version": the background saves hand edits first, applies it and saves the design. */
+  const navigate = async (action: { action: 'stepRevision'; dir: -1 | 1 } | { action: 'restore'; messageId: string }) => {
     if (!current || navBusy) return;
     setNavBusy(true);
     try {
-      await mutate(current.host, { action: 'navigateRevision', conversationId: current.id, index });
+      await mutate(current.host, { ...action, conversationId: current.id });
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setNavBusy(false);
     }
+  };
+
+  // ---- the chat's entries (docs/spec-version-history.md): small version numbers, going back only on hover or focus
+  // the start (a welcome entry) has no number; going back to it says "the start"
+  const versionTag = (m: ChatMessage) => {
+    if (m.discarded) return 'replaced';
+    const n = revIds.has(m.id) && current ? versionNumber(current, revIds.get(m.id)!) : null;
+    return n === null ? '' : `v${n}`;
+  };
+  const versionOf = (i: number) => (current ? versionName(current, i) : '');
+  const goBackButton = (m: ChatMessage) => {
+    const i = revIds.get(m.id);
+    if (!canNavigate || !m.snapshot || (i === activeRev && !editsPending) || (i === undefined && !m.discarded)) return null;
+    const label = i === undefined ? 'Bring this version back' : `Go back to ${versionOf(i)}`;
+    return (
+      <button className="ver-go" onClick={() => void navigate({ action: 'restore', messageId: m.id })} aria-label={label} title={label}>
+        ↺
+      </button>
+    );
+  };
+  const entry = (m: ChatMessage) => {
+    const tag = versionTag(m);
+    if (m.kind) {
+      // a version made by hand, or a replaced one brought back: one quiet row, not a message
+      const what = m.kind === 'edits' ? `✋ ${m.changes?.length ? count(m.changes.length, 'hand edit') : 'Hand edits'}` : '↺ Brought back a replaced version';
+      return (
+        <div key={m.id} className="activity version-row" role="note" title={m.changes?.join('\n') || undefined}>
+          {what}
+          {tag && <span className="ver"> · {tag}</span>}
+          {goBackButton(m)}
+        </div>
+      );
+    }
+    return (
+      <div key={m.id} className={`bubble ${m.role}`}>
+        <div>{m.text}</div>
+        {m.screenshot || m.imageCount ? (
+          <div className="attach-note">
+            {m.screenshot ? <><CameraIcon size={14} /> {m.screenshotCount && m.screenshotCount > 1 ? `${m.screenshotCount} screenshots` : 'screenshot'}</> : ''}
+            {m.screenshot && m.imageCount ? ' · ' : ''}
+            {m.imageCount ? <><PaperclipIcon size={14} /> {m.imageCount} image{m.imageCount > 1 ? 's' : ''}</> : ''}
+          </div>
+        ) : null}
+        {m.changes?.length ? (
+          <div className="edit-note" title={m.changes.join('\n')}>
+            ✦ Updated {count(m.changes.length, 'element edit')}
+          </div>
+        ) : null}
+        <div className="bubble-foot">
+          <span>{fmt(m.createdAt)}</span>
+          {m.usage && <span title="Input tokens (cached portion) and output tokens">{fmtUsage(m.usage)}</span>}
+          {tag && <span className="ver">{tag}</span>}
+          {goBackButton(m)}
+        </div>
+      </div>
+    );
   };
 
   // Other themes on this page with a chat of their own (the less specific ones the rule did not pick).
@@ -1376,35 +1442,16 @@ export function App() {
           </div>
         )}
 
-        {current && !blankNew && !handStarted && timeline(current).map((item) =>
+        {current && !blankNew && timeline(current)
+          // a theme only edited by hand so far: the intro above stands for its welcome message, its versions still show
+          .filter((item) => !handStarted || 'kind' in item || !!item.m.kind)
+          .map((item) =>
           'kind' in item ? (
             <div key={item.id} className="activity" role="note">
-              {item.kind === 'back' ? '↶' : '↷'} {item.kind === 'back' ? 'Went back' : 'Went forward'} to version {item.to + 1}
+              {item.kind === 'back' ? '↶' : '↷'} {item.kind === 'back' ? 'Went back' : 'Went forward'} to {versionOf(item.to)}
             </div>
           ) : (
-          (({ m }) => (
-          <div key={m.id} className={`bubble ${m.role}${m.discarded || (revIds.has(m.id) && revIds.get(m.id)! > activeRev) ? ' undone' : ''}`}>
-            <div>{m.text}</div>
-            {m.screenshot || m.imageCount ? (
-              <div className="attach-note">
-                {m.screenshot ? <><CameraIcon size={14} /> {m.screenshotCount && m.screenshotCount > 1 ? `${m.screenshotCount} screenshots` : 'screenshot'}</> : ''}
-                {m.screenshot && m.imageCount ? ' · ' : ''}
-                {m.imageCount ? <><PaperclipIcon size={14} /> {m.imageCount} image{m.imageCount > 1 ? 's' : ''}</> : ''}
-              </div>
-            ) : null}
-            <div className="bubble-foot">
-              <span>{fmt(m.createdAt)}</span>
-              {m.usage && <span title="Input tokens (cached portion) and output tokens">{fmtUsage(m.usage)}</span>}
-              {revIds.has(m.id) && <span className="ver-tag">{revIds.get(m.id) === activeRev ? `Version ${revIds.get(m.id)! + 1} · ${designOnHere ? 'on the page' : 'not applied'}` : revIds.get(m.id)! > activeRev ? `Version ${revIds.get(m.id)! + 1} · undone` : `Version ${revIds.get(m.id)! + 1}`}</span>}
-              {m.discarded && <span className="ver-tag">Discarded</span>}
-              {revIds.has(m.id) && (revIds.get(m.id) !== activeRev || !designOnHere) && currentDesign && !busy && (current.host === host || current.scope === 'global') && (
-                <button className="link" onClick={() => void goToRevision(revIds.get(m.id)!)}>
-                  {revIds.get(m.id) === activeRev ? 'Apply this version' : 'Go to this version'}
-                </button>
-              )}
-            </div>
-          </div>
-          ))(item)
+            entry(item.m)
           ),
         )}
 
@@ -1571,18 +1618,18 @@ export function App() {
             <button
               className="ghost icon-only"
               disabled={!canGoBack}
-              onClick={() => void goToRevision(activeRev - 1)}
-              aria-label="Back to the previous version"
-              title={canGoBack ? `Back to version ${activeRev} of ${revisions.length}` : 'No earlier version to go back to'}
+              onClick={() => void navigate({ action: 'stepRevision', dir: -1 })}
+              aria-label="Undo"
+              title={!canGoBack ? 'No earlier version to go back to' : editsPending ? `Undo your hand edits (back to ${versionOf(activeRev)})` : `Undo to ${versionOf(activeRev - 1)}${versionNumber(current!, activeRev - 1) ? ` of ${versionCount(current!)}` : ''}`}
             >
               <UndoIcon size={19} />
             </button>
             <button
               className="ghost icon-only"
               disabled={!canGoForward}
-              onClick={() => void goToRevision(activeRev + 1)}
-              aria-label="Forward to the next version"
-              title={canGoForward ? `Forward to version ${activeRev + 2} of ${revisions.length}` : 'No later version to go forward to'}
+              onClick={() => void navigate({ action: 'stepRevision', dir: 1 })}
+              aria-label="Redo"
+              title={canGoForward ? `Redo to ${versionOf(activeRev + 1)} of ${versionCount(current!)}` : 'No later version to go forward to'}
             >
               <RedoIcon size={19} />
             </button>
@@ -1837,7 +1884,7 @@ export function App() {
                 setView('history');
               }}
             >
-              See {hostConvos.length} {hostConvos.length === 1 ? 'chat' : 'chats'} about {siteName(host)} in History
+              See {hostConvos.length} {hostConvos.length === 1 ? 'chat' : 'chats'} about {siteName(host)} in Chat list
             </button>
           )}
         </section>
@@ -2130,7 +2177,7 @@ export function App() {
                 ['chat', 'Chat', <ChatIcon key="c" size={20} />],
                 ['page', 'This site', <PageIcon key="p" size={20} />],
                 ['library', 'Library', <LibraryIcon key="l" size={20} />],
-                ['history', 'History', <HistoryIcon key="h" size={20} />],
+                ['history', 'Chat list', <HistoryIcon key="h" size={20} />],
               ] as [View, string, JSX.Element][]
             ).map(([v, label, icon]) => (
               <button key={v} className={view === v ? 'tab active' : 'tab'} aria-current={view === v ? 'page' : undefined} aria-label={label} title={label} onClick={() => setView(v)}>
@@ -2167,8 +2214,9 @@ export function App() {
         </div>
       )}
       {settingsOpen ? settingsScreen : editMode && tab?.host ? (
-        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn && scopeOf(file) !== 'global' ? file.id : undefined} allSitesFile={file && fileOn && scopeOf(file) === 'global' ? file.name : undefined} onTarget={(id) => {
+        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn && scopeOf(file) !== 'global' ? file.id : undefined} allSitesFile={file && fileOn && scopeOf(file) === 'global' ? file.name : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={(id) => {
           editorDesign.current = id;
+          setEditorDesignId(id);
         }} onExit={(why) => {
           setEditMode(false);
           showChatOf(editorDesign.current);

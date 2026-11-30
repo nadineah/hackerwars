@@ -304,9 +304,9 @@ function makeRunner(op: Exclude<DomOp, { op: 'hide' }>, designId: string, bounda
 }
 
 /** All-sites designs are CSS-only: ops target one site's elements and make no sense everywhere. */
-const designOps = (design: Design): DomOp[] => (design.scope === 'global' ? [] : sanitizeOps(design.ops));
+const designOps = (design: Pick<Design, 'scope' | 'ops'>): DomOp[] => (design.scope === 'global' ? [] : sanitizeOps(design.ops));
 
-function compileCss(design: Design, boundary: string): string {
+function compileCss(design: Pick<Design, 'css' | 'scope' | 'ops'>, boundary: string): string {
   const hides = designOps(design)
     .filter((o): o is Extract<DomOp, { op: 'hide' }> => o.op === 'hide')
     .map((o) => `${o.selector}{display:none!important}`)
@@ -365,6 +365,29 @@ export function activate(design: Design, rank = 0): void {
   active.set(design.id, applied);
   ensureStyleEl(applied);
   runAll(applied);
+}
+
+/**
+ * Runs `read` as if design `id`'s stylesheet were `css` instead, and returns what it read (null: the design is not on
+ * this page). It runs at once, so nothing is drawn in between; the trial sheet is adopted (no change to the page's
+ * elements that its own scripts could see).
+ */
+export function withDesignCss<T>(id: string, css: string, read: () => T): T | null {
+  const a = active.get(id);
+  const own = a?.styleEl.sheet;
+  if (!a || !own || !('adoptedStyleSheets' in document)) return null;
+  const trial = new CSSStyleSheet();
+  trial.replaceSync(compileCss({ css, scope: undefined, ops: [] }, MEDIA_BOUNDARY));
+  own.disabled = true;
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, trial];
+  try {
+    return read();
+  } finally {
+    // the trial sheet is taken out by name: in Chrome the list is live, so a list kept from before would already hold
+    // it, and putting that back left Claude's stylesheet on the page for good (beyond the reach of undo)
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== trial);
+    own.disabled = false;
+  }
 }
 
 export function deactivate(id: string): void {

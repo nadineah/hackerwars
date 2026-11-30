@@ -343,12 +343,12 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     const convo = () => mem[`convo:${cid}`];
     ok('three successful turns = three versions, the latest applied', design()?.css.includes('#333') && convo().revisionIndex === undefined);
 
-    await send({ type: 'ww:mutate', host: 'b.com', action: 'navigateRevision', conversationId: cid, index: 1 });
+    await send({ type: 'ww:mutate', host: 'b.com', action: 'stepRevision', conversationId: cid, dir: -1 });
     ok('Back: the design becomes version 2 (saved), the chat remembers it and records the move', design()?.css.includes('#222') && convo().revisionIndex === 1 && convo().events?.at(-1)?.kind === 'back' && convo().events.at(-1).from === 2 && convo().events.at(-1).to === 1, { css: design()?.css, idx: convo().revisionIndex, ev: convo().events });
-    await send({ type: 'ww:mutate', host: 'b.com', action: 'navigateRevision', conversationId: cid, index: 0 });
-    await send({ type: 'ww:mutate', host: 'b.com', action: 'navigateRevision', conversationId: cid, index: 1 });
+    await send({ type: 'ww:mutate', host: 'b.com', action: 'stepRevision', conversationId: cid, dir: -1 });
+    await send({ type: 'ww:mutate', host: 'b.com', action: 'stepRevision', conversationId: cid, dir: 1 });
     ok('Back again then Forward: version 2 applied, both moves recorded', design()?.css.includes('#222') && convo().revisionIndex === 1 && convo().events.length === 3 && convo().events[2].kind === 'forward');
-    const bad = await send({ type: 'ww:mutate', host: 'b.com', action: 'navigateRevision', conversationId: cid, index: 7 });
+    const bad = await send({ type: 'ww:mutate', host: 'b.com', action: 'restore', conversationId: cid, messageId: 'nope' });
     ok('a version that does not exist is refused, nothing changes', !bad.ok && design()?.css.includes('#222'));
 
     // a new change while on version 2: the model is told what is applied; version 3 is discarded
@@ -360,7 +360,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     ok('<current_design> is version 2 (what is applied), not the latest reply', /color:#222/.test(body) && !/<current_design[^>]*>[^<]*#333/.test(body));
     const msgs = convo().messages;
     ok('after the new change: version 3 is discarded (kept in the chat), the new one is version 3 and applied', msgs.filter((m: any) => m.discarded).length === 1 && /Did bigger/.test(msgs.find((m: any) => m.discarded).text) && convo().revisionIndex === undefined && design()?.css.includes('border'), msgs.map((m: any) => [m.role, m.text, !!m.discarded]));
-    await send({ type: 'ww:mutate', host: 'b.com', action: 'navigateRevision', conversationId: cid, index: 2 });
+    await send({ type: 'ww:mutate', host: 'b.com', action: 'stepRevision', conversationId: cid, dir: 1 });
     ok('there is no way forward into the discarded version (only 3 versions remain)', convo().revisionIndex === undefined && design()?.css.includes('border'));
 
     // "go to this version" on a reply is the same move
@@ -373,7 +373,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     dd.enabled = false;
     mem['site:b.com'] = mem['site:b.com'].map((x: any) => (x.id === dd.id ? { ...x, enabled: false } : x));
     const evBefore = convo().events.length;
-    await send({ type: 'ww:mutate', host: 'b.com', action: 'navigateRevision', conversationId: cid, index: 0 });
+    await send({ type: 'ww:mutate', host: 'b.com', action: 'restore', conversationId: cid, messageId: first.id });
     ok('choosing the version already applied switches its design back on (no extra activity line)', design()?.enabled === true && convo().events.length === evBefore);
     (globalThis as any).__antQueue = [['submit_design', { name: 'Garden', plan: 'p', reply: 'Late.', css: 'body{color:#999}', checklist: [] }]];
     deferred = null;
@@ -385,13 +385,76 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     const revs = m2.messages.filter((m: any) => m.role === 'assistant' && m.snapshot && !m.discarded);
     revs[1].snapshot = { ...revs[0].snapshot };
     mem[`convo:${cid}`] = m2;
-    await send({ type: 'ww:mutate', host: 'b.com', action: 'navigateRevision', conversationId: cid, index: 1 });
+    await send({ type: 'ww:mutate', host: 'b.com', action: 'stepRevision', conversationId: cid, dir: 1 });
     (globalThis as any).__hold = false;
     (deferred as any)?.resolve();
     deferred = null;
     const late = await pendingTurn;
     (globalThis as any).__antQueue = undefined;
     ok('a move made while Claude was working (between identical versions) makes the result stale: nothing discarded or saved', !late.ok && /changed while Whimsy Web was working/.test(late.error) && !convo().messages.some((m: any) => m.text === 'Late.'), late);
+
+    // ---- hand edits are part of the versions; Claude sees and changes them as CSS (docs/spec-version-history.md)
+    {
+      const did = design()!.id;
+      const mut = (m: any) => send({ type: 'ww:mutate', host: 'b.com', ...m });
+      const heading = (css: Record<string, string>) => [{ id: 'e1a2b3c4d', target: { selectors: ['h1'], tag: 'h1' }, label: 'Heading', origin: 'site', css, updatedAt: 1 }];
+      const promptText = () =>
+        (log().find((c) => c.u.includes('anthropic.com'))?.body.messages ?? [])
+          .map((m: any) => (typeof m.content === 'string' ? m.content : m.content.map((b: any) => b.text ?? '').join('\n')))
+          .join('\n');
+
+      await mut({ action: 'setEdits', id: did, edits: heading({ color: '#333', padding: '24px' }) });
+      await mut({ action: 'saveVersion', id: did });
+      const hand = convo().messages.at(-1);
+      ok('Save in Edit Mode: the hand edits become a version, a quiet entry saying what changed', hand.kind === 'edits' && hand.text === '' && hand.snapshot.edits[0].css.color === '#333' && hand.changes?.[0] === 'Heading: color, padding' && convo().revisionIndex === undefined, hand);
+      const count = convo().messages.length;
+      await mut({ action: 'saveVersion', id: did });
+      ok('saving again without new hand edits adds no version', convo().messages.length === count);
+
+      await mut({ action: 'stepRevision', conversationId: cid, dir: -1 });
+      ok('undo: back to the version before, without the hand edits', !design()?.edits && convo().revisionIndex !== undefined);
+      await mut({ action: 'stepRevision', designId: did, dir: 1 });
+      ok('redo (from the editor, by its design): the hand edits are back', design()?.edits?.[0].css.color === '#333' && convo().revisionIndex === undefined);
+
+      await mut({ action: 'setEdits', id: did, edits: heading({ color: '#444', padding: '24px' }) });
+      const undone = await mut({ action: 'stepRevision', designId: did, dir: -1 });
+      const kept = convo().messages.at(-1);
+      ok('undo with hand edits not in a version yet: they are saved as one first, then undone', kept.kind === 'edits' && kept.snapshot.edits[0].css.color === '#444' && design()?.edits?.[0].css.color === '#333', kept);
+      ok('…and the editor is told the edits now saved, with their version', undone.edits?.[0].css.color === '#333' && undone.editsVersion === design()?.editsUpdatedAt);
+      await mut({ action: 'stepRevision', conversationId: cid, dir: 1 });
+
+      const r = await turn('blue heading', '[data-ww-e~="e1a2b3c4d"] { color: #1d4ed8 !important }\nbody{color:#555}', { conversationId: cid });
+      ok('Claude is shown the element edits as CSS, last in the current design', /\[data-ww-e~="e1a2b3c4d"\] \/\* Heading, by user \*\/ \{ color: #444; padding: 24px \}\n[\s\S]*Ops:/.test(promptText()), promptText().slice(0, 2000));
+      ok('a rule for an edit’s selector changes the edit (as Claude’s), not the stylesheet', r.ok && design()?.edits?.[0].css.color === '#1d4ed8' && design()?.edits?.[0].by === 'claude' && design()?.edits?.[0].css.padding === '24px' && !design()?.css.includes('data-ww-e') && design()?.css.includes('#555'), design());
+      const reply = convo().messages.at(-1);
+      ok('the reply lists the element edits it changed; its version holds them', reply.changes?.[0] === 'Heading: color' && reply.snapshot.edits[0].css.color === '#1d4ed8', reply);
+      await turn('theme colour for the heading', '[data-ww-e~="e1a2b3c4d"] { color: revert-layer }', { conversationId: cid });
+      ok('revert-layer takes a property out of the edit; the rest stays', !('color' in (design()?.edits?.[0].css ?? {})) && design()?.edits?.[0].css.padding === '24px', design()?.edits);
+      await turn('a new direction', 'body{color:#666}', { conversationId: cid });
+      ok('an edit the reply does not mention stays as it is', design()?.edits?.[0].css.padding === '24px' && !convo().messages.at(-1).changes);
+      const sentNote = promptText();
+      ok('the version history tells Claude which versions are hand edits', /Versions? [\d, ]+ (is|are) hand edits made by the user/.test(sentNote), sentNote.slice(sentNote.indexOf('design_history'), sentNote.indexOf('design_history') + 600));
+
+      // a theme begun by hand: its start is the page as it was, so the first edits are their own version, v1
+      const made = await mut({ action: 'setEdits', create: { scope: 'site', path: '/' }, edits: heading({ color: '#123' }) });
+      const handChat = () => convos().find((c: any) => c.designId === made.designId);
+      ok('a theme begun by hand starts from the page as it was (the first edit is not in its start)', handChat()?.messages.length === 1 && handChat()?.messages[0].snapshot.edits.length === 0, handChat());
+      await mut({ action: 'saveVersion', id: made.designId });
+      ok('…so leaving Edit Mode makes the first edits a version of their own', handChat()?.messages.at(-1).kind === 'edits' && handChat()?.messages.at(-1).changes?.[0] === 'Heading: color', handChat()?.messages);
+      await mut({ action: 'delete', id: made.designId });
+
+      // a version saved before element edits were kept: undo onto it keeps the edits, and redo still works
+      const old = mem[`convo:${cid}`];
+      const revsNow = old.messages.filter((m: any) => m.role === 'assistant' && m.snapshot && !m.discarded);
+      delete revsNow[revsNow.length - 2].snapshot.edits;
+      mem[`convo:${cid}`] = old;
+      const editsNow = JSON.stringify(design()?.edits);
+      await mut({ action: 'stepRevision', designId: did, dir: -1 });
+      const landed = convo().messages.find((m: any) => m.id === revsNow[revsNow.length - 2].id);
+      ok('undo onto an old version (no edits saved) keeps the edits on the page, and the version takes them', JSON.stringify(design()?.edits) === editsNow && JSON.stringify(landed.snapshot.edits) === editsNow, landed.snapshot);
+      const redo = await mut({ action: 'stepRevision', designId: did, dir: 1 });
+      ok('…so they are not taken for new hand edits: redo works and adds no version', redo.ok && convo().revisionIndex === undefined && convo().messages.length === old.messages.length, redo);
+    }
 
     // "last active": set when a design is made or switched on, not when it is switched off
     ok('a design made by a chat records when it was last active', typeof design()?.lastActiveAt === 'number' && design()!.lastActiveAt >= r1.design.createdAt);

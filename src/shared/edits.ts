@@ -71,6 +71,13 @@ export interface VisualEdit {
    */
   move?: { to: EditTarget; position: MovePosition };
   updatedAt: number;
+  /** Who changed it last: Claude (from a chat reply); absent means the user, in the editor. */
+  by?: 'claude';
+}
+
+/** An element's own edit, excluding shared and "all like this" edits that also mark it. */
+export function individualEdit(edits: VisualEdit[], marks: string[], pseudo?: EditTarget['pseudo']): VisualEdit | undefined {
+  return edits.find((e) => !e.target.all && e.target.pseudo === pseudo && marks.includes(e.id));
 }
 
 export type MovePosition = 'before' | 'after' | 'first' | 'last';
@@ -267,6 +274,7 @@ export function validateEdits(raw: unknown): VisualEdit[] {
       ...slots,
       ...(move ? { move } : {}),
       updatedAt: Number.isFinite(e.updatedAt) ? Number(e.updatedAt) : Date.now(),
+      ...(e.by === 'claude' ? { by: 'claude' as const } : {}),
     });
   }
   return out;
@@ -280,20 +288,33 @@ export const GOOGLE_FONTS = [
 
 /** The attribute that marks elements an edit applies to (space-separated edit ids). */
 export const EDIT_ATTR = 'data-ww-e';
+/** Marks an element whose text colour was set by hand: readability corrections (for Claude's changes) leave it alone. */
+export const HAND_COLOUR_ATTR = 'data-ww-ec';
 
 /**
  * The stylesheet for a set of edits. Each rule targets the marker attribute three times so it beats the design's own
  * `!important` rules and the colour/readability corrections, which use two.
  */
 export function compileEdits(edits: VisualEdit[]): string {
+  const { rules, fonts } = editRules(edits);
+  const imports = [...fonts].map((f) => `@import url("https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}:wght@400;700&display=swap");`);
+  return [...imports, ...rules.map((r) => `${r.selector}{${r.decls.map(([p, v]) => `${p}:${v} !important`).join(';')}}`)].join('\n');
+}
+
+/** One rule of the edits' stylesheet: its selector list and its declarations (all `!important`). */
+export interface EditRule {
+  selector: string;
+  decls: [string, string][];
+}
+
+/** The edits' stylesheet as rules (so a live preview can change values in place) and the web fonts it needs. */
+export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<string> } {
   const fonts = new Set<string>();
-  const rules: string[] = [];
+  const rules: EditRule[] = [];
   const rule = (selectors: string[], css: Record<string, string> | undefined) => {
-    const decls = Object.entries(css ?? {}).map(([p, v]) => {
-      if (p === 'font-family') for (const f of GOOGLE_FONTS) if (v.includes(f)) fonts.add(f);
-      return `${p}:${v} !important`;
-    });
-    if (decls.length) rules.push(`${selectors.join(',')}{${decls.join(';')}}`);
+    const decls = Object.entries(css ?? {});
+    for (const [p, v] of decls) if (p === 'font-family') for (const f of GOOGLE_FONTS) if (v.includes(f)) fonts.add(f);
+    if (decls.length) rules.push({ selector: selectors.join(','), decls });
   };
   const ctl = `:is(${CONTROL_SELECTOR})`;
   const st = (s: string) => `[${STATE_ATTR}~="${s}"]`;
@@ -323,8 +344,88 @@ export function compileEdits(edits: VisualEdit[]): string {
     rule([`${m}::placeholder`], e.placeholder);
     rule([`${m}::marker`, `${m} > li::marker`], e.marker);
   }
-  const imports = [...fonts].map((f) => `@import url("https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}:wght@400;700&display=swap");`);
-  return [...imports, ...rules].join('\n');
+  return { rules, fonts };
+}
+
+/** An element left out of a group change (Shift-click while "All like this" is on): how to edit it, and its look now. */
+export interface LeftOut {
+  base: EditBase;
+  /** Its current values (computed), for keeping a property the group did not set before. */
+  now: Record<string, string>;
+}
+
+/** Who a group change reaches: the own edits of the elements it includes, and the elements left out. */
+export interface GroupScope {
+  included: string[];
+  left: LeftOut[];
+}
+
+/**
+ * The latest change wins for every element it included. A group's rule is weaker than an element's own (so a later
+ * change to one element wins over the group), so a change to the group settles what it replaces:
+ * - an included element's own value for each changed property is removed: the group's is the latest;
+ * - a left-out element keeps what it shows now, with a value of its own ("kept when the others changed") for each
+ *   changed property it does not have yet: the group's earlier value, else the value the page shows now.
+ * These are ordinary element edits: the editor, versions and Claude see and change them like any other.
+ * `preview` (a slider or colour being dragged): an included element's own value is set to the new one instead of being
+ * removed. It looks the same, and keeps the fast live preview (which can change values, not take them away); the
+ * change that is kept removes it.
+ */
+export function settleGroupChange(edits: VisualEdit[], before: VisualEdit | undefined, patch: Record<string, string | null>, slot: Slot | undefined, scope: GroupScope, opts: { preview?: boolean } = {}): VisualEdit[] {
+  const props = Object.keys(patch).map((p) => p.toLowerCase());
+  const setOf = (e: VisualEdit | undefined): Record<string, string> => (e ? (slot ? e[slot] : e.css) : undefined) ?? {};
+  const how = slot ? { slot } : {};
+  let next = edits;
+  for (const id of scope.included) {
+    const own = next.find((e) => e.id === id);
+    const drop = props.filter((p) => p in setOf(own));
+    const value = (p: string) => (opts.preview ? patch[p] ?? patch[p.toLowerCase()] ?? null : null);
+    if (own && drop.length) next = upsertEdit(next, { editId: own.id, target: own.target, label: own.label, origin: own.origin }, Object.fromEntries(drop.map((p) => [p, value(p)])), how).edits;
+  }
+  for (const l of scope.left) {
+    // by its id, or by its target (a change made again before the page sent the element's new edit id)
+    const key = JSON.stringify(l.base.target);
+    const own = next.find((e) => (l.base.editId ? e.id === l.base.editId : !e.target.all && JSON.stringify(e.target) === key));
+    const pin: Record<string, string> = {};
+    for (const p of props) {
+      if (p in setOf(own)) continue; // its own value already wins over the group
+      // a hover or focus look cannot be read off the page: only the group's earlier value can be kept
+      const keep = setOf(before)[p] ?? (slot ? undefined : l.now[p]);
+      if (keep) pin[p] = keep;
+    }
+    const label = own ? own.label : `${l.base.label} (kept when the others changed)`.slice(0, 80);
+    if (Object.keys(pin).length) next = upsertEdit(next, { ...l.base, editId: own?.id, label }, pin, how).edits;
+  }
+  return next;
+}
+
+/**
+ * A live preview step (a slider or colour being dragged), compared with the list it was made from. upsertEdit gives
+ * a NEW edit a fresh id on every call, so `ids` (kept for the drag, by target) gives it the same id each step: the
+ * page can then treat every step as the same change. `changed` is the edits that differ from `base` (new ones
+ * included); null when an edit was removed, which only a full preview can show.
+ */
+export function previewDelta(base: VisualEdit[], next: VisualEdit[], ids: Map<string, string>): { edits: VisualEdit[]; changed: VisualEdit[] | null } {
+  const before = new Map(base.map((e) => [e.id, e]));
+  const edits: VisualEdit[] = [];
+  const changed: VisualEdit[] = [];
+  let kept = 0;
+  for (const e of next) {
+    const old = before.get(e.id);
+    if (old) {
+      kept++;
+      edits.push(e);
+      if (old !== e) changed.push(e);
+      continue;
+    }
+    const key = JSON.stringify(e.target);
+    const id = ids.get(key) ?? e.id;
+    ids.set(key, id);
+    const same = id === e.id ? e : { ...e, id };
+    edits.push(same);
+    changed.push(same);
+  }
+  return { edits, changed: kept === base.length ? changed : null };
 }
 
 /** A page (body) edit's background, moved to <html>; the rest stays on the body, with its own background cleared. */
@@ -346,13 +447,13 @@ export interface EditBase {
 /**
  * Applies a change to one element's edit and returns the new list. `patch` sets declarations (null removes one);
  * `text` sets (or with null removes) its text; `all` turns "this and the others like it" on (a selector) or off (null).
- * An edit left with nothing in it is removed.
+ * `by`: who made the change (none: the user). An edit left with nothing in it is removed.
  */
 export function upsertEdit(
   edits: VisualEdit[],
   base: EditBase,
   patch: Record<string, string | null>,
-  opts: { text?: string | null; all?: string | null; slot?: Slot; move?: VisualEdit['move'] | null } = {},
+  opts: { text?: string | null; all?: string | null; slot?: Slot; move?: VisualEdit['move'] | null; by?: VisualEdit['by'] } = {},
 ): { edits: VisualEdit[]; editId: string | undefined } {
   const old = base.editId ? edits.find((e) => e.id === base.editId) : undefined;
   const slots: Slots = {};
@@ -390,6 +491,6 @@ export function upsertEdit(
   const others = edits.filter((e) => e.id !== old?.id);
   if (!hasContent({ css: ownCss, text, insert: old?.insert, move, ...slots })) return { edits: others, editId: undefined };
   const id = old?.id ?? newEditId();
-  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), updatedAt: Date.now() };
+  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), updatedAt: Date.now(), ...(opts.by ? { by: opts.by } : {}) };
   return { edits: old ? edits.map((e) => (e.id === id ? next : e)) : [...edits, next], editId: id };
 }

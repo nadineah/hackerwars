@@ -204,7 +204,9 @@ export type ContentMessage =
   | { type: 'ww:previewEnd' }
   /** Show the snipping overlay; answers with the dragged rectangle, or null if cancelled. */
   | { type: 'ww:snip' }
-  | { type: 'ww:snipCancel' };
+  | { type: 'ww:snipCancel' }
+  /** Which element-edit values this new stylesheet for design `designId` changes on the page (answers EditClaim[]). */
+  | { type: 'ww:editClaims'; designId: string; css: string };
 
 export interface ContrastReviewTarget {
   selector: string;
@@ -290,7 +292,12 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   /** Puts design `id` in a Library folder; an empty name takes it out. */
   | { action: 'setFolder'; id: string; folder: string }
   | { action: 'deleteConversation'; id: string }
+  /** "Go back to this version" on a chat entry (a replaced one comes back as a new version). */
   | { action: 'restore'; conversationId: string; messageId: string }
+  /** Undo (-1) or redo (+1) one version of a chat's design: by the chat, or by its design (from the editor). */
+  | { action: 'stepRevision'; conversationId?: string; designId?: string; dir: -1 | 1 }
+  /** Save or leaving Edit Mode: the hand edits of design `id` since its last version become a version. */
+  | { action: 'saveVersion'; id: string }
   /** Saves the visual-editor edits of design `id`, or creates a design for them (`create`) when none applies here. */
   | { action: 'setEdits'; id?: string; create?: { scope: 'site' | 'page'; path: string }; edits: unknown; expectVersion?: number }
   /** A new, empty theme made by hand (with its own chat); it becomes the one switched on here. */
@@ -299,8 +306,6 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   | { action: 'dropIfEmpty'; id: string }
   /** Stores an image the user chose in the editor (a small data URL); the response carries its token. */
   | { action: 'saveArt'; dataUrl: string; w: number; h: number }
-  /** Back/Forward: applies revision `index` (0-based) of the chat's design and saves it as the design. */
-  | { action: 'navigateRevision'; conversationId: string; index: number }
 );
 
 /** "Ask Claude about this element" (side panel only). */
@@ -346,8 +351,18 @@ export interface ChatMessage {
   screenshotCount?: number;
   /** Number of reference images the user attached (the images themselves are not stored). */
   imageCount?: number;
-  /** Assistant turns: the design as it stood after this reply (enables "restore this version"). */
-  snapshot?: { css: string; ops: DomOp[] };
+  /**
+   * Assistant entries: the design as it stood after this one (enables going back to it). `edits` are the element
+   * edits; versions saved before they were kept have none, and going back to one leaves the edits as they are.
+   */
+  snapshot?: { css: string; ops: DomOp[]; edits?: import('./edits').VisualEdit[] };
+  /**
+   * Not a reply: a version made another way. "edits": hand edits from Edit Mode; "restore": a replaced version brought
+   * back. Both have an empty text and are never sent to the model as messages.
+   */
+  kind?: 'edits' | 'restore';
+  /** What changed: the element edits a hand-edits version or a reply changed ("Heading “Welcome”: color, padding"). */
+  changes?: string[];
   /** A revision that was undone and then replaced by a newer change (kept in the transcript, never applied again). */
   discarded?: boolean;
   usage?: Usage;

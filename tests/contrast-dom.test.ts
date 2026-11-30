@@ -4,6 +4,7 @@ import { clearContrast, getContrastReviewTargets, remeasureContrast, runContrast
 const { window } = new JSDOM(`<!doctype html><body style="background-color:white">
   <div id="faded" style="opacity:.4"><span id="faint" style="color:black">Muted label</span></div>
   <p id="original" style="color:#aaa">Original card</p>
+  <div data-ww-ec style="color:#aaa"><p id="handmade">Coloured by hand</p></div>
   <h1 id="large" style="color:#aaa;font-size:30px">Large title</h1>
   <input id="search" type="search" placeholder="Private search hint" style="background-color:white">
   <div style="background-image:linear-gradient(white, black)">
@@ -37,6 +38,8 @@ function ok(name: string, passed: boolean): void {
 void (async () => {
   const initial = await runContrast({ apply: true });
   ok('the same colours get separate corrections for different contrast targets', !!mark('large') && !!mark('original') && mark('large') !== mark('original'));
+  ok('text coloured by hand (or inside an element coloured by hand) is never checked or corrected', !mark('handmade') && !initial.failures.some((f) => f.selector.includes('handmade')));
+  ok('…and no correction rule can reach it', rules().length > 0 && rules().every((r) => r.cssText.includes(':not([data-ww-ec]')));
   const faint = initial.failures.find((failure) => failure.selector === 'span#faint');
   ok('ancestor opacity turns nominally black text into failing gray text', faint?.ratio === 2.85 && !faint.reached && mark('faint') === null);
   const placeholder = initial.failures.find((failure) => failure.selector === 'input#search::placeholder');

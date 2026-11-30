@@ -1,4 +1,5 @@
-import { ADD_ATTR, EDIT_ATTR, INSERT_TAG, MOVE_ATTR, compileEdits, validateEdits, type VisualEdit } from '../shared/edits';
+import { ADD_ATTR, EDIT_ATTR, HAND_COLOUR_ATTR, INSERT_TAG, MOVE_ATTR, SLOTS, compileEdits, editRules, validateEdits, type Slot, type VisualEdit } from '../shared/edits';
+import { tokensIn } from '../shared/art';
 import { sanitizeCss } from '../shared/validate';
 import type { Design } from '../shared/types';
 import { loadArtFor, withArt } from './art';
@@ -21,15 +22,161 @@ let lastCss = '';
 /** The edits of the designs on this page (lowest layer first). */
 export function setAppliedEdits(designs: Design[]): void {
   applied = designs.map((d) => ({ id: d.id, edits: validateEdits(d.edits) }));
+  // The design Edit Mode is editing shows its working copy, so its saves change nothing on the page: nothing is drawn
+  // again for them (and a live preview in progress is not cleared)
+  // (compared by the edits themselves, not their save time, which not every way of changing a design keeps)
+  const key = JSON.stringify(applied.map((d) => (d.id === working?.designId ? d.id : d)));
+  if (key === appliedKey) return;
+  appliedKey = key;
   render();
+  clearPreview();
 }
+/** What the applied edits were last drawn from (see setAppliedEdits). */
+let appliedKey = '';
+
+/** Working copies on their way (waiting for pictures): until they are drawn, a preview step takes the full way too. */
+let writing = 0;
 
 /** Edit Mode: show this design's working copy (null: back to what is saved). */
 export async function setWorkingEdits(designId: string | null, edits: VisualEdit[] = []): Promise<void> {
   // validated here too (ids go into selectors, declarations into the stylesheet), whoever sent them
   working = designId ? { designId, edits: validateEdits(edits) } : null;
-  if (working) await loadArtFor(JSON.stringify(edits));
-  render();
+  writing++;
+  try {
+    if (working) await loadArtFor(JSON.stringify(edits));
+    render();
+  } finally {
+    writing--;
+  }
+  // after the full stylesheet has the values, so nothing flashes back in between
+  clearPreview(!designId);
+}
+
+// ------------------------------------------------------------------------------------------- live preview
+
+/**
+ * While a slider or colour is dragged, only the edits it changes are sent, many times a second. Rebuilding the whole
+ * stylesheet for each step makes the browser re-read it and check every element on the page again. Instead the
+ * changed edits get their own small sheet, adopted after every other one so it wins over the full stylesheet's
+ * (equally specific) rules for them, and its values are changed in place: the browser only restyles what those rules
+ * match. When the change is kept (or anything else arrives), the full stylesheet is rebuilt once and this is emptied.
+ */
+let previewSheet: CSSStyleSheet | null = null;
+/** The selectors and properties the preview sheet's rules have now (their values change in place). */
+let previewShape = '';
+/** The values last written into the preview sheet, by rule and property, so unchanged ones are not set again. */
+let previewValues = new Map<string, string>();
+
+function clearPreview(drop = false): void {
+  if (previewSheet && previewShape) {
+    previewSheet.replaceSync('');
+    previewShape = '';
+    previewValues = new Map();
+  }
+  if (drop && previewSheet) {
+    const sheet = previewSheet;
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+    previewSheet = null;
+  }
+}
+
+/**
+ * A live preview step: these edits (validated here) changed; the rest of the working copy is as it was. Shown in place
+ * when that is safe, else the full way (the working copy with them in it).
+ */
+export function previewChanged(designId: string, raw: VisualEdit[]): void {
+  if (!working || working.designId !== designId) return; // Edit Mode is not on for this design (any more)
+  const changed = validateEdits(raw);
+  if (!writing && canPreviewInPlace(changed, working.edits) && writePreview(changed)) return;
+  const byId = new Map(changed.map((e) => [e.id, e]));
+  const merged = working.edits.map((e) => byId.get(e.id) ?? e);
+  const have = new Set(working.edits.map((e) => e.id));
+  for (const e of changed) if (!have.has(e.id)) merged.push(e);
+  void setWorkingEdits(designId, merged);
+}
+
+type StyleSet = 'css' | Slot;
+const SETS: StyleSet[] = ['css', ...SLOTS];
+const setOf = (e: VisualEdit, s: StyleSet): Record<string, string> => e[s] ?? {};
+
+/**
+ * The preview sheet can only add or change values of edits that are already on the page: a new edit's elements are
+ * not marked yet, a removed value is still in the full stylesheet, and a new target, text, move or picture changes
+ * more than styles.
+ */
+function canPreviewInPlace(changed: VisualEdit[], current: VisualEdit[]): boolean {
+  const all = currentEdits();
+  const at = new Map(all.map((e, i) => [e.id, i]));
+  const before = new Map(current.map((e) => [e.id, e]));
+  for (const c of changed) {
+    const w = before.get(c.id);
+    if (!w || !at.has(c.id)) return false;
+    if (JSON.stringify(w.target) !== JSON.stringify(c.target) || w.text !== c.text || JSON.stringify(w.insert) !== JSON.stringify(c.insert) || JSON.stringify(w.move) !== JSON.stringify(c.move)) return false;
+    for (const s of SETS) {
+      const now = setOf(c, s);
+      for (const p of Object.keys(setOf(w, s))) if (!(p in now)) return false;
+    }
+    // a text colour set by hand for the first time: its element is marked first (readability corrections leave it)
+    if (setsHandColour(c) && !setsHandColour(w)) return false;
+    if (tokensIn(JSON.stringify(c)).length) return false;
+    if (beatenLater(c, all, at)) return false;
+  }
+  return true;
+}
+
+/**
+ * Another edit on one of the same elements, later in the full stylesheet and just as specific, sets one of the same
+ * properties: today it wins, but the preview sheet (adopted after everything) would beat it.
+ */
+function beatenLater(c: VisualEdit, all: VisualEdit[], at: Map<string, number>): boolean {
+  const i = at.get(c.id)!;
+  for (const el of markedEls.get(c.id) ?? []) {
+    for (const id of marks.get(el) ?? []) {
+      const j = at.get(id);
+      if (j === undefined || j <= i) continue;
+      const o = all[j];
+      if (!!o.target.all !== !!c.target.all) continue;
+      for (const s of SETS) {
+        const theirs = setOf(o, s);
+        if (Object.keys(setOf(c, s)).some((p) => p in theirs)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Writes the changed edits' rules into the preview sheet. False when it cannot (the full way is taken). */
+function writePreview(changed: VisualEdit[]): boolean {
+  if (typeof CSSStyleSheet === 'undefined' || !('adoptedStyleSheets' in document)) return false;
+  const { rules, fonts } = editRules(changed);
+  if (fonts.size) return false; // a web font is loaded by the full stylesheet's @import
+  const sheet = (previewSheet ??= new CSSStyleSheet());
+  const sheets = document.adoptedStyleSheets;
+  if (sheets[sheets.length - 1] !== sheet) document.adoptedStyleSheets = [...sheets.filter((s) => s !== sheet), sheet];
+  // Selectors come from validated edit ids and fixed parts; values were cleaned by validateEdits, and setProperty
+  // cannot reach outside its one declaration.
+  const shape = rules.map((r) => `${r.selector}{${r.decls.map(([p]) => p).join(';')}}`).join('\n');
+  if (shape !== previewShape) {
+    sheet.replaceSync(rules.map((r) => `${r.selector}{}`).join('\n'));
+    previewValues = new Map();
+    if (sheet.cssRules.length !== rules.length) {
+      // a selector this browser does not take: the rules would not line up
+      sheet.replaceSync('');
+      previewShape = '';
+      return false;
+    }
+    previewShape = shape;
+  }
+  rules.forEach((r, i) => {
+    const style = (sheet.cssRules[i] as CSSStyleRule).style;
+    for (const [p, v] of r.decls) {
+      const key = `${i}|${p}`;
+      if (previewValues.get(key) === v) continue;
+      style.setProperty(p, v, 'important');
+      previewValues.set(key, v);
+    }
+  });
+  return true;
 }
 
 export function currentEdits(): VisualEdit[] {
@@ -203,6 +350,25 @@ export const moveGaveUp = (id: string): boolean => !!moved.get(id)?.gaveUp;
 /** Where an edit's moved element came from in this page view (null: it has not been moved). */
 export const movedHome = (id: string): Moved['home'] | null => moved.get(id)?.home ?? null;
 
+/** A text colour set by hand (not by Claude): readability corrections are only for Claude's changes. */
+const setsHandColour = (e: VisualEdit) => e.by !== 'claude' && ('color' in e.css || '-webkit-text-fill-color' in e.css);
+
+/**
+ * Marks the elements whose text colour was set by hand, so the readability layer leaves them (and the text inside
+ * them) alone: in its CSS at once, and in its checks.
+ */
+function markHandColour(edits: VisualEdit[]): void {
+  const want = new Set(edits.filter(setsHandColour).flatMap((e) => markedEls.get(e.id) ?? []));
+  document.querySelectorAll(`[${HAND_COLOUR_ATTR}]`).forEach((el) => {
+    if (!want.has(el)) el.removeAttribute(HAND_COLOUR_ATTR);
+  });
+  for (const el of want) if (!el.hasAttribute(HAND_COLOUR_ATTR)) el.setAttribute(HAND_COLOUR_ATTR, '');
+}
+
+/** The edit ids each marked element carries, and the elements each edit marked, as of the last render. */
+let marks = new Map<Element, string[]>();
+let markedEls = new Map<string, Element[]>();
+
 /** Puts the marks, the stylesheet and the text where they belong now. Cheap when nothing changed. */
 export function render(): void {
   const edits = currentEdits();
@@ -223,6 +389,15 @@ export function render(): void {
     }
     if (e.text !== undefined && els.length === 1 && !e.insert) textFor.set(e.id, els[0]);
   }
+  marks = want;
+  markedEls = new Map();
+  want.forEach((ids, el) => {
+    for (const id of ids) {
+      const els = markedEls.get(id);
+      if (els) els.push(el);
+      else markedEls.set(id, [el]);
+    }
+  });
   for (const id of found.keys()) if (!live.has(id)) found.delete(id);
   document.querySelectorAll(`[${EDIT_ATTR}]`).forEach((el) => {
     if (!want.has(el)) el.removeAttribute(EDIT_ATTR);
@@ -231,6 +406,7 @@ export function render(): void {
     const v = ids.join(' ');
     if (el.getAttribute(EDIT_ATTR) !== v) el.setAttribute(EDIT_ATTR, v);
   });
+  markHandColour(edits);
 
   // Text: the characters of the one text node are changed in place. If the SITE changes that text afterwards (a live
   // price, a status), the site wins: the edit stops being forced on that node, and its new text becomes the original.
@@ -288,9 +464,31 @@ export function render(): void {
   if (!st.isConnected || st.nextElementSibling) document.documentElement.append(st);
 }
 
+/** The element edits of one applied design (its working copy while Edit Mode edits it). */
+export function editsOfDesign(id: string): VisualEdit[] {
+  if (working?.designId === id) return working.edits;
+  return applied.find((d) => d.id === id)?.edits ?? [];
+}
+
+/** The elements an edit marked at the last render. */
+export const elementsOfEdit = (id: string): Element[] => markedEls.get(id) ?? [];
+
+/** Runs `read` with the element edits switched off, and returns what it read (it runs at once: nothing is drawn). */
+export function withoutEdits<T>(read: () => T): T {
+  const sheets = [(document.getElementById(STYLE_ID) as HTMLStyleElement | null)?.sheet, previewSheet].filter((s): s is CSSStyleSheet => !!s);
+  for (const s of sheets) s.disabled = true;
+  try {
+    return read();
+  } finally {
+    for (const s of sheets) s.disabled = false;
+  }
+}
+
 export function clearEditLayer(): void {
   applied = [];
+  appliedKey = '';
   render();
+  clearPreview(true);
 }
 
 export const hasEdits = (): boolean => currentEdits().length > 0;

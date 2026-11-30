@@ -1,4 +1,5 @@
 import type { Design, DesignScope, DomOp, ImageAttachment, Provider, Usage } from '../shared/types';
+import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
@@ -494,7 +495,7 @@ export interface GenerateInput {
   /** Earlier turns of this conversation (plain text), oldest first. */
   history: HistoryTurn[];
   /** The design being refined, if any. */
-  base?: Pick<Design, 'name' | 'css' | 'ops'>;
+  base?: Pick<Design, 'name' | 'css' | 'ops' | 'edits'>;
   /** Images attached to this message only (reference uploads and/or a page screenshot). */
   images?: ImageAttachment[];
   /** Aborts the in-flight request (the Stop button). */
@@ -606,9 +607,11 @@ function buildRequest(input: GenerateInput): { messages: Msg[]; assets: Assets }
   };
 
   const assets = new Assets();
+  // the element edits go last in its CSS, where they also are on the page (on top of everything)
+  const elementEdits = editsAsCss(input.base?.edits);
   const text = [
     input.base
-      ? `<current_design name="${neutralize(input.base.name)}">\nCSS:\n${neutralize(tokenizeCss(input.base.css, assets))}\n\nOps: ${neutralize(JSON.stringify(tokenizeOps(input.base.ops, assets)))}\n</current_design>`
+      ? `<current_design name="${neutralize(input.base.name)}">\nCSS:\n${neutralize(tokenizeCss(input.base.css, assets))}${elementEdits ? `\n\n${neutralize(tokenizeCss(elementEdits, assets))}` : ''}\n\nOps: ${neutralize(JSON.stringify(tokenizeOps(input.base.ops, assets)))}\n</current_design>`
       : '',
     input.baseNote ? `<design_origin>${neutralize(input.baseNote)}</design_origin>` : '',
     input.designState ? `<design_history>\n${neutralize(input.designState)}\n</design_history>` : '',

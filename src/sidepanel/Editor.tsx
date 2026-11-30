@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
-import { GOOGLE_FONTS, SLOTS, parseDeclarations, upsertEdit, validateEdits, type EditBase, type Slot, type VisualEdit, type InsertKind, type InsertPosition } from '../shared/edits';
+import { GOOGLE_FONTS, SLOTS, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type Slot, type VisualEdit, type InsertKind, type InsertPosition } from '../shared/edits';
 import type { EditState, ElementView, FromPage, MoveMode, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import { ICON_GROUPS, ICON_SET, canFill, iconInMask, iconMatches, iconUrl } from '../shared/iconSet';
 import { GRADIENT_DIRECTIONS, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, type Gradient, type GradientUse } from '../shared/gradient';
 import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost } from '../shared/storage';
-import type { AddElementResponse, AiChange, AiContextKind, Design, EditElementResponse, MutateMessage } from '../shared/types';
+import type { AddElementResponse, AiChange, AiContextKind, Conversation, Design, EditElementResponse, MutateMessage } from '../shared/types';
+import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
 import { ChevronIcon, EyeIcon, EyeOffIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
 
 /**
@@ -36,8 +37,9 @@ interface Target {
 }
 
 const ask = async <T,>(m: unknown): Promise<T> => chrome.runtime.sendMessage(m) as Promise<T>;
-async function mutate(host: string, m: Record<string, unknown>): Promise<{ designId?: string; token?: string; version?: number; conflict?: unknown; name?: string }> {
-  const res = await ask<{ ok: boolean; error?: string; designId?: string; token?: string; version?: number; conflict?: unknown; name?: string }>({ type: 'ww:mutate', host, ...m } as MutateMessage);
+type MutateResult = { designId?: string; token?: string; version?: number; conflict?: unknown; name?: string; edits?: unknown; editsVersion?: number };
+async function mutate(host: string, m: Record<string, unknown>): Promise<MutateResult> {
+  const res = await ask<{ ok: boolean; error?: string } & MutateResult>({ type: 'ww:mutate', host, ...m } as MutateMessage);
   if (!res?.ok) throw new Error(res?.error ?? 'Could not save the change.');
   return res;
 }
@@ -85,6 +87,15 @@ const SHADOWS: [string, string][] = [
 /** Where the pinned top bar ends (the panel's content scrolls under it). */
 const pinnedBottom = () => document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
 /** Scrolls the panel so an element starts just below the pinned top bar (scrollIntoView would put it under the bar). */
+/** "just now", "5 min ago", "3 h ago", else the date. */
+function ago(t: number): string {
+  const min = Math.round((Date.now() - t) / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 24 * 60) return `${Math.round(min / 60)} h ago`;
+  return new Date(t).toLocaleDateString();
+}
+
 function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): void {
   window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - pinnedBottom() - 8, behavior });
 }
@@ -92,8 +103,9 @@ function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): voi
 /**
  * pinTo: the panel's pinned top bar; the editor's header and the selection's bar are shown there, so they never scroll away.
  * fileId: the design the panel's File is on (the chat's too): edits go there. onTarget: the design edits are saved on.
+ * chat: that design's chat, whose versions undo and redo go on through when this session has no steps left.
  */
-export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarget, allSitesFile }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; allSitesFile?: string }) {
+export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarget, allSitesFile, chat }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; allSitesFile?: string; chat?: Conversation }) {
   const fileRef = useRef(fileId);
   fileRef.current = fileId;
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -127,13 +139,48 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const treeRef = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
 
-  const send = useCallback((m: ToPage) => {
+  const post = useCallback((m: ToPage) => {
     try {
       portRef.current?.postMessage(m);
     } catch {
       /* the page went away */
     }
   }, []);
+  // ---- live previews (a slider or colour being dragged): at most one step per frame, and only what it changes
+  /** The step waiting for the next frame; a newer one replaces it. */
+  const pendingPreview = useRef<ToPage | null>(null);
+  const previewFrame = useRef(0);
+  /** The ids new edits keep during one drag (see previewDelta). */
+  const previewIds = useRef(new Map<string, string>());
+  const dropPreview = useCallback(() => {
+    cancelAnimationFrame(previewFrame.current);
+    previewFrame.current = 0;
+    pendingPreview.current = null;
+  }, []);
+  const flushPreview = useCallback(() => {
+    const m = pendingPreview.current;
+    dropPreview();
+    if (m) post(m);
+  }, [dropPreview, post]);
+  const send = useCallback(
+    (m: ToPage) => {
+      if (m.t === 'setEdits') {
+        // the kept list replaces whatever was being previewed
+        dropPreview();
+        previewIds.current.clear();
+      } else flushPreview(); // anything else comes after the step made before it
+      post(m);
+    },
+    [dropPreview, flushPreview, post],
+  );
+  const sendPreview = useCallback(
+    (next: VisualEdit[]) => {
+      const step = previewDelta(editsRef.current, next, previewIds.current);
+      pendingPreview.current = step.changed ? { t: 'previewChanged', edits: step.changed } : { t: 'preview', edits: step.edits };
+      if (!previewFrame.current) previewFrame.current = requestAnimationFrame(flushPreview);
+    },
+    [flushPreview],
+  );
 
   // ---- saving: one chain, so a design is created at most once and saves land in order
   const saveChain = useRef<Promise<void>>(Promise.resolve());
@@ -193,6 +240,13 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       queueSave();
     }, 300);
   }, [queueSave]);
+  /** Save and leaving Edit Mode: once saved, the hand edits since the design's last version become a version. */
+  const keepAsVersion = () => {
+    void saveChain.current.then(() => {
+      const t = targetRef.current;
+      if (lastSaveOk.current && t?.designId) return mutate(t.bucket, { action: 'saveVersion', id: t.designId }).catch(() => undefined);
+    });
+  };
   const flushSave = () => {
     if (saveTimer.current === undefined) return;
     window.clearTimeout(saveTimer.current);
@@ -249,6 +303,53 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     });
   }, [save, send]);
 
+  // ---- versions (docs/spec-version-history.md): when this session has no steps left, undo and redo go on through the
+  // design's versions, exactly like the chat's buttons
+  const versions = chat ? revisionsOf(chat) : [];
+  const at = chat ? activeIndex(chat) : -1;
+  /** Hand edits since the applied version (undo saves them as a version first, and takes them back). */
+  const handPending = !!chat && editsSinceVersion(chat, edits);
+  const versionBack = !!chat && !!target?.designId && (at > 0 || handPending);
+  const versionForward = !!chat && !!target?.designId && !handPending && at >= 0 && at < versions.length - 1;
+  const whatVersion = (m: (typeof versions)[number]) => (m.kind === 'edits' ? 'hand edits' : m.kind === 'restore' ? 'a version brought back' : `Claude’s change: “${requestOf(chat!, m).slice(0, 60)}”`);
+  const undoTitle = past.length ? `Undo: ${past[past.length - 1].label}` : !versionBack ? 'Nothing to undo' : handPending ? `Undo your hand edits (back to ${versionName(chat!, at)})` : `Undo ${whatVersion(versions[at])} (v${versionNumber(chat!, at)})`;
+  const redoTitle = future.length ? `Redo: ${future[future.length - 1].label}` : versionForward ? `Redo ${whatVersion(versions[at + 1])} (v${versionNumber(chat!, at + 1)})` : 'Nothing to redo';
+  /** What undo and redo can do now, for callers that outlive a render (the page's Ctrl+Z, kept since the start). */
+  const steps = useRef({ past: 0, future: 0, back: false, forward: false });
+  steps.current = { past: past.length, future: future.length, back: versionBack, forward: versionForward };
+  const stepVersion = useCallback(
+    async (dir: -1 | 1) => {
+      const t = targetRef.current;
+      if (!t?.designId) return;
+      // the latest hand edits are saved first, so the background saves them as a version before moving away
+      flushSave();
+      await saveChain.current;
+      try {
+        const r = await mutate(t.bucket, { action: 'stepRevision', designId: t.designId, dir });
+        if (!r.edits) return;
+        const next = validateEdits(r.edits);
+        editsRef.current = next;
+        setEdits(next);
+        setPast([]);
+        setFuture([]);
+        targetRef.current = { ...t, version: r.editsVersion ?? t.version };
+        setTarget(targetRef.current);
+        send({ t: 'setEdits', edits: next });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [send], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const undoAny = useCallback(() => {
+    if (steps.current.past) undo();
+    else if (steps.current.back) void stepVersion(-1);
+  }, [undo, stepVersion]);
+  const redoAny = useCallback(() => {
+    if (steps.current.future) redo();
+    else if (steps.current.forward) void stepVersion(1);
+  }, [redo, stepVersion]);
+
   // ---- tree
   const fetchChildren = useCallback(
     (id: string, want: { start?: number; end?: number; reveal?: string } = {}) => send({ t: 'children', id, ...rangesRef.current[id], ...want }),
@@ -300,6 +401,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       setTarget(picked.target);
       editsRef.current = picked.edits;
       setEdits(picked.edits);
+      // a step still waiting was for the page before
+      dropPreview();
+      previewIds.current.clear();
       let port: chrome.runtime.Port;
       try {
         port = chrome.tabs.connect(tabId, { name: 'ww-editor' });
@@ -368,10 +472,10 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             apply(m.edits, m.label, true);
             return;
           case 'undo':
-            undo();
+            undoAny();
             return;
           case 'redo':
-            redo();
+            redoAny();
             return;
           case 'notice':
             setError(m.text);
@@ -387,7 +491,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     return () => {
       cancelled = true;
       closing.current = true;
+      dropPreview();
       flushSave();
+      keepAsVersion(); // leaving Edit Mode: the hand edits since the last version become one
       try {
         portRef.current?.postMessage({ t: 'stop' } satisfies ToPage);
         portRef.current?.disconnect();
@@ -431,22 +537,25 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
+        if (e.shiftKey) redoAny();
+        else undoAny();
       } else if (e.key === 'Escape' && info) send({ t: 'clear' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo, info, send]);
+  }, [undoAny, redoAny, info, send]);
 
   // ---- changes to the selected element
   const alsoSelected = useMemo(() => new Set(info?.multi?.ids ?? []), [info]);
   const base = useMemo(() => (info ? { editId: info.editId, target: info.target, label: info.label, origin: info.origin } : null), [info]);
   /** What a change is written to: every selected element (or the one group edit of Select similar), else the one. */
   const targets = useMemo(() => (info?.multi ? info.multi.bases : base ? [base] : []), [info, base]);
-  const applyAll = (patch: Record<string, string | null>, opts: ChangeOpts = {}) => {
+  const applyAll = (patch: Record<string, string | null>, opts: ChangeOpts = {}, preview = false) => {
     let next = editsRef.current;
     for (const b of targets) next = upsertEdit(next, b, patch, info?.multi ? { slot: opts.slot } : opts).edits;
+    // "All like this": what the group's change replaces is settled, so it reaches exactly the elements it includes
+    const scope = info?.multi?.group ? info.multi.scope : undefined;
+    if (scope) next = settleGroupChange(next, editsRef.current.find((e) => e.id === targets[0]?.editId), patch, opts.slot, scope, { preview });
     return next;
   };
   const change: Change = (patch, label, opts = {}) => {
@@ -455,7 +564,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   };
   const preview: Preview = (patch, slot) => {
     if (!targets.length) return;
-    send({ t: 'preview', edits: applyAll(patch, { slot }) });
+    sendPreview(applyAll(patch, { slot }, true));
   };
   /** A change to a part (the icon, the hover overlay): its own edit, possibly in several style sets at once. */
   const partEdits = (part: PartInfo, sets: PartPatch[]) => {
@@ -500,11 +609,15 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           for (const k of Object.keys(info.editCss)) if (!(k in c.css)) patch[k] = null;
           Object.assign(patch, c.css);
         }
+        const before = next;
         selBases = selBases.map((b) => {
           const r = upsertEdit(next, b, patch, slot ? { slot } : {});
           next = r.edits;
           return { ...b, editId: r.editId };
         });
+        // "All like this": the same rule as a change made by hand (the latest change wins for what it includes)
+        const scope = info?.multi?.group ? info.multi.scope : undefined;
+        if (scope) next = settleGroupChange(next, before.find((e) => e.id === targets[0]?.editId), patch, slot, scope);
       } else {
         const b = bases[c.target];
         if (!b) continue;
@@ -515,7 +628,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     }
     if (next !== editsRef.current) apply(next, label);
   };
-  const previewPart: PreviewPart = (part, sets) => send({ t: 'preview', edits: partEdits(part, sets) });
+  const previewPart: PreviewPart = (part, sets) => sendPreview(partEdits(part, sets));
   const val = (prop: string) => info?.editCss[prop] ?? info?.computed[prop] ?? '';
   /** Which option cards are open (remembered for this browser): Appearance by default, the others closed. */
   const [cards, setCards] = useState<Record<string, boolean>>(readCards);
@@ -696,6 +809,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     saveTimer.current = undefined;
     if (!targetRef.current?.designId && !editsRef.current.length) return flash('Nothing to save yet');
     queueSave();
+    keepAsVersion();
     void saveChain.current.then(() => {
       if (!lastSaveOk.current) return;
       flash('Saved');
@@ -719,10 +833,10 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           </span>
         </div>
         <div className="ed-actions">
-          <button className="icon-btn" onClick={undo} disabled={!past.length} aria-label={past.length ? `Undo ${past[past.length - 1].label}` : 'Undo'} title={past.length ? `Undo: ${past[past.length - 1].label}` : 'Undo'}>
+          <button className="icon-btn" onClick={undoAny} disabled={!past.length && !versionBack} aria-label={undoTitle} title={undoTitle}>
             <UndoIcon size={19} />
           </button>
-          <button className="icon-btn" onClick={redo} disabled={!future.length} aria-label="Redo" title={future.length ? `Redo: ${future[future.length - 1].label}` : 'Redo'}>
+          <button className="icon-btn" onClick={redoAny} disabled={!future.length && !versionForward} aria-label={redoTitle} title={redoTitle}>
             <RedoIcon size={19} />
           </button>
           <button className="ghost small-btn" onClick={resetAll} disabled={!edits.length} title="Remove every manual edit (the design itself stays)">
@@ -768,13 +882,14 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
               {info.origin === 'webloom' ? 'Whimsy Web' : 'Website'}
             </span>
             <strong className="ed-sel-name">{info.label}</strong>
-            {info.multi && <span className="ed-sel-count">{info.multi.group ? `all ${info.multi.count}` : `+ ${info.multi.count - 1} more`}</span>}
+            {info.multi && <span className="ed-sel-count">{info.multi.group ? `all ${info.multi.count}${info.multi.left ? ` · ${info.multi.left} left out` : ''}` : `+ ${info.multi.count - 1} more`}</span>}
             {!info.multi && (
               <span className="hint">
                 {info.box.w}×{info.box.h}
               </span>
             )}
           </div>
+          {info.claudeAt && <div className="hint ed-by">Changed by Claude · {ago(info.claudeAt)}</div>}
           <div className="ed-selbar-actions">
             {info.multi?.group || (info.similar && !info.multi) ? (
               <button
@@ -882,7 +997,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
 
       {info ? (
         <div className="ed-panel" ref={optionsRef}>
-          {info.multi && <p className="hint ed-multi-note">{info.multi.group ? `Changes below go to all ${info.multi.count} like this, also ones that load later.` : `Changes below go to each of the ${info.multi.count} selected.`}</p>}
+          {info.multi && <p className="hint ed-multi-note">{info.multi.group ? `Changes below go to all ${info.multi.count} like this, also ones that load later${info.multi.left ? `; the ${info.multi.left} left out stay as they are` : ''}. Shift-click one to leave it out or take it back.` : `Changes below go to each of the ${info.multi.count} selected.`}</p>}
           <Card id="appearance" title="Appearance" hint={look !== 'normal' ? (look === 'hover' ? 'Hover look' : 'Focus look') : undefined} open={cardOpen('appearance')} onToggle={toggleCard}>
             {info.states.length > 0 && (
               <div className="ed-looks">
@@ -989,7 +1104,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               <span className="ed-label">{n.label}</span>
               {n.detail && <span className="ed-detail">{n.detail}</span>}
               {n.layout && <span className="ed-layout">layout</span>}
-              {n.edited && <span className="ed-dot" title="Edited by you" />}
+              {n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Claude" aria-label="(edited by Claude)">✦</span> : <span className="ed-dot" title="Edited by you" />)}
               {n.bg?.text ? (
                 // text: an "A" in its text colour, on its background colour if it has one
                 <span className={!n.bg.color ? 'ed-swatch text clear' : seeThrough(n.bg.color) ? 'ed-swatch text alpha' : 'ed-swatch text'} style={{ color: n.bg.text, ...(n.bg.color ? (seeThrough(n.bg.color) ? { '--c': markerColor(n.bg.color) } : { background: n.bg.color }) : {}) } as React.CSSProperties} title={`Text colour ${n.bg.text}${n.bg.color ? ` on ${n.bg.color}` : ''}`} aria-hidden="true">
@@ -1057,7 +1172,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
   const typography = (textish || k === 'field') && !deco && (
     <Group title="Typography">
       <Row label="Font">
-        <select value={matchFont(val('font-family'))} onChange={(e) => change({ 'font-family': e.target.value === '' ? null : e.target.value }, 'Font')}>
+        <select aria-label="Font" value={matchFont(val('font-family'))} onChange={(e) => change({ 'font-family': e.target.value === '' ? null : e.target.value }, 'Font')}>
           <option value="">As the theme has it</option>
           <optgroup label="Google Fonts">
             {GOOGLE_FONTS.map((f) => (
@@ -1075,7 +1190,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
       </Row>
       <NumRow label="Size" unit="px" prop="font-size" val={val} change={change} min={6} max={160} />
       <Row label="Weight">
-        <select value={String(Math.round(Number(val('font-weight')) / 100) * 100 || 400)} onChange={(e) => change({ 'font-weight': e.target.value }, 'Weight')}>
+        <select aria-label="Weight" value={String(Math.round(Number(val('font-weight')) / 100) * 100 || 400)} onChange={(e) => change({ 'font-weight': e.target.value }, 'Weight')}>
           {[300, 400, 500, 600, 700, 800, 900].map((w) => (
             <option key={w} value={w}>
               {w}
@@ -1095,12 +1210,12 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
             <input type="checkbox" checked={val('font-style') === 'italic'} onChange={(e) => change({ 'font-style': e.target.checked ? 'italic' : 'normal' }, 'Italic')} />
             <span>Italic</span>
           </label>
-          <select value={val('text-decoration-line') || 'none'} onChange={(e) => change({ 'text-decoration': e.target.value }, 'Decoration')}>
+          <select aria-label="Text decoration" value={val('text-decoration-line') || 'none'} onChange={(e) => change({ 'text-decoration': e.target.value }, 'Decoration')}>
             <option value="none">No line</option>
             <option value="underline">Underline</option>
             <option value="line-through">Strike through</option>
           </select>
-          <select value={val('text-transform') || 'none'} onChange={(e) => change({ 'text-transform': e.target.value }, 'Case')}>
+          <select aria-label="Text case" value={val('text-transform') || 'none'} onChange={(e) => change({ 'text-transform': e.target.value }, 'Case')}>
             <option value="none">Aa</option>
             <option value="uppercase">AA</option>
             <option value="lowercase">aa</option>
@@ -1148,7 +1263,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
         </Row>
         {borderGrad && <GradientEditor g={borderGrad} label="Border" note="A gradient border has square corners." onPreview={(n) => preview(gradientPatch('border', n))} onChange={(n, what) => change(gradientPatch('border', n), `Border gradient ${what}`)} />}
         <Row label="Shadow">
-          <select value={SHADOWS.find(([v]) => v === info.editCss['box-shadow'])?.[0] ?? ''} onChange={(e) => change({ 'box-shadow': e.target.value || null }, 'Shadow')}>
+          <select aria-label="Shadow" value={SHADOWS.find(([v]) => v === info.editCss['box-shadow'])?.[0] ?? ''} onChange={(e) => change({ 'box-shadow': e.target.value || null }, 'Shadow')}>
             <option value="">As the theme has it</option>
             {SHADOWS.map(([v, l]) => (
               <option key={v} value={v}>
@@ -1181,7 +1296,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
           {k === 'image' && (
             <>
               <Row label="Fit">
-                <select value={val('object-fit') || 'fill'} onChange={(e) => change({ 'object-fit': e.target.value }, 'Fit')}>
+                <select aria-label="Fit" value={val('object-fit') || 'fill'} onChange={(e) => change({ 'object-fit': e.target.value }, 'Fit')}>
                   <option value="cover">Fill and crop</option>
                   <option value="contain">Show it all</option>
                   <option value="fill">Stretch</option>
@@ -1190,7 +1305,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
                 </select>
               </Row>
               <Row label="Focus">
-                <select value={val('object-position')} onChange={(e) => change({ 'object-position': e.target.value }, 'Crop focus')}>
+                <select aria-label="Crop focus" value={val('object-position')} onChange={(e) => change({ 'object-position': e.target.value }, 'Crop focus')}>
                   {['50% 50%', '50% 0%', '50% 100%', '0% 50%', '100% 50%'].map((v, i) => (
                     <option key={v} value={v}>
                       {['Centre', 'Top', 'Bottom', 'Left', 'Right'][i]}
@@ -1218,7 +1333,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
       {container && !deco && k !== 'video' && k !== 'field' && (
         <Group title="Layout">
           <Row label="Display">
-            <select value={val('display')} onChange={(e) => change({ display: e.target.value }, 'Display')}>
+            <select aria-label="Display" value={val('display')} onChange={(e) => change({ display: e.target.value }, 'Display')}>
               {['block', 'flex', 'grid', 'inline-block', 'inline-flex', 'inline'].map((d) => (
                 <option key={d} value={d}>
                   {d}
@@ -1235,7 +1350,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
                 <Seg value={val('flex-wrap')} options={['nowrap', 'wrap']} onPick={(v) => change({ 'flex-wrap': v }, 'Wrap')} />
               </Row>
               <Row label="Justify">
-                <select value={val('justify-content')} onChange={(e) => change({ 'justify-content': e.target.value }, 'Justify')}>
+                <select aria-label="Justify" value={val('justify-content')} onChange={(e) => change({ 'justify-content': e.target.value }, 'Justify')}>
                   {['normal', 'flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly'].map((v) => (
                     <option key={v} value={v}>
                       {v}
@@ -1244,7 +1359,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
                 </select>
               </Row>
               <Row label="Align">
-                <select value={val('align-items')} onChange={(e) => change({ 'align-items': e.target.value }, 'Align')}>
+                <select aria-label="Align" value={val('align-items')} onChange={(e) => change({ 'align-items': e.target.value }, 'Align')}>
                   {['normal', 'stretch', 'flex-start', 'center', 'flex-end', 'baseline'].map((v) => (
                     <option key={v} value={v}>
                       {v}
@@ -1256,7 +1371,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
           )}
           {/grid/.test(val('display')) && (
             <Row label="Columns">
-              <select value={/^repeat\((\d)/.exec(info.editCss['grid-template-columns'] ?? '')?.[1] ?? ''} onChange={(e) => change({ 'grid-template-columns': e.target.value ? `repeat(${e.target.value}, minmax(0, 1fr))` : null }, 'Columns')}>
+              <select aria-label="Columns" value={/^repeat\((\d)/.exec(info.editCss['grid-template-columns'] ?? '')?.[1] ?? ''} onChange={(e) => change({ 'grid-template-columns': e.target.value ? `repeat(${e.target.value}, minmax(0, 1fr))` : null }, 'Columns')}>
                 <option value="">As the site has it</option>
                 {[1, 2, 3, 4, 5, 6].map((n) => (
                   <option key={n} value={n}>
@@ -1268,7 +1383,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
           )}
           {/flex|grid/.test(val('display')) && <NumRow label="Gap" unit="px" prop="gap" val={(p) => (val(p) === 'normal' ? '0' : val(p))} change={change} min={0} max={200} />}
           <Row label="Overflow">
-            <select value={val('overflow')} onChange={(e) => change({ overflow: e.target.value }, 'Overflow')}>
+            <select aria-label="Overflow" value={val('overflow')} onChange={(e) => change({ overflow: e.target.value }, 'Overflow')}>
               {['visible', 'hidden', 'auto', 'clip'].map((v) => (
                 <option key={v} value={v}>
                   {v}
@@ -1311,7 +1426,7 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
         )}
         {(k === 'link' || k === 'text' || k === 'heading' || k === 'button') && (
           <Row label="Underline">
-            <select value={mine['text-decoration-line'] ?? ''} onChange={(e) => ch({ 'text-decoration-line': e.target.value || null }, 'Underline')}>
+            <select aria-label="Underline" value={mine['text-decoration-line'] ?? ''} onChange={(e) => ch({ 'text-decoration-line': e.target.value || null }, 'Underline')}>
               <option value="">As normal</option>
               <option value="underline">Underline</option>
               <option value="none">No underline</option>
@@ -1319,7 +1434,7 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
           </Row>
         )}
         <Row label="Shadow">
-          <select value={SHADOWS.find(([v]) => v === mine['box-shadow'])?.[0] ?? ''} onChange={(e) => ch({ 'box-shadow': e.target.value || null }, 'Shadow')}>
+          <select aria-label="Shadow" value={SHADOWS.find(([v]) => v === mine['box-shadow'])?.[0] ?? ''} onChange={(e) => ch({ 'box-shadow': e.target.value || null }, 'Shadow')}>
             <option value="">As normal</option>
             {SHADOWS.map(([v, l]) => (
               <option key={v} value={v}>
@@ -1704,7 +1819,7 @@ function ListBullets({ info, val, change, preview }: { info: SelectionInfo; val:
   return (
     <Group title="Bullets">
       <Row label="Style">
-        <select value={symbol ? 'symbol' : BULLETS.some(([v]) => v === now) ? now : ''} onChange={(e) => (e.target.value === 'symbol' ? setSymbol(sym || '★') : change({ 'list-style-type': e.target.value || null }, 'Bullet style'))}>
+        <select aria-label="Bullet style" value={symbol ? 'symbol' : BULLETS.some(([v]) => v === now) ? now : ''} onChange={(e) => (e.target.value === 'symbol' ? setSymbol(sym || '★') : change({ 'list-style-type': e.target.value || null }, 'Bullet style'))}>
           {!BULLETS.some(([v]) => v === now) && !symbol && <option value="">As the site has it</option>}
           {BULLETS.map(([v, l]) => (
             <option key={v} value={v}>
@@ -1731,7 +1846,7 @@ function ImageLook({ val, change }: { val: (p: string) => string; change: Change
   return (
     <Group title="Look">
       <Row label="Filter">
-        <select value={FILTERS.some(([v]) => v === now) ? now : ''} onChange={(e) => change({ filter: e.target.value || null }, 'Picture look')}>
+        <select aria-label="Picture look" value={FILTERS.some(([v]) => v === now) ? now : ''} onChange={(e) => change({ filter: e.target.value || null }, 'Picture look')}>
           {FILTERS.map(([v, l]) => (
             <option key={v} value={v}>
               {l}
@@ -1821,7 +1936,7 @@ function MoveGroup({ info, val, change, send }: { info: SelectionInfo; val: (p: 
       )}
       {m.canLayout && (
         <Row label="Sits">
-          <select value={sits} onChange={(e) => pickSits(e.target.value)}>
+          <select aria-label="Sits" value={sits} onChange={(e) => pickSits(e.target.value)}>
             <option value="">As the site has it</option>
             <option value="line">On its own line</option>
             <option value="inline">In line with its neighbours</option>
@@ -1939,10 +2054,10 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="ed-field">
+    <div className="ed-field" role="group" aria-label={label}>
       <span className="ed-field-label">{label}</span>
       {children}
-    </label>
+    </div>
   );
 }
 function NumRow({ label, prop, val, change, unit = '', min, max, step = 1, unitless }: { label: string; prop: string; val: (p: string) => string; change: Change; unit?: string; min: number; max: number; step?: number; unitless?: boolean }) {
@@ -1958,7 +2073,7 @@ function NumRow({ label, prop, val, change, unit = '', min, max, step = 1, unitl
   return (
     <Row label={label}>
       <span className="ed-inline">
-        <input className="ed-num" type="number" min={min} max={max} step={step} value={draft} placeholder="auto"onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+        <input className="ed-num" type="number" aria-label={label} min={min} max={max} step={step} value={draft} placeholder="auto" onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
         {unit && <span className="hint">{unit}</span>}
       </span>
     </Row>
@@ -2223,7 +2338,7 @@ function AddElement({ host, info, send, setError }: { host: string; info: Select
     <div className="ed-options">
       {!page && (
         <Row label="Where">
-          <select value={position} onChange={(e) => setPosition(e.target.value as InsertPosition)}>
+          <select aria-label="Where" value={position} onChange={(e) => setPosition(e.target.value as InsertPosition)}>
             <option value="after">After this</option>
             <option value="before">Before this</option>
             <option value="inside">Inside this, at the end</option>
@@ -2315,7 +2430,7 @@ function BackgroundImage({ host, info, change, setError }: { host: string; info:
       {mine && (
         <>
           <Row label="Fit">
-            <select value={fit} onChange={(e) => change(BG_FITS.find(([k]) => k === e.target.value)![2], 'Background fit')}>
+            <select aria-label="Background fit" value={fit} onChange={(e) => change(BG_FITS.find(([k]) => k === e.target.value)![2], 'Background fit')}>
               {BG_FITS.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
@@ -2324,7 +2439,7 @@ function BackgroundImage({ host, info, change, setError }: { host: string; info:
             </select>
           </Row>
           <Row label="Position">
-            <select value={pos} onChange={(e) => change({ 'background-position': e.target.value }, 'Background position')}>
+            <select aria-label="Background position" value={pos} onChange={(e) => change({ 'background-position': e.target.value }, 'Background position')}>
               {BG_POSITIONS.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}

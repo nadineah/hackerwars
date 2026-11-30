@@ -1,8 +1,11 @@
 import { isStableToken } from './identity';
 import { mediaRepairExclusion } from './media';
 import { toHex, type Rgba } from '../shared/contrast';
+import { HAND_COLOUR_ATTR } from '../shared/edits';
 
 export const INDIVIDUAL_CONTRAST = 'data-ww-contrast-individual';
+/** Readability corrections are for Claude's changes: text whose colour was set by hand (or inside such an element) is left alone. */
+export const NOT_HAND_COLOUR = `:not([${HAND_COLOUR_ATTR}],[${HAND_COLOUR_ATTR}] *)`;
 const MAX_GROUPS = 32;
 const groups = new Map<string, Map<string, { background: Rgba; colour: Rgba }>>();
 const exceptions = new Set<Element>();
@@ -73,7 +76,7 @@ export function addContrastGroup(el: Element, selector: string, background: Rgba
   if (!sheet) return false;
   const value = toHex(colour);
   const scope = `:where(${selector}):is(#ww-contrast-style#ww-contrast-style,*)`;
-  sheet.insertRule(`${scope}:not([data-ww-fix],[${INDIVIDUAL_CONTRAST}],:disabled,[aria-disabled="true"])${mediaRepairExclusion()}:where(:not([aria-hidden="true"],[aria-hidden="true"] *)){color:${value}!important;-webkit-text-fill-color:${value}!important}`, sheet.cssRules.length);
+  sheet.insertRule(`${scope}:not([data-ww-fix],[${INDIVIDUAL_CONTRAST}],:disabled,[aria-disabled="true"])${NOT_HAND_COLOUR}${mediaRepairExclusion()}:where(:not([aria-hidden="true"],[aria-hidden="true"] *)){color:${value}!important;-webkit-text-fill-color:${value}!important}`, sheet.cssRules.length);
   let byTag = groups.get(el.localName);
   if (!byTag) {
     byTag = new Map();

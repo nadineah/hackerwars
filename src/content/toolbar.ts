@@ -37,7 +37,7 @@ export interface ToolbarActions {
   undo(): void;
   redo(): void;
   openOptions(): void;
-  /** Select on page on or off (off: the page works as usual). */
+  /** Pick elements on the page, or use the page with the normal mouse. */
   togglePicking(): void;
   startBarDrag(e: PointerEvent): void;
   resetBarPlace(): void;
@@ -48,7 +48,7 @@ export interface ToolbarState {
   /** The Layers list: where the selection is in it, of how many (null: nothing else under the spot). */
   layers: { at: number; count: number; open: boolean } | null;
   moveMode: MoveMode;
-  /** Select on page is on. */
+  /** Clicks on the page pick elements (off: the page is used as usual). */
   picking: boolean;
 }
 
@@ -64,8 +64,9 @@ type Fly = 'text' | 'padding' | 'border' | 'opacity' | 'move' | `gradient:${Grad
 
 const ICONS: Record<string, string> = {
   grip: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-  // the ordinary mouse pointer (Select on page off: the page works as usual)
+  // the ordinary mouse pointer (use the page as usual), and the target (pick elements)
   pointer: '<path d="M6 3l12 6.5-5.2 1.6L10.6 17z"/><path d="M13 12l5 6"/>',
+  target: '<circle cx="12" cy="12" r="7"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>',
   move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   hide: '<path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 9 5 9 7a11 11 0 01-2.4 3.3M6.6 6.6C4.5 8 3 10.2 3 12c0 2 4 7 9 7a9.6 9.6 0 004.2-1"/>',
@@ -225,13 +226,14 @@ export class Toolbar {
     for (const b of this.el.querySelectorAll('[data-fly]')) b.setAttribute('aria-expanded', 'false');
   }
 
-  /** Select on page switched (here or in the panel): the button shows it. */
+  /** Picking switched (here or in the panel): the button shows what a click switches to. */
   setPicking(on: boolean): void {
     if (this.state) this.state = { ...this.state, picking: on };
     const b = this.pickBtn;
     if (!b) return;
-    b.setAttribute('aria-pressed', String(!on));
-    b.title = on ? 'Use the page as usual: your normal mouse, nothing gets selected' : 'Select on the page again';
+    // it shows what a click switches to: the mouse (use the page as usual), or the target (pick again)
+    b.innerHTML = svg(on ? 'pointer' : 'target');
+    b.title = on ? 'Use your normal mouse: the page works as usual (a selection stays)' : 'Pick elements on the page again';
     b.setAttribute('aria-label', b.title);
   }
 
@@ -502,7 +504,7 @@ export class Toolbar {
     if (f === 'text') this.textFly();
     else if (f === 'padding') this.paddingFly();
     else if (f === 'border') this.borderFly();
-    else if (f === 'opacity') this.fly.append(this.slider('Opacity', Math.round((parseFloat(this.val('opacity')) || 1) * 100), 5, 100, 1, (v) => ({ opacity: String(v / 100) }), (v) => `${v}%`));
+    else if (f === 'opacity') this.fly.append(this.slider('Opacity', Math.round(opacityOf(this.val('opacity')) * 100), 0, 100, 1, (v) => ({ opacity: String(v / 100) }), (v) => `${v}%`));
     else if (f === 'move') this.moveFly();
     else this.gradientFly(f.slice(9) as GradientUse);
     this.fly.scrollTop = scroll;
@@ -784,6 +786,12 @@ export class Toolbar {
     this.fly.append(stack);
   }
 }
+
+/** An opacity value (0 stays 0; missing or unreadable: fully shown). */
+const opacityOf = (v: string) => {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
+};
 
 /** A colour that shows nothing (see-through). */
 const isClear = (v: string) => v === 'transparent' || /^rgba\([^)]*[,/]\s*0(\.0+)?\)$/.test(v.trim());

@@ -48,7 +48,7 @@ let selTarget: ReturnType<typeof buildTarget> | null = null;
 let lostSel: { main: EditTarget; pseudo?: Sel['pseudo']; others: EditTarget[]; group: string | null } | null = null;
 let expanded = new Set<string>();
 /**
- * Select on page: on, the page's clicks select (and the pointer is a crosshair); off, the page works as usual (its
+ * Picking: on, the page's clicks select (and the pointer is a crosshair); off, the page works as usual (its
  * clicks, keys and cursor are its own), and the selection stays, editable from the Edit Bar and the panel.
  */
 let picking = true;
@@ -1098,7 +1098,7 @@ function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): vo
   post({ t: 'selected', info: infoFor(s), path: pathOf(s) });
 }
 
-/** Turns Select on page on or off (fromPanel: the panel asked, so it is not told back). */
+/** Turns picking on or off (fromPanel: the panel asked, so it is not told back). */
 function setPicking(on: boolean, fromPanel: boolean): void {
   if (picking === on) return;
   picking = on;
@@ -1943,6 +1943,23 @@ function branchZ(el: Element, common: Element | null): number {
   return z;
 }
 
+/** Does it keep what is inside it stacked among themselves (a stacking context), apart from the rest of the page? */
+function ownStacking(el: Element): boolean {
+  const cs = getComputedStyle(el);
+  const parent = el.parentElement ? getComputedStyle(el.parentElement).display : '';
+  return (
+    (cs.zIndex !== 'auto' && (cs.position !== 'static' || /flex|grid/.test(parent))) ||
+    parseFloat(cs.opacity) < 1 ||
+    cs.transform !== 'none' ||
+    cs.filter !== 'none' ||
+    cs.isolation === 'isolate' ||
+    cs.mixBlendMode !== 'normal' ||
+    /paint|layout|strict|content/.test(cs.contain) ||
+    cs.position === 'fixed' ||
+    cs.position === 'sticky'
+  );
+}
+
 /** In front of or behind what it overlaps most, or one step forward or back. */
 function stackSelection(dir: StackDir): void {
   if (!sel) return;
@@ -1956,6 +1973,12 @@ function stackSelection(dir: StackDir): void {
     if (!other) return post({ t: 'notice', text: 'It does not overlap anything else.' });
     let common: Element | null = other.parentElement;
     while (common && !common.contains(sel.el)) common = common.parentElement;
+    // inside a box with its own stacking order, its z-index only counts within that box: say which box to move
+    for (let n = sel.el.parentElement; n && n !== common; n = n.parentElement) {
+      if (!ownStacking(n)) continue;
+      const box = labelOf(n).label;
+      return post({ t: 'notice', text: `It sits inside ${box}, which keeps its own stacking order, so it cannot go ${dir === 'above' ? 'in front of' : 'behind'} ${labelOf(other).label} by itself. Select ${box} and try again.` });
+    }
     const theirs = branchZ(other, common);
     z = dir === 'above' ? Math.max(theirs + 1, own) : Math.min(theirs - 1, own - 1);
   }

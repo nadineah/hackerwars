@@ -12,7 +12,7 @@ import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost } from '../shared/storage';
 import type { AddElementResponse, AiChange, AiContextKind, Conversation, Design, EditElementResponse, MutateMessage } from '../shared/types';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
-import { ChevronIcon, EditBarIcon, EyeIcon, EyeOffIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
+import { ChevronIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
 
 /**
  * Edit Mode in the side panel: the element tree, Options and Code for the selected element, "ask Claude about this
@@ -64,6 +64,16 @@ const BAR_KEY = 'ww-editor-bar';
 const readBarShown = (): boolean => {
   try {
     return localStorage.getItem(BAR_KEY) !== 'hidden';
+  } catch {
+    return true;
+  }
+};
+
+/** The mouse on the page: Pick (clicks select) or Use page (remembered for this browser; Pick unless changed). */
+const PICK_KEY = 'ww-editor-pointer';
+const readPicking = (): boolean => {
+  try {
+    return localStorage.getItem(PICK_KEY) !== 'use';
   } catch {
     return true;
   }
@@ -133,11 +143,17 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const chatRef = useRef(chat);
   chatRef.current = chat;
   /**
-   * How the design was when Edit Mode opened it: its edits and the version it was on (Reset work goes back to this,
+   * How the design was when Edit Mode opened it: its edits and the version it was on (Revert goes back to this,
    * also past a reply from Claude that came in meanwhile).
    */
-  const [start, setStart] = useState<{ designId: string | null; edits: VisualEdit[]; versionId?: string } | null>(null);
-  const markStart = (designId: string | null, list: VisualEdit[]) => setStart({ designId, edits: list, versionId: chatRef.current?.designId === designId ? activeVersionId(chatRef.current) : undefined });
+  const [start, setStart] = useState<{ designId: string | null; edits: VisualEdit[]; versionId?: string; at: number } | null>(null);
+  const markStart = (designId: string | null, list: VisualEdit[]) => setStart({ designId, edits: list, versionId: chatRef.current?.designId === designId ? activeVersionId(chatRef.current) : undefined, at: Date.now() });
+  // the design's chat came in after the design was opened (it loads on its own): the start is the version it was on
+  // then, never one made since (a reply from Claude that came in meanwhile)
+  const lateVersion = start && !start.versionId && start.designId && chat?.designId === start.designId ? versionAt(chat, start.at) : undefined;
+  useEffect(() => {
+    if (lateVersion) setStart((s) => (s && !s.versionId ? { ...s, versionId: lateVersion } : s));
+  }, [lateVersion]);
   const [tree, setTree] = useState<Record<string, TreeLevelData>>({});
   /** The loaded part of each long list, so refreshes and page picks keep it (src/shared/treeRange.ts). */
   const rangesRef = useRef<Record<string, { start: number; end: number }>>({});
@@ -150,20 +166,29 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [hoverOnly, setHoverOnly] = useState(false);
   const [view, setView] = useState(readView);
   const [barShown, setBarShown] = useState(readBarShown);
-  /** Select on page (off: the page works as usual; the selection stays). */
-  const [picking, setPicking] = useState(true);
+  /**
+   * The pointer's mode on the page: Pick (clicks select elements) or Use page (the normal mouse; the page works as
+   * usual, a selection stays). Remembered for this browser, across pages and Edit Mode sessions.
+   */
+  const [picking, setPickingState] = useState(readPicking);
   const pickingRef = useRef(picking);
   pickingRef.current = picking;
-  const togglePicking = () => {
-    setPicking(!picking);
-    send({ t: 'picking', on: !picking });
+  const setPicking = (on: boolean, tellPage = true) => {
+    setPickingState(on);
+    try {
+      localStorage.setItem(PICK_KEY, on ? 'pick' : 'use');
+    } catch {
+      /* not remembered */
+    }
+    if (tellPage) send({ t: 'picking', on });
   };
   const barShownRef = useRef(barShown);
   barShownRef.current = barShown;
-  const pickSwitch = (
-    <button className={picking ? 'ed-all on' : 'ed-all'} role="switch" aria-checked={picking} onClick={togglePicking} title={picking ? 'On: clicking the page selects. Turn off to use the page with your normal mouse (the selection stays).' : 'Off: the page works as usual. Turn on to select on the page again.'}>
-      <span className="ed-switch" aria-hidden="true" />
-      Select on page
+  // one button showing what a click switches to: the mouse (use the page as usual), or the target (pick again)
+  const pickTitle = picking ? 'Use your normal mouse: the page works as usual (a selection stays)' : 'Pick elements on the page again';
+  const pickMode = (
+    <button className="icon-btn" onClick={() => setPicking(!picking)} aria-label={pickTitle} title={pickTitle}>
+      {picking ? <PointerIcon size={19} /> : <CrosshairIcon size={19} />}
     </button>
   );
   const toggleBar = () => {
@@ -391,6 +416,11 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       // the latest hand edits are saved first, so the background saves them as a version before moving away
       flushSave();
       await saveChain.current;
+      if (!lastSaveOk.current) {
+        // never move away from changes that are not saved: they and their undo steps stay for another try
+        setError('Your latest changes could not be saved, so the version was not changed. Try Save again first.');
+        return false;
+      }
       try {
         const r = await mutate(t.bucket, 'dir' in to ? { action: 'stepRevision', designId: t.designId, dir: to.dir } : { action: 'restore', conversationId: c!.id, messageId: to.messageId });
         if (!r.edits) return false;
@@ -555,7 +585,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             setError(m.text);
             return;
           case 'picking':
-            setPicking(m.on);
+            setPicking(m.on, false);
             return;
           case 'openOptions':
             setMode('options');
@@ -823,7 +853,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     if (ids.size) apply(editsRef.current.filter((e) => !ids.has(e.id)), info?.multi ? 'Reset selection' : 'Reset element');
   };
   /**
-   * Reset work: the design as it was when Edit Mode opened it. When its version changed meanwhile (Claude replied in
+   * Revert: the design as it was when Edit Mode opened it. When its version changed meanwhile (Claude replied in
    * the chat, or undo went through versions), it goes back to that version first; the background keeps what was
    * there as a version, so redo (or the chat) brings it back. Then the edits are put back as they were, one undo step.
    */
@@ -833,7 +863,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     if (!start || !workDone) return;
     if (!window.confirm('Undo everything since you opened Edit Mode? This includes changes Claude made in the chat meanwhile. You can undo this.')) return;
     if (versionMoved && !(await goToVersion({ messageId: start.versionId! }))) return;
-    if (!sameEdits(editsRef.current, start.edits)) apply(start.edits, 'Reset work');
+    if (!sameEdits(editsRef.current, start.edits)) apply(start.edits, 'Revert');
   };
 
   /** Switch which elements the tree lists: it is built again, open to the selection. */
@@ -946,11 +976,12 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           <button className="icon-btn" onClick={redoAny} disabled={!future.length && !versionForward} aria-label={redoTitle} title={redoTitle}>
             <RedoIcon size={19} />
           </button>
+          {pickMode}
           <button className="icon-btn" onClick={toggleBar} aria-pressed={barShown} aria-label={barShown ? 'Hide the Edit Bar on the page' : 'Show the Edit Bar on the page'} title={barShown ? 'Hide the Edit Bar on the page (the outline and keys stay)' : 'Show the Edit Bar on the page'}>
             <EditBarIcon size={19} off={!barShown} />
           </button>
           <button className="ghost small-btn" onClick={() => void resetWork()} disabled={!workDone} title={workDone ? 'Undo everything since you opened Edit Mode' : 'Nothing changed since you opened Edit Mode'}>
-            Reset work
+            Revert
           </button>
           <button className="primary small-btn" onClick={saveNow} disabled={saving === 'saving'} title="Save now. Changes are also saved by themselves as you make them.">
             {saving === 'saving' ? 'Saving…' : 'Save'}
@@ -983,14 +1014,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         <p className="hint ed-allsites">
           “{allSitesFile}” is for all sites, and hand edits fit one site only, so they are saved in “{target?.name ?? 'My edits'}” for this site, on top of it.
         </p>
-      )}
-      {!info && !picking && ready && (
-        <div className="ed-selbar" role="group" aria-label="Selecting">
-          <div className="ed-selbar-actions">
-            {pickSwitch}
-            <span className="hint">The page works as usual. Turn this on to select again.</span>
-          </div>
-        </div>
       )}
       {info && (
         <div className="ed-selbar" role="group" aria-label="Selected element">
@@ -1032,7 +1055,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
                 {info.multi ? 'Reset these' : 'Reset element'}
               </button>
             )}
-            {pickSwitch}
             {/* also for several selected (all like this): each shows the look */}
             {(info.states.length > 0 || info.showsOnHover || hoverOnly) && (
               <span className="ed-look-checks" role="group" aria-label="Show on the page">
@@ -2787,6 +2809,14 @@ export type { Design };
 /** The id of the version a chat is on (undefined: it has none). */
 function activeVersionId(c?: Conversation): string | undefined {
   return c ? revisionsOf(c)[activeIndex(c)]?.id : undefined;
+}
+
+/** The version a chat was on at a moment: the active one if it existed then, else the latest one made before it. */
+function versionAt(c: Conversation, at: number): string | undefined {
+  const revs = revisionsOf(c);
+  const active = revs[activeIndex(c)];
+  if (active && active.createdAt <= at) return active.id;
+  return [...revs].reverse().find((m) => m.createdAt <= at)?.id;
 }
 
 /** Two lists of element edits are the same (an edit changed and changed back is the same again). */

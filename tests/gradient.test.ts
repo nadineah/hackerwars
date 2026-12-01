@@ -28,6 +28,8 @@ ok('even positions are written as before (none)', gradientCss({ ...g, at: [0, 10
 ok('positions are read back', JSON.stringify(parseGradient(gradientCss(placedG))?.at) === '[10,70]', parseGradient(gradientCss(placedG)));
 ok('the computed form at 0% and 100% reads as even (no positions)', parseGradient('linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)')?.at === undefined);
 ok('positions in px are not kept (spread evenly)', parseGradient('linear-gradient(90deg, red 10px, blue 80px)')?.at === undefined);
+ok('a stop without a position is placed as CSS places it', JSON.stringify(parseGradient('linear-gradient(90deg, red 20%, blue)')?.at) === '[20,100]' && JSON.stringify(parseGradient('linear-gradient(90deg, red, green 30%, blue, white)')?.at) === '[0,30,65,100]', [parseGradient('linear-gradient(90deg, red 20%, blue)')?.at, parseGradient('linear-gradient(90deg, red, green 30%, blue, white)')?.at]);
+ok('a position before an earlier one is moved up to it', JSON.stringify(parseGradient('linear-gradient(90deg, red 60%, blue 20%)')?.at) === '[60,60]');
 ok('positionsOf spreads evenly when none are set', JSON.stringify(positionsOf({ ...g, stops: ['red', 'green', 'blue'] })) === '[0,50,100]');
 const moved = moveStop(placedG, 0, 90);
 ok('a colour moved past its neighbour stops at it (a sharp edge)', JSON.stringify(moved.at) === '[70,70]', moved.at);

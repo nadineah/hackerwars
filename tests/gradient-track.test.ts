@@ -76,6 +76,21 @@ pick.dispatchEvent(new (dom.window as any).Event('change'));
 ok('the picked colour is kept for that circle', changes[6]?.[1] === 'colour' && changes[6][0].stops[1] === '#ff0000', changes[6]);
 
 // four at most
+// a drag the browser cancels: nothing of it stays on the page
+{
+  const seen: Gradient[] = [];
+  const kept: Gradient[] = [];
+  const c = gradientTrack({ kind: 'linear', angle: 90, stops: ['#000000', '#ffffff'] }, { onPreview: (g) => seen.push(g), onChange: (g) => kept.push(g) }, 'Cancel');
+  document.body.append(c.el);
+  const bar = c.el.querySelector('.gt-track') as HTMLElement;
+  bar.getBoundingClientRect = track.getBoundingClientRect;
+  const dot = bar.querySelectorAll<HTMLButtonElement>('.gt-stop')[1];
+  mouse('pointerdown', dot, 200);
+  mouse('pointermove', dot, 100);
+  mouse('pointercancel', dot, 100);
+  setTimeout(() => ok('a cancelled drag ends on where it started, nothing kept', kept.length === 0 && seen.length >= 1 && JSON.stringify(seen[seen.length - 1].at ?? null) === 'null', seen), 15);
+}
+
 t.set({ kind: 'linear', angle: 90, stops: ['#000000', '#444444', '#888888', '#ffffff'] });
 const before = changes.length;
 mouse('pointerdown', track, 30);

@@ -140,24 +140,53 @@ export function parseGradient(value: string | undefined | null): Gradient | null
   } else if (kind === 'radial' && /\b(circle|ellipse|closest-\w+|farthest-\w+|at)\b/.test(first)) {
     parts.shift(); // its shape and size: radial ones are always edited as a circle from the centre
   }
-  // a stop is a colour, optionally with one position (kept when every stop has one in %)
+  // a stop is a colour, optionally with one position. % positions are kept, and stops without one are placed as CSS
+  // places them; a length (px) cannot be placed on this bar, so a gradient with one is spread evenly
   const stops: string[] = [];
   const at: (number | null)[] = [];
+  let lengths = false;
   for (const p of parts) {
     const pos = /\s+(-?[\d.]+)(%|px)?\s*$/.exec(p);
     const c = (pos ? p.slice(0, pos.index) : p).trim();
     if (!c || /\s/.test(c.replace(/\([^)]*\)/g, ''))) return null;
     stops.push(c);
-    at.push(pos && pos[2] === '%' ? Math.min(100, Math.max(0, Number(pos[1]))) : null);
+    const pct = pos && (pos[2] === '%' || (!pos[2] && Number(pos[1]) === 0)) ? Math.min(100, Math.max(0, Number(pos[1]))) : null;
+    if (pos && pct === null) lengths = true;
+    at.push(pct);
   }
   if (stops.length < 2 || stops.length > 6) return null;
   const g: Gradient = { kind, angle: ((angle % 360) + 360) % 360, stops: stops.slice(0, MAX_STOPS) };
-  const kept = at.slice(0, MAX_STOPS);
-  if (kept.every((p): p is number => p !== null) && kept.every((p, i) => i === 0 || p >= kept[i - 1]!)) {
-    g.at = kept as number[];
+  if (!lengths && at.some((p) => p !== null)) {
+    g.at = cssPositions(at).slice(0, MAX_STOPS);
     if (!placed(g)) delete g.at; // evenly spread: written without positions, as before
   }
   return g;
+}
+
+/**
+ * Every stop's position, the way CSS works them out: without one, the first is at 0% and the last at 100%; one before
+ * an earlier position is moved up to it; a run without positions is spread evenly between its neighbours.
+ */
+function cssPositions(at: (number | null)[]): number[] {
+  const out = [...at];
+  if (out[0] === null) out[0] = 0;
+  if (out[out.length - 1] === null) out[out.length - 1] = 100;
+  let max = 0;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] === null) continue;
+    out[i] = Math.max(out[i]!, max);
+    max = out[i]!;
+  }
+  for (let i = 1; i < out.length; i++) {
+    if (out[i] !== null) continue;
+    let j = i;
+    while (out[j] === null) j++;
+    const a = out[i - 1]!;
+    const b = out[j]!;
+    for (let k = i; k < j; k++) out[k] = round1(a + ((b - a) * (k - i + 1)) / (j - i + 1));
+    i = j;
+  }
+  return out as number[];
 }
 
 /** Where a gradient goes: an element's background, its text, its border. */

@@ -172,6 +172,10 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
       b.removeEventListener('pointercancel', up);
       dragging = false;
       if (ev.type === 'pointercancel') {
+        // a step still waiting for its frame is dropped, so the cancelled place never shows after this
+        cancelAnimationFrame(raf);
+        raf = 0;
+        pending = null;
         h.onPreview(base);
         g = base;
         return render();

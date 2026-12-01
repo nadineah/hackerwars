@@ -188,7 +188,7 @@ export type ToPage =
   | { t: 'history'; undo: string | null; redo: string | null }
   /** Show or hide the Edit Bar (the toolbar under the selection); the outline, handles and keys stay. */
   | { t: 'editBar'; show: boolean }
-  /** Select on page: on, clicks on the page select; off, the page works as usual (the selection stays). */
+  /** Picking: on, clicks on the page select; off, the page works as usual (the selection stays). */
   | { t: 'picking'; on: boolean };
 
 export type FromPage =
@@ -209,7 +209,7 @@ export type FromPage =
   | { t: 'undo' }
   | { t: 'redo' }
   | { t: 'openOptions' }
-  /** Select on page was switched on the Edit Bar. */
+  /** Picking was switched on the Edit Bar. */
   | { t: 'picking'; on: boolean }
   /** Something the person should know (an element that cannot be edited reliably). */
   | { t: 'notice'; text: string };

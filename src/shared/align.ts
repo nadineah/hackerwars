@@ -20,11 +20,12 @@ export function alignOf(textAlign: string): Align {
 
 /**
  * The declarations that align an element's content, from its computed `display` and `flex-direction`. own: the
- * element's edit (an inline element aligned before was made a block placed in its line: it is placed again).
+ * element's edit (an inline element centred or put right before was made a block placed in its line: it is placed
+ * again, or, back to the left, put back as it was).
  */
-export function alignPatch(computed: Record<string, string>, a: Align, own: Record<string, string> = {}): Record<string, string> {
+export function alignPatch(computed: Record<string, string>, a: Align, own: Record<string, string> = {}): Record<string, string | null> {
   const display = (computed.display ?? '').trim();
-  const patch: Record<string, string> = { 'text-align': a };
+  const patch: Record<string, string | null> = { 'text-align': a };
   const inline = display.startsWith('inline');
   if (/flex$/.test(display)) {
     const column = /column/.test(computed['flex-direction'] ?? '');
@@ -34,12 +35,15 @@ export function alignPatch(computed: Record<string, string>, a: Align, own: Reco
     patch['justify-items'] = GRID[a];
   }
   const placed = own.width === 'fit-content';
-  if (inline || placed) {
+  const toSide = a === 'center' || a === 'right';
+  // back to the left (where an inline element sits anyway): the placement is taken away, its box as it was
+  if (placed && !toSide) return { ...patch, display: null, width: null, 'margin-left': null, 'margin-right': null };
+  if ((inline && toSide) || placed) {
     // as wide as its own content: it is placed in its line instead (as wide as it was, pushed to that side)
     if (inline) patch.display = display === 'inline' || display === 'inline-block' ? 'block' : display.replace('inline-', '');
     patch.width = 'fit-content';
-    patch['margin-left'] = a === 'left' || a === 'justify' ? '0' : 'auto';
-    patch['margin-right'] = a === 'right' || a === 'justify' ? '0' : 'auto';
+    patch['margin-left'] = 'auto';
+    patch['margin-right'] = a === 'right' ? '0' : 'auto';
   }
   return patch;
 }

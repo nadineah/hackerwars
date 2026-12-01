@@ -26,6 +26,10 @@ ok('an inline element is placed in its line, as wide as it was', inline.display 
 const again = alignPatch({ display: 'block' }, 'right', { width: 'fit-content', display: 'block' });
 ok('one placed before is placed again (to the right)', again['margin-left'] === 'auto' && again['margin-right'] === '0' && !('display' in again), again);
 ok('reads start, end and -webkit-center', alignOf('start') === 'left' && alignOf('end') === 'right' && alignOf('-webkit-center') === 'center');
+const leftAgain = alignPatch({ display: 'block' }, 'left', { width: 'fit-content', display: 'block', 'margin-left': 'auto', 'margin-right': 'auto' });
+ok('back to the left, the placement is taken away (its box as it was)', leftAgain.display === null && leftAgain.width === null && leftAgain['margin-left'] === null && leftAgain['margin-right'] === null && leftAgain['text-align'] === 'left', leftAgain);
+const leftInline = alignPatch({ display: 'inline-block' }, 'left');
+ok('left on an inline element leaves its box alone', !('width' in leftInline) && !('display' in leftInline), leftInline);
 
 // ---- fonts
 ok('each kind of font falls back to its kind', fontStack('Pacifico') === "'Pacifico', cursive" && fontStack('Inter') === "'Inter', sans-serif" && fontStack('Fira Code') === "'Fira Code', monospace");
@@ -134,15 +138,15 @@ down(gb);
 gb.click();
 ok('and closes it again', !t3.flyOpen);
 
-// Select on page: a button on the Edit Bar shows and switches it
+// picking: a button on the Edit Bar shows the mode a click switches to
 calls.length = 0;
 t.build({ info: info(), layers: null, moveMode: 'layout', picking: true });
 const pickBtn = [...t.el.querySelectorAll<HTMLButtonElement>('.row button')].find((b) => /normal mouse/.test(b.title))!;
-ok('Select on page has a button on the Edit Bar (off: your normal mouse)', !!pickBtn && pickBtn.getAttribute('aria-pressed') === 'false');
+ok('while picking, the Edit Bar offers the normal mouse', !!pickBtn && !!pickBtn.querySelector('svg path[d^="M6 3"]'));
 pickBtn.click();
 ok('it switches selecting', calls.includes('togglePicking'), calls);
 t.setPicking(false);
-ok('while off, the button says how to select again', pickBtn.getAttribute('aria-pressed') === 'true' && /again/.test(pickBtn.title));
+ok('while using the page, it offers the target (pick again)', !!pickBtn.querySelector('circle') && /again/.test(pickBtn.title));
 
 const moved: string[] = [];
 const t2 = new Toolbar({ ...act, toggleLayers() {}, closeLayers() {}, startMove: (_e, tap) => (moved.push('press'), tap()), overlapping: () => 'Card' } as ToolbarActions);

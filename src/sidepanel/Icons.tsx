@@ -87,6 +87,22 @@ export const EyeIcon = (p: P) => (
   </Base>
 );
 
+/** Pick mode: clicking the page selects an element. */
+export const CrosshairIcon = (p: P) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="7" />
+    <path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5" />
+  </Base>
+);
+
+/** Use page: the ordinary mouse pointer. */
+export const PointerIcon = (p: P) => (
+  <Base {...p}>
+    <path d="M6 3l12 6.5-5.2 1.6L10.6 17z" />
+    <path d="M13 12l5 6" />
+  </Base>
+);
+
 /** The Edit Bar (the toolbar on the page): a two-row bar with its grip; off: struck through. */
 export const EditBarIcon = ({ off, ...p }: P & { off?: boolean }) => (
   <Base {...p}>

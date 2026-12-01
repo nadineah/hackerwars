@@ -706,10 +706,9 @@ textarea { scrollbar-gutter: auto; }
 .ed-away { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--accent-soft); }
 .ed-away p { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.4; }
 .ed-sel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-.ed-badge { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.ed-badge.site { background: var(--accent-soft); color: var(--plum); }
-.ed-badge.ww { background: color-mix(in srgb, #c9962e 18%, transparent); color: #9a6f12; }
-:root[data-theme='dark'] .ed-badge.ww { color: #e2b95a; }
+/* an element Whimsy Web made: a small ✦ before its name */
+.ed-sel-ww { display: inline-flex; flex: none; color: #9a6f12; }
+:root[data-theme='dark'] .ed-sel-ww { color: #e2b95a; }
 .ed-mode { align-self: flex-start; }
 .ed-options { display: flex; flex-direction: column; gap: 6px; }
 .ed-group { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }

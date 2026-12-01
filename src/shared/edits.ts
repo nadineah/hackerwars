@@ -341,7 +341,7 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
     rule([`${m}:hover${p}`, `${ctl}:hover ${m}:not(${ctl})${p}`, ...owner, `${m}${st('hover')}${p}`, `${st('hover')} ${m}${p}`], e.hover);
     rule([`${m}:focus-visible${p}`, `${m}:is(input,textarea,select):focus${p}`, `${m}:has(:is(input,textarea,select):focus)${p}`, `${ctl}:focus-visible ${m}:not(${ctl})${p}`, `${m}${st('focus')}${p}`, `${st('focus')} ${m}${p}`], e.focus);
     if (e.shapes) {
-      const shapes = `${m} :is(path,circle,rect,ellipse,line,polyline,polygon,use,text)`;
+      const shapes = `${m} :is(path,circle,rect,ellipse,line,polyline,polygon,use,text,image)`;
       const { fill, stroke, ...rest } = e.shapes;
       rule([shapes], rest);
       if (fill) rule([`${shapes}:not([fill="none"])`], { fill });

@@ -178,6 +178,11 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   setAppliedEdits([]);
   ok('when the move is gone it goes back where it came from', document.getElementById('t')!.nextElementSibling === para && !para.hasAttribute('data-ww-moved'));
 
+  // a picture shown on an SVG graphic: on the svg itself, its own shapes (and pictures inside it) hidden
+  const svgSwap = validateEdits([{ id: 'e5a5a5a5', target: { selectors: ['#logo'], tag: 'svg' }, label: 'Logo', origin: 'site', css: { 'background-image': 'url("ww-asset-art:0123456789ab")', 'background-size': 'contain', 'background-position': 'center', 'background-repeat': 'no-repeat' }, shapes: { visibility: 'hidden' }, updatedAt: 1 }]);
+  const svgCss = compileEdits(svgSwap);
+  ok('an SVG graphic takes a picture, its shapes hidden', svgSwap.length === 1 && /ww-asset-art:0123456789ab/.test(svgCss) && /:is\([^)]*image\)\{visibility:hidden/.test(svgCss), svgCss);
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

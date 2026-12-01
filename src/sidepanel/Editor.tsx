@@ -150,8 +150,22 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [hoverOnly, setHoverOnly] = useState(false);
   const [view, setView] = useState(readView);
   const [barShown, setBarShown] = useState(readBarShown);
+  /** Select on page (off: the page works as usual; the selection stays). */
+  const [picking, setPicking] = useState(true);
+  const pickingRef = useRef(picking);
+  pickingRef.current = picking;
+  const togglePicking = () => {
+    setPicking(!picking);
+    send({ t: 'picking', on: !picking });
+  };
   const barShownRef = useRef(barShown);
   barShownRef.current = barShown;
+  const pickSwitch = (
+    <button className={picking ? 'ed-all on' : 'ed-all'} role="switch" aria-checked={picking} onClick={togglePicking} title={picking ? 'On: clicking the page selects. Turn off to use the page with your normal mouse (the selection stays).' : 'Off: the page works as usual. Turn on to select on the page again.'}>
+      <span className="ed-switch" aria-hidden="true" />
+      Select on page
+    </button>
+  );
   const toggleBar = () => {
     const show = !barShown;
     setBarShown(show);
@@ -482,6 +496,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             port.postMessage({ t: 'moveMode', mode: readMoveMode() } satisfies ToPage);
             port.postMessage(historyRef.current); // a reloaded page has a new toolbar
             port.postMessage({ t: 'editBar', show: barShownRef.current } satisfies ToPage);
+            port.postMessage({ t: 'picking', on: pickingRef.current } satisfies ToPage);
             rootOpenedRef.current = false; // a page (re)loaded: its rows are new, open the page's row again
             fetchChildren('root');
             return;
@@ -538,6 +553,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             return;
           case 'notice':
             setError(m.text);
+            return;
+          case 'picking':
+            setPicking(m.on);
             return;
           case 'openOptions':
             setMode('options');
@@ -637,6 +655,23 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     return next;
   };
   const changePart: ChangePart = (part, sets, label) => apply(partEdits(part, sets), label);
+  /** Several style sets of the selection's own edit(s) as one change (a picture over an SVG, its shapes hidden). */
+  const changeSets: ChangeSets = (sets, label) => {
+    if (!targets.length) return;
+    const before = editsRef.current;
+    let next = before;
+    for (const t of targets) {
+      let b: EditBase = t;
+      for (const s of sets) {
+        const r = upsertEdit(next, b, s.patch, { slot: s.slot });
+        next = r.edits;
+        b = { ...b, editId: r.editId };
+      }
+    }
+    const scope = info?.multi?.group ? info.multi.scope : undefined;
+    if (scope) for (const s of sets) next = settleGroupChange(next, before.find((e) => e.id === targets[0]?.editId), s.patch, s.slot, scope);
+    apply(next, info?.multi ? `${label} (${info.multi.count})` : label);
+  };
 
   /** Modify with Claude: more of the page around the selection (from the page), and what each ref in it changes. */
   const aiWaitRef = useRef<((c: AiContext) => void) | null>(null);
@@ -949,13 +984,23 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           “{allSitesFile}” is for all sites, and hand edits fit one site only, so they are saved in “{target?.name ?? 'My edits'}” for this site, on top of it.
         </p>
       )}
+      {!info && !picking && ready && (
+        <div className="ed-selbar" role="group" aria-label="Selecting">
+          <div className="ed-selbar-actions">
+            {pickSwitch}
+            <span className="hint">The page works as usual. Turn this on to select again.</span>
+          </div>
+        </div>
+      )}
       {info && (
         <div className="ed-selbar" role="group" aria-label="Selected element">
           <div className="ed-sel">
-            <span className={info.origin === 'webloom' ? 'ed-badge ww' : 'ed-badge site'} title={info.origin === 'webloom' ? 'Created by Whimsy Web' : 'Part of the website (restyled or not)'}>
-              {info.origin === 'webloom' ? <SparkleIcon size={13} /> : <KindIcon kind={info.kind} size={13} />}
-              {info.origin === 'webloom' ? 'Whimsy Web' : 'Website'}
-            </span>
+            {/* only what it is; one Whimsy Web made has a small ✦, as on the page */}
+            {info.origin === 'webloom' && (
+              <span className="ed-sel-ww" title="Created by Whimsy Web" aria-label="Created by Whimsy Web">
+                <SparkleIcon size={13} />
+              </span>
+            )}
             <strong className="ed-sel-name">{info.label}</strong>
             {info.multi && <span className="ed-sel-count">{info.multi.group ? `all ${info.multi.count}${info.multi.left ? ` · ${info.multi.left} left out` : ''}` : `+ ${info.multi.count - 1} more`}</span>}
             {!info.multi && (
@@ -987,6 +1032,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
                 {info.multi ? 'Reset these' : 'Reset element'}
               </button>
             )}
+            {pickSwitch}
             {/* also for several selected (all like this): each shows the look */}
             {(info.states.length > 0 || info.showsOnHover || hoverOnly) && (
               <span className="ed-look-checks" role="group" aria-label="Show on the page">
@@ -1088,7 +1134,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
               </div>
             )}
             {look === 'normal' ? (
-              <OptionsPane info={info} val={val} change={change} preview={preview} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} showLook={showLook} look={look} onHoverTab={() => pickLook('hover')} />
+              <OptionsPane info={info} val={val} change={change} changeSets={changeSets} preview={preview} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} showLook={showLook} look={look} onHoverTab={() => pickLook('hover')} />
             ) : (
               <StatePane info={info} state={look} val={val} change={change} preview={preview} changePart={changePart} previewPart={previewPart} showLook={showLook} send={send} host={host} setError={setError} />
             )}
@@ -1233,9 +1279,10 @@ type Change = (patch: Patch, label: string, opts?: ChangeOpts) => void;
 type Preview = (patch: Patch, slot?: Slot) => void;
 type PartPatch = { patch: Patch; slot?: Slot };
 type ChangePart = (part: PartInfo, sets: PartPatch[], label: string) => void;
+type ChangeSets = (sets: PartPatch[], label: string) => void;
 type PreviewPart = (part: PartInfo, sets: PartPatch[]) => void;
 
-function OptionsPane({ info, val, change, preview, changePart, previewPart, host, setError, send, showLook, look, onHoverTab }: { info: SelectionInfo; val: (p: string) => string; change: Change; preview: Preview; changePart: ChangePart; previewPart: PreviewPart; host: string; setError: (s: string) => void; send: (m: ToPage) => void; showLook: (s: EditState) => void; look: EditState; onHoverTab?: () => void }) {
+function OptionsPane({ info, val, change, changeSets, preview, changePart, previewPart, host, setError, send, showLook, look, onHoverTab }: { info: SelectionInfo; val: (p: string) => string; change: Change; changeSets: ChangeSets; preview: Preview; changePart: ChangePart; previewPart: PreviewPart; host: string; setError: (s: string) => void; send: (m: ToPage) => void; showLook: (s: EditState) => void; look: EditState; onHoverTab?: () => void }) {
   const borderGrad = currentGradient('border', val);
   const bordered = parseFloat(val('border-top-width')) > 0 && val('border-top-style') !== 'none';
   const k = info.kind;
@@ -1304,9 +1351,66 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
       </Row>
     </Group>
   );
+  const appearance = (
+    <>
+        <Group title="Appearance">
+          {currentGradient('text', val) ? (
+            <p className="hint">The background shows through the text gradient. Make the text one colour to give it a background.</p>
+          ) : (
+            <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" />
+          )}
+          {(info.kind === 'box' || info.kind === 'section' || info.kind === 'list' || info.kind === 'page' || info.kind === 'decoration' || info.kind === 'text' || info.kind === 'heading' || info.kind === 'button' || info.kind === 'link') && <BackgroundImage host={host} info={info} change={change} setError={setError} />}
+          <SliderRow label="Opacity" prop="opacity" val={val} change={change} preview={preview} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
+          <SliderRow label="Corners" prop="border-radius" val={(p) => (p === 'border-radius' ? val('border-top-left-radius') : val(p))} change={change} preview={preview} min={0} max={80} toCss={(v) => `${v}px`} fromCss={(s) => parseFloat(s) || 0} suffix="px" />
+          <Row label="Border">
+            <span className="ed-inline">
+              <input className="ed-num" type="number" min={0} max={40} value={px(info.editCss['border-width'] ?? val('border-top-width'))} aria-label="Border width" onChange={(e) => change({ 'border-width': `${e.target.value || 0}px`, 'border-style': val('border-top-style') === 'none' ? 'solid' : val('border-top-style') }, 'Border width')} />
+              <select value={val('border-top-style') || 'none'} aria-label="Border style" onChange={(e) => change({ 'border-style': e.target.value }, 'Border style')}>
+                {['none', 'solid', 'dashed', 'dotted', 'double'].map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              {!borderGrad && <ColorInput aria-label="Border colour" value={toHex(val('border-top-color'))} onPreview={(v) => preview({ 'border-color': v })} onCommit={(v) => change({ 'border-color': v }, 'Border colour')} />}
+              <GradientToggle on={!!borderGrad} label="Border" disabled={!bordered} onToggle={() => change(gradientPatch('border', borderGrad ? null : startGradient(toHex(val('border-top-color')))), borderGrad ? 'Border: solid' : 'Border gradient')} />
+            </span>
+          </Row>
+          {borderGrad && <GradientEditor g={borderGrad} label="Border" note="A gradient border has square corners." onPreview={(n) => preview(gradientPatch('border', n))} onChange={(n, what) => change(gradientPatch('border', n), `Border gradient ${what}`)} />}
+          <Row label="Shadow">
+            <select aria-label="Shadow" value={SHADOWS.find(([v]) => v === info.editCss['box-shadow'])?.[0] ?? ''} onChange={(e) => change({ 'box-shadow': e.target.value || null }, 'Shadow')}>
+              <option value="">As the theme has it</option>
+              {SHADOWS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Row>
+          {deco && <SliderRow label="Scale" prop="scale" val={val} change={change} preview={preview} min={20} max={300} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((s === 'none' || !s ? 1 : parseFloat(s)) * 100)} suffix="%" />}
+        </Group>
+    </>
+  );
+  const textGroup = (
+    <>
+        {info.caps.text && !iconOnly && (
+          <Group title="Text">
+            <TextField value={info.editText ?? info.text ?? ''} onCommit={(t) => change({}, 'Edit text', { text: t === (info.text ?? '') && info.editText === undefined ? undefined : t })} />
+            {info.editText !== undefined && !info.added && (
+              <button className="link-btn" onClick={() => change({}, 'Original text', { text: null })}>
+                Use the site’s original text
+              </button>
+            )}
+          </Group>
+        )}
+    </>
+  );
   return (
     <div className="ed-options">
-      {/* a layer always over it (a dark tint on a button): first, as it is what people see over the element */}
+      {/* text: how it reads first (Typography, then its words), then the rest */}
+      {typography}
+      {typography && textGroup}
+      {/* a layer always over it (a dark tint on a button): before Appearance, as it is what people see over the element */}
       {/* Normal edits only what shows normally: an overlay over it all the time. A hover overlay is edited in Hover only */}
       {info.parts.overlay && alwaysOn(info.parts.overlay) && <OverlayGroup part={info.parts.overlay} changePart={changePart} previewPart={previewPart} showLook={showLook} look={look} send={send} slot={null} />}
       {info.parts.overlay && !alwaysOn(info.parts.overlay) && info.states.includes('hover') && onHoverTab && (
@@ -1317,53 +1421,8 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
           </button>
         </p>
       )}
-      <Group title="Appearance">
-        {currentGradient('text', val) ? (
-          <p className="hint">The background shows through the text gradient. Make the text one colour to give it a background.</p>
-        ) : (
-          <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" />
-        )}
-        {(info.kind === 'box' || info.kind === 'section' || info.kind === 'list' || info.kind === 'page' || info.kind === 'decoration' || info.kind === 'text' || info.kind === 'heading' || info.kind === 'button' || info.kind === 'link') && <BackgroundImage host={host} info={info} change={change} setError={setError} />}
-        <SliderRow label="Opacity" prop="opacity" val={val} change={change} preview={preview} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
-        <SliderRow label="Corners" prop="border-radius" val={(p) => (p === 'border-radius' ? val('border-top-left-radius') : val(p))} change={change} preview={preview} min={0} max={80} toCss={(v) => `${v}px`} fromCss={(s) => parseFloat(s) || 0} suffix="px" />
-        <Row label="Border">
-          <span className="ed-inline">
-            <input className="ed-num" type="number" min={0} max={40} value={px(info.editCss['border-width'] ?? val('border-top-width'))} aria-label="Border width" onChange={(e) => change({ 'border-width': `${e.target.value || 0}px`, 'border-style': val('border-top-style') === 'none' ? 'solid' : val('border-top-style') }, 'Border width')} />
-            <select value={val('border-top-style') || 'none'} aria-label="Border style" onChange={(e) => change({ 'border-style': e.target.value }, 'Border style')}>
-              {['none', 'solid', 'dashed', 'dotted', 'double'].map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            {!borderGrad && <ColorInput aria-label="Border colour" value={toHex(val('border-top-color'))} onPreview={(v) => preview({ 'border-color': v })} onCommit={(v) => change({ 'border-color': v }, 'Border colour')} />}
-            <GradientToggle on={!!borderGrad} label="Border" disabled={!bordered} onToggle={() => change(gradientPatch('border', borderGrad ? null : startGradient(toHex(val('border-top-color')))), borderGrad ? 'Border: solid' : 'Border gradient')} />
-          </span>
-        </Row>
-        {borderGrad && <GradientEditor g={borderGrad} label="Border" note="A gradient border has square corners." onPreview={(n) => preview(gradientPatch('border', n))} onChange={(n, what) => change(gradientPatch('border', n), `Border gradient ${what}`)} />}
-        <Row label="Shadow">
-          <select aria-label="Shadow" value={SHADOWS.find(([v]) => v === info.editCss['box-shadow'])?.[0] ?? ''} onChange={(e) => change({ 'box-shadow': e.target.value || null }, 'Shadow')}>
-            <option value="">As the theme has it</option>
-            {SHADOWS.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </Row>
-        {deco && <SliderRow label="Scale" prop="scale" val={val} change={change} preview={preview} min={20} max={300} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((s === 'none' || !s ? 1 : parseFloat(s)) * 100)} suffix="%" />}
-      </Group>
-      {info.caps.text && !iconOnly && (
-        <Group title="Text">
-          <TextField value={info.editText ?? info.text ?? ''} onCommit={(t) => change({}, 'Edit text', { text: t === (info.text ?? '') && info.editText === undefined ? undefined : t })} />
-          {info.editText !== undefined && !info.added && (
-            <button className="link-btn" onClick={() => change({}, 'Original text', { text: null })}>
-              Use the site’s original text
-            </button>
-          )}
-        </Group>
-      )}
-      {typography}
+      {appearance}
+      {!typography && textGroup}
       {info.parts.icon && <IconGroup part={info.parts.icon} isSelf={info.parts.icon.id === info.id} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} />}
       <FieldExtras info={info} val={val} change={change} preview={preview} />
       <ListBullets info={info} val={val} change={change} preview={preview} />
@@ -1402,6 +1461,10 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
         </Group>
       )}
       {info.caps.image && <ReplaceImage host={host} onToken={(token) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError} />}
+      {/* an SVG graphic (a logo drawn as SVG; icons have their own group): the picture is shown on it, its shapes hidden */}
+      {info.tag === 'svg' && !info.pseudo && !info.parts.icon && (
+        <ReplaceImage host={host} onToken={(token) => changeSets(svgPicture(token), 'Replace image')} hasReplacement={/url\(/.test(info.editCss['background-image'] ?? '')} onRestore={() => changeSets(svgPicture(null), 'Original image')} setError={setError} />
+      )}
       {/* every element can take room inside and around it (buttons, links, text, pictures too), not only boxes */}
       {!deco && (
         <Group title="Spacing">
@@ -2537,6 +2600,12 @@ function BackgroundImage({ host, info, change, setError }: { host: string; info:
     </>
   );
 }
+
+/** A picture shown on an SVG graphic in place of its own shapes (null: its own shapes again). */
+const svgPicture = (token: string | null): PartPatch[] => [
+  { patch: { 'background-image': token ? `url("${token}")` : null, 'background-size': token ? 'contain' : null, 'background-position': token ? 'center' : null, 'background-repeat': token ? 'no-repeat' : null } },
+  { patch: { visibility: token ? 'hidden' : null }, slot: 'shapes' },
+];
 
 function ReplaceImage({ host, onToken, hasReplacement, onRestore, setError }: { host: string; onToken: (t: string) => void; hasReplacement: boolean; onRestore: () => void; setError: (s: string) => void }) {
   const input = useRef<HTMLInputElement>(null);

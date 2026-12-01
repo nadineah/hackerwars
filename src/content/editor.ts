@@ -47,6 +47,11 @@ let selTarget: ReturnType<typeof buildTarget> | null = null;
  */
 let lostSel: { main: EditTarget; pseudo?: Sel['pseudo']; others: EditTarget[]; group: string | null } | null = null;
 let expanded = new Set<string>();
+/**
+ * Select on page: on, the page's clicks select (and the pointer is a crosshair); off, the page works as usual (its
+ * clicks, keys and cursor are its own), and the selection stays, editable from the Edit Bar and the panel.
+ */
+let picking = true;
 let ui: Overlay | null = null;
 let observer: MutationObserver | null = null;
 /** Where the selected element last was on screen (page coordinates), for when it hides on its own (hover-only things). */
@@ -124,6 +129,8 @@ export function startEditor(p: chrome.runtime.Port): void {
 function begin(id: string, list: VisualEdit[]): void {
   designId = id;
   edits = list;
+  picking = true;
+  document.documentElement.classList.add('ww-editing'); // the crosshair (a session that switched it off ended)
   dragIds.clear();
   void setWorkingEdits(designId, edits);
   if (!ui) {
@@ -323,6 +330,9 @@ function handlePanel(m: ToPage): void {
       return;
     case 'editBar':
       ui?.setBarShown(m.show);
+      return;
+    case 'picking':
+      setPicking(m.on, true);
       return;
   }
 }
@@ -565,13 +575,13 @@ const LEAVES = ['mouseout', 'mouseleave', 'pointerout', 'pointerleave'];
 function holdHover(e: Event): void {
   // only while its hover look is meant to stay (Show Hover, or a thing that only shows on hover): otherwise the page
   // hears the pointer leave, and its hover look goes as usual
-  if (!sel || !ui || (!fakeHoverOn && !hoverOnly)) return;
+  if (!sel || !ui || !picking || (!fakeHoverOn && !hoverOnly)) return;
   const to = (e as MouseEvent).relatedTarget as Node | null;
   if (to === null || to === ui.host || ui.host.contains(to)) e.stopImmediatePropagation();
 }
 
 function guard(e: Event): void {
-  if (isOurs(e)) return;
+  if (isOurs(e) || !picking) return;
   if (e.type !== 'contextmenu') e.preventDefault(); // the browser's own menu stays available
   e.stopImmediatePropagation();
   if (e.type === 'click' && (e as MouseEvent).button === 0) {
@@ -809,7 +819,7 @@ function showHint(): void {
   hintRaf = 0;
   const at = hintAt;
   if (!ui || !at) return;
-  if (at.pressed || at.ours) return ui.hint(null);
+  if (at.pressed || at.ours || !picking) return ui.hint(null);
   // the same choice as a click (a page click also looks through layers that ignore the mouse; close enough here)
   const hit = at.path.find((n): n is Element => n instanceof Element && n.getRootNode() === document && n !== document.documentElement && isEditable(n) && (!visualMode || isVisual(n)));
   const deco = decorationAt(at.x, at.y, hit ?? (at.path.find((n): n is Element => n instanceof Element && n.getRootNode() === document) ?? null));
@@ -975,6 +985,7 @@ function onKey(e: KeyboardEvent): void {
     if (ui?.inLayers(e)) e.stopImmediatePropagation();
     return;
   }
+  if (!picking) return; // the page's own keys while it is used as usual
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === 'Escape') {
     if (sel) {
@@ -1085,6 +1096,16 @@ function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): vo
   if (fromPanel) bringIntoView(s.el);
   ui?.show(s);
   post({ t: 'selected', info: infoFor(s), path: pathOf(s) });
+}
+
+/** Turns Select on page on or off (fromPanel: the panel asked, so it is not told back). */
+function setPicking(on: boolean, fromPanel: boolean): void {
+  if (picking === on) return;
+  picking = on;
+  document.documentElement.classList.toggle('ww-editing', on); // the crosshair, only while picking
+  ui?.hint(null);
+  ui?.setPicking(on);
+  if (!fromPanel) post({ t: 'picking', on });
 }
 
 /** The selection as lostSel keeps it (to select it again when it comes back). */
@@ -2471,15 +2492,19 @@ class Overlay {
     // what else is under the spot that was clicked (a badge over a picture over a card)
     const stack = liveLayers();
     const at = sel ? stack.findIndex((x) => same(x, sel!)) : -1;
-    this.toolbar.build({ info, moveMode, layers: !info.multi && stack.length > 1 && at >= 0 ? { at, count: stack.length, open: this.layersOpen } : null });
+    this.toolbar.build({ info, moveMode, picking, layers: !info.multi && stack.length > 1 && at >= 0 ? { at, count: stack.length, open: this.layersOpen } : null });
   }
 
-  /** Shows or hides the Edit Bar; hiding it also closes its pop-out and the Layers list. */
+  /**
+   * Shows or hides the Edit Bar; hiding it also closes its pop-out and the Layers list. A bar dragged somewhere stays
+   * there for the next selections; hidden and shown again, it is back under the selection.
+   */
   setBarShown(show: boolean): void {
     this.barShown = show;
     if (!show) {
       this.toolbar.closeFly();
       this.closeLayers();
+      this.barAt = null;
     }
     if (this.shown && !this.away) this.bar.style.display = show ? 'grid' : 'none';
     if (show) this.place();
@@ -2487,6 +2512,10 @@ class Overlay {
 
   setHistory(h: History): void {
     this.toolbar.setHistory(h);
+  }
+
+  setPicking(on: boolean): void {
+    this.toolbar.setPicking(on);
   }
 
   /** What the toolbar's controls do. */
@@ -2519,6 +2548,7 @@ class Overlay {
       undo: () => post({ t: 'undo' }),
       redo: () => post({ t: 'redo' }),
       openOptions: () => post({ t: 'openOptions' }),
+      togglePicking: () => setPicking(!picking, false),
       startBarDrag: (e) => this.startBarDrag(e),
       resetBarPlace: () => {
         this.barAt = null;

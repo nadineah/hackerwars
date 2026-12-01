@@ -134,6 +134,16 @@ down(gb);
 gb.click();
 ok('and closes it again', !t3.flyOpen);
 
+// Select on page: a button on the Edit Bar shows and switches it
+calls.length = 0;
+t.build({ info: info(), layers: null, moveMode: 'layout', picking: true });
+const pickBtn = [...t.el.querySelectorAll<HTMLButtonElement>('.row button')].find((b) => /normal mouse/.test(b.title))!;
+ok('Select on page has a button on the Edit Bar (off: your normal mouse)', !!pickBtn && pickBtn.getAttribute('aria-pressed') === 'false');
+pickBtn.click();
+ok('it switches selecting', calls.includes('togglePicking'), calls);
+t.setPicking(false);
+ok('while off, the button says how to select again', pickBtn.getAttribute('aria-pressed') === 'true' && /again/.test(pickBtn.title));
+
 const moved: string[] = [];
 const t2 = new Toolbar({ ...act, toggleLayers() {}, closeLayers() {}, startMove: (_e, tap) => (moved.push('press'), tap()), overlapping: () => 'Card' } as ToolbarActions);
 document.body.append(t2.el, t2.fly);

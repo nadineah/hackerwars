@@ -37,6 +37,8 @@ export interface ToolbarActions {
   undo(): void;
   redo(): void;
   openOptions(): void;
+  /** Select on page on or off (off: the page works as usual). */
+  togglePicking(): void;
   startBarDrag(e: PointerEvent): void;
   resetBarPlace(): void;
 }
@@ -46,6 +48,8 @@ export interface ToolbarState {
   /** The Layers list: where the selection is in it, of how many (null: nothing else under the spot). */
   layers: { at: number; count: number; open: boolean } | null;
   moveMode: MoveMode;
+  /** Select on page is on. */
+  picking: boolean;
 }
 
 /** What the panel's undo and redo would do (their titles; null: nothing). */
@@ -60,6 +64,8 @@ type Fly = 'text' | 'padding' | 'border' | 'opacity' | 'move' | `gradient:${Grad
 
 const ICONS: Record<string, string> = {
   grip: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  // the ordinary mouse pointer (Select on page off: the page works as usual)
+  pointer: '<path d="M6 3l12 6.5-5.2 1.6L10.6 17z"/><path d="M13 12l5 6"/>',
   move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   hide: '<path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 9 5 9 7a11 11 0 01-2.4 3.3M6.6 6.6C4.5 8 3 10.2 3 12c0 2 4 7 9 7a9.6 9.6 0 004.2-1"/>',
@@ -100,7 +106,8 @@ export const svg = (name: string, size = 18) =>
 // ------------------------------------------------------------------------------------------- styles
 
 export const TOOLBAR_STYLE = `
-.bar { position: fixed; display: none; grid-template-columns: auto 1fr; align-items: stretch; gap: 0 4px; padding: 5px; border-radius: 14px; background: #fffaf6; border: 2px solid #9d86c6; box-shadow: 0 0 0 1px rgba(255,255,255,.9), 0 8px 26px rgba(60,40,80,.24); pointer-events: auto; font: 500 13px/1 'Figtree', system-ui, sans-serif; color: #2b2631; max-width: calc(100vw - 12px); box-sizing: border-box; }
+/* as wide as its two rows wherever it sits (never narrower near the window edge, which made it wrap and regrow) */
+.bar { position: fixed; display: none; grid-template-columns: auto 1fr; align-items: stretch; gap: 0 4px; padding: 5px; border-radius: 14px; background: #fffaf6; border: 2px solid #9d86c6; box-shadow: 0 0 0 1px rgba(255,255,255,.9), 0 8px 26px rgba(60,40,80,.24); pointer-events: auto; font: 500 13px/1 'Figtree', system-ui, sans-serif; color: #2b2631; width: max-content; max-width: calc(100vw - 12px); box-sizing: border-box; }
 .bar .rows { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .bar .row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px; }
 .bar .row + .row { border-top: 1px solid #efe6dc; padding-top: 3px; }
@@ -167,6 +174,7 @@ export class Toolbar {
   private state: ToolbarState | null = null;
   private undoBtn: HTMLButtonElement | null = null;
   private redoBtn: HTMLButtonElement | null = null;
+  private pickBtn: HTMLButtonElement | null = null;
   private history: History = { undo: null, redo: null };
   /** What a colour was before "see-through" (by element and property): pressing it again brings that back. */
   private beforeClear = new Map<string, Patch>();
@@ -217,6 +225,16 @@ export class Toolbar {
     for (const b of this.el.querySelectorAll('[data-fly]')) b.setAttribute('aria-expanded', 'false');
   }
 
+  /** Select on page switched (here or in the panel): the button shows it. */
+  setPicking(on: boolean): void {
+    if (this.state) this.state = { ...this.state, picking: on };
+    const b = this.pickBtn;
+    if (!b) return;
+    b.setAttribute('aria-pressed', String(!on));
+    b.title = on ? 'Use the page as usual: your normal mouse, nothing gets selected' : 'Select on the page again';
+    b.setAttribute('aria-label', b.title);
+  }
+
   setHistory(h: History): void {
     this.history = h;
     for (const [b, title, fallback] of [[this.undoBtn, h.undo, 'Nothing to undo'], [this.redoBtn, h.redo, 'Nothing to redo']] as const) {
@@ -245,7 +263,7 @@ export class Toolbar {
     this.state = state;
     const { info } = state;
     this.el.textContent = '';
-    const grip = this.button('grip', 'Drag to move this toolbar (double-click: back under the element)');
+    const grip = this.button('grip', 'Drag to move the Edit Bar (double-click, or hide and show it: back under the element)');
     grip.classList.add('grip');
     grip.addEventListener('pointerdown', (e) => this.act.startBarDrag(e));
     grip.addEventListener('dblclick', () => this.act.resetBarPlace());
@@ -301,7 +319,9 @@ export class Toolbar {
     const reset = this.button('reset', info.multi ? 'Reset the selected elements' : 'Reset this element', () => this.act.reset());
     reset.disabled = !resettable;
     const more = this.button('more', 'More options in the side panel', () => this.act.openOptions());
-    bottom.append(move, hide, trash, el('span', 'sep'), this.undoBtn, this.redoBtn, reset, el('span', 'sep'), more);
+    this.pickBtn = this.button('pointer', '', () => this.act.togglePicking());
+    this.setPicking(state.picking);
+    bottom.append(move, hide, trash, el('span', 'sep'), this.undoBtn, this.redoBtn, reset, el('span', 'sep'), more, this.pickBtn);
 
     // an open pop-out shows the new values (or closes when it no longer applies)
     if (this.openFly && this.flyFits(this.openFly)) this.renderFly();

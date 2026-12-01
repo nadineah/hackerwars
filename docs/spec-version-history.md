@@ -85,6 +85,11 @@ So an editing session gives one version (two if the user pressed Save part way),
 - Example: hand edits, then a change with Claude, then back to the editor. The hand edits were saved as v3 when the
   editor closed and Claude's change is v4. The new editing session has no steps yet, so its Undo goes back to v3. The
   editor's own steps always start after the latest version, so they can never undo something Claude did later.
+- **Reset work** in the editor goes back to how the theme was when Edit Mode opened it. If its version changed
+  meanwhile (Claude replied in the chat, or undo went into the versions), it first goes back to that version, the way
+  "go back to this version" does: what was there is kept as a version and can be brought back. The element edits
+  are then put back as they were, as one undo step. It never goes further back than the start of the session; the
+  versions (down to the original page) are for that.
 
 ## 6. What Claude is told
 

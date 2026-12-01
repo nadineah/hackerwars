@@ -183,7 +183,11 @@ export type ToPage =
   /** Moves the selection one step in the layout: before the previous / after the next element, out of its box, into the box before it. */
   | { t: 'moveStep'; dir: MoveStep }
   /** Puts a moved element back where it was. */
-  | { t: 'unmove' };
+  | { t: 'unmove' }
+  /** What the panel's undo and redo would do now (their titles), for the toolbar's own buttons; null: nothing. */
+  | { t: 'history'; undo: string | null; redo: string | null }
+  /** Show or hide the Edit Bar (the toolbar under the selection); the outline, handles and keys stay. */
+  | { t: 'editBar'; show: boolean };
 
 export type FromPage =
   | { t: 'ready' }

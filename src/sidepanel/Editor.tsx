@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
-import { GOOGLE_FONTS, SLOTS, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type Slot, type VisualEdit, type InsertKind, type InsertPosition } from '../shared/edits';
+import { SLOTS, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type Slot, type VisualEdit, type InsertKind, type InsertPosition } from '../shared/edits';
 import type { EditState, ElementView, FromPage, MoveMode, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import { ICON_GROUPS, ICON_SET, canFill, iconInMask, iconMatches, iconUrl } from '../shared/iconSet';
-import { GRADIENT_DIRECTIONS, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, type Gradient, type GradientUse } from '../shared/gradient';
+import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
+import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontStack, matchFont } from '../shared/fonts';
+import { GRADIENT_DIRECTIONS, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
+import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost } from '../shared/storage';
 import type { AddElementResponse, AiChange, AiContextKind, Conversation, Design, EditElementResponse, MutateMessage } from '../shared/types';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
-import { ChevronIcon, EyeIcon, EyeOffIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
+import { ChevronIcon, EditBarIcon, EyeIcon, EyeOffIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
 
 /**
  * Edit Mode in the side panel: the element tree, Options and Code for the selected element, "ask Claude about this
@@ -55,6 +58,16 @@ async function pickTarget(host: string, path: string, prefer?: string): Promise<
   if (own) return { target: { designId: own.id, bucket: own.host, name: own.name, version: own.editsUpdatedAt ?? 0 }, edits: validateEdits(own.edits) };
   return { target: { designId: null, bucket: host, name: 'My edits', create: { scope: 'site', path } }, edits: [] };
 }
+
+/** Whether the Edit Bar shows on the page (remembered for this browser; shown unless hidden). */
+const BAR_KEY = 'ww-editor-bar';
+const readBarShown = (): boolean => {
+  try {
+    return localStorage.getItem(BAR_KEY) !== 'hidden';
+  } catch {
+    return true;
+  }
+};
 
 /** Which elements the tree lists and page clicks pick (remembered for this browser). */
 const VIEW_KEY = 'ww-editor-view';
@@ -117,6 +130,14 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const editsRef = useRef<VisualEdit[]>([]);
   const [past, setPast] = useState<Entry[]>([]);
   const [future, setFuture] = useState<Entry[]>([]);
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  /**
+   * How the design was when Edit Mode opened it: its edits and the version it was on (Reset work goes back to this,
+   * also past a reply from Claude that came in meanwhile).
+   */
+  const [start, setStart] = useState<{ designId: string | null; edits: VisualEdit[]; versionId?: string } | null>(null);
+  const markStart = (designId: string | null, list: VisualEdit[]) => setStart({ designId, edits: list, versionId: chatRef.current?.designId === designId ? activeVersionId(chatRef.current) : undefined });
   const [tree, setTree] = useState<Record<string, TreeLevelData>>({});
   /** The loaded part of each long list, so refreshes and page picks keep it (src/shared/treeRange.ts). */
   const rangesRef = useRef<Record<string, { start: number; end: number }>>({});
@@ -128,6 +149,28 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   /** The selected element is hidden or gone for now (shown only on hover); the selection and its changes are kept. */
   const [hoverOnly, setHoverOnly] = useState(false);
   const [view, setView] = useState(readView);
+  const [barShown, setBarShown] = useState(readBarShown);
+  const barShownRef = useRef(barShown);
+  barShownRef.current = barShown;
+  const toggleBar = () => {
+    const show = !barShown;
+    setBarShown(show);
+    try {
+      localStorage.setItem(BAR_KEY, show ? 'shown' : 'hidden');
+    } catch {
+      /* not remembered */
+    }
+    send({ t: 'editBar', show });
+    // said once: where it went, and how it comes back
+    try {
+      if (!show && !localStorage.getItem(`${BAR_KEY}-told`)) {
+        localStorage.setItem(`${BAR_KEY}-told`, '1');
+        flash('Edit Bar hidden. Show it again with the bar button at the top.');
+      }
+    } catch {
+      /* not remembered */
+    }
+  };
   const viewRef = useRef(view);
   const [mode, setMode] = useState<'options' | 'code'>('options');
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -317,16 +360,26 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   /** What undo and redo can do now, for callers that outlive a render (the page's Ctrl+Z, kept since the start). */
   const steps = useRef({ past: 0, future: 0, back: false, forward: false });
   steps.current = { past: past.length, future: future.length, back: versionBack, forward: versionForward };
-  const stepVersion = useCallback(
-    async (dir: -1 | 1) => {
+  // the toolbar on the page has the same undo and redo: it is told what they would do (titles, or null: nothing)
+  const undoOnPage = past.length || versionBack ? undoTitle : null;
+  const redoOnPage = future.length || versionForward ? redoTitle : null;
+  const historyRef = useRef<ToPage>({ t: 'history', undo: null, redo: null });
+  historyRef.current = { t: 'history', undo: undoOnPage, redo: redoOnPage };
+  useEffect(() => {
+    if (ready) send(historyRef.current);
+  }, [ready, undoOnPage, redoOnPage, send]);
+  /** Moves through the design's versions (one step, or back to one of them). Returns whether it moved. */
+  const goToVersion = useCallback(
+    async (to: { dir: -1 | 1 } | { messageId: string }): Promise<boolean> => {
       const t = targetRef.current;
-      if (!t?.designId) return;
+      const c = chatRef.current;
+      if (!t?.designId || ('messageId' in to && !c)) return false;
       // the latest hand edits are saved first, so the background saves them as a version before moving away
       flushSave();
       await saveChain.current;
       try {
-        const r = await mutate(t.bucket, { action: 'stepRevision', designId: t.designId, dir });
-        if (!r.edits) return;
+        const r = await mutate(t.bucket, 'dir' in to ? { action: 'stepRevision', designId: t.designId, dir: to.dir } : { action: 'restore', conversationId: c!.id, messageId: to.messageId });
+        if (!r.edits) return false;
         const next = validateEdits(r.edits);
         editsRef.current = next;
         setEdits(next);
@@ -335,12 +388,15 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         targetRef.current = { ...t, version: r.editsVersion ?? t.version };
         setTarget(targetRef.current);
         send({ t: 'setEdits', edits: next });
+        return true;
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
+        return false;
       }
     },
     [send], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const stepVersion = useCallback((dir: -1 | 1) => goToVersion({ dir }), [goToVersion]);
   const undoAny = useCallback(() => {
     if (steps.current.past) undo();
     else if (steps.current.back) void stepVersion(-1);
@@ -401,6 +457,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       setTarget(picked.target);
       editsRef.current = picked.edits;
       setEdits(picked.edits);
+      markStart(picked.target.designId ?? null, picked.edits);
       // a step still waiting was for the page before
       dropPreview();
       previewIds.current.clear();
@@ -423,6 +480,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             readyRef.current = true;
             setReady(true);
             port.postMessage({ t: 'moveMode', mode: readMoveMode() } satisfies ToPage);
+            port.postMessage(historyRef.current); // a reloaded page has a new toolbar
+            port.postMessage({ t: 'editBar', show: barShownRef.current } satisfies ToPage);
             rootOpenedRef.current = false; // a page (re)loaded: its rows are new, open the page's row again
             fetchChildren('root');
             return;
@@ -728,10 +787,18 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     if (!info?.multi) for (const p of [info?.parts.icon, info?.parts.overlay]) if (p?.base.editId) ids.add(p.base.editId);
     if (ids.size) apply(editsRef.current.filter((e) => !ids.has(e.id)), info?.multi ? 'Reset selection' : 'Reset element');
   };
-  const resetAll = () => {
-    if (!editsRef.current.length) return;
-    if (!window.confirm(`Remove all ${editsRef.current.length} manual edit${editsRef.current.length === 1 ? '' : 's'} on this design? The design itself stays. You can undo this.`)) return;
-    apply([], 'Reset all edits');
+  /**
+   * Reset work: the design as it was when Edit Mode opened it. When its version changed meanwhile (Claude replied in
+   * the chat, or undo went through versions), it goes back to that version first; the background keeps what was
+   * there as a version, so redo (or the chat) brings it back. Then the edits are put back as they were, one undo step.
+   */
+  const versionMoved = !!start?.versionId && start.designId === (target?.designId ?? null) && activeVersionId(chat) !== start.versionId;
+  const workDone = !!start && (versionMoved || !sameEdits(edits, start.edits));
+  const resetWork = async () => {
+    if (!start || !workDone) return;
+    if (!window.confirm('Undo everything since you opened Edit Mode? This includes changes Claude made in the chat meanwhile. You can undo this.')) return;
+    if (versionMoved && !(await goToVersion({ messageId: start.versionId! }))) return;
+    if (!sameEdits(editsRef.current, start.edits)) apply(start.edits, 'Reset work');
   };
 
   /** Switch which elements the tree lists: it is built again, open to the selection. */
@@ -785,6 +852,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         setTarget(picked.target);
         editsRef.current = picked.edits;
         setEdits(picked.edits);
+        markStart(picked.target.designId ?? null, picked.edits);
         setConflictMine(null);
         setPast([]);
         setFuture([]);
@@ -843,8 +911,11 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           <button className="icon-btn" onClick={redoAny} disabled={!future.length && !versionForward} aria-label={redoTitle} title={redoTitle}>
             <RedoIcon size={19} />
           </button>
-          <button className="ghost small-btn" onClick={resetAll} disabled={!edits.length} title="Remove every manual edit (the design itself stays)">
-            Reset all
+          <button className="icon-btn" onClick={toggleBar} aria-pressed={barShown} aria-label={barShown ? 'Hide the Edit Bar on the page' : 'Show the Edit Bar on the page'} title={barShown ? 'Hide the Edit Bar on the page (the outline and keys stay)' : 'Show the Edit Bar on the page'}>
+            <EditBarIcon size={19} off={!barShown} />
+          </button>
+          <button className="ghost small-btn" onClick={() => void resetWork()} disabled={!workDone} title={workDone ? 'Undo everything since you opened Edit Mode' : 'Nothing changed since you opened Edit Mode'}>
+            Reset work
           </button>
           <button className="primary small-btn" onClick={saveNow} disabled={saving === 'saving'} title="Save now. Changes are also saved by themselves as you make them.">
             {saving === 'saving' ? 'Saving…' : 'Save'}
@@ -945,7 +1016,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       {pinTo ? createPortal(pinned, pinTo) : pinned}
       <Card id="select" title="Select" hint={ready ? undefined : 'Connecting…'} open={cardOpen('select')} onToggle={toggleCard}>
         <div className="ed-tip-row">
-          <p className="hint ed-tip">{ready ? 'Select the same spot to target the element’s parent.' : 'Connecting to the page…'}</p>
+          <p className="hint ed-tip">{ready ? 'Layers in the Edit Bar lists everything under the spot you clicked.' : 'Connecting to the page…'}</p>
           {ready && pageRowId && (
             <button className="ghost small-btn" onClick={pagePicked} title="Select the page itself, to change the background behind everything">
               Page background
@@ -954,7 +1025,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         </div>
             {info && !info.multi && (
               <div className="ed-path">
-                <button className="ghost small-btn" disabled={!info.crumbs?.length} onClick={() => info.crumbs?.length && send({ t: 'select', id: info.crumbs[info.crumbs.length - 1].id })} title={info.crumbs?.length ? `Select ${info.crumbs[info.crumbs.length - 1].label} (or click the same spot on the page again)` : 'Nothing above it to select'}>
+                <button className="ghost small-btn" disabled={!info.crumbs?.length} onClick={() => info.crumbs?.length && send({ t: 'select', id: info.crumbs[info.crumbs.length - 1].id })} title={info.crumbs?.length ? `Select ${info.crumbs[info.crumbs.length - 1].label}` : 'Nothing above it to select'}>
                   ↑ Select parent
                 </button>
                 <button className="ghost small-btn" disabled={!child} onClick={() => child && send({ t: 'select', id: child.id })} title={child ? `Select ${child.label}` : 'Nothing inside it to select'}>
@@ -1178,17 +1249,21 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
       <Row label="Font">
         <select aria-label="Font" value={matchFont(val('font-family'))} onChange={(e) => change({ 'font-family': e.target.value === '' ? null : e.target.value }, 'Font')}>
           <option value="">As the theme has it</option>
-          <optgroup label="Google Fonts">
-            {GOOGLE_FONTS.map((f) => (
-              <option key={f} value={`'${f}', serif`}>
-                {f}
+          {FONT_GROUPS.map(([cat, name]) => (
+            <optgroup key={cat} label={name}>
+              {FONT_CATALOGUE.filter((f) => f.category === cat).map((f) => (
+                <option key={f.name} value={fontStack(f.name)}>
+                  {f.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          <optgroup label="System">
+            {SYSTEM_FONTS.map(([css, name]) => (
+              <option key={css} value={css}>
+                {name}
               </option>
             ))}
-          </optgroup>
-          <optgroup label="System">
-            <option value="Georgia, serif">Georgia</option>
-            <option value="system-ui, sans-serif">System sans</option>
-            <option value="ui-monospace, monospace">Monospace</option>
           </optgroup>
         </select>
       </Row>
@@ -1206,7 +1281,7 @@ function OptionsPane({ info, val, change, preview, changePart, previewPart, host
       <NumRow label="Line height" prop="line-height" val={val} change={change} min={0.6} max={4} step={0.05} unitless />
       <NumRow label="Letter spacing" unit="px" prop="letter-spacing" val={(p) => (val(p) === 'normal' ? '0' : val(p))} change={change} min={-5} max={30} step={0.5} />
       <Row label="Align">
-        <Seg value={val('text-align').replace('start', 'left')} options={['left', 'center', 'right', 'justify']} onPick={(v) => change({ 'text-align': v }, 'Alignment')} />
+        <Seg value={alignOf(val('text-align'))} options={ALIGNS} onPick={(v) => change(alignPatch(info.computed, v as Align, info.editCss), 'Alignment')} />
       </Row>
       <Row label="Style">
         <span className="ed-inline">
@@ -2186,29 +2261,34 @@ function GradientToggle({ on, label, onToggle, disabled }: { on: boolean; label:
   );
 }
 
-const withStop = (g: Gradient, i: number, c: string): Gradient => ({ ...g, stops: g.stops.map((x, j) => (j === i ? c : x)) });
+/** The shared colour bar (src/shared/gradientTrack.ts): circles to place, pick, add and take away colours. */
+function GradientTrackView({ g, label, onPreview, onChange }: { g: Gradient; label: string; onPreview: (g: Gradient) => void; onChange: (g: Gradient, what: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const track = useRef<GradientTrack | null>(null);
+  const handlers = { onPreview, onChange };
+  useEffect(() => {
+    track.current = gradientTrack(g, handlers, label);
+    box.current?.append(track.current.el);
+    return () => {
+      track.current?.el.remove();
+      track.current = null;
+    };
+  }, [label]); // eslint-disable-line react-hooks/exhaustive-deps
+  track.current?.handle(handlers);
+  const key = gradientCss(g);
+  useEffect(() => track.current?.set(g), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div ref={box} />;
+}
 
-/** The colours of a gradient (2 or 3) and its direction, with a strip showing it. */
+/** A gradient's colours (2 to 4, each placed along it) and its direction. */
 function GradientEditor({ g, label, note, onPreview, onChange }: { g: Gradient; label: string; note?: string; onPreview: (g: Gradient) => void; onChange: (g: Gradient, what: string) => void }) {
   const dir = g.kind === 'radial' ? 'radial' : String(Math.round(g.angle));
   const known = dir === 'radial' || GRADIENT_DIRECTIONS.some(([a]) => String(a) === dir);
   return (
     <div className="ed-grad" role="group" aria-label={`${label} gradient`}>
-      <span className="ed-grad-bar" style={{ backgroundImage: gradientCss({ ...g, kind: 'linear', angle: 90 }) }} aria-hidden="true" />
+      <GradientTrackView g={g} label={`${label} gradient`} onPreview={onPreview} onChange={onChange} />
       <div className="ed-grad-row">
-        {g.stops.map((c, i) => (
-          <ColorInput key={i} aria-label={`${label} gradient colour ${i + 1}`} value={toHex(c)} onPreview={(v) => onPreview(withStop(g, i, v))} onCommit={(v) => onChange(withStop(g, i, v), 'colour')} />
-        ))}
-        {g.stops.length < 3 ? (
-          <button className="ed-grad-btn" title="Add a third colour" onClick={() => onChange({ ...g, stops: [g.stops[0], g.stops[1], g.stops[0]] }, 'colour added')}>
-            + Colour
-          </button>
-        ) : (
-          <button className="ed-grad-btn" title="Back to two colours" onClick={() => onChange({ ...g, stops: g.stops.slice(0, 2) }, 'colour removed')}>
-            − Colour
-          </button>
-        )}
-        <button className="ed-grad-btn" title="Swap the colours around" aria-label="Reverse the gradient" onClick={() => onChange({ ...g, stops: [...g.stops].reverse() }, 'reversed')}>
+        <button className="ed-grad-btn" title="Swap the colours around" aria-label="Reverse the gradient" onClick={() => onChange(reverseGradient(g), 'reversed')}>
           ⇄
         </button>
         <select aria-label={`${label} gradient direction`} value={known ? dir : ''} onChange={(e) => onChange(e.target.value === 'radial' ? { ...g, kind: 'radial' } : { ...g, kind: 'linear', angle: Number(e.target.value) }, 'direction')}>
@@ -2632,13 +2712,16 @@ function toHex(css: string): string {
   if (!m) return /^#[0-9a-f]{6}$/i.test(css) ? css : '#ffffff';
   return '#' + [m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, '0')).join('');
 }
-function matchFont(v: string): string {
-  const f = GOOGLE_FONTS.find((g) => v.includes(g));
-  if (f) return `'${f}', serif`;
-  if (/^Georgia/i.test(v)) return 'Georgia, serif';
-  if (/^system-ui/i.test(v)) return 'system-ui, sans-serif';
-  if (/^ui-monospace/i.test(v)) return 'ui-monospace, monospace';
-  return '';
-}
 
 export type { Design };
+
+/** The id of the version a chat is on (undefined: it has none). */
+function activeVersionId(c?: Conversation): string | undefined {
+  return c ? revisionsOf(c)[activeIndex(c)]?.id : undefined;
+}
+
+/** Two lists of element edits are the same (an edit changed and changed back is the same again). */
+function sameEdits(a: VisualEdit[], b: VisualEdit[]): boolean {
+  const key = (e: VisualEdit) => JSON.stringify({ ...e, updatedAt: 0, by: undefined, colourBy: undefined });
+  return a.length === b.length && a.every((e, i) => e === b[i] || key(e) === key(b[i]));
+}

@@ -1,14 +1,20 @@
 /**
  * Gradients in Edit Mode: wherever a colour can be picked and CSS can paint a gradient there (a background, text, a
- * border, an icon, a hover overlay), the colour can become a gradient of two or three colours.
+ * border, an icon, a hover overlay), the colour can become a gradient of two to four colours, each placed where it
+ * should sit along it.
  */
+
+/** The most colours a gradient has here. */
+export const MAX_STOPS = 4;
 
 export interface Gradient {
   /** linear (at `angle`) or radial (from the centre). */
   kind: 'linear' | 'radial';
   angle: number;
-  /** 2 or 3 colours, spread evenly. */
+  /** 2 to MAX_STOPS colours. */
   stops: string[];
+  /** Where each colour sits along it (0–100%, in order, one per colour); absent: spread evenly. */
+  at?: number[];
 }
 
 /** The directions offered, as [angle, name]; radial is its own choice. */
@@ -22,8 +28,74 @@ export const GRADIENT_DIRECTIONS: [number, string][] = [
 ];
 
 export function gradientCss(g: Gradient): string {
-  const stops = g.stops.join(', ');
+  const at = placed(g);
+  const stops = g.stops.map((c, i) => (at ? `${c} ${round1(at[i])}%` : c)).join(', ');
   return g.kind === 'radial' ? `radial-gradient(circle, ${stops})` : `linear-gradient(${Math.round(g.angle)}deg, ${stops})`;
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const evenly = (n: number) => Array.from({ length: n }, (_, i) => (n === 1 ? 0 : (i * 100) / (n - 1)));
+
+/** The positions when they are not simply even (null: spread evenly, which CSS does without them). */
+function placed(g: Gradient): number[] | null {
+  const at = g.at;
+  if (!at || at.length !== g.stops.length) return null;
+  const even = evenly(at.length);
+  return at.every((p, i) => Math.abs(p - even[i]) < 0.05) ? null : at;
+}
+
+/** Where each colour sits (0–100%), also for a gradient spread evenly. */
+export function positionsOf(g: Gradient): number[] {
+  return g.at && g.at.length === g.stops.length ? g.at : evenly(g.stops.length);
+}
+
+/** [r, g, b] of #rgb, #rrggbb, rgb() or rgba() (null: not one of those). */
+function rgbOf(c: string): [number, number, number] | null {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((x) => x + x).join('') : hex[1];
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+  }
+  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(c);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/** The colour the gradient shows at a position (for a colour added there): its neighbours, mixed. */
+export function colourAt(g: Gradient, pct: number): string {
+  const at = positionsOf(g);
+  let i = at.findIndex((p) => p >= pct);
+  if (i <= 0) return g.stops[i === 0 ? 0 : g.stops.length - 1];
+  const [a, b] = [rgbOf(g.stops[i - 1]), rgbOf(g.stops[i])];
+  if (!a || !b) return g.stops[i];
+  const t = at[i] === at[i - 1] ? 0 : (pct - at[i - 1]) / (at[i] - at[i - 1]);
+  return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+
+/** A colour added at a position (in order); null when the gradient has as many as it can. */
+export function addStop(g: Gradient, pct: number): Gradient | null {
+  if (g.stops.length >= MAX_STOPS) return null;
+  const at = positionsOf(g);
+  const i = at.filter((p) => p <= pct).length;
+  return { ...g, stops: [...g.stops.slice(0, i), colourAt(g, pct), ...g.stops.slice(i)], at: [...at.slice(0, i), pct, ...at.slice(i)] };
+}
+
+/** Takes a colour away; null when only two are left (a gradient needs two). */
+export function removeStop(g: Gradient, i: number): Gradient | null {
+  if (g.stops.length <= 2) return null;
+  const at = positionsOf(g);
+  return { ...g, stops: g.stops.filter((_, j) => j !== i), at: at.filter((_, j) => j !== i) };
+}
+
+/** Moves one colour, kept between its neighbours (two at the same spot make a sharp edge). */
+export function moveStop(g: Gradient, i: number, pct: number): Gradient {
+  const at = [...positionsOf(g)];
+  at[i] = Math.min(at[i + 1] ?? 100, Math.max(at[i - 1] ?? 0, Math.min(100, Math.max(0, pct))));
+  return { ...g, at };
+}
+
+/** The colours in the other order, each where its mirror was. */
+export function reverseGradient(g: Gradient): Gradient {
+  return { ...g, stops: [...g.stops].reverse(), at: positionsOf(g).map((p) => 100 - p).reverse() };
 }
 
 /** Splits at commas that are not inside brackets (rgb(1, 2, 3) is one part). */
@@ -68,15 +140,24 @@ export function parseGradient(value: string | undefined | null): Gradient | null
   } else if (kind === 'radial' && /\b(circle|ellipse|closest-\w+|farthest-\w+|at)\b/.test(first)) {
     parts.shift(); // its shape and size: radial ones are always edited as a circle from the centre
   }
-  // a stop is a colour, optionally with one position
+  // a stop is a colour, optionally with one position (kept when every stop has one in %)
   const stops: string[] = [];
+  const at: (number | null)[] = [];
   for (const p of parts) {
-    const c = p.replace(/\s+-?[\d.]+(%|px)?\s*$/, '').trim();
+    const pos = /\s+(-?[\d.]+)(%|px)?\s*$/.exec(p);
+    const c = (pos ? p.slice(0, pos.index) : p).trim();
     if (!c || /\s/.test(c.replace(/\([^)]*\)/g, ''))) return null;
     stops.push(c);
+    at.push(pos && pos[2] === '%' ? Math.min(100, Math.max(0, Number(pos[1]))) : null);
   }
   if (stops.length < 2 || stops.length > 6) return null;
-  return { kind, angle: ((angle % 360) + 360) % 360, stops: stops.slice(0, 3) };
+  const g: Gradient = { kind, angle: ((angle % 360) + 360) % 360, stops: stops.slice(0, MAX_STOPS) };
+  const kept = at.slice(0, MAX_STOPS);
+  if (kept.every((p): p is number => p !== null) && kept.every((p, i) => i === 0 || p >= kept[i - 1]!)) {
+    g.at = kept as number[];
+    if (!placed(g)) delete g.at; // evenly spread: written without positions, as before
+  }
+  return g;
 }
 
 /** Where a gradient goes: an element's background, its text, its border. */

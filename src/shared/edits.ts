@@ -3,6 +3,7 @@ import generate from 'css-tree/generator';
 import parse from 'css-tree/parser';
 import walk from 'css-tree/walker';
 import { isSafeSelector, sanitizeDeclarations } from './validate';
+import { GOOGLE_FONTS, fontImportUrl } from './fonts';
 
 /**
  * Visual-editor edits: the manual layer that sits above a design's AI-written CSS.
@@ -286,11 +287,8 @@ export function validateEdits(raw: unknown): VisualEdit[] {
   return out;
 }
 
-/** Google Fonts the editor offers; using one in font-family makes the compiled stylesheet import it. */
-export const GOOGLE_FONTS = [
-  'Playfair Display', 'Cormorant Garamond', 'Lora', 'Merriweather', 'EB Garamond', 'Cinzel', 'Inter', 'Poppins', 'Montserrat',
-  'Nunito', 'Quicksand', 'Space Grotesk', 'DM Sans', 'Fredoka', 'Pacifico', 'Lobster', 'Caveat', 'Dancing Script', 'Press Start 2P', 'Special Elite',
-] as const;
+/** Google Fonts the editor offers (see fonts.ts); using one in font-family makes the compiled stylesheet import it. */
+export { GOOGLE_FONTS };
 
 /** The attribute that marks elements an edit applies to (space-separated edit ids). */
 export const EDIT_ATTR = 'data-ww-e';
@@ -305,7 +303,7 @@ export const COLOUR_PROPS = ['color', '-webkit-text-fill-color'];
  */
 export function compileEdits(edits: VisualEdit[]): string {
   const { rules, fonts } = editRules(edits);
-  const imports = [...fonts].map((f) => `@import url("https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}:wght@400;700&display=swap");`);
+  const imports = [...fonts].map((f) => `@import url("${fontImportUrl(f)}");`);
   return [...imports, ...rules.map((r) => `${r.selector}{${r.decls.map(([p, v]) => `${p}:${v} !important`).join(';')}}`)].join('\n');
 }
 

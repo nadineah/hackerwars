@@ -944,9 +944,7 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .ed-grad-swatch { width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(135deg, #f6c177, #c4a7e7 55%, #6fb7d9); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
 .editor .ed-grad-toggle.on .ed-grad-swatch { background: var(--plum); }
 .ed-grad { display: flex; flex-direction: column; gap: 8px; margin: -2px 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.ed-grad-bar { display: block; height: 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }
 .ed-grad-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.ed-grad-row > input.ed-color { width: 34px; height: 30px; margin: 0; flex: none; }
 .ed-grad-row > select { width: auto; flex: 1 1 130px; min-width: 0; margin: 0; }
 .editor .ed-grad-btn { padding: 5px 10px; font-size: 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); flex: none; }
 .editor .ed-grad-btn:hover:not(:disabled) { border-color: var(--rose); color: var(--plum); }

@@ -1,6 +1,6 @@
 // Gradients in Edit Mode: reading and writing them, and that every use survives edit validation and the sanitizer.
 import { compileEdits, validateEdits } from '../src/shared/edits';
-import { currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, type Gradient } from '../src/shared/gradient';
+import { addStop, currentGradient, gradientCss, gradientPatch, moveStop, parseGradient, partnerOf, positionsOf, removeStop, reverseGradient, type Gradient } from '../src/shared/gradient';
 import { sanitizeCss } from '../src/shared/validate';
 
 let fails = 0;
@@ -19,7 +19,24 @@ ok('reads "to right" as 90deg', parseGradient('linear-gradient(to right, red, bl
 ok('reads a radial with a shape', parseGradient('radial-gradient(circle at center, red, blue)')?.kind === 'radial');
 ok('reads a border-image value (with its slice)', parseGradient('linear-gradient(90deg, red, blue) 1')?.angle === 90);
 ok('not a gradient: a picture, several layers, none', parseGradient('url("data:image/png;base64,AA")') === null && parseGradient('linear-gradient(red, blue), url(x)') === null && parseGradient('none') === null);
-ok('a third colour is kept, more are cut to three', parseGradient('linear-gradient(90deg, red, green, blue, black)')?.stops.length === 3);
+ok('up to four colours are kept, more are cut to four', parseGradient('linear-gradient(90deg, red, green, blue, black)')?.stops.length === 4 && parseGradient('linear-gradient(90deg, red, green, blue, black, white)')?.stops.length === 4);
+
+// where each colour sits
+const placedG: Gradient = { ...g, at: [10, 70] };
+ok('positions are written', gradientCss(placedG) === 'linear-gradient(135deg, #7a5ea8 10%, #f6c177 70%)', gradientCss(placedG));
+ok('even positions are written as before (none)', gradientCss({ ...g, at: [0, 100] }) === gradientCss(g));
+ok('positions are read back', JSON.stringify(parseGradient(gradientCss(placedG))?.at) === '[10,70]', parseGradient(gradientCss(placedG)));
+ok('the computed form at 0% and 100% reads as even (no positions)', parseGradient('linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)')?.at === undefined);
+ok('positions in px are not kept (spread evenly)', parseGradient('linear-gradient(90deg, red 10px, blue 80px)')?.at === undefined);
+ok('positionsOf spreads evenly when none are set', JSON.stringify(positionsOf({ ...g, stops: ['red', 'green', 'blue'] })) === '[0,50,100]');
+const moved = moveStop(placedG, 0, 90);
+ok('a colour moved past its neighbour stops at it (a sharp edge)', JSON.stringify(moved.at) === '[70,70]', moved.at);
+const added = addStop({ kind: 'linear', angle: 90, stops: ['#000000', '#ffffff'] }, 50)!;
+ok('a colour added in the middle is the mix of its neighbours, in order', added.stops[1] === '#808080' && JSON.stringify(added.at) === '[0,50,100]', added);
+ok('at most four colours', addStop({ ...g, stops: ['red', 'green', 'blue', 'black'] }, 30) === null);
+ok('a colour taken away (never below two)', removeStop(added, 1)?.stops.length === 2 && removeStop({ ...g }, 0) === null);
+const rev = reverseGradient(placedG);
+ok('reversed: each colour where its mirror was', rev.stops[0] === '#f6c177' && JSON.stringify(rev.at) === '[30,90]', rev);
 
 const text = gradientPatch('text', g);
 ok('text: clipped to the text, its fill see-through, its colour the first stop', text['background-clip'] === 'text' && text['-webkit-text-fill-color'] === 'transparent' && text.color === '#7a5ea8');
@@ -41,6 +58,9 @@ const same = (v: string | undefined, want: Gradient) => JSON.stringify(parseGrad
 ok('validation keeps every gradient declaration', edits.length === 3 && same(edits[0].css['background-image'], g) && same(edits[0].css['border-image'], g) && edits[1].css['background-clip'] === 'text' && edits[1].css['-webkit-text-fill-color'] === 'transparent' && same(edits[1].hover?.['background-image'], { ...g, kind: 'radial' }) && same(edits[2].hover?.['background-image'], parseGradient(overlay)!), edits);
 const out = sanitizeCss(compileEdits(edits));
 ok('the compiled gradients survive the sanitizer', out.includes('linear-gradient(135deg') && out.includes('radial-gradient(circle') && /background-clip:\s*text/.test(out) && /border-image:\s*linear-gradient/.test(out) && out.includes('rgba('), out);
+const placedEdit = validateEdits([{ id: 'ea000004', target: { selectors: ['#d'], tag: 'div' }, label: 'd', origin: 'site', css: gradientPatch('background', { ...g, at: [15, 60] }) as Record<string, string>, updatedAt: 1 }]);
+const placedOut = sanitizeCss(compileEdits(placedEdit));
+ok('positions survive validation and the sanitizer', JSON.stringify(parseGradient(placedEdit[0]?.css['background-image'])?.at) === '[15,60]' && placedOut.includes('15%') && placedOut.includes('60%'), [placedEdit[0]?.css, placedOut]);
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

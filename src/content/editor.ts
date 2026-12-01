@@ -8,6 +8,7 @@ import { childRange } from '../shared/treeRange';
 import { alphaOf, elementsAt, forcedElement, hasVisualChild, inVisualTree, invalidateVisual, isVisual, setForced, setView, visualChildren, visualParent, visualStateChanged } from './visual';
 import { repeatCount } from './units';
 import { pageLookFor } from './lookalike';
+import { TOOLBAR_STYLE, Toolbar, type History, type StackDir } from './toolbar';
 
 /**
  * Edit Mode on the page. Runs only while the side panel holds a `ww-editor` port to this tab; closing the port (Done,
@@ -40,6 +41,11 @@ let group: string | null = null;
 let leftOut: Sel[] = [];
 const MAX_SELECTED = 300;
 let selTarget: ReturnType<typeof buildTarget> | null = null;
+/**
+ * A selection a change took off the page (Delete, or an undo that removed an added element): when a later change
+ * (undo) brings it back, it is selected again, so undo returns to where the person was. Picking anything forgets it.
+ */
+let lostSel: { main: EditTarget; pseudo?: Sel['pseudo']; others: EditTarget[]; group: string | null } | null = null;
 let expanded = new Set<string>();
 let ui: Overlay | null = null;
 let observer: MutationObserver | null = null;
@@ -56,8 +62,6 @@ function useView(v: ElementView): void {
   visualMode = v !== 'all';
   if (v !== 'all') setView(v);
 }
-/** The last page click: clicking the same spot again picks what the selection sits in. */
-let lastClick: { x: number; y: number; hit: Element } | null = null;
 /**
  * Layers: everything under the spot last clicked on the page, front to back (only Visual elements in that mode). Tied
  * to that click, so it stays put while the person moves into the toolbar and browses it; null when the selection came
@@ -142,6 +146,7 @@ export function stopEditor(): void {
   cancelAnimationFrame(previewRaf);
   previewRaf = 0;
   pendingPreview = null;
+  dropScheduledPreview();
   clearFakeHover();
   for (const t of BLOCKED) window.removeEventListener(t, guard, { capture: true } as EventListenerOptions);
   window.removeEventListener('keydown', onKey, true);
@@ -159,6 +164,7 @@ export function stopEditor(): void {
   showState('normal');
   sel = null;
   selTarget = null;
+  lostSel = null;
   lastSeen = null;
   hoverOnly = false;
   layers = null;
@@ -212,7 +218,6 @@ function handlePanel(m: ToPage): void {
       return;
     case 'mode':
       useView(m.view);
-      lastClick = null;
       layers = null;
       ui?.closeLayers();
       invalidateVisual();
@@ -287,6 +292,7 @@ function handlePanel(m: ToPage): void {
       ui?.release();
       ui?.quiet(); // a change just made (a colour picked, a slider let go): seen without the outline for a moment
       void setWorkingEdits(designId, edits).then(() => {
+        if (!sel && lostSel) selectLostAgain();
         sendInfo();
         refreshRows(); // the tree's markers (a background just set) show what is on the page now
       });
@@ -311,6 +317,12 @@ function handlePanel(m: ToPage): void {
       return;
     case 'unmove':
       unmove();
+      return;
+    case 'history':
+      ui?.setHistory({ undo: m.undo, redo: m.redo });
+      return;
+    case 'editBar':
+      ui?.setBarShown(m.show);
       return;
   }
 }
@@ -573,7 +585,6 @@ function guard(e: Event): void {
     // a design's decoration drawn there (a ::before / ::after is no element of its own: the click went through it)
     const deco = decorationAt(me.clientX, me.clientY, hit ?? null);
     if (decorationWins(deco, hit)) {
-      lastClick = null;
       if (add) return select(deco, false, true);
       ui?.closeLayers();
       layers = list.some((x) => same(x, deco)) ? list : null;
@@ -582,19 +593,10 @@ function guard(e: Event): void {
     if (!hit) return; // a blank spot (only the page itself): the selection stays as it is
     // a button's hover overlay shows while the pointer is on it, so a click lands on it: the button is meant (its
     // overlay has options there; Layers still lists the overlay itself)
-    let el = overlayOwner(hit) ?? hit;
+    const el = overlayOwner(hit) ?? hit;
     if (el !== hit && !list.some((x) => !x.pseudo && x.el === el)) list.splice(list.findIndex((x) => !x.pseudo && x.el === hit) + 1, 0, { el });
     if (add) {
-      lastClick = null;
       return select({ el }, false, true);
-    }
-    // the same spot again: what the selection sits in (title, then its card, then the feed), back to the start at the top
-    const again = lastClick && lastClick.hit === el && Math.abs(lastClick.x - me.clientX) <= 4 && Math.abs(lastClick.y - me.clientY) <= 4;
-    lastClick = { x: me.clientX, y: me.clientY, hit: el };
-    if (again && sel && !sel.pseudo && !extra.length && (sel.el === el || sel.el.contains(el))) {
-      const up = sitsIn(sel.el);
-      if (up) el = up;
-      if (!list.some((x) => !x.pseudo && x.el === el)) list.push({ el });
     }
     ui?.closeLayers();
     layers = list.some((x) => !x.pseudo && x.el === el) ? list : null;
@@ -817,17 +819,9 @@ function showHint(): void {
     return ui.hint(deco.el, '', r ? { rect: r, label: `Decoration · ${deco.pseudo === '::before' ? 'before' : 'after'} ${labelOf(deco.el).label}` } : undefined);
   }
   if (!hit) return ui.hint(null);
-  let target = overlayOwner(hit) ?? hit;
-  let again = false;
-  if (lastClick && lastClick.hit === target && Math.abs(lastClick.x - at.x) <= 4 && Math.abs(lastClick.y - at.y) <= 4 && sel && !sel.pseudo && !extra.length && (sel.el === target || sel.el.contains(target))) {
-    const up = sitsIn(sel.el);
-    if (up) {
-      target = up;
-      again = true;
-    }
-  }
+  const target = overlayOwner(hit) ?? hit;
   if (target === sel?.el || target === document.body) return ui.hint(null);
-  ui.hint(target, again ? 'Click again: ' : '');
+  ui.hint(target);
 }
 
 /** What an element sits in, as the current view lists it (null: only the page). */
@@ -1044,6 +1038,7 @@ const same = (a: Sel, b: Sel) => a.el === b.el && a.pseudo === b.pseudo;
  * tree, Select parent, adding to a multiselection) drops it.
  */
 function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): void {
+  lostSel = null;
   ui?.hint(null); // the next pointer move shows what this one sits in
   // a hover faked for another element stops (one inside or around it keeps it, like a card's title)
   if (fakeFor && !(fakeFor.contains(s.el) || s.el.contains(fakeFor))) clearFakeHover();
@@ -1090,6 +1085,26 @@ function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): vo
   if (fromPanel) bringIntoView(s.el);
   ui?.show(s);
   post({ t: 'selected', info: infoFor(s), path: pathOf(s) });
+}
+
+/** The selection as lostSel keeps it (to select it again when it comes back). */
+function lostNow(): typeof lostSel {
+  return sel ? { main: selTarget ?? baseFor(sel).target, pseudo: sel.pseudo, others: extra.map((x) => baseFor(x).target), group } : null;
+}
+
+/** A lost selection that is on the page again (an undo brought it back) is selected again, as it was. */
+function selectLostAgain(): void {
+  const lost = lostSel;
+  if (!lost) return;
+  const shown = (el: Element, pseudo?: Sel['pseudo']) => el.isConnected && (pseudo ? getComputedStyle(el, pseudo).display !== 'none' : el.getClientRects().length > 0);
+  const found = resolveTarget(lost.main);
+  if (found.length !== 1 || !shown(found[0], lost.pseudo)) return; // not back (yet): kept for a later undo
+  select({ el: found[0], pseudo: lost.pseudo }, false);
+  if (lost.group) selectSimilar();
+  else for (const t of lost.others) {
+    const [el] = resolveTarget(t);
+    if (el && shown(el)) select({ el }, false, true);
+  }
 }
 
 /**
@@ -1185,6 +1200,7 @@ function allSelected(): Sel[] {
 }
 
 function clearSelection(): void {
+  lostSel = null;
   clearFakeHover();
   showState('normal');
   extra = [];
@@ -1260,6 +1276,7 @@ function reattach(): void {
     // shown only on hover (or in a menu that closed): keep it selected; it is found again when it comes back
     setHoverOnly(true);
   } else {
+    lostSel = lostNow(); // taken off the page by a change (an undone add): the undo or redo that brings it back selects it
     sel = null;
     layers = null;
     syncForced();
@@ -1555,11 +1572,30 @@ function applyEach(fn: (s: Sel) => Record<string, string | null>, preview = fals
   return next;
 }
 
-/** Applies a change to the selection locally (no history entry): used while dragging or sliding. */
-/** The toolbar's sliders and colour fields: the outline steps back while they change it (the toolbar itself stays). */
-function previewPatch(patch: Record<string, string | null>): void {
+/**
+ * The toolbar's sliders and colour fields: a change shown on the page without a history entry, drawn at most once a
+ * frame (the latest step wins, like the panel's sliders), so a slow page never falls behind the pointer. The outline
+ * steps back while they change it (the toolbar itself stays).
+ */
+let toolbarStep: Record<string, string | null> | null = null;
+let toolbarRaf = 0;
+function schedulePreview(patch: Record<string, string | null>): void {
   ui?.hold(true);
-  previewEach(() => patch);
+  toolbarStep = patch;
+  if (!toolbarRaf) {
+    toolbarRaf = requestAnimationFrame(() => {
+      toolbarRaf = 0;
+      const p = toolbarStep;
+      toolbarStep = null;
+      if (p) previewEach(() => p);
+    });
+  }
+}
+/** A step still waiting is dropped: the change being kept replaces it. */
+function dropScheduledPreview(): void {
+  cancelAnimationFrame(toolbarRaf);
+  toolbarRaf = 0;
+  toolbarStep = null;
 }
 /** The ids new edits keep during one drag on the page (see previewDelta). */
 const dragIds = new Map<string, string>();
@@ -1586,6 +1622,7 @@ function commitPatch(patch: Record<string, string | null>, label: string): void 
   commitEach(() => patch, label);
 }
 function commitEach(fn: (s: Sel) => Record<string, string | null>, label: string): void {
+  dropScheduledPreview();
   if (!sel) return;
   if (!group && !allSelected().every((x) => canKeep(x, x !== sel))) {
     if (sel && canKeep(sel)) post({ t: 'notice', text: 'Some of the selected elements cannot be found again reliably after a reload, so the change was not made. Try Select similar instead.' });
@@ -1622,7 +1659,9 @@ function deleteSelection(): void {
     else for (const one of keep) next = upsertEdit(next, baseFor(one), { display: 'none' }).edits;
   }
   const n = all.length;
+  const lost = lostNow();
   clearSelection();
+  lostSel = lost; // an undo brings it back selected
   commit(next, n > 1 ? `Delete (${n})` : 'Delete');
 }
 
@@ -1827,6 +1866,81 @@ function unmove(): void {
   commit(upsertEdit(edits, baseFor(sel), {}, { move: null }).edits, 'Put back');
 }
 
+/** The toolbar's eye: hides the selection, or shows it again when a change made here hid it. */
+function toggleHiddenSelection(): void {
+  if (!sel) return;
+  const own = infoFor(sel).editCss;
+  if (own.visibility === 'hidden' || own.display === 'none') commitPatch({ visibility: null, display: null }, 'Show');
+  // a design's element is taken out; the site's keeps its place (the layout around it does not jump)
+  else commitPatch(sel.pseudo || originOf(sel.el) === 'webloom' ? { display: 'none' } : { visibility: 'hidden' }, 'Hide');
+}
+
+/** The toolbar's reset: the selection's edits are taken away. */
+function resetSelection(): void {
+  if (!sel) return;
+  const info = infoFor(sel);
+  const ids = new Set((info.multi ? info.multi.bases : [{ editId: info.editId }]).map((b) => b.editId).filter(Boolean));
+  if (ids.size) commit(edits.filter((x) => !ids.has(x.id)), info.multi ? 'Reset selection' : 'Reset element');
+}
+
+/**
+ * The element the selection overlaps most (not one it is in or one inside it), sampled at its middle and near its
+ * corners: what "above it" and "behind it" refer to.
+ */
+function overlapping(s: Sel): Element | null {
+  const r = s.el.getBoundingClientRect();
+  if (s.pseudo || r.width < 1 || r.height < 1) return null;
+  let best: Element | null = null;
+  let most = 0;
+  const seen = new Set<Element>();
+  for (const [fx, fy] of [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]]) {
+    for (const el of document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      if (el === s.el || el.contains(s.el) || s.el.contains(el) || !isEditable(el)) continue;
+      const o = el.getBoundingClientRect();
+      const area = Math.max(0, Math.min(r.right, o.right) - Math.max(r.left, o.left)) * Math.max(0, Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top));
+      if (area > most) {
+        most = area;
+        best = el;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * The z-index that decides how `el` stacks against an element elsewhere in the page: the outermost one set in its
+ * branch below the element both sit in (an inner one only counts inside that branch). 0 when none is set.
+ */
+function branchZ(el: Element, common: Element | null): number {
+  let z = 0;
+  for (let n: Element | null = el; n && n !== common; n = n.parentElement) {
+    const v = parseInt(getComputedStyle(n).zIndex);
+    if (!Number.isNaN(v)) z = v;
+  }
+  return z;
+}
+
+/** In front of or behind what it overlaps most, or one step forward or back. */
+function stackSelection(dir: StackDir): void {
+  if (!sel) return;
+  const cs = getComputedStyle(sel.el, sel.pseudo);
+  const own = parseInt(cs.zIndex) || 0;
+  // z-index only works on a positioned element: a static one becomes relative (it stays where it is)
+  const needPos: Record<string, string> = cs.position === 'static' ? { position: 'relative' } : {};
+  let z = dir === 'forward' ? own + 1 : own - 1;
+  if (dir === 'above' || dir === 'behind') {
+    const other = overlapping(sel);
+    if (!other) return post({ t: 'notice', text: 'It does not overlap anything else.' });
+    let common: Element | null = other.parentElement;
+    while (common && !common.contains(sel.el)) common = common.parentElement;
+    const theirs = branchZ(other, common);
+    z = dir === 'above' ? Math.max(theirs + 1, own) : Math.min(theirs - 1, own - 1);
+  }
+  commitPatch({ 'z-index': String(z), ...needPos }, { above: 'Bring in front', behind: 'Send behind', forward: 'Bring forward', backward: 'Send backward' }[dir]);
+}
+
 /** Does a change made here hide it? */
 function hiddenByUs(s: Sel): boolean {
   const c = editOf(s)?.css;
@@ -2010,40 +2124,15 @@ function onMutations(records: MutationRecord[]): void {
 
 // ------------------------------------------------------------------------------------------- the overlay
 
-const ICONS: Record<string, string> = {
-  parent: '<path d="M12 19V5M5 12l7-7 7 7"/>',
-  move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  hide: '<path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 9 5 9 7a11 11 0 01-2.4 3.3M6.6 6.6C4.5 8 3 10.2 3 12c0 2 4 7 9 7a9.6 9.6 0 004.2-1"/>',
-  reset: '<path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8M3 3v5h5"/>',
-  more: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
-  bold: '<path d="M7 5h6a3.5 3.5 0 010 7H7zM7 12h7a3.5 3.5 0 010 7H7z"/>',
-  align: '<path d="M4 6h16M7 12h10M4 18h16"/>',
-  smaller: '<path d="M4 18l4-10 4 10M5.5 14h5M15 12h6"/>',
-  bigger: '<path d="M4 18l4-10 4 10M5.5 14h5M15 12h6M18 9v6"/>',
-  fit: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 15l3-3 2 2 3-4 2 3"/>',
-  corners: '<path d="M4 10V8a4 4 0 014-4h2M14 4h2a4 4 0 014 4v2M20 14v2a4 4 0 01-4 4h-2M10 20H8a4 4 0 01-4-4v-2"/>',
-  opacity: '<path d="M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z"/>',
-  front: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 012-2h10"/>',
-  back: '<rect x="4" y="4" width="12" height="12" rx="2"/><path d="M20 8v10a2 2 0 01-2 2H8"/>',
-  padMinus: '<path d="M4 4l5 5M9 5v4H5M20 4l-5 5M15 5v4h4M4 20l5-5M5 15h4v4M20 20l-5-5M19 15h-4v4"/>',
-  padPlus: '<path d="M9 9 4 4M4 8V4h4M15 9l5-5M16 4h4v4M9 15l-5 5M4 16v4h4M15 15l5 5M20 16v4h-4"/>',
-  similar: '<circle cx="6" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M3 18h18"/>',
-  single: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
-  layers: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
-  flow: '<rect x="4" y="4" width="16" height="5" rx="1.5"/><rect x="4" y="15" width="16" height="5" rx="1.5"/><path d="M2 12h20" stroke-dasharray="2 2.5"/>',
-  free: '<rect x="4" y="4" width="10" height="10" rx="1.5" stroke-dasharray="2.5 2"/><rect x="10" y="10" width="10" height="10" rx="1.5"/>',
-};
-const svg = (name: string) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] ?? ''}</svg>`;
-
 const STYLE = `
+${TOOLBAR_STYLE}
 :host { all: initial; }
 .box, .chip, .h, .bar, .hint { transition: opacity .18s ease; }
 :host(.quiet) .box { opacity: .14; }
 :host(.quiet) .chip, :host(.quiet) .h, :host(.quiet) .hint { opacity: 0; }
-:host(.quiet:not(.keep-bar)) .bar { opacity: 0; pointer-events: none; }
+:host(.quiet:not(.keep-bar)) .bar, :host(.quiet:not(.keep-bar)) .fly { opacity: 0; pointer-events: none; }
 :host(.held) .box, :host(.held) .chip, :host(.held) .h, :host(.held) .hint { visibility: hidden; }
-:host(.held:not(.keep-bar)) .bar { visibility: hidden; }
+:host(.held:not(.keep-bar)) .bar, :host(.held:not(.keep-bar)) .fly { visibility: hidden; }
 .box { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px solid var(--c); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.85), 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent); display: none; }
 .box.hidden-el { border-style: dashed; }
 /* a selection only shown on hover, now away: nothing is drawn where it was (it covered the page; off for now) */
@@ -2051,26 +2140,10 @@ const STYLE = `
 .box.away { border-style: dashed; box-shadow: 0 0 0 1px rgba(255,255,255,.7); opacity: .85; }
 .chip.away { display: none !important; }
 .box.more { border-style: dashed; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
-.bar .count { padding: 0 6px; font: 600 12px/1 'Figtree', system-ui, sans-serif; color: #7a5ea8; white-space: nowrap; }
 .chip { position: fixed; pointer-events: none; display: none; align-items: center; gap: 5px; max-width: 260px; padding: 3px 8px; border-radius: 999px; background: var(--c); color: #fff; font: 600 11.5px/1.3 'Figtree', system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(40,30,60,.25); }
 .h { position: fixed; width: 10px; height: 10px; margin: -5px 0 0 -5px; box-sizing: border-box; border: 2px solid var(--c); background: #fffdfb; border-radius: 3px; pointer-events: auto; display: none; touch-action: none; }
 .h[data-h=n], .h[data-h=s] { cursor: ns-resize; } .h[data-h=e], .h[data-h=w] { cursor: ew-resize; }
 .h[data-h=nw], .h[data-h=se] { cursor: nwse-resize; } .h[data-h=ne], .h[data-h=sw] { cursor: nesw-resize; }
-.bar { position: fixed; display: none; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: #fffaf6; border: 1px solid #e7ddd3; box-shadow: 0 6px 22px rgba(60,40,80,.18); pointer-events: auto; font: 500 13px/1 'Figtree', system-ui, sans-serif; color: #2b2631; }
-.bar button { all: unset; display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; cursor: pointer; color: #2b2631; font: 700 12px/1 'Figtree', system-ui, sans-serif; }
-.bar button:hover { background: #f0eaf8; color: #7a5ea8; }
-.bar button:focus-visible { outline: 2px solid #cdbfe6; }
-.bar button[disabled] { opacity: .35; cursor: default; background: none; }
-.bar button.grip { cursor: grab; } .bar button.grip:active { cursor: grabbing; }
-.bar .sep { width: 1px; height: 20px; background: #e7ddd3; margin: 0 3px; }
-.bar input[type=color] { all: unset; width: 26px; height: 26px; border-radius: 7px; cursor: pointer; box-sizing: border-box; border: 1px solid #e7ddd3; margin: 0 2px; }
-.bar input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; } .bar input[type=color]::-webkit-color-swatch { border: none; border-radius: 5px; }
-.pop { display: none; align-items: center; gap: 6px; padding: 0 6px; }
-.pop.open { display: inline-flex; }
-.pop input[type=range] { width: 90px; accent-color: #7a5ea8; }
-.who { padding: 0 6px 0 4px; font-size: 11px; color: #6c6475; white-space: nowrap; }
-.bar button.layers-btn { gap: 5px; padding: 0 8px; color: #7a5ea8; white-space: nowrap; }
-.bar button.layers-btn[aria-expanded=true] { background: #ece4f7; }
 .layers { position: fixed; display: none; flex-direction: column; width: 280px; max-width: calc(100vw - 12px); max-height: min(340px, calc(100vh - 12px)); box-sizing: border-box; padding: 6px; border-radius: 12px; background: #fffaf6; border: 1px solid #e7ddd3; box-shadow: 0 10px 30px rgba(60,40,80,.22); pointer-events: auto; font: 500 13px/1.3 'Figtree', system-ui, sans-serif; color: #2b2631; }
 .layers.open { display: flex; }
 .layers .head { padding: 4px 6px 6px; font-size: 11px; font-weight: 700; color: #6c6475; letter-spacing: .02em; }
@@ -2094,7 +2167,6 @@ const STYLE = `
 .dropbox { position: fixed; pointer-events: none; display: none; box-sizing: border-box; border: 2px dashed #2f9e6e; border-radius: 6px; background: rgba(47,158,110,.07); }
 .dropchip { position: fixed; pointer-events: none; display: none; max-width: 300px; padding: 4px 9px; border-radius: 999px; background: #2f9e6e; color: #fff; font: 600 11.5px/1.3 'Figtree', system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(40,30,60,.25); }
 .dropchip.bad { background: #c2410c; }
-.bar button.mode { gap: 4px; padding: 0 7px; font-weight: 600; color: #6c6475; }
 .hint { position: fixed; pointer-events: none; display: none; box-sizing: border-box; border: 2px dashed rgba(122,94,168,.9); border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
 .hint span { position: absolute; left: -1.5px; bottom: 100%; margin-bottom: 2px; max-width: 220px; padding: 1px 6px; border-radius: 6px; background: rgba(255,250,246,.92); color: #7a5ea8; font: 600 10.5px/1.5 'Figtree', system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint.below span { bottom: auto; top: 100%; margin: 2px 0 0; }
@@ -2108,7 +2180,12 @@ class Overlay {
   private box: HTMLElement;
   private chip: HTMLElement;
   private handles: HTMLElement[] = [];
+  private toolbar: Toolbar;
   private bar: HTMLElement;
+  /** Where the toolbar was dragged to (window coordinates); null: it follows the selection. */
+  private barAt: { x: number; y: number } | null = null;
+  /** The Edit Bar is shown (the panel can hide it; the outline, handles and keys stay). */
+  private barShown = true;
   private raf = 0;
   /** Bumped by every show() and hide(); a loop from an older one stops. */
   private loopGen = 0;
@@ -2147,9 +2224,8 @@ class Overlay {
     this.box.className = 'box';
     this.chip = document.createElement('div');
     this.chip.className = 'chip';
-    this.bar = document.createElement('div');
-    this.bar.className = 'bar';
-    this.bar.setAttribute('role', 'toolbar');
+    this.toolbar = new Toolbar(this.toolbarActions());
+    this.bar = this.toolbar.el;
     this.peek = document.createElement('div');
     this.peek.className = 'peek';
     this.layersEl = document.createElement('div');
@@ -2165,7 +2241,7 @@ class Overlay {
     this.hintEl = document.createElement('div');
     this.hintEl.className = 'hint';
     this.hintEl.append(document.createElement('span'));
-    this.root.append(style, this.hintEl, this.peek, this.box, this.chip, this.bar, this.layersEl, this.dropBox, this.ghost, this.dropLine, this.dropChip);
+    this.root.append(style, this.hintEl, this.peek, this.box, this.chip, this.bar, this.toolbar.fly, this.layersEl, this.dropBox, this.ghost, this.dropLine, this.dropChip);
     for (const h of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
       const d = document.createElement('div');
       d.className = 'h';
@@ -2261,11 +2337,11 @@ class Overlay {
     this.chip.title = info.origin === 'webloom' ? 'Created by Whimsy Web' : 'Part of the website';
     this.box.classList.toggle('hidden-el', info.computed.visibility === 'hidden' || info.computed.display === 'none' || info.box.w === 0);
     for (const h of this.handles) h.style.display = info.caps.resize ? 'block' : 'none';
-    this.buildBar(s, info);
+    this.buildBar(info);
     this.shown = s;
     this.box.style.display = 'block';
     this.chip.style.display = 'inline-flex';
-    this.bar.style.display = 'flex';
+    this.bar.style.display = this.barShown ? 'grid' : 'none';
     // the Layers list stays open while its rows are picked (each pick rebuilds the toolbar): mark the new selection
     if (this.layersOpen) {
       if (liveLayers().length > 1 && this.currentLayer() >= 0) this.renderLayers();
@@ -2311,6 +2387,7 @@ class Overlay {
       this.chip.classList.add('away');
       this.chip.textContent = 'Only shown on hover. Hover it again to see it.';
       this.bar.style.display = 'none';
+      this.toolbar.closeFly();
       for (const h of this.handles) h.style.display = 'none';
     }
     const left = lastSeen.x - scrollX;
@@ -2343,6 +2420,7 @@ class Overlay {
 
   hide(): void {
     this.closeLayers();
+    this.toolbar.closeFly();
     cancelAnimationFrame(this.raf);
     this.loopGen++;
     this.shown = null;
@@ -2380,130 +2458,96 @@ class Overlay {
     this.chip.style.top = `${Math.max(4, chipTop)}px`;
     const bw = this.bar.offsetWidth;
     const bh = this.bar.offsetHeight;
+    let left = r.left;
     let top = r.bottom + 10;
     if (top + bh > vh - 6) top = r.top - bh - 30 >= 6 ? r.top - bh - 30 : Math.min(vh - bh - 6, Math.max(6, r.top + 6));
-    this.bar.style.left = `${Math.min(Math.max(6, r.left), Math.max(6, vw - bw - 6))}px`;
-    this.bar.style.top = `${Math.max(6, top)}px`;
+    if (this.barAt) ({ x: left, y: top } = this.barAt); // dragged somewhere: it stays there (inside the window)
+    this.bar.style.left = `${Math.min(Math.max(6, left), Math.max(6, vw - bw - 6))}px`;
+    this.bar.style.top = `${Math.min(Math.max(6, top), Math.max(6, vh - bh - 6))}px`;
+    this.toolbar.placeFly();
   }
 
-  private buildBar(s: Sel, info: SelectionInfo): void {
-    this.bar.textContent = '';
-    const add = (icon: string, title: string, onClick: () => void, opts: { disabled?: boolean; text?: string; grip?: boolean } = {}) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.title = title;
-      b.setAttribute('aria-label', title);
-      b.innerHTML = opts.text ?? svg(icon);
-      if (opts.disabled) b.disabled = true;
-      if (opts.grip) {
-        b.className = 'grip';
-        b.addEventListener('pointerdown', (e) => this.startDrag(e, 'move'));
-      } else b.addEventListener('click', onClick);
-      this.bar.append(b);
-      return b;
-    };
-    const sep = () => this.bar.append(Object.assign(document.createElement('span'), { className: 'sep' }));
-    const color = (title: string, prop: string, current: string) => {
-      const inp = document.createElement('input');
-      inp.type = 'color';
-      inp.title = title;
-      inp.setAttribute('aria-label', title);
-      inp.value = toHex(current);
-      inp.addEventListener('input', () => previewPatch({ [prop]: inp.value }));
-      inp.addEventListener('change', () => commitPatch({ [prop]: inp.value }, title));
-      this.bar.append(inp);
-    };
-    const slider = (icon: string, title: string, prop: string, value: number, min: number, max: number, toCss: (v: number) => string) => {
-      const toggle = add(icon, title, () => pop.classList.toggle('open'));
-      void toggle;
-      const pop = document.createElement('span');
-      pop.className = 'pop';
-      const r = document.createElement('input');
-      r.type = 'range';
-      r.min = String(min);
-      r.max = String(max);
-      r.value = String(value);
-      r.setAttribute('aria-label', title);
-      r.addEventListener('input', () => previewPatch({ [prop]: toCss(Number(r.value)) }));
-      r.addEventListener('change', () => commitPatch({ [prop]: toCss(Number(r.value)) }, title));
-      pop.append(r);
-      this.bar.append(pop);
-    };
-    const c = info.computed;
-    const parent = s.el.parentElement;
-    add('parent', 'Select the element around it', () => parent && isEditable(parent) && parent !== document.documentElement && select({ el: parent }, false), { disabled: !!s.pseudo || !parent || parent === document.documentElement });
+  private buildBar(info: SelectionInfo): void {
     // what else is under the spot that was clicked (a badge over a picture over a card)
     const stack = liveLayers();
-    const at = stack.findIndex((x) => same(x, s));
-    if (!info.multi && stack.length > 1 && at >= 0) {
-      const b = add('layers', 'Layers: everything under the spot you clicked', () => this.toggleLayers(), { text: `${svg('layers')}<span>Layers · ${at + 1} of ${stack.length}</span>` });
-      b.classList.add('layers-btn');
-      b.setAttribute('aria-haspopup', 'dialog');
-      b.setAttribute('aria-expanded', String(this.layersOpen));
+    const at = sel ? stack.findIndex((x) => same(x, sel!)) : -1;
+    this.toolbar.build({ info, moveMode, layers: !info.multi && stack.length > 1 && at >= 0 ? { at, count: stack.length, open: this.layersOpen } : null });
+  }
+
+  /** Shows or hides the Edit Bar; hiding it also closes its pop-out and the Layers list. */
+  setBarShown(show: boolean): void {
+    this.barShown = show;
+    if (!show) {
+      this.toolbar.closeFly();
+      this.closeLayers();
     }
-    const layout = moveMode === 'layout' && info.move.canLayout;
-    add('move', layout ? 'Drag to move it in the layout: drop it between other things (Alt+arrows move it a step)' : info.origin === 'webloom' ? 'Drag to move' : 'Drag to nudge (moves how it looks, not the page layout)', () => undefined, { grip: true, disabled: !info.caps.move });
-    if (info.caps.move && info.move.canLayout) {
-      const m = add(layout ? 'flow' : 'free', layout ? 'Moving in the layout. Click to move freely instead (a visual offset)' : 'Moving freely. Click to move in the layout instead', () => {
-        moveMode = layout ? 'free' : 'layout';
+    if (this.shown && !this.away) this.bar.style.display = show ? 'grid' : 'none';
+    if (show) this.place();
+  }
+
+  setHistory(h: History): void {
+    this.toolbar.setHistory(h);
+  }
+
+  /** What the toolbar's controls do. */
+  private toolbarActions(): ConstructorParameters<typeof Toolbar>[0] {
+    return {
+      preview: (patch) => schedulePreview(patch),
+      commit: (patch, label) => commitPatch(patch, label),
+      selectSimilar: () => selectSimilar(),
+      selectOnly: () => selectOnly(),
+      toggleLayers: () => {
+        this.toolbar.closeFly();
+        this.toggleLayers();
+      },
+      closeLayers: () => this.closeLayers(),
+      startMove: (e, onTap) => this.startDrag(e, 'move', undefined, onTap),
+      setMoveMode: (mode) => {
+        moveMode = mode;
         sendInfo();
-      });
-      m.classList.add('mode');
-      m.setAttribute('aria-pressed', String(layout));
-    }
-    if (info.multi) {
-      add('single', 'Only this one', () => selectOnly());
-      const n = document.createElement('span');
-      n.className = 'count';
-      n.textContent = info.multi.group ? `All ${info.multi.count} like this` : `${info.multi.count} selected`;
-      this.bar.append(n);
-    } else {
-      add('similar', info.similar ? `Select all ${info.similar.count} like this` : 'No similar elements', () => selectSimilar(), { disabled: !info.similar });
-    }
-    sep();
-    const k = info.kind;
-    if (k === 'text' || k === 'heading' || k === 'link' || k === 'button') {
-      const fs = parseFloat(c['font-size']) || 16;
-      add('smaller', 'Smaller text', () => commitPatch({ 'font-size': `${Math.max(8, Math.round(fs * 0.9))}px` }, 'Smaller text'));
-      add('bigger', 'Bigger text', () => commitPatch({ 'font-size': `${Math.round(fs * 1.1)}px` }, 'Bigger text'));
-      add('bold', 'Bold', () => commitPatch({ 'font-weight': Number(c['font-weight']) >= 600 ? '400' : '700' }, 'Bold'));
-      const order = ['left', 'center', 'right'];
-      add('align', `Align (now ${c['text-align']})`, () => commitPatch({ 'text-align': order[(order.indexOf(c['text-align'] === 'start' ? 'left' : c['text-align']) + 1) % 3] }, 'Alignment'));
-      color('Text colour', 'color', c.color);
-    } else if (k === 'image' || k === 'video') {
-      const fits = ['cover', 'contain', 'fill'];
-      if (info.caps.image) add('fit', `Fit (now ${c['object-fit']})`, () => commitPatch({ 'object-fit': fits[(fits.indexOf(c['object-fit']) + 1) % 3] }, 'Fit'));
-      cornerButton(add, c);
-      slider('opacity', 'Opacity', 'opacity', Math.round((parseFloat(c.opacity) || 1) * 100), 5, 100, (v) => String(v / 100));
-    } else if (k === 'decoration') {
-      slider('opacity', 'Opacity', 'opacity', Math.round((parseFloat(c.opacity) || 1) * 100), 5, 100, (v) => String(v / 100));
-      const z = parseInt(c['z-index']) || 0;
-      const needPos: Record<string, string> = c.position === 'static' ? { position: 'relative' } : {};
-      add('front', 'Bring forward', () => commitPatch({ 'z-index': String(z + 1), ...needPos }, 'Bring forward'));
-      add('back', 'Send backward', () => commitPatch({ 'z-index': String(z - 1), ...needPos }, 'Send backward'));
-    } else {
-      color('Background colour', 'background-color', c['background-color']);
-      const pad = parseFloat(c['padding-top']) || 0;
-      add('padMinus', 'Less padding', () => commitPatch({ padding: `${Math.max(0, pad - 8)}px` }, 'Less padding'), { disabled: k === 'page' });
-      add('padPlus', 'More padding', () => commitPatch({ padding: `${pad + 8}px` }, 'More padding'), { disabled: k === 'page' });
-      if (k !== 'page') cornerButton(add, c);
-    }
-    sep();
-    const hiddenNow = info.editCss.visibility === 'hidden' || info.editCss.display === 'none';
-    add('hide', hiddenNow ? 'Show it again' : 'Hide', () => {
-      if (hiddenNow) commitPatch({ visibility: null, display: null }, 'Show');
-      else commitPatch(info.origin === 'webloom' ? { display: 'none' } : { visibility: 'hidden' }, 'Hide');
-    }, { disabled: !info.caps.hide });
-    add('trash', 'Delete', () => deleteSelection(), { disabled: !info.caps.hide });
-    const resetIds = new Set((info.multi ? info.multi.bases : [{ editId: info.editId }]).map((b) => b.editId).filter(Boolean));
-    add('reset', info.multi ? 'Reset the selected elements' : 'Reset this element', () => {
-      if (resetIds.size) commit(edits.filter((x) => !resetIds.has(x.id)), info.multi ? 'Reset selection' : 'Reset element');
-    }, { disabled: !resetIds.size });
-    add('more', 'More options in the side panel', () => post({ t: 'openOptions' }));
-    const who = document.createElement('span');
-    who.className = 'who';
-    who.textContent = info.origin === 'webloom' ? 'Whimsy Web' : 'Website';
-    this.bar.append(who);
+      },
+      moveStep: (dir) => moveStep(dir),
+      unmove: () => unmove(),
+      overlapping: () => {
+        const o = sel ? overlapping(sel) : null;
+        return o ? labelOf(o).label : null;
+      },
+      stack: (dir: StackDir) => stackSelection(dir),
+      toggleHidden: () => toggleHiddenSelection(),
+      remove: () => deleteSelection(),
+      reset: () => resetSelection(),
+      undo: () => post({ t: 'undo' }),
+      redo: () => post({ t: 'redo' }),
+      openOptions: () => post({ t: 'openOptions' }),
+      startBarDrag: (e) => this.startBarDrag(e),
+      resetBarPlace: () => {
+        this.barAt = null;
+        this.place();
+      },
+    };
+  }
+
+  /** The toolbar's grip: the toolbar goes where it is dragged, and stays there for the next selections. */
+  private startBarDrag(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const target = e.target as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+    const b = this.bar.getBoundingClientRect();
+    const dx = e.clientX - b.left;
+    const dy = e.clientY - b.top;
+    const move = (ev: PointerEvent) => {
+      this.barAt = { x: ev.clientX - dx, y: ev.clientY - dy };
+      this.place();
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
   }
 
   // ---- Layers: the elements under the clicked spot, front to back
@@ -2721,6 +2765,7 @@ class Overlay {
       const d = this.layoutDrag;
       this.layoutDrag = null;
       this.showDrop(null);
+      this.endTap(!d?.started);
       if (d && !d.cancelled && d.started && d.drop && d.drop.ok && !d.drop.same) moveTo(d.drop.anchor, d.drop.position);
       else if (d && !d.cancelled && d.started && d.drop && !d.drop.ok) post({ t: 'notice', text: `It was not moved: ${d.drop.why?.toLowerCase() ?? 'that spot does not work'}.` });
     };
@@ -2774,9 +2819,10 @@ class Overlay {
     this.dropChip.style.top = `${ly - 28 >= 4 ? ly - 28 : ly + 8}px`;
   }
 
-  private startDrag(e: PointerEvent, kind: 'move' | 'resize', h?: string): void {
+  private startDrag(e: PointerEvent, kind: 'move' | 'resize', h?: string, onTap?: () => void): void {
     const s = this.shown;
     if (!s || e.button !== 0) return;
+    this.tap = onTap ?? null;
     e.preventDefault();
     e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -2801,10 +2847,19 @@ class Overlay {
       this.drag = null;
       this.dragFn = null;
       if (fn) commitEach(fn, d?.kind === 'move' ? 'Move' : 'Resize');
+      this.endTap(!fn);
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
     target.addEventListener('pointercancel', up);
+  }
+
+  /** A press on the move button: what to do when it turns out to be a click (no drag). */
+  private tap: (() => void) | null = null;
+  private endTap(tapped: boolean): void {
+    const fn = this.tap;
+    this.tap = null;
+    if (tapped) fn?.();
   }
 
   private onDrag(e: PointerEvent): void {
@@ -2857,20 +2912,6 @@ class Overlay {
 }
 
 const infoKindIsImage = (s: Sel) => !s.pseudo && /^(IMG|VIDEO|PICTURE|SVG|CANVAS)$/i.test(s.el.tagName);
-
-function cornerButton(add: (icon: string, title: string, onClick: () => void) => HTMLButtonElement, c: Record<string, string>): void {
-  const steps = ['0px', '12px', '24px', '50%'];
-  const now = c['border-top-left-radius'];
-  const i = steps.indexOf(now);
-  add('corners', 'Rounder corners', () => commitPatch({ 'border-radius': steps[(i + 1) % steps.length] }, 'Corners'));
-}
-
-/** rgb()/rgba() -> #rrggbb for colour inputs (transparent shows as white). */
-function toHex(css: string): string {
-  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/.exec(css);
-  if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return '#ffffff';
-  return '#' + [m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, '0')).join('');
-}
 
 /** For the edit layer to know which marks belong to Edit Mode's design (tests). */
 export const editorState = () => ({ designId, edits, selected: sel ? idOf(sel.el) + (sel.pseudo ?? '') : null, current: currentEdits().length });

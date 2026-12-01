@@ -87,6 +87,15 @@ export const EyeIcon = (p: P) => (
   </Base>
 );
 
+/** The Edit Bar (the toolbar on the page): a two-row bar with its grip; off: struck through. */
+export const EditBarIcon = ({ off, ...p }: P & { off?: boolean }) => (
+  <Base {...p}>
+    <rect x="3" y="6.5" width="18" height="11" rx="3" />
+    <path d="M6.5 10v4M10 10h7M10 14h4" />
+    {off && <path d="M4 3.5l16 17" />}
+  </Base>
+);
+
 export const EyeOffIcon = (p: P) => (
   <Base {...p}>
     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />

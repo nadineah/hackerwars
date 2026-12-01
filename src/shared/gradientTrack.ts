@@ -93,7 +93,12 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
 
   // ---- the colour picker (one, opened under the circle it is for)
   let picking = -1;
-  pick.addEventListener('input', () => picking >= 0 && preview(withColour(picking, pick.value)));
+  pick.addEventListener('input', () => {
+    if (picking < 0) return;
+    const n = withColour(picking, pick.value);
+    paint(n); // the bar shows it as it is picked, as the page does
+    preview(n);
+  });
   pick.addEventListener('change', () => {
     if (picking >= 0) keep(withColour(picking, pick.value), 'colour');
     picking = -1;
@@ -111,6 +116,11 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
   };
 
   // ---- drawing
+  /** The bar and its circles in another gradient's colours, without rebuilding them (a colour being picked). */
+  const paint = (n: Gradient) => {
+    track.style.backgroundImage = gradientCss({ ...n, kind: 'linear', angle: 90 });
+    [...track.children].forEach((b, i) => n.stops[i] && (b as HTMLElement).style.setProperty('--c', n.stops[i]));
+  };
   const render = () => {
     // the focused circle keeps the focus (keys move it step by step)
     const active = (el.getRootNode() as Partial<DocumentOrShadowRoot>).activeElement;

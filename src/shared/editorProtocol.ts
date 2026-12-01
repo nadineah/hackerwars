@@ -166,7 +166,12 @@ export type ToPage =
   | { t: 'delete' }
   /** Adds an element before, after or inside the selected one (css: e.g. its picture). */
   /** text: the new element's words (else its kind's placeholder). */
-  | { t: 'add'; kind: InsertKind; position: InsertPosition; css?: Record<string, string>; text?: string }
+  /** at: where it goes besides the selection: next to (or inside) an element by its tree id, or free (floating where the person is looking). */
+  | { t: 'add'; kind: InsertKind; position: InsertPosition; css?: Record<string, string>; text?: string; at?: 'free' | { id: string } }
+  /** Add with Claude: a short outline of the page (its main parts, with refs), to place a new element. */
+  | { t: 'outline' }
+  /** Move mode for the selection on or off (the side panel's Move button): the element itself can be dragged. */
+  | { t: 'moveArm'; on: boolean }
   /** A level of the tree: the loaded range of a long list (start/end; none: the first batch), and a child that must be in it. */
   | { t: 'children'; id: string; start?: number; end?: number; reveal?: string }
   | { t: 'expanded'; ids: string[] }
@@ -204,12 +209,17 @@ export type FromPage =
   | { t: 'treeChanged'; ids: string[] }
   /** The answer to aiContext: the description, and the edit base for each ref in it (plus "similar" and "page"). */
   | { t: 'aiContext'; text: string; refs: Record<string, EditBase> }
+  /** The answer to outline: the outline for the model, and each ref's tree id. */
+  | { t: 'outline'; text: string; refs: Record<string, string> }
   /** A change made on the page (toolbar, drag, resize, keys): becomes one undo step. */
   | { t: 'commit'; edits: VisualEdit[]; label: string }
   | { t: 'undo' }
   | { t: 'redo' }
   | { t: 'openOptions' }
+  /** Move mode went on or off (the Edit Bar's Move, the panel's button, or it ended by itself). */
+  | { t: 'moveArm'; on: boolean }
   /** Picking was switched on the Edit Bar. */
   | { t: 'picking'; on: boolean }
   /** Something the person should know (an element that cannot be edited reliably). */
-  | { t: 'notice'; text: string };
+  /** select: an element the note names (its last mention in the text): the panel makes that name select it. */
+  | { t: 'notice'; text: string; select?: { id: string; label: string } };

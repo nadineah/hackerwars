@@ -324,8 +324,12 @@ export type AiChange = { target: string; state: 'normal' | 'hover' | 'focus'; cs
 export type EditElementMessage = {
   type: 'ww:editElement';
   prompt: string;
-  el: unknown;
+  /** The selected element (adding: absent when nothing is selected). */
+  el?: unknown;
   mode?: 'edit' | 'add';
+  /** Adding: an outline of the page (its main parts as refs), and a place the person fixed already. */
+  outline?: string;
+  place?: string;
   /** More of the page, which Claude asked for (the second call). */
   context?: string;
   /** The targets Claude may change besides "selection". */
@@ -335,7 +339,8 @@ export type EditElementMessage = {
 };
 export type EditElementResponse = { ok: true; need: AiContextKind[]; changes: AiChange[]; reply: string } | { ok: false; error: string };
 /** A new element the model designed (kind and place are checked by the background; the page cleans the CSS again). */
-export type AddElementResponse = { ok: true; add: { kind: 'text' | 'heading' | 'button' | 'divider' | 'box'; position: 'before' | 'after' | 'inside'; text: string; css: Record<string, string> }; reply: string } | { ok: false; error: string };
+/** place: a ref from the outline (r1…), "selected", or "free" (floating where the person is looking). */
+export type AddElementResponse = { ok: true; add: { kind: 'text' | 'heading' | 'button' | 'divider' | 'box'; place: string; position: 'before' | 'after' | 'inside'; text: string; css: Record<string, string> }; reply: string } | { ok: false; error: string };
 
 export type GenerateResponse =
   | { ok: true; conversation: Conversation; design: Design }

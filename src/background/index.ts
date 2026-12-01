@@ -625,7 +625,10 @@ async function editElement(msg: EditElementMessage): Promise<EditElementResponse
   try {
     const onUsage = (u: Usage) => writes.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
     if (msg.mode === 'add') {
-      const { reply, ...add } = await addElementWithAi({ provider, apiKey, model: settings.model, prompt, el, onUsage });
+      // adding: the selected element is optional (nothing may be selected); the page's outline places it
+      const outline = typeof msg.outline === 'string' ? msg.outline.slice(0, 6000) : undefined;
+      const place = typeof msg.place === 'string' ? msg.place.slice(0, 120) : undefined;
+      const { reply, ...add } = await addElementWithAi({ provider, apiKey, model: settings.model, prompt, el: msg.el ? el : undefined, outline, place, onUsage });
       return { ok: true, add, reply };
     }
     const targets = (Array.isArray(msg.targets) ? msg.targets : []).slice(0, 60).map((t) => String(t).slice(0, 40)).filter((t) => /^(similar|page|e\d+)$/.test(t));

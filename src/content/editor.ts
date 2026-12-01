@@ -217,7 +217,28 @@ function flushPreview(): void {
   if (m) handlePanel(m);
 }
 
+/** A panel message is being handled: what it causes is said in the panel (else on the page, where it was done). */
+let panelAsked = false;
+
 function handlePanel(m: ToPage): void {
+  panelAsked = true;
+  try {
+    handlePanelMessage(m);
+  } finally {
+    panelAsked = false;
+  }
+}
+
+/**
+ * Something the person should know about what they just did, where they did it: in the panel for the panel's
+ * actions, on the page (under the Edit Bar) for the page's. el: an element the note names (its name selects it).
+ */
+function notify(text: string, el?: Element): void {
+  if (panelAsked || !ui) return post({ t: 'notice', text, ...(el ? { select: { id: idOf(el), label: kindName(el) } } : {}) });
+  ui.say(text, el ? { label: kindName(el), pick: () => el.isConnected && select({ el }, false) } : undefined);
+}
+
+function handlePanelMessage(m: ToPage): void {
   switch (m.t) {
     case 'start':
       useView(m.view ?? 'smart');
@@ -282,7 +303,13 @@ function handlePanel(m: ToPage): void {
       deleteSelection();
       return;
     case 'add':
-      addNext(m.kind, m.position, m.css, m.text);
+      addNext(m.kind, m.position, m.css, m.text, m.at);
+      return;
+    case 'outline':
+      post({ t: 'outline', ...pageOutline() });
+      return;
+    case 'moveArm':
+      ui?.setMoveMode(m.on);
       return;
     case 'children':
       post({ t: 'children', id: m.id, ...childrenOf(m.id, m), view });
@@ -582,6 +609,11 @@ function holdHover(e: Event): void {
 
 function guard(e: Event): void {
   if (isOurs(e) || !picking) return;
+  if (ui?.pagePointer(e)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
   if (e.type !== 'contextmenu') e.preventDefault(); // the browser's own menu stays available
   e.stopImmediatePropagation();
   if (e.type === 'click' && (e as MouseEvent).button === 0) {
@@ -811,6 +843,7 @@ function hideHint(): void {
   ui?.hint(null);
 }
 function onPointerMove(e: PointerEvent): void {
+  if (picking && !isOurs(e)) ui?.pagePointer(e); // the move cursor over the selection while Move is open
   hintAt = { path: e.composedPath(), x: e.clientX, y: e.clientY, pressed: e.buttons !== 0, ours: isOurs(e) };
   if (!hintAt.ours) noteHovered(hintAt.path);
   if (HOVER_HINTS && !hintRaf) hintRaf = requestAnimationFrame(showHint);
@@ -1103,6 +1136,10 @@ function setPicking(on: boolean, fromPanel: boolean): void {
   if (picking === on) return;
   picking = on;
   document.documentElement.classList.toggle('ww-editing', on); // the crosshair, only while picking
+  if (!on) {
+    ui?.cancelDrag();
+    document.documentElement.classList.remove('ww-move-here');
+  }
   ui?.hint(null);
   ui?.setPicking(on);
   if (!fromPanel) post({ t: 'picking', on });
@@ -1329,7 +1366,7 @@ function selectUnder(): void {
   // the same rules as a click (Visual elements: the frontmost visual thing there), minus the element that went away
   const under = stackAt(x, y).find((el) => el !== away && !away.contains(el) && el !== document.body);
   if (under) select({ el: under }, true);
-  else post({ t: 'notice', text: 'Nothing else is under it. Hover it on the page and click what you want instead.' });
+  else notify('Nothing else is under it. Hover it on the page and click what you want instead.');
 }
 
 /** Ids from <body> down to the element (and its decoration), for the panel to open the tree to it. */
@@ -1646,7 +1683,7 @@ function commitEach(fn: (s: Sel) => Record<string, string | null>, label: string
   dropScheduledPreview();
   if (!sel) return;
   if (!group && !allSelected().every((x) => canKeep(x, x !== sel))) {
-    if (sel && canKeep(sel)) post({ t: 'notice', text: 'Some of the selected elements cannot be found again reliably after a reload, so the change was not made. Try Select similar instead.' });
+    if (sel && canKeep(sel)) notify('Some of the selected elements cannot be found again reliably after a reload, so the change was not made. Try Select similar instead.');
     return;
   }
   const next = applyEach(fn);
@@ -1657,7 +1694,7 @@ function commitEach(fn: (s: Sel) => Record<string, string | null>, label: string
 function canKeep(s: Sel, quiet = false): boolean {
   const t = baseFor(s).target;
   if (t.selectors.length || t.all) return true;
-  if (!quiet) post({ t: 'notice', text: 'This element cannot be found again reliably after a reload, so it cannot keep an edit. Try the element around it.' });
+  if (!quiet) notify('This element cannot be found again reliably after a reload, so it cannot keep an edit. Try the element around it.');
   return false;
 }
 
@@ -1686,22 +1723,108 @@ function deleteSelection(): void {
   commit(next, n > 1 ? `Delete (${n})` : 'Delete');
 }
 
-/** Adds a new element before, after or inside the selected one, then selects it. */
-function addNext(kind: InsertKind, position: InsertPosition, css?: Record<string, string>, text?: string): void {
-  if (!sel || sel.pseudo || /^(html|body)$/i.test(sel.el.tagName) && position !== 'inside') return;
-  if (!canKeep(sel)) return;
-  const anchor = baseFor(sel).target;
+/**
+ * Adds a new element, then selects it: before, after or inside the selected element, or another one (at: its tree
+ * id), or free: floating where the person is looking (on the page itself, so it stays put when they scroll, and can
+ * be dragged anywhere).
+ */
+function addNext(kind: InsertKind, position: InsertPosition, css?: Record<string, string>, text?: string, at?: 'free' | { id: string }): void {
+  let host: Element;
+  let where = position;
+  let spot: Record<string, string> = {};
+  if (at === 'free') {
+    host = document.body;
+    where = 'inside';
+    spot = freeSpot(kind);
+  } else if (at) {
+    const s = fromId(at.id);
+    if (!s || s.pseudo || !s.el.isConnected) return notify('The place it was meant for is no longer on the page.');
+    host = s.el;
+  } else {
+    if (!sel || sel.pseudo) return;
+    host = sel.el;
+  }
+  // the page itself only takes new elements inside it
+  if (/^(html|body)$/i.test(host.tagName)) {
+    host = document.body;
+    where = 'inside';
+  }
+  if (!canKeep({ el: host })) return;
+  const anchor = baseFor({ el: host }).target;
   // it starts out in the page's look (a button like the buttons near it, theme included); given styles go on top
-  const near = position === 'inside' ? sel.el : (sel.el.parentElement ?? sel.el);
-  const look = { ...pageLookFor(kind, near), ...(css ?? {}) };
-  const { edits: next, editId } = addElement(edits, anchor, kind, position, look, text);
+  const near = where === 'inside' ? host : (host.parentElement ?? host);
+  const look = { ...pageLookFor(kind, near), ...(css ?? {}), ...spot };
+  const { edits: next, editId } = addElement(edits, anchor, kind, where, look, text);
   edits = next;
   void setWorkingEdits(designId, next).then(() => {
     post({ t: 'commit', edits: next, label: `Add ${kind}` });
     const el = document.querySelector(`[${ADD_ATTR}="${editId}"]`);
-    if (el) select({ el }, true, false);
-    else sendInfo();
+    if (el) {
+      select({ el }, true, false);
+      bringIntoView(el);
+    } else sendInfo();
   });
+}
+
+/** Where a free element goes: in the middle of what the person is looking at, a third of the way down. */
+function freeSpot(kind: InsertKind): Record<string, string> {
+  const w = Math.min(360, Math.round(innerWidth * 0.8));
+  // the point in the window it should show at, then in the coordinates of what it is positioned against: the page
+  // itself, or the body (or <html>) when the site makes that a positioning box (position, a transform, a filter …)
+  const x = (document.documentElement.clientWidth - w) / 2;
+  const y = innerHeight / 3;
+  const box = [document.body, document.documentElement].find(holdsAbsolute);
+  const r = box?.getBoundingClientRect();
+  const left = Math.max(8, Math.round(box && r ? x - r.left - box.clientLeft + box.scrollLeft : scrollX + x));
+  const top = Math.max(8, Math.round(box && r ? y - r.top - box.clientTop + box.scrollTop : scrollY + y));
+  return { position: 'absolute', left: `${left}px`, top: `${top}px`, 'z-index': '10', margin: '0', ...(kind === 'divider' || kind === 'box' ? { width: `${w}px` } : { 'max-width': `${w}px` }) };
+}
+
+/** Does an element position its absolutely positioned children (a containing block for them)? */
+function holdsAbsolute(el: Element): boolean {
+  const cs = getComputedStyle(el);
+  return cs.position !== 'static' || cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none' || /paint|layout|strict|content/.test(cs.contain) || /transform|perspective|filter/.test(cs.willChange);
+}
+
+/** The parts of a page worth naming when placing something: its landmarks and headings (and elements added here). */
+const OUTLINE_TAGS = /^(HEADER|NAV|MAIN|SECTION|ARTICLE|ASIDE|FOOTER|H1|H2|H3|FORM|FIGURE|UL|OL|TABLE)$/;
+const OUTLINE_MAX = 40;
+
+/**
+ * The page for Add with Claude: its main parts, in page order and nested, each with a ref (r1, r2, …) Claude can
+ * place a new element next to; mostly what is on screen, and the big parts around it. refs: each ref's tree id.
+ */
+function pageOutline(): { text: string; refs: Record<string, string> } {
+  const vh = innerHeight;
+  const found: Element[] = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!OUTLINE_TAGS.test(el.tagName) && !el.hasAttribute(ADD_ATTR) && !/^(banner|navigation|main|contentinfo|region)$/.test(el.getAttribute('role') ?? '')) continue;
+    if (!isEditable(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 24 || r.height < 12) continue;
+    found.push(el);
+    if (found.length >= 400) break;
+  }
+  const onScreen = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < vh;
+  };
+  const shown = found.filter(onScreen).slice(0, OUTLINE_MAX - 12);
+  const keep = new Set([...shown, ...found.filter((el) => !onScreen(el)).slice(0, OUTLINE_MAX - shown.length)]);
+  const chosen = found.filter((el) => keep.has(el));
+  const refs: Record<string, string> = {};
+  const lines = chosen.map((el, i) => {
+    const ref = `r${i + 1}`;
+    refs[ref] = idOf(el);
+    const r = el.getBoundingClientRect();
+    let depth = 0;
+    for (let n = el.parentElement; n && depth < 3; n = n.parentElement) if (keep.has(n)) depth++;
+    const what = `${labelOf(el).label} <${el.tagName.toLowerCase()}>`;
+    return `${'  '.repeat(depth)}${ref}: ${what}, ${Math.round(r.width)}x${Math.round(r.height)}px, top ${Math.round(r.top + scrollY)}px${onScreen(el) ? ', on screen' : ''}`;
+  });
+  const height = document.documentElement.scrollHeight;
+  const head = `The user is looking at ${Math.round(scrollY)}-${Math.round(scrollY + vh)}px of a page ${height}px tall, ${document.documentElement.clientWidth}px wide.`;
+  return { text: [head, ...lines].join('\n'), refs };
 }
 
 // ------------------------------------------------------------------------------------------- moving in the layout
@@ -1824,7 +1947,7 @@ function moveTo(anchor: Element, position: MovePosition, label = 'Move'): void {
   const el = sel.el;
   keepCache.clear();
   const drop = describeDrop(el, anchor, position);
-  if (!drop.ok) return void post({ t: 'notice', text: drop.why === 'That spot cannot be found again after a reload' ? 'That spot cannot be found again after a reload, so the move could not be kept. Try placing it next to something else.' : `It cannot go there: ${drop.why?.toLowerCase()}.` });
+  if (!drop.ok) return void notify(drop.why === 'That spot cannot be found again after a reload' ? 'That spot cannot be found again after a reload, so the move could not be kept. Try placing it next to something else.' : `It cannot go there: ${drop.why?.toLowerCase()}.`);
   if (drop.same) return;
   const addedId = el.getAttribute(ADD_ATTR);
   const added = addedId ? edits.find((e) => e.id === addedId && e.insert) : undefined;
@@ -1840,7 +1963,7 @@ function moveTo(anchor: Element, position: MovePosition, label = 'Move'): void {
       } else pos = 'inside';
     } else pos = position === 'last' ? 'inside' : position;
     const t = buildTarget(a);
-    if (!t.selectors.length) return void post({ t: 'notice', text: 'That spot cannot be found again after a reload, so the move could not be kept.' });
+    if (!t.selectors.length) return void notify('That spot cannot be found again after a reload, so the move could not be kept.');
     const target: EditTarget = { selectors: t.selectors, tag: t.tag, ...(t.text ? { text: t.text } : {}), ...(t.hint ? { hint: t.hint } : {}) };
     commit(edits.map((e) => (e.id === added.id ? { ...e, target, insert: { kind: added.insert!.kind, position: pos }, updatedAt: Date.now() } : e)), label);
     return;
@@ -1862,7 +1985,7 @@ function shownSibling(el: Element, dir: 'previousElementSibling' | 'nextElementS
 function moveStep(dir: MoveStep): void {
   if (!sel || sel.pseudo) return;
   const el = sel.el;
-  const say = (text: string) => post({ t: 'notice', text });
+  const say = (text: string) => notify(text);
   if (allSelected().length > 1 || group) return say('Select one element to move it in the layout.');
   if (dir === 'earlier' || dir === 'later') {
     const n = shownSibling(el, dir === 'earlier' ? 'previousElementSibling' : 'nextElementSibling');
@@ -1943,6 +2066,9 @@ function branchZ(el: Element, common: Element | null): number {
   return z;
 }
 
+/** What an element is, without its words ("Card", not "Card · The title of the card"): for short notes. */
+const kindName = (el: Element): string => labelOf(el).label.split(' · ')[0];
+
 /** Does it keep what is inside it stacked among themselves (a stacking context), apart from the rest of the page? */
 function ownStacking(el: Element): boolean {
   const cs = getComputedStyle(el);
@@ -1970,14 +2096,14 @@ function stackSelection(dir: StackDir): void {
   let z = dir === 'forward' ? own + 1 : own - 1;
   if (dir === 'above' || dir === 'behind') {
     const other = overlapping(sel);
-    if (!other) return post({ t: 'notice', text: 'It does not overlap anything else.' });
+    if (!other) return notify('It does not overlap anything else.');
     let common: Element | null = other.parentElement;
     while (common && !common.contains(sel.el)) common = common.parentElement;
     // inside a box with its own stacking order, its z-index only counts within that box: say which box to move
     for (let n = sel.el.parentElement; n && n !== common; n = n.parentElement) {
       if (!ownStacking(n)) continue;
-      const box = labelOf(n).label;
-      return post({ t: 'notice', text: `It sits inside ${box}, which keeps its own stacking order, so it cannot go ${dir === 'above' ? 'in front of' : 'behind'} ${labelOf(other).label} by itself. Select ${box} and try again.` });
+      const box = kindName(n);
+      return notify(`It sits inside ${box}, which keeps its own stacking order, so it cannot go ${dir === 'above' ? 'in front of' : 'behind'} the ${kindName(other)} by itself. Select ${box} and try again.`, n);
     }
     const theirs = branchZ(other, common);
     z = dir === 'above' ? Math.max(theirs + 1, own) : Math.min(theirs - 1, own - 1);
@@ -2172,6 +2298,8 @@ const STYLE = `
 ${TOOLBAR_STYLE}
 :host { all: initial; }
 .box, .chip, .h, .bar, .hint { transition: opacity .18s ease; }
+/* Move is open: the element is seen as it is while it is moved (no outline, label or handles on it) */
+:host(.moving) .box, :host(.moving) .chip, :host(.moving) .h, :host(.moving) .hint { visibility: hidden !important; }
 :host(.quiet) .box { opacity: .14; }
 :host(.quiet) .chip, :host(.quiet) .h, :host(.quiet) .hint { opacity: 0; }
 :host(.quiet:not(.keep-bar)) .bar, :host(.quiet:not(.keep-bar)) .fly { opacity: 0; pointer-events: none; }
@@ -2216,6 +2344,15 @@ ${TOOLBAR_STYLE}
 .hint.below span { bottom: auto; top: 100%; margin: 2px 0 0; }
 .hint.again span { left: auto; right: -1.5px; } /* the selection's own name sits top left */
 .peek { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #2b2631; border-radius: 3px; background: rgba(122,94,168,.10); box-shadow: 0 0 0 1px rgba(255,255,255,.85); display: none; }
+/* a drag on the page: over everything, it has the pointer until the drag ends (the page sees none of it) */
+.cover { position: fixed; inset: 0; display: none; pointer-events: auto; cursor: move; background: transparent; touch-action: none; }
+/* a note about what was just done on the page (under the Edit Bar, or at the top when it is hidden); it goes by itself */
+.say { position: fixed; display: none; align-items: flex-start; gap: 8px; max-width: min(360px, calc(100vw - 12px)); box-sizing: border-box; padding: 8px 10px 8px 12px; border-radius: 12px; background: #fffaf6; border: 2px solid #9d86c6; box-shadow: 0 8px 24px rgba(60,40,80,.22); pointer-events: auto; font: 500 12.5px/1.4 'Figtree', system-ui, sans-serif; color: #2b2631; }
+.say.open { display: flex; }
+.say button { all: unset; cursor: pointer; }
+.say .link { color: #5b4386; font-weight: 700; text-decoration: underline; }
+.say .close { flex: none; margin-left: auto; padding: 0 2px; font-size: 16px; line-height: 1; color: #6c6475; }
+.say .close:hover, .say .link:hover { color: #7a5ea8; }
 `;
 
 class Overlay {
@@ -2256,6 +2393,11 @@ class Overlay {
   private hintEl!: HTMLElement;
   private hintFor: Element | null = null;
   private hintPrefix = '';
+  /** Over the whole window while the selection is dragged on the page (see follow). */
+  private cover!: HTMLElement;
+  /** The note about what was just done on the page (see say). */
+  private sayEl!: HTMLElement;
+  private sayTimer = 0;
 
   constructor() {
     this.host = document.createElement('ww-editor');
@@ -2282,10 +2424,16 @@ class Overlay {
       d.className = cls;
       this[k] = d;
     }
+    this.cover = document.createElement('div');
+    this.cover.className = 'cover';
+    this.sayEl = document.createElement('div');
+    this.sayEl.className = 'say';
+    this.sayEl.setAttribute('role', 'status');
+    this.sayEl.setAttribute('aria-live', 'polite');
     this.hintEl = document.createElement('div');
     this.hintEl.className = 'hint';
     this.hintEl.append(document.createElement('span'));
-    this.root.append(style, this.hintEl, this.peek, this.box, this.chip, this.bar, this.toolbar.fly, this.layersEl, this.dropBox, this.ghost, this.dropLine, this.dropChip);
+    this.root.append(style, this.hintEl, this.peek, this.box, this.chip, this.bar, this.toolbar.fly, this.sayEl, this.layersEl, this.dropBox, this.ghost, this.dropLine, this.dropChip, this.cover);
     for (const h of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
       const d = document.createElement('div');
       d.className = 'h';
@@ -2300,7 +2448,7 @@ class Overlay {
     // the weakest rule on the page (a cascade layer): where the site sets its own cursor (a hand on links, buttons,
     // clickable cards) it shows and can be read as it is; everywhere else, the crosshair. Overriding every cursor meant
     // switching this off to read the site's, which re-styled the whole page twice each time (slow on big pages)
-    style2.textContent = '@layer ww-editing-cursor { html.ww-editing, html.ww-editing * { cursor: crosshair; } }';
+    style2.textContent = '@layer ww-editing-cursor { html.ww-editing, html.ww-editing * { cursor: crosshair; } } html.ww-editing.ww-move-here, html.ww-editing.ww-move-here * { cursor: move !important; }';
     document.documentElement.append(style2);
   }
 
@@ -2362,13 +2510,69 @@ class Overlay {
   }
 
   destroy(): void {
+    this.cancelDrag();
+    window.clearTimeout(this.sayTimer);
+    document.documentElement.classList.remove('ww-move-here');
     cancelAnimationFrame(this.raf);
     this.loopGen++;
     this.host.remove();
     document.getElementById('ww-editor-cursor')?.remove();
   }
 
+  /**
+   * A note about what was just done on the page, by the Edit Bar (or at the top of the window when the bar is hidden):
+   * it goes after a few seconds, with its ×, or when something else is selected. link: the element it names, which
+   * a click selects (its last mention in the text).
+   */
+  say(text: string, link?: { label: string; pick: () => void }): void {
+    window.clearTimeout(this.sayTimer);
+    const words = document.createElement('span');
+    const at = link ? text.lastIndexOf(link.label) : -1;
+    if (link && at >= 0) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'link';
+      b.textContent = link.label;
+      b.title = `Select ${link.label}`;
+      b.addEventListener('click', () => link.pick());
+      words.append(text.slice(0, at), b, text.slice(at + link.label.length));
+    } else words.textContent = text;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'close';
+    close.textContent = '×';
+    close.title = 'Dismiss';
+    close.setAttribute('aria-label', 'Dismiss');
+    close.addEventListener('click', () => this.unsay());
+    this.sayEl.replaceChildren(words, close);
+    this.sayEl.classList.add('open');
+    this.placeSay();
+    this.sayTimer = window.setTimeout(() => this.unsay(), 8000);
+  }
+  unsay(): void {
+    window.clearTimeout(this.sayTimer);
+    this.sayEl.classList.remove('open');
+    this.sayEl.textContent = '';
+  }
+  /** Above the Edit Bar (its pop-out opens below it), below it when there is no room; at the top when it is hidden. */
+  private placeSay(): void {
+    if (!this.sayEl.classList.contains('open')) return;
+    const vw = document.documentElement.clientWidth;
+    const w = this.sayEl.offsetWidth;
+    const h = this.sayEl.offsetHeight;
+    const shown = this.bar.style.display !== 'none' && this.bar.offsetWidth > 0;
+    const b = shown ? this.bar.getBoundingClientRect() : null;
+    const top = !b ? 8 : b.top - h - 6 >= 6 ? b.top - h - 6 : b.bottom + 6;
+    const left = b ? b.left : (vw - w) / 2;
+    this.sayEl.style.left = `${Math.min(Math.max(6, left), Math.max(6, vw - w - 6))}px`;
+    this.sayEl.style.top = `${top}px`;
+  }
+
   show(s: Sel): void {
+    if (this.shown && !same(this.shown, s)) {
+      this.unsay(); // about the one selected before
+      this.cancelDrag(); // a drag belongs to the selection it started on
+    }
     this.away = false;
     this.box.classList.remove('away');
     this.chip.classList.remove('away');
@@ -2433,6 +2637,8 @@ class Overlay {
       this.bar.style.display = 'none';
       this.toolbar.closeFly();
       for (const h of this.handles) h.style.display = 'none';
+      this.cancelDrag();
+      this.placeSay(); // a note by the bar goes to the top
     }
     const left = lastSeen.x - scrollX;
     const top = lastSeen.y - scrollY;
@@ -2463,6 +2669,8 @@ class Overlay {
   }
 
   hide(): void {
+    this.cancelDrag();
+    this.armMove(false); // nothing selected: nothing to move
     this.closeLayers();
     this.toolbar.closeFly();
     cancelAnimationFrame(this.raf);
@@ -2472,6 +2680,7 @@ class Overlay {
     this.box.classList.remove('away');
     this.chip.classList.remove('away');
     for (const el of [this.box, this.chip, this.bar, ...this.handles, ...this.others]) el.style.display = 'none';
+    this.placeSay(); // a note by the bar goes to the top
   }
 
   /** Keeps everything on the element as it scrolls, resizes or moves, and the toolbar inside the window. */
@@ -2502,13 +2711,12 @@ class Overlay {
     this.chip.style.top = `${Math.max(4, chipTop)}px`;
     const bw = this.bar.offsetWidth;
     const bh = this.bar.offsetHeight;
-    let left = r.left;
-    let top = r.bottom + 10;
-    if (top + bh > vh - 6) top = r.top - bh - 30 >= 6 ? r.top - bh - 30 : Math.min(vh - bh - 6, Math.max(6, r.top + 6));
-    if (this.barAt) ({ x: left, y: top } = this.barAt); // dragged somewhere: it stays there (inside the window)
+    // its own spot under the selection, unless dragged somewhere (it stays there, inside the window)
+    const { x: left, y: top } = this.barAt ?? this.barHome(r);
     this.bar.style.left = `${Math.min(Math.max(6, left), Math.max(6, vw - bw - 6))}px`;
     this.bar.style.top = `${Math.min(Math.max(6, top), Math.max(6, vh - bh - 6))}px`;
     this.toolbar.placeFly();
+    this.placeSay();
   }
 
   private buildBar(info: SelectionInfo): void {
@@ -2531,6 +2739,7 @@ class Overlay {
     }
     if (this.shown && !this.away) this.bar.style.display = show ? 'grid' : 'none';
     if (show) this.place();
+    else this.placeSay(); // a note by the bar goes to the top
   }
 
   setHistory(h: History): void {
@@ -2562,7 +2771,7 @@ class Overlay {
       unmove: () => unmove(),
       overlapping: () => {
         const o = sel ? overlapping(sel) : null;
-        return o ? labelOf(o).label : null;
+        return o ? kindName(o) : null;
       },
       stack: (dir: StackDir) => stackSelection(dir),
       toggleHidden: () => toggleHiddenSelection(),
@@ -2572,6 +2781,7 @@ class Overlay {
       redo: () => post({ t: 'redo' }),
       openOptions: () => post({ t: 'openOptions' }),
       togglePicking: () => setPicking(!picking, false),
+      moveArmed: (on) => this.armMove(on),
       startBarDrag: (e) => this.startBarDrag(e),
       resetBarPlace: () => {
         this.barAt = null;
@@ -2581,6 +2791,15 @@ class Overlay {
   }
 
   /** The toolbar's grip: the toolbar goes where it is dragged, and stays there for the next selections. */
+  /** Where the Edit Bar sits by itself: under the selection, or above it (or over it) when there is no room. */
+  private barHome(r: DOMRect): { x: number; y: number } {
+    const vh = document.documentElement.clientHeight;
+    const bh = this.bar.offsetHeight;
+    let y = r.bottom + 10;
+    if (y + bh > vh - 6) y = r.top - bh - 30 >= 6 ? r.top - bh - 30 : Math.min(vh - bh - 6, Math.max(6, r.top + 6));
+    return { x: r.left, y };
+  }
+
   private startBarDrag(e: PointerEvent): void {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -2589,14 +2808,24 @@ class Overlay {
     const b = this.bar.getBoundingClientRect();
     const dx = e.clientX - b.left;
     const dy = e.clientY - b.top;
+    let home = false;
     const move = (ev: PointerEvent) => {
-      this.barAt = { x: ev.clientX - dx, y: ev.clientY - dy };
+      const at = { x: ev.clientX - dx, y: ev.clientY - dy };
+      const own = this.shown?.el.isConnected ? this.barHome(boxOf(this.shown.el)) : null;
+      home = !!own && Math.hypot(at.x - own.x, at.y - own.y) <= BAR_SNAP;
+      this.barAt = home ? own : at;
+      this.bar.classList.toggle('home', home);
       this.place();
     };
     const up = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
+      this.bar.classList.remove('home');
+      if (home) {
+        this.barAt = null; // back under the selection: it follows it again
+        this.place();
+      }
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
@@ -2794,7 +3023,6 @@ class Overlay {
 
   /** Dragging the move handle in layout mode: the element is dropped between other elements, as part of the layout. */
   private startLayoutDrag(e: PointerEvent, s: Sel): void {
-    const target = e.target as HTMLElement;
     const r = s.el.getBoundingClientRect();
     const offX = Math.min(e.clientX - r.left, 260);
     const offY = Math.min(e.clientY - r.top, 160);
@@ -2811,20 +3039,16 @@ class Overlay {
       d.drop = dropAt(ev.clientX, ev.clientY, s.el);
       this.showDrop(d.drop);
     };
-    const up = () => {
-      target.removeEventListener('pointermove', move);
-      target.removeEventListener('pointerup', up);
-      target.removeEventListener('pointercancel', up);
+    const up = (cancelled: boolean) => {
       const d = this.layoutDrag;
       this.layoutDrag = null;
       this.showDrop(null);
-      this.endTap(!d?.started);
+      if (d && cancelled) d.cancelled = true;
+      this.endTap(!cancelled && !d?.started);
       if (d && !d.cancelled && d.started && d.drop && d.drop.ok && !d.drop.same) moveTo(d.drop.anchor, d.drop.position);
-      else if (d && !d.cancelled && d.started && d.drop && !d.drop.ok) post({ t: 'notice', text: `It was not moved: ${d.drop.why?.toLowerCase() ?? 'that spot does not work'}.` });
+      else if (d && !d.cancelled && d.started && d.drop && !d.drop.ok) notify(`It was not moved: ${d.drop.why?.toLowerCase() ?? 'that spot does not work'}.`);
     };
-    target.addEventListener('pointermove', move);
-    target.addEventListener('pointerup', up);
-    target.addEventListener('pointercancel', up);
+    this.follow(e, move, up);
   }
 
   /** The landing line (or the box it would go into) and a label saying where. */
@@ -2878,7 +3102,7 @@ class Overlay {
     this.tap = onTap ?? null;
     e.preventDefault();
     e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    if (isOurs(e)) (e.target as HTMLElement).setPointerCapture(e.pointerId);
     if (kind === 'move' && moveMode === 'layout' && moveInfo(s, editOf(s), allSelected().length).canLayout) return this.startLayoutDrag(e, s);
     const r = s.el.getBoundingClientRect();
     const cs = getComputedStyle(s.el, s.pseudo);
@@ -2889,22 +3113,128 @@ class Overlay {
     this.drag = { kind, h, x: e.clientX, y: e.clientY, w: r.width, hgt: r.height, tx, ty, ratio: r.width / Math.max(1, r.height), pad: [padX, padY] };
     this.dragFn = null;
     this.starts = new Map(allSelected().map((one) => [one.el, currentTranslate(one)]));
-    const target = e.target as HTMLElement;
     const move = (ev: PointerEvent) => this.onDrag(ev);
-    const up = () => {
-      target.removeEventListener('pointermove', move);
-      target.removeEventListener('pointerup', up);
-      target.removeEventListener('pointercancel', up);
+    const up = (cancelled: boolean) => {
       const fn = this.dragFn;
       const d = this.drag;
       this.drag = null;
       this.dragFn = null;
-      if (fn) commitEach(fn, d?.kind === 'move' ? 'Move' : 'Resize');
-      this.endTap(!fn);
+      if (cancelled) {
+        if (fn) void setWorkingEdits(designId, edits); // its preview goes: the page shows the kept edits again
+      } else if (fn) commitEach(fn, d?.kind === 'move' ? 'Move' : 'Resize');
+      this.endTap(!cancelled && !fn);
     };
-    target.addEventListener('pointermove', move);
-    target.addEventListener('pointerup', up);
-    target.addEventListener('pointercancel', up);
+    this.follow(e, move, up);
+  }
+
+  /**
+   * Follows a drag's pointer until it is let go, through pointer capture: a press on one of our handles keeps the
+   * pointer on that handle; a press on the page (the selected element, while Move is open) gives it to the cover, a
+   * see-through layer over the whole window, so the page sees nothing of the drag (its moves, its release, the click
+   * after it), wherever the pointer goes, also outside the window. A drag belongs to the selection it started on: it
+   * is cancelled when that changes, when picking stops or Edit Mode ends (cancelDrag), and when the browser takes the
+   * pointer away.
+   */
+  private follow(e: PointerEvent, move: (ev: PointerEvent) => void, up: (cancelled: boolean) => void): void {
+    this.cancelDrag(); // never two at once
+    const target = isOurs(e) ? (e.target as HTMLElement) : this.cover;
+    if (target === this.cover) {
+      this.cover.style.display = 'block';
+      try {
+        this.cover.setPointerCapture(e.pointerId);
+      } catch {
+        /* the pointer is already gone: the drag ends at once below */
+      }
+    }
+    const from = sel;
+    let done = false;
+    const end = (ev?: Event) => {
+      if (done) return;
+      done = true;
+      target.removeEventListener('pointermove', onMove);
+      target.removeEventListener('pointerup', onEnd);
+      target.removeEventListener('pointercancel', onEnd);
+      target.removeEventListener('lostpointercapture', onEnd);
+      this.endDrag = null;
+      this.cover.style.display = 'none';
+      try {
+        if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
+      } catch {
+        /* already released */
+      }
+      // the click the browser makes of a press on the page and its release is no click on the page
+      if (target === this.cover && ev?.type === 'pointerup') this.swallowUntil = performance.now() + 400;
+      // only a release, on the selection it started on, keeps the change
+      up(ev?.type !== 'pointerup' || !from || !sel || !same(from, sel));
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId === e.pointerId) move(ev);
+    };
+    // only the pointer that started it ends it (a second finger lifting is not a release)
+    const onEnd = (ev: PointerEvent) => {
+      if (ev.pointerId === e.pointerId) end(ev);
+    };
+    this.endDrag = () => end();
+    target.addEventListener('pointermove', onMove);
+    target.addEventListener('pointerup', onEnd);
+    target.addEventListener('pointercancel', onEnd);
+    target.addEventListener('lostpointercapture', onEnd);
+    if (target === this.cover && !this.cover.hasPointerCapture(e.pointerId)) end();
+  }
+  /** Until when the click that ends a drag on the page is ignored (it selects nothing). */
+  private swallowUntil = 0;
+  /** Ends the drag going on (if any) without keeping it. */
+  private endDrag: (() => void) | null = null;
+  cancelDrag(): void {
+    this.endDrag?.();
+  }
+
+  /** Move is open: the pointer over the selected element is the move cursor, and a press there drags it. */
+  private moveArmed = false;
+  armMove(on: boolean): void {
+    if (this.moveArmed !== on) post({ t: 'moveArm', on }); // the panel's Move button shows it
+    this.moveArmed = on;
+    this.host.classList.toggle('moving', on);
+    if (!on) document.documentElement.classList.remove('ww-move-here');
+  }
+  /**
+   * Move mode from the side panel: with the Edit Bar shown, its Move ribbon opens (and closing it ends move mode);
+   * with the bar hidden, the element can be dragged all the same.
+   */
+  setMoveMode(on: boolean): void {
+    if (on && (!this.shown || this.away)) return;
+    if (on && this.barShown) return this.toolbar.openMove();
+    this.toolbar.closeFly();
+    this.armMove(on);
+  }
+
+  /** Is the point on the selected element (where a press drags it while Move is open)? */
+  private onSelection(x: number, y: number): boolean {
+    if (!this.moveArmed || !this.shown || this.away || !picking) return false;
+    const r = boxOf(this.shown.el);
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
+  /**
+   * The page's pointer events, before the guard: over the selection while Move is open, the move cursor, and a press
+   * there starts dragging it (from then on the cover has the pointer). Returns whether the event was taken.
+   */
+  pagePointer(e: Event): boolean {
+    const pe = e as PointerEvent;
+    if (e.type === 'click' && performance.now() < this.swallowUntil) {
+      this.swallowUntil = 0;
+      return true;
+    }
+    if (e.type === 'pointerdown') this.swallowUntil = 0;
+    if (e.type === 'pointermove') {
+      document.documentElement.classList.toggle('ww-move-here', this.onSelection(pe.clientX, pe.clientY));
+      return false;
+    }
+    if (e.type === 'pointerdown' && pe.button === 0 && !pe.ctrlKey && !pe.metaKey && !pe.shiftKey && this.onSelection(pe.clientX, pe.clientY) && this.shown?.el.isConnected) {
+      this.startDrag(pe, 'move');
+      return true;
+    }
+    return false;
   }
 
   /** A press on the move button: what to do when it turns out to be a click (no drag). */
@@ -2965,6 +3295,9 @@ class Overlay {
 }
 
 const infoKindIsImage = (s: Sel) => !s.pseudo && /^(IMG|VIDEO|PICTURE|SVG|CANVAS)$/i.test(s.el.tagName);
+
+/** How near its own spot (px) the dragged Edit Bar snaps back to it (and follows the selection again). */
+const BAR_SNAP = 28;
 
 /** For the edit layer to know which marks belong to Edit Mode's design (tests). */
 export const editorState = () => ({ designId, edits, selected: sel ? idOf(sel.el) + (sel.pseudo ?? '') : null, current: currentEdits().length });

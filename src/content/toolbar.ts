@@ -39,6 +39,8 @@ export interface ToolbarActions {
   openOptions(): void;
   /** Pick elements on the page, or use the page with the normal mouse. */
   togglePicking(): void;
+  /** The Move pop-out opened or closed: while open, the selected element itself can be dragged. */
+  moveArmed(on: boolean): void;
   startBarDrag(e: PointerEvent): void;
   resetBarPlace(): void;
 }
@@ -99,6 +101,11 @@ const ICONS: Record<string, string> = {
   gradient: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16M4 14h16" stroke-opacity=".55"/><path d="M4 19h16" stroke-opacity=".25"/>',
   swap: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  outBox: '<rect x="3" y="9" width="12" height="12" rx="2"/><path d="M13 3h8v8M21 3l-8 8"/>',
+  inBox: '<rect x="9" y="3" width="12" height="12" rx="2"/><path d="M3 21l8-8M3 13v8h8"/>',
 };
 
 export const svg = (name: string, size = 18) =>
@@ -109,6 +116,8 @@ export const svg = (name: string, size = 18) =>
 export const TOOLBAR_STYLE = `
 /* as wide as its two rows wherever it sits (never narrower near the window edge, which made it wrap and regrow) */
 .bar { position: fixed; display: none; grid-template-columns: auto 1fr; align-items: stretch; gap: 0 4px; padding: 5px; border-radius: 14px; background: #fffaf6; border: 2px solid #9d86c6; box-shadow: 0 0 0 1px rgba(255,255,255,.9), 0 8px 26px rgba(60,40,80,.24); pointer-events: auto; font: 500 13px/1 'Figtree', system-ui, sans-serif; color: #2b2631; width: max-content; max-width: calc(100vw - 12px); box-sizing: border-box; }
+/* dragged back to its own spot under the selection: let go, it follows the selection again */
+.bar.home { border-color: #2f9e6e; box-shadow: 0 0 0 3px rgba(47,158,110,.25), 0 8px 26px rgba(60,40,80,.24); }
 .bar .rows { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .bar .row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px; }
 .bar .row + .row { border-top: 1px solid #efe6dc; padding-top: 3px; }
@@ -131,6 +140,9 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; } input[type=col
 .bar .colour .swatch-grad:hover, .fly .colour .swatch-grad:hover { background: var(--grad) content-box; border-color: #b9a6dd; }
 .fly { position: fixed; display: none; flex-direction: column; gap: 9px; width: 290px; max-width: calc(100vw - 12px); max-height: min(420px, calc(100vh - 12px)); overflow-y: auto; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 14px; background: #fffaf6; border: 2px solid #9d86c6; box-shadow: 0 10px 30px rgba(60,40,80,.24); pointer-events: auto; font: 500 13px/1.3 'Figtree', system-ui, sans-serif; color: #2b2631; }
 .fly.open { display: flex; }
+/* Move: one slim row of icons under the Edit Bar */
+.fly.ribbon { flex-direction: row; align-items: center; gap: 2px; width: max-content; max-width: calc(100vw - 12px); padding: 4px 5px; overflow: visible; }
+.fly .sep { width: 1px; height: 22px; background: #e7ddd3; margin: 0 3px; flex: none; }
 .fly .head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: #6c6475; letter-spacing: .02em; }
 .fly .head button { min-width: 26px; height: 26px; }
 .fly .sub { font-size: 11px; font-weight: 700; color: #9a90a3; margin-top: 2px; }
@@ -193,7 +205,8 @@ export class Toolbar {
       'pointerdown',
       (e) => {
         const t = e.target as Element;
-        if (t.closest?.('.grip')) return;
+        // the grip only moves the bar; undo and redo keep what is open (an undone move stays in move mode)
+        if (t.closest?.('.grip, [data-keep-open]')) return;
         if (!t.closest?.('.layers-btn')) this.act.closeLayers();
         if (this.openFly && (t.closest?.('[data-fly]') as HTMLElement | null)?.dataset.fly !== this.openFly) this.closeFly();
       },
@@ -216,8 +229,14 @@ export class Toolbar {
     return !!this.openFly;
   }
 
+  /** Opens the Move ribbon (move mode from the side panel). */
+  openMove(): void {
+    if (this.openFly !== 'move') this.toggleFly('move', true);
+  }
+
   closeFly(): void {
     if (!this.openFly) return;
+    if (this.openFly === 'move') this.act.moveArmed(false);
     this.openFly = null;
     this.fly.classList.remove('open');
     this.fly.textContent = '';
@@ -265,7 +284,7 @@ export class Toolbar {
     this.state = state;
     const { info } = state;
     this.el.textContent = '';
-    const grip = this.button('grip', 'Drag to move the Edit Bar (double-click, or hide and show it: back under the element)');
+    const grip = this.button('grip', 'Drag to move the Edit Bar (drag it back under the element, double-click, or hide and show it: it follows the element again)');
     grip.classList.add('grip');
     grip.addEventListener('pointerdown', (e) => this.act.startBarDrag(e));
     grip.addEventListener('dblclick', () => this.act.resetBarPlace());
@@ -295,7 +314,7 @@ export class Toolbar {
     this.looks(top, info);
 
     // row 2: where it is, whether it shows, history
-    const move = this.button('move', 'Move: drag it, or click for more (in the layout, freely, above or behind)');
+    const move = this.button('move', 'Move: drag it, or click for more (while open, the element itself can be dragged)');
     move.dataset.fly = 'move';
     move.setAttribute('aria-haspopup', 'dialog');
     move.setAttribute('aria-expanded', String(this.openFly === 'move'));
@@ -316,6 +335,8 @@ export class Toolbar {
     trash.disabled = !info.caps.hide;
     this.undoBtn = this.button('undo', '', () => this.act.undo());
     this.redoBtn = this.button('redo', '', () => this.act.redo());
+    this.undoBtn.dataset.keepOpen = '';
+    this.redoBtn.dataset.keepOpen = '';
     this.setHistory(this.history);
     const resettable = (info.multi ? info.multi.bases : [{ editId: info.editId }]).some((b) => b.editId);
     const reset = this.button('reset', info.multi ? 'Reset the selected elements' : 'Reset this element', () => this.act.reset());
@@ -469,6 +490,7 @@ export class Toolbar {
   private toggleFly(f: Fly, open = false): void {
     if (this.openFly === f && !open) return this.closeFly();
     this.act.closeLayers();
+    if ((this.openFly === 'move') !== (f === 'move')) this.act.moveArmed(f === 'move');
     this.openFly = f;
     for (const b of this.el.querySelectorAll<HTMLElement>('[data-fly]')) b.setAttribute('aria-expanded', String(b.dataset.fly === f));
     this.renderFly();
@@ -496,11 +518,15 @@ export class Toolbar {
     }
     for (const c of [...this.fly.children]) if (c !== keep) c.remove();
     const titles: Record<string, string> = { text: 'Text', padding: 'Padding', border: 'Border and corners', opacity: 'Opacity', move: 'Move', 'gradient:background': 'Background gradient', 'gradient:text': 'Text gradient', 'gradient:border': 'Border gradient' };
-    const head = el('div', 'head');
-    head.append(el('span', '', titles[f]));
-    head.append(this.button('chevron', 'Close', () => this.closeFly()));
     this.fly.setAttribute('aria-label', titles[f]);
-    this.fly.prepend(head);
+    // Move is one slim row of icons (its words are in the tooltips); the others have a title and a close button
+    this.fly.classList.toggle('ribbon', f === 'move');
+    if (f !== 'move') {
+      const head = el('div', 'head');
+      head.append(el('span', '', titles[f]));
+      head.append(this.button('chevron', 'Close', () => this.closeFly()));
+      this.fly.prepend(head);
+    }
     if (f === 'text') this.textFly();
     else if (f === 'padding') this.paddingFly();
     else if (f === 'border') this.borderFly();
@@ -732,59 +758,42 @@ export class Toolbar {
   private moveFly(): void {
     const { info, moveMode } = this.state!;
     const layout = moveMode === 'layout' && info.move.canLayout;
-    const how = el('div', 'note', layout ? 'Drag the move button to drop it between other things.' : 'Drag the move button to shift it anywhere (a visual offset).');
+    const row = this.fly;
+    const sep = () => row.append(el('span', 'sep'));
+    const icon = (name: string, title: string, onClick: () => void, pressed?: boolean) => {
+      const b = this.button(name, title, onClick);
+      if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed));
+      row.append(b);
+    };
     if (info.move.canLayout) {
-      this.fly.append(
-        this.seg(
-          [
-            ['layout', 'In the layout', 'flow'],
-            ['free', 'Freely', 'free'],
-          ],
-          layout ? 'layout' : 'free',
-          (m) => this.act.setMoveMode(m),
-        ),
-      );
-      // the segment's icons get their words next to them (two options: there is room)
-      for (const b of this.fly.querySelectorAll<HTMLButtonElement>('.seg button')) b.insertAdjacentText('beforeend', ` ${b.title}`);
+      icon('flow', 'Move in the layout: drag it (or the element itself) between other things', () => this.act.setMoveMode('layout'), layout);
+      icon('free', 'Move freely: drag it anywhere (a visual offset)', () => this.act.setMoveMode('free'), !layout);
+      sep();
     }
-    this.fly.append(how);
     if (layout) {
-      const steps = el('div', 'btns');
-      for (const [dir, text] of [['earlier', 'Earlier'], ['later', 'Later'], ['out', 'Out of its box'], ['in', 'Into the box before']] as [MoveStep, string][]) {
-        const b = el('button', '', text);
-        b.type = 'button';
-        b.addEventListener('click', () => this.act.moveStep(dir));
-        steps.append(b);
-      }
-      this.fly.append(steps);
+      icon('up', 'Earlier: before the element before it', () => this.act.moveStep('earlier'));
+      icon('down', 'Later: after the element after it', () => this.act.moveStep('later'));
+      icon('outBox', 'Out of the box it is in', () => this.act.moveStep('out'));
+      icon('inBox', 'Into the box before it', () => this.act.moveStep('in'));
+      sep();
     }
     if (info.move.moved) {
-      const back = el('div', 'btns');
-      const b = el('button', '', 'Put it back where it was');
-      b.type = 'button';
-      b.addEventListener('click', () => this.act.unmove());
-      back.append(b);
-      this.fly.append(back);
+      icon('reset', 'Put it back where it was', () => this.act.unmove());
+      sep();
     }
-    this.fly.append(el('div', 'sub', 'In front or behind'));
+    // in front or behind: of what it overlaps most, else one step
     const other = this.act.overlapping();
-    const stack = el('div', 'btns');
-    const add = (text: string, dir: StackDir, title: string) => {
-      const b = el('button', '', text);
-      b.type = 'button';
-      b.title = title;
-      b.addEventListener('click', () => this.act.stack(dir));
-      stack.append(b);
-    };
     if (other) {
-      add('Above it', 'above', `Put it in front of ${other}`);
-      add('Behind it', 'behind', `Put it behind ${other}`);
+      icon('front', `In front of the ${other}`, () => this.act.stack('above'));
+      icon('back', `Behind the ${other}`, () => this.act.stack('behind'));
+    } else {
+      icon('front', 'One step towards the front', () => this.act.stack('forward'));
+      icon('back', 'One step towards the back', () => this.act.stack('backward'));
     }
-    add('Forward', 'forward', 'One step towards the front');
-    add('Backward', 'backward', 'One step towards the back');
-    this.fly.append(el('div', 'note', other ? `It overlaps ${other} the most.` : 'It does not overlap anything else.'));
-    this.fly.append(stack);
+    sep();
+    icon('close', 'Close (the element can no longer be dragged)', () => this.closeFly());
   }
+
 }
 
 /** An opacity value (0 stays 0; missing or unreadable: fully shown). */

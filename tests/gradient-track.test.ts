@@ -72,6 +72,8 @@ mouse('pointerdown', stops()[1], 200);
 mouse('pointerup', stops()[1], 200);
 ok('a click on a circle opens its colour', opened && pick.value === '#ffffff');
 pick.value = '#ff0000';
+pick.dispatchEvent(new (dom.window as any).Event('input'));
+ok('while a colour is picked, its circle shows it at once', stops()[1].style.getPropertyValue('--c') === '#ff0000' && changes.length === 6, stops()[1].style.getPropertyValue('--c'));
 pick.dispatchEvent(new (dom.window as any).Event('change'));
 ok('the picked colour is kept for that circle', changes[6]?.[1] === 'colour' && changes[6][0].stops[1] === '#ff0000', changes[6]);
 

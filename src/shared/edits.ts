@@ -328,7 +328,8 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
     // a group's edit (all like this, a shared style) is one attribute weaker than one element's own: that one wins
     const m = e.target.all ? `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}]` : `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}][${EDIT_ATTR}]`;
     const p = e.target.pseudo ?? '';
-    const pageBg = e.target.tag === 'body' && !p && !e.target.all ? pageBackground(e.css) : null;
+    // the page's own edit (not an element added inside the page, which names the body only as where it goes)
+    const pageBg = e.target.tag === 'body' && !p && !e.target.all && !e.insert ? pageBackground(e.css) : null;
     if (pageBg) {
       // the page's background: drawn by <html>, which fills the whole window (the body may be shorter, and a design
       // often paints <html>); the body is see-through so nothing is drawn twice (a see-through colour, darker)

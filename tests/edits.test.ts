@@ -178,6 +178,11 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   setAppliedEdits([]);
   ok('when the move is gone it goes back where it came from', document.getElementById('t')!.nextElementSibling === para && !para.hasAttribute('data-ww-moved'));
 
+  // an element added free (inside the page itself): its background is its own, not the page's
+  const free = addElement([], { selectors: ['body'], tag: 'body' }, 'box', 'inside', { 'background-color': '#ff0000', position: 'absolute' }, 'Card');
+  const freeCss = compileEdits(free.edits);
+  ok('a free card keeps its own background (it is not the page background)', !freeCss.includes('html:has(') && /background-color:#ff0000|background-color:#f00/.test(freeCss.replace(/\s/g, '')), freeCss);
+
   // a picture shown on an SVG graphic: on the svg itself, its own shapes (and pictures inside it) hidden
   const svgSwap = validateEdits([{ id: 'e5a5a5a5', target: { selectors: ['#logo'], tag: 'svg' }, label: 'Logo', origin: 'site', css: { 'background-image': 'url("ww-asset-art:0123456789ab")', 'background-size': 'contain', 'background-position': 'center', 'background-repeat': 'no-repeat' }, shapes: { visibility: 'hidden' }, updatedAt: 1 }]);
   const svgCss = compileEdits(svgSwap);

@@ -654,6 +654,11 @@ textarea { scrollbar-gutter: auto; }
 .ed-actions .icon-btn { width: 36px; height: 36px; }
 .ed-tip { margin: 0; font-size: 13.5px; }
 .ed-error { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--notice-bg); color: var(--danger); font-size: 14px; }
+/* a note from the page about the last action: calm, and it goes by itself */
+.ed-notice { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); font-size: 13.5px; line-height: 1.4; }
+.ed-error, .ed-notice { display: flex; align-items: flex-start; gap: 8px; }
+.ed-msg-close { margin-left: auto; flex: none; padding: 0 2px; border: none; background: none; color: inherit; opacity: .6; font-family: inherit; font-size: 17px; font-weight: 600; line-height: 1; cursor: pointer; }
+.ed-msg-close:hover { opacity: 1; }
 .ed-error-action { padding: 0; border: none; background: none; color: var(--plum); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ed-tree { max-height: 260px; min-height: 120px; overflow: auto; resize: vertical; padding: 6px 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .ed-row { display: flex; align-items: center; gap: 6px; min-height: 28px; padding-right: 8px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--ink); }
@@ -939,6 +944,11 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 /* gradients: a toggle next to a colour, then the gradient's colours and direction under it */
 .editor .ed-grad-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; font-size: 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .editor .ed-grad-toggle:hover:not(:disabled) { border-color: var(--rose); color: var(--plum); }
+/* the Background row's picture icon (a picture behind it: add or change) */
+.editor .ed-img-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; flex: none; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.editor .ed-img-btn:hover:not(:disabled) { border-color: var(--rose); color: var(--plum); }
+.editor .ed-img-btn:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
+.editor .ed-img-btn.on { background: var(--accent-soft); border-color: var(--plum); color: var(--plum); }
 .editor .ed-grad-toggle:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
 .ed-grad-swatch { width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(135deg, #f6c177, #c4a7e7 55%, #6fb7d9); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
 .editor .ed-grad-toggle.on .ed-grad-swatch { background: var(--plum); }
@@ -972,6 +982,8 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .ed-card-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 14px; }
 .ed-card-body .ed-ask { border-top: none; padding-top: 0; }
 .ed-card-body .ed-options .ed-ask { border-top: 1px solid var(--line); padding-top: 12px; }
+/* Add with Claude: right under Where, no line between them */
+.ed-card-body .ed-options .ed-ask.ed-ask-plain { border-top: none; padding-top: 0; }
 .ed-card-body .ed-looks { padding-bottom: 4px; }
 /* the path in the pinned bar */
 .ed-path { display: flex; align-items: center; gap: 8px; min-width: 0; }

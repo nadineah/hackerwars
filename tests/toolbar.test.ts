@@ -149,12 +149,14 @@ t.setPicking(false);
 ok('while using the page, it offers the target (pick again)', !!pickBtn.querySelector('circle') && /again/.test(pickBtn.title));
 
 const moved: string[] = [];
-const t2 = new Toolbar({ ...act, toggleLayers() {}, closeLayers() {}, startMove: (_e, tap) => (moved.push('press'), tap()), overlapping: () => 'Card' } as ToolbarActions);
+const t2 = new Toolbar({ ...act, toggleLayers() {}, closeLayers() {}, moveArmed: (on: boolean) => moved.push(on ? 'armed' : 'disarmed'), startMove: (_e, tap) => (moved.push('press'), tap()), overlapping: () => 'Card' } as ToolbarActions);
 document.body.append(t2.el, t2.fly);
 t2.build({ info: info(), layers: null, moveMode: 'layout' });
 t2.el.querySelector<HTMLButtonElement>('[data-fly=move]')!.dispatchEvent(new (dom.window as any).Event('pointerdown', { bubbles: true }));
-const moveText = t2.fly.textContent ?? '';
-ok('a click on move opens its options: layout, freely, above and behind', moved.length === 1 && /In the layout/.test(moveText) && /Freely/.test(moveText) && /Above it/.test(moveText) && /Behind it/.test(moveText), moveText);
+const moveTitles = [...t2.fly.querySelectorAll('button')].map((x) => x.title).join(' | ');
+ok('a click on move opens one row of icons: layout, freely, steps, in front and behind', moved.includes('press') && moved.includes('armed') && t2.fly.classList.contains('ribbon') && !t2.fly.querySelector('.head, .note') && /in the layout/.test(moveTitles) && /freely/.test(moveTitles) && /Earlier/.test(moveTitles) && /In front of the Card/.test(moveTitles) && /Behind the Card/.test(moveTitles), moveTitles);
+t2.closeFly();
+ok('closing Move gives the target back (the element is no longer dragged)', moved[moved.length - 1] === 'disarmed', moved);
 
 if (fails) {
   console.log(`${fails} failed`);

@@ -64,6 +64,8 @@ export async function setWorkingEdits(designId: string | null, edits: VisualEdit
 let previewSheet: CSSStyleSheet | null = null;
 /** The selectors and properties the preview sheet's rules have now (their values change in place). */
 let previewShape = '';
+/** The web fonts the full stylesheet imports now: a preview step using only these can be drawn in place. */
+let loadedFonts = new Set<string>();
 /** The values last written into the preview sheet, by rule and property, so unchanged ones are not set again. */
 let previewValues = new Map<string, string>();
 
@@ -149,7 +151,9 @@ function beatenLater(c: VisualEdit, all: VisualEdit[], at: Map<string, number>):
 function writePreview(changed: VisualEdit[]): boolean {
   if (typeof CSSStyleSheet === 'undefined' || !('adoptedStyleSheets' in document)) return false;
   const { rules, fonts } = editRules(changed);
-  if (fonts.size) return false; // a web font is loaded by the full stylesheet's @import
+  // a web font is loaded by the full stylesheet's @import: in place only when that one is loaded already (an element
+  // with a chosen font would otherwise rebuild everything at every step of a colour or slider)
+  for (const f of fonts) if (!loadedFonts.has(f)) return false;
   const sheet = (previewSheet ??= new CSSStyleSheet());
   const sheets = document.adoptedStyleSheets;
   if (sheets[sheets.length - 1] !== sheet) document.adoptedStyleSheets = [...sheets.filter((s) => s !== sheet), sheet];
@@ -446,6 +450,7 @@ export function render(): void {
   }
 
   const css = edits.length ? withArt(sanitizeCss(compileEdits(edits))) : '';
+  loadedFonts = edits.length ? editRules(edits).fonts : new Set();
   let st = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
   if (!css) {
     st?.remove();

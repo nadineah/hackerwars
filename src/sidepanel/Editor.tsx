@@ -12,7 +12,7 @@ import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost } from '../shared/storage';
 import type { AddElementResponse, AiChange, AiContextKind, Conversation, Design, EditElementResponse, MutateMessage } from '../shared/types';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
-import { ChevronIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
+import { ChevronIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
 
 /**
  * Edit Mode in the side panel: the element tree, Options and Code for the selected element, "ask Claude about this
@@ -166,6 +166,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [hoverOnly, setHoverOnly] = useState(false);
   const [view, setView] = useState(readView);
   const [barShown, setBarShown] = useState(readBarShown);
+  /** Move mode for the selection is on (the Edit Bar's Move, or the Position card's button). */
+  const [moveOn, setMoveOn] = useState(false);
   /**
    * The pointer's mode on the page: Pick (clicks select elements) or Use page (the normal mouse; the page works as
    * usual, a selection stays). Remembered for this browser, across pages and Edit Mode sessions.
@@ -214,6 +216,14 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [mode, setMode] = useState<'options' | 'code'>('options');
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [error, setError] = useState('');
+  /** Something the page says about the last action (it cannot go in front, it could not be moved): goes by itself. */
+  const [notice, setNotice] = useState<{ text: string; select?: { id: string; label: string } } | null>(null);
+  const noticeTimer = useRef<number | undefined>(undefined);
+  const showNotice = (n: { text: string; select?: { id: string; label: string } } | null) => {
+    window.clearTimeout(noticeTimer.current);
+    setNotice(n);
+    if (n) noticeTimer.current = window.setTimeout(() => setNotice(null), 8000);
+  };
   /** After a save conflict: this editor's own list (including changes made while that save was on its way), so
    * "Keep my version" can bring it back. Only for the design it came from; any other change drops it. */
   const [conflictMine, setConflictMine] = useState<{ designId: Target["designId"]; edits: VisualEdit[] } | null>(null);
@@ -542,6 +552,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             }
             return;
           case 'selected':
+            showNotice(null); // about the last one picked
             revealRef.current = { id: m.info.id, until: Date.now() + 4000 };
             setInfo(m.info);
             setHoverOnly(false);
@@ -555,6 +566,13 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             setHoverOnly(false);
             setInfo(null);
             setSelectedId(null);
+            return;
+          case 'moveArm':
+            setMoveOn(m.on);
+            return;
+          case 'outline':
+            outlineWaitRef.current?.({ text: m.text, refs: m.refs });
+            outlineWaitRef.current = null;
             return;
           case 'aiContext':
             aiWaitRef.current?.({ text: m.text, refs: m.refs });
@@ -582,7 +600,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             redoAny();
             return;
           case 'notice':
-            setError(m.text);
+            showNotice({ text: m.text, select: m.select });
             return;
           case 'picking':
             setPicking(m.on, false);
@@ -702,6 +720,21 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     if (scope) for (const s of sets) next = settleGroupChange(next, before.find((e) => e.id === targets[0]?.editId), s.patch, s.slot, scope);
     apply(next, info?.multi ? `${label} (${info.multi.count})` : label);
   };
+
+  /** Add with Claude: the page's main parts (from the page), and each ref's tree id. */
+  const outlineWaitRef = useRef<((o: { text: string; refs: Record<string, string> } | null) => void) | null>(null);
+  const getOutline = (): Promise<{ text: string; refs: Record<string, string> } | null> =>
+    new Promise((resolve) => {
+      outlineWaitRef.current?.(null); // an earlier question nobody answered
+      outlineWaitRef.current = resolve;
+      send({ t: 'outline' });
+      window.setTimeout(() => {
+        if (outlineWaitRef.current === resolve) {
+          outlineWaitRef.current = null;
+          resolve(null); // the page did not answer: Claude places it without the outline (free)
+        }
+      }, 3000);
+    });
 
   /** Modify with Claude: more of the page around the selection (from the page), and what each ref in it changes. */
   const aiWaitRef = useRef<((c: AiContext) => void) | null>(null);
@@ -1008,6 +1041,17 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
               </button>
             </>
           )}
+          <button type="button" className="ed-msg-close" onClick={() => setError('')} aria-label="Dismiss" title="Dismiss">
+            ×
+          </button>
+        </p>
+      )}
+      {notice && (
+        <p className="ed-notice" role="status" aria-live="polite">
+          <span>{noticeText(notice, (id) => send({ t: 'select', id }))}</span>
+          <button type="button" className="ed-msg-close" onClick={() => showNotice(null)} aria-label="Dismiss" title="Dismiss">
+            ×
+          </button>
         </p>
       )}
       {allSitesFile && (
@@ -1163,12 +1207,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           </Card>
           {(info.caps.move || info.caps.hide) && (
             <Card id="position" title="Position" hint={!info.multi && info.repeated ? `One of ${info.repeated} alike` : info.move.moved ? 'Moved' : undefined} open={cardOpen('position')} onToggle={toggleCard}>
-              <PositionPane info={info} val={val} change={change} send={send} />
-            </Card>
-          )}
-          {info.caps.add && (
-            <Card id="add" title="Add an element" open={cardOpen('add')} onToggle={toggleCard}>
-              <AddElement host={host} info={info} send={send} setError={setError} />
+              <PositionPane info={info} val={val} change={change} send={send} moveOn={moveOn} />
             </Card>
           )}
           <Card id="ask" title="Modify with Claude" hint={info.multi ? `${info.multi.count} selected` : "this element"} open={cardOpen('ask')} onToggle={toggleCard}>
@@ -1180,6 +1219,11 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           <strong>Nothing selected</strong>
           <span>Click an element on the page, or pick one in the list above.</span>
         </div>
+      )}
+      {ready && (
+        <Card id="add" title="Add with Claude" open={cardOpen('add')} onToggle={toggleCard}>
+          <AddElement info={info} send={send} getOutline={getOutline} />
+        </Card>
       )}
     </div>
   );
@@ -1313,6 +1357,9 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   const textish = (k === 'text' || k === 'heading' || k === 'link' || k === 'button') && !iconOnly;
   const container = k === 'box' || k === 'section' || k === 'list' || k === 'page' || k === 'field' || k === 'video';
   const deco = k === 'decoration' || !!info.pseudo;
+  // a background picture: its icon sits in the Background row (the kinds that can show one behind their content)
+  const canBgImage = ['box', 'section', 'list', 'page', 'decoration', 'text', 'heading', 'button', 'link'].includes(k);
+  const bgImage = useBackgroundImage(host, info, change, setError);
   const typography = (textish || k === 'field') && !deco && (
     <Group title="Typography">
       <Row label="Font">
@@ -1373,15 +1420,21 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
       </Row>
     </Group>
   );
+  const replaceImage = info.caps.image ? (
+    <ReplaceImage host={host} onToken={(token) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError} />
+  ) : info.tag === 'svg' && !info.pseudo && !info.parts.icon ? (
+    // an SVG graphic (a logo drawn as SVG; icons have their own group): the picture is shown on it, its shapes hidden
+    <ReplaceImage host={host} onToken={(token) => changeSets(svgPicture(token), 'Replace image')} hasReplacement={/url\(/.test(info.editCss['background-image'] ?? '')} onRestore={() => changeSets(svgPicture(null), 'Original image')} setError={setError} />
+  ) : null;
   const appearance = (
     <>
         <Group title="Appearance">
           {currentGradient('text', val) ? (
             <p className="hint">The background shows through the text gradient. Make the text one colour to give it a background.</p>
           ) : (
-            <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" />
+            <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" extra={canBgImage ? bgImage.button : undefined} />
           )}
-          {(info.kind === 'box' || info.kind === 'section' || info.kind === 'list' || info.kind === 'page' || info.kind === 'decoration' || info.kind === 'text' || info.kind === 'heading' || info.kind === 'button' || info.kind === 'link') && <BackgroundImage host={host} info={info} change={change} setError={setError} />}
+          {canBgImage && bgImage.details}
           <SliderRow label="Opacity" prop="opacity" val={val} change={change} preview={preview} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
           <SliderRow label="Corners" prop="border-radius" val={(p) => (p === 'border-radius' ? val('border-top-left-radius') : val(p))} change={change} preview={preview} min={0} max={80} toCss={(v) => `${v}px`} fromCss={(s) => parseFloat(s) || 0} suffix="px" />
           <Row label="Border">
@@ -1429,7 +1482,8 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   );
   return (
     <div className="ed-options">
-      {/* text: how it reads first (Typography, then its words), then the rest */}
+      {/* a picture: replacing it first; text: how it reads (Typography, then its words); then the rest */}
+      {replaceImage}
       {typography}
       {typography && textGroup}
       {/* a layer always over it (a dark tint on a button): before Appearance, as it is what people see over the element */}
@@ -1481,11 +1535,6 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
             </button>
           )}
         </Group>
-      )}
-      {info.caps.image && <ReplaceImage host={host} onToken={(token) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError} />}
-      {/* an SVG graphic (a logo drawn as SVG; icons have their own group): the picture is shown on it, its shapes hidden */}
-      {info.tag === 'svg' && !info.pseudo && !info.parts.icon && (
-        <ReplaceImage host={host} onToken={(token) => changeSets(svgPicture(token), 'Replace image')} hasReplacement={/url\(/.test(info.editCss['background-image'] ?? '')} onRestore={() => changeSets(svgPicture(null), 'Original image')} setError={setError} />
       )}
       {/* every element can take room inside and around it (buttons, links, text, pictures too), not only boxes */}
       {!deco && (
@@ -2185,10 +2234,15 @@ function Card({ id, title, hint, open, onToggle, children }: { id: string; title
 }
 
 /** Where it is: moving it (also among the ones alike), and hiding or deleting it. */
-function PositionPane({ info, val, change, send }: { info: SelectionInfo; val: (p: string) => string; change: Change; send: (m: ToPage) => void }) {
+function PositionPane({ info, val, change, send, moveOn }: { info: SelectionInfo; val: (p: string) => string; change: Change; send: (m: ToPage) => void; moveOn: boolean }) {
   const hidden = info.editCss.visibility === 'hidden' || info.editCss.display === 'none';
   return (
     <div className="ed-options">
+      {info.caps.move && (
+        <button className={moveOn ? 'primary small-btn ed-move-btn' : 'ghost small-btn ed-move-btn'} aria-pressed={moveOn} onClick={() => send({ t: 'moveArm', on: !moveOn })} title={moveOn ? 'Stop moving it' : 'Move it: drag the element itself on the page'}>
+          {moveOn ? 'Done moving' : 'Move it on the page'}
+        </button>
+      )}
       {!info.multi && info.repeated && <p className="hint">One of {info.repeated} alike here. Earlier and Later move it among the others.</p>}
       {info.caps.move && <MoveGroup info={info} val={val} change={change} send={send} />}
       {info.caps.hide && (
@@ -2275,7 +2329,7 @@ function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss
  * A colour, or (with `gradient`: where CSS can paint one there) a gradient of two or three colours. Picking a solid
  * colour again takes the gradient away.
  */
-function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fit }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; clear?: boolean; gradient?: GradientUse; note?: string; fit?: Patch }) {
+function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fit, extra }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; clear?: boolean; gradient?: GradientUse; note?: string; fit?: Patch; extra?: JSX.Element }) {
   const hex = toHex(val(prop));
   const none = transparent(val(prop));
   // how strong the colour is (a 60% black over a green button reads as dark green, not black)
@@ -2302,6 +2356,7 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
           {gradient && (
             <GradientToggle on={!!g} label={label} onToggle={() => (g ? change(gp(null), `${label}: solid`) : change(gp(startGradient(transparent(val(prop)) ? '' : hex)), `${label} gradient`))} />
           )}
+          {extra}
           {clear && !g && !none && (
             <button className="link-btn" onClick={(e) => (e.preventDefault(), change({ [prop]: 'transparent' }, `No ${label.toLowerCase()}`))}>
               Clear
@@ -2458,32 +2513,56 @@ async function storePicture(host: string, file: File): Promise<string | undefine
   return (await mutate(host, { action: 'saveArt', dataUrl: data, w: c.width, h: c.height })).token;
 }
 
-const ADD_KINDS: [InsertKind, string][] = [
-  ['text', 'Text'], ['heading', 'Heading'], ['button', 'Button'], ['image', 'Image…'], ['divider', 'Divider'], ['box', 'Box'],
+/** Where a new element goes: where it fits (Claude decides from the words), free where the person is looking, or next to the selection. */
+type AddWhere = 'auto' | 'free' | InsertPosition;
+const ADD_WHERE: [AddWhere, string][] = [
+  ['auto', 'Where it fits'],
+  ['free', 'Free, where you are looking'],
+  ['after', 'After the selected element'],
+  ['before', 'Before the selected element'],
+  ['inside', 'Inside the selected element'],
 ];
 
-/** Adds a new element before, after or inside the selected one (an image asks for the picture first). */
-function AddElement({ host, info, send, setError }: { host: string; info: SelectionInfo; send: (m: ToPage) => void; setError: (s: string) => void }) {
-  const page = info.kind === 'page';
-  const [position, setPosition] = useState<InsertPosition>(page ? 'inside' : 'after');
-  const where: InsertPosition = page ? 'inside' : position;
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+/**
+ * Add with Claude: a new element made from a description (its kind, words and look, matching the theme). It goes
+ * where it fits on the page (Claude places it, from an outline of the page), free where the person is looking, or
+ * next to the selected element. Nothing has to be selected.
+ */
+function AddElement({ info, send, getOutline }: { info: SelectionInfo | null; send: (m: ToPage) => void; getOutline: () => Promise<{ text: string; refs: Record<string, string> } | null> }) {
+  const canNext = !!info && info.caps.add && info.kind !== 'page';
+  const [where, setWhere] = useState<AddWhere>('auto');
+  const chosen: AddWhere = !canNext && where !== 'auto' && where !== 'free' ? 'auto' : where;
   const [prompt, setPrompt] = useState('');
   const [thinking, setThinking] = useState(false);
   const [reply, setReply] = useState('');
-  useEffect(() => setReply(''), [info.id]);
-  const place = where === 'inside' ? 'inside the selected element, at its end' : `${where} the selected element`;
-  /** Add with AI: the model designs one element (kind, words, style) that goes where "Where" says. */
   const addWithAi = async () => {
     const text = prompt.trim();
     if (!text || thinking) return;
     setThinking(true);
     setReply('');
+    // where "the selected element" is: the one selected now (another may be selected before the answer comes)
+    const selectedId = info && !info.multi ? info.id : null;
     try {
-      const res = await ask<AddElementResponse>({ type: 'ww:editElement', mode: 'add', prompt: `${text}\n(It goes ${place}.)`, el: { ...info, similarCount: info.similar?.count ?? 0 } });
+      const outline = chosen === 'auto' ? await getOutline() : null;
+      const fixed = chosen === 'free' ? 'free, floating where the user is looking' : chosen === 'auto' ? undefined : `${chosen === 'inside' ? 'inside' : chosen} the selected element`;
+      const res = await ask<AddElementResponse>({
+        type: 'ww:editElement',
+        mode: 'add',
+        prompt: text,
+        ...(info && !info.multi ? { el: { ...info, similarCount: info.similar?.count ?? 0 } } : {}),
+        ...(outline ? { outline: outline.text } : {}),
+        ...(fixed ? { place: fixed } : {}),
+      });
       if (!res?.ok) throw new Error(res?.error ?? 'Claude could not add it.');
-      send({ t: 'add', kind: res.add.kind, position: where, css: res.add.css, text: res.add.text });
+      const { kind, css, place, position } = res.add;
+      const add = { t: 'add' as const, kind, css, text: res.add.text };
+      if (chosen === 'free') send({ ...add, position: 'inside', at: 'free' });
+      else if (chosen !== 'auto') {
+        if (!selectedId) throw new Error('Select one element to add next to it.');
+        send({ ...add, position: chosen, at: { id: selectedId } });
+      } else if (place === 'selected' && selectedId) send({ ...add, position, at: { id: selectedId } });
+      else if (outline?.refs[place]) send({ ...add, position, at: { id: outline.refs[place] } });
+      else send({ ...add, position: 'inside', at: 'free' });
       setReply(res.reply || 'Added.');
       setPrompt('');
     } catch (e) {
@@ -2492,44 +2571,22 @@ function AddElement({ host, info, send, setError }: { host: string; info: Select
       setThinking(false);
     }
   };
-  const pick = async (file: File) => {
-    setBusy(true);
-    try {
-      const token = await storePicture(host, file);
-      if (token) send({ t: 'add', kind: 'image', position: where, css: { 'background-image': `url("${token}")` } });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'That image could not be used.');
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div className="ed-options">
-      {!page && (
-        <Row label="Where">
-          <select aria-label="Where" value={position} onChange={(e) => setPosition(e.target.value as InsertPosition)}>
-            <option value="after">After this</option>
-            <option value="before">Before this</option>
-            <option value="inside">Inside this, at the end</option>
-          </select>
-        </Row>
-      )}
-      <div className="ed-add">
-        {ADD_KINDS.map(([k, label]) => (
-          <button key={k} className="ghost small-btn" disabled={busy} onClick={() => (k === 'image' ? input.current?.click() : send({ t: 'add', kind: k, position: where }))}>
-            {k === 'image' && busy ? 'Adding…' : label}
-          </button>
-        ))}
-      </div>
-      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f); }} />
-      <div className="ed-ask">
-        <h3>
-          <SparkleIcon size={15} /> Or describe it
-        </h3>
-        <textarea rows={2} value={prompt} placeholder="e.g. a small note saying “Sponsored” in the theme’s colours" onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void addWithAi())} disabled={thinking} aria-label="Describe the element to add" />
+      <Row label="Where">
+        <select aria-label="Where it goes" value={chosen} onChange={(e) => setWhere(e.target.value as AddWhere)}>
+          {ADD_WHERE.filter(([k]) => canNext || k === 'auto' || k === 'free').map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <div className="ed-ask ed-ask-plain">
+        <textarea rows={2} value={prompt} placeholder="e.g. a banner above the video grid saying “New this week”, in the theme’s colours" onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void addWithAi())} disabled={thinking} aria-label="Describe the element to add" />
         <div className="ed-inline">
           <button className="primary small-btn" onClick={() => void addWithAi()} disabled={thinking || !prompt.trim()}>
-            {thinking ? 'Adding…' : 'Add with AI'}
+            {thinking ? 'Adding…' : 'Add with Claude'}
           </button>
           {reply && <span className="hint ed-reply">{reply}</span>}
         </div>
@@ -2548,7 +2605,12 @@ const BG_POSITIONS: [string, string][] = [
 ];
 
 /** A picture of your own as the element's background (stored on this device; the site is not changed). */
-function BackgroundImage({ host, info, change, setError }: { host: string; info: SelectionInfo; change: Change; setError: (s: string) => void }) {
+/**
+ * A background picture: an icon in the Background row picks one (stored on this device), and, when there is one,
+ * its fit, position and a way to take it away below that row. A picture the site or design draws there can be taken
+ * away, and brought back.
+ */
+function useBackgroundImage(host: string, info: SelectionInfo, change: Change, setError: (s: string) => void): { button: JSX.Element; details: JSX.Element } {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const mine = /ww-asset-art:/.test(info.editCss['background-image'] ?? '');
@@ -2568,37 +2630,20 @@ function BackgroundImage({ host, info, change, setError }: { host: string; info:
       setBusy(false);
     }
   };
-  // part of Appearance, right under Background (a plain row: buttons inside a <label> would click by themselves)
-  return (
+  const title = busy ? 'Adding the image…' : mine ? 'Change the background image' : 'Add a background image (check the text on top stays readable)';
+  const button = (
     <>
-      <div className="ed-field">
-        <span className="ed-field-label">Background image</span>
-        <span className="ed-inline">
-          <button className="ghost small-btn" onClick={() => input.current?.click()} disabled={busy} title="Stored on this device only. Text on top keeps its own colour, so check it stays readable.">
-            {busy ? 'Adding…' : mine ? 'Change…' : 'Add an image…'}
-          </button>
-          {mine && (
-            <button className="link-btn" onClick={() => change({ 'background-image': null, 'background-size': null, 'background-repeat': null, 'background-position': null }, 'Remove background image')}>
-              Remove
-            </button>
-          )}
-          {/* the site's (or a design's) own picture or pattern there: it can be taken away, and brought back */}
-          {!mine && theirs && (
-            <button className="link-btn" onClick={() => change({ 'background-image': 'none' }, 'Remove the background picture')}>
-              Remove the picture there
-            </button>
-          )}
-          {!mine && removed && (
-            <button className="link-btn" onClick={() => change({ 'background-image': null }, 'Background picture back')}>
-              Bring the picture back
-            </button>
-          )}
-        </span>
-      </div>
-      {!mine && theirs && <p className="hint">It has a picture or pattern behind it now (from the site or the design).</p>}
+      <button type="button" className={mine ? 'ed-img-btn on' : 'ed-img-btn'} aria-pressed={mine} onClick={(e) => (e.preventDefault(), input.current?.click())} disabled={busy} title={title} aria-label={title}>
+        <ImageIcon size={16} />
+      </button>
+      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f); }} />
+    </>
+  );
+  const details = (
+    <>
       {mine && (
         <>
-          <Row label="Fit">
+          <Row label="Image fit">
             <select aria-label="Background fit" value={fit} onChange={(e) => change(BG_FITS.find(([k]) => k === e.target.value)![2], 'Background fit')}>
               {BG_FITS.map(([k, l]) => (
                 <option key={k} value={k}>
@@ -2607,7 +2652,7 @@ function BackgroundImage({ host, info, change, setError }: { host: string; info:
               ))}
             </select>
           </Row>
-          <Row label="Position">
+          <Row label="Image position">
             <select aria-label="Background position" value={pos} onChange={(e) => change({ 'background-position': e.target.value }, 'Background position')}>
               {BG_POSITIONS.map(([k, l]) => (
                 <option key={k} value={k}>
@@ -2616,11 +2661,31 @@ function BackgroundImage({ host, info, change, setError }: { host: string; info:
               ))}
             </select>
           </Row>
+          <p className="hint">
+            <button className="link-btn" onClick={() => change({ 'background-image': null, 'background-size': null, 'background-repeat': null, 'background-position': null }, 'Remove background image')}>
+              Remove the image
+            </button>
+          </p>
         </>
       )}
-      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f); }} />
+      {theirs && (
+        <p className="hint">
+          It has a picture or pattern behind it (from the site or the design).{' '}
+          <button className="link-btn" onClick={() => change({ 'background-image': 'none' }, 'Remove the background picture')}>
+            Remove it
+          </button>
+        </p>
+      )}
+      {removed && (
+        <p className="hint">
+          <button className="link-btn" onClick={() => change({ 'background-image': null }, 'Background picture back')}>
+            Bring the picture back
+          </button>
+        </p>
+      )}
     </>
   );
+  return { button, details };
 }
 
 /** A picture shown on an SVG graphic in place of its own shapes (null: its own shapes again). */
@@ -2652,7 +2717,6 @@ function ReplaceImage({ host, onToken, hasReplacement, onRestore, setError }: { 
         )}
       </span>
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
-      <p className="hint">Shown instead of the site’s picture, on this device only. The site itself is not changed.</p>
     </Group>
   );
 }
@@ -2807,6 +2871,22 @@ function toHex(css: string): string {
 export type { Design };
 
 /** The id of the version a chat is on (undefined: it has none). */
+/** A note's text, with the element it names (its last mention: "Select Card and try again") as a link selecting it. */
+function noticeText(n: { text: string; select?: { id: string; label: string } }, select: (id: string) => void) {
+  const at = n.select ? n.text.lastIndexOf(n.select.label) : -1;
+  if (!n.select || at < 0) return n.text;
+  const { id, label } = n.select;
+  return (
+    <>
+      {n.text.slice(0, at)}
+      <button type="button" className="ed-error-action" onClick={() => select(id)} title={`Select ${label}`}>
+        {label}
+      </button>
+      {n.text.slice(at + label.length)}
+    </>
+  );
+}
+
 function activeVersionId(c?: Conversation): string | undefined {
   return c ? revisionsOf(c)[activeIndex(c)]?.id : undefined;
 }

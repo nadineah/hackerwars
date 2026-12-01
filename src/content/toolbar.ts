@@ -6,6 +6,7 @@
  * Sliders follow the panel's rules: each step is a preview (drawn at most once a frame), the change is kept once,
  * when the slider is let go.
  */
+import { BEHAVIOR_FIELDS, BEHAVIOR_NAMES, fieldValue, withField, type Behavior, type BehaviorField } from '../shared/behaviors';
 import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
 import type { MoveMode, MoveStep, SelectionInfo } from '../shared/editorProtocol';
 import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontName, fontStack, matchFont } from '../shared/fonts';
@@ -19,6 +20,10 @@ export type StackDir = 'above' | 'behind' | 'forward' | 'backward';
 export interface ToolbarActions {
   preview(patch: Patch): void;
   commit(patch: Patch, label: string): void;
+  /** A setting of the selection's behaviour changed (null: take it off). */
+  setBehavior(raw: Record<string, unknown> | null, label: string): void;
+  /** "Only this one": the selected copy of a repeating element becomes an element of its own. */
+  detachCopy(): void;
   selectSimilar(): void;
   selectOnly(): void;
   toggleLayers(): void;
@@ -60,12 +65,13 @@ export interface History {
   redo: string | null;
 }
 
-type Fly = 'text' | 'padding' | 'border' | 'opacity' | 'move' | `gradient:${GradientUse}`;
+type Fly = 'text' | 'padding' | 'border' | 'opacity' | 'move' | 'behavior' | `gradient:${GradientUse}`;
 
 // ------------------------------------------------------------------------------------------- icons
 
 const ICONS: Record<string, string> = {
   grip: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  bolt: '<path d="M13 2.5L4.5 13.5h6.5l-1 8 8.5-11h-6.5z"/>',
   // the ordinary mouse pointer (use the page as usual), and the target (pick elements)
   pointer: '<path d="M6 3l12 6.5-5.2 1.6L10.6 17z"/><path d="M13 12l5 6"/>',
   target: '<circle cx="12" cy="12" r="7"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>',
@@ -160,6 +166,20 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; } input[type=col
 .fly .colour { display: flex; align-items: center; gap: 4px; }
 .fly .colour button { min-width: 30px; width: 30px; height: 30px; padding: 0; }
 .fly .note { font-size: 11.5px; color: #8a8191; }
+/* what it does: the chip, and its settings (label above the field) */
+.bar button.chip { color: #7a5ea8; }
+/* one copy of a repeating element: how many, and All of them / Only this one */
+.bar .repeats { display: inline-flex; align-items: center; gap: 4px; }
+.bar .repeats .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: #f4eee8; }
+.bar .repeats .seg button { height: 28px; min-width: 0; padding: 0 8px; font-weight: 600; font-size: 12px; }
+.bar .repeats .seg button[aria-pressed=true] { background: #fff; color: #5b4386; box-shadow: 0 1px 3px rgba(60,40,80,.16); }
+.fly .bfield { display: flex; flex-direction: column; gap: 4px; }
+.fly .bfield > span:first-child { font-size: 12px; color: #6c6475; }
+.fly .bfield input, .fly .bfield textarea { font: 500 12.5px/1.3 'Figtree', system-ui, sans-serif; padding: 6px 8px; border-radius: 8px; border: 1px solid #ddd2c7; background: #fff; color: #2b2631; box-sizing: border-box; width: 100%; min-width: 0; }
+.fly .bfield textarea { resize: vertical; min-height: 56px; }
+.fly .bfield .part { font-weight: 600; overflow-wrap: anywhere; }
+.fly .bcheck { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
+.fly .bcheck input { accent-color: #7a5ea8; width: 16px; height: 16px; margin: 0; }
 `;
 
 // ------------------------------------------------------------------------------------------- the toolbar
@@ -312,6 +332,14 @@ export class Toolbar {
     }
     top.append(el('span', 'sep'));
     this.looks(top, info);
+    if (info.repeats && !info.multi) top.append(el('span', 'sep'), this.repeatsChip(info.repeats));
+    if (info.editBehavior && !info.multi) {
+      const name = BEHAVIOR_NAMES[info.editBehavior.type];
+      const chip = this.flyButton('bolt', 'behavior', `What it does: ${name}`);
+      chip.classList.add('wide', 'chip');
+      chip.append(el('span', '', name));
+      top.append(el('span', 'sep'), chip);
+    }
 
     // row 2: where it is, whether it shows, history
     const move = this.button('move', 'Move: drag it, or click for more (while open, the element itself can be dragged)');
@@ -355,7 +383,8 @@ export class Toolbar {
   private looks(row: HTMLElement, info: SelectionInfo): void {
     const k = info.kind;
     const c = info.computed;
-    if (k === 'text' || k === 'heading' || k === 'link' || k === 'button' || k === 'field') {
+    // the text controls only once there are words to style (an empty button is styled like a box until then)
+    if ((k === 'text' || k === 'heading' || k === 'link' || k === 'button' || k === 'field') && info.words !== false) {
       const fs = parseFloat(c['font-size']) || 16;
       row.append(this.flyButton('type', 'text', 'Text: font, size, spacing, style'));
       row.append(this.button('smaller', 'Smaller text', () => this.act.commit({ 'font-size': `${Math.max(6, Math.round(fs * 0.9))}px` }, 'Smaller text')));
@@ -517,7 +546,7 @@ export class Toolbar {
       this.trackFor = null;
     }
     for (const c of [...this.fly.children]) if (c !== keep) c.remove();
-    const titles: Record<string, string> = { text: 'Text', padding: 'Padding', border: 'Border and corners', opacity: 'Opacity', move: 'Move', 'gradient:background': 'Background gradient', 'gradient:text': 'Text gradient', 'gradient:border': 'Border gradient' };
+    const titles: Record<string, string> = { behavior: 'What it does', text: 'Text', padding: 'Padding', border: 'Border and corners', opacity: 'Opacity', move: 'Move', 'gradient:background': 'Background gradient', 'gradient:text': 'Text gradient', 'gradient:border': 'Border gradient' };
     this.fly.setAttribute('aria-label', titles[f]);
     // Move is one slim row of icons (its words are in the tooltips); the others have a title and a close button
     this.fly.classList.toggle('ribbon', f === 'move');
@@ -532,9 +561,79 @@ export class Toolbar {
     else if (f === 'border') this.borderFly();
     else if (f === 'opacity') this.fly.append(this.slider('Opacity', Math.round(opacityOf(this.val('opacity')) * 100), 0, 100, 1, (v) => ({ opacity: String(v / 100) }), (v) => `${v}%`));
     else if (f === 'move') this.moveFly();
+    else if (f === 'behavior') this.behaviorFly();
     else this.gradientFly(f.slice(9) as GradientUse);
     this.fly.scrollTop = scroll;
     this.placeFly();
+  }
+
+  /**
+   * One copy of a repeating element: how many show, and whose look a change reaches (all of them; "Only this one"
+   * makes this copy an element of its own).
+   */
+  private repeatsChip(n: number): HTMLElement {
+    const wrap = el('span', 'repeats');
+    const label = el('span', 'count', `Repeats · ${n}`);
+    label.title = 'One next to each element like this, also ones the page loads later';
+    wrap.append(
+      label,
+      this.seg<'all' | 'one'>([['all', 'All of them'], ['one', 'Only this one']], 'all', (v) => {
+        if (v === 'one') this.act.detachCopy();
+      }),
+    );
+    return wrap;
+  }
+
+  /** What the element does: its settings (a change is checked again by the editor), and taking it off. */
+  private behaviorFly(): void {
+    const b = this.state!.info.editBehavior;
+    if (!b) return;
+    const name = BEHAVIOR_NAMES[b.type];
+    const fields = BEHAVIOR_FIELDS[b.type];
+    for (const f of fields) this.fly.append(this.behaviorField(b, f, (input) => this.act.setBehavior(withField(b, f, input), name)));
+    if (!fields.length) this.fly.append(el('div', 'note', `${name}: nothing to set; how it looks is in its styles.`));
+    const btns = el('div', 'btns');
+    const off = el('button', '', 'Take it off');
+    off.type = 'button';
+    off.title = 'It stops doing this; the element stays';
+    off.addEventListener('click', () => this.act.setBehavior(null, `${name} off`));
+    btns.append(off);
+    this.fly.append(btns);
+  }
+
+  private behaviorField(b: Behavior, f: BehaviorField, save: (input: string | boolean) => void): HTMLElement {
+    const v = fieldValue(b, f);
+    if (f.kind === 'bool') {
+      const row = el('label', 'bcheck');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.checked = v === true;
+      box.addEventListener('change', () => save(box.checked));
+      row.append(box, el('span', '', f.label));
+      return row;
+    }
+    const row = el('label', 'bfield');
+    row.append(el('span', '', f.label));
+    if (f.kind === 'part') row.append(el('span', 'part', String(v) || 'Not found'));
+    else if (f.kind === 'choice') row.append(this.seg(f.options ?? [], String(v), (x) => save(x)));
+    else {
+      const long = f.kind === 'long' || f.kind === 'lines';
+      let input: HTMLInputElement | HTMLTextAreaElement;
+      if (long) {
+        input = el('textarea');
+        input.rows = 3;
+      } else {
+        const one = el('input');
+        one.type = f.kind === 'url' ? 'url' : f.kind === 'number' ? 'number' : f.kind === 'moment' ? 'datetime-local' : 'text';
+        if (f.min !== undefined) one.min = String(f.min);
+        if (f.max !== undefined) one.max = String(f.max);
+        input = one;
+      }
+      input.value = String(v);
+      input.addEventListener('change', () => save(input.value));
+      row.append(input);
+    }
+    return row;
   }
 
   private field(label: string, control: HTMLElement, out?: HTMLElement): HTMLElement {

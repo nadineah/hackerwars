@@ -5,8 +5,10 @@
  * never make a network request, and only ids that exist in storage resolve to anything.
  */
 export interface ArtRecord {
-  /** A small `data:image/webp;base64,...` (png/jpeg also accepted). */
+  /** A small `data:image/webp;base64,...` (png/jpeg also accepted, and a cleaned SVG Claude drew). */
   data: string;
+  /** A drawn picture that moves: the same without its SMIL animation, shown to people who ask for less motion. */
+  still?: string;
   w: number;
   h: number;
   /** What the picture shows (the model's description), so a later turn can tell what is available to reuse. */
@@ -27,11 +29,11 @@ export const artKey = (token: string): string => `art:${token.slice(ART_PREFIX.l
 export const isArtKey = (k: string): boolean => /^art:[a-f0-9]{12}$/.test(k);
 
 export const isArtDataUrl = (v: unknown): v is string =>
-  typeof v === 'string' && v.length <= MAX_ART_DATA_CHARS && /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]{20,}$/.test(v);
+  typeof v === 'string' && v.length <= MAX_ART_DATA_CHARS && /^data:image\/(webp|png|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]{20,}$/.test(v);
 
 export const isArtRecord = (v: unknown): v is ArtRecord => {
   const r = v as ArtRecord;
-  return !!r && typeof r === 'object' && isArtDataUrl(r.data) && Number.isFinite(r.w) && Number.isFinite(r.h);
+  return !!r && typeof r === 'object' && isArtDataUrl(r.data) && (r.still === undefined || isArtDataUrl(r.still)) && Number.isFinite(r.w) && Number.isFinite(r.h);
 };
 
 /** A fresh random token. Only the extension makes these: the model can never name a stored picture. */

@@ -8,6 +8,7 @@ g0.requestAnimationFrame = (cb: () => void) => setTimeout(cb, 0) as unknown as n
 g0.cancelAnimationFrame = (id: number) => clearTimeout(id);
 
 import { gradientTrack } from '../src/shared/gradientTrack';
+import { cleanHex, hexToHsv, hsvToHex } from '../src/shared/colourPop';
 import type { Gradient } from '../src/shared/gradient';
 
 let fails = 0;
@@ -61,21 +62,28 @@ mouse('pointermove', stops()[0], 0, 180);
 mouse('pointerup', stops()[0], 0, 180);
 ok('…but a gradient keeps two colours', changes[5]?.[1] === 'moved' && changes[5][0].stops.length === 2, changes[5]);
 
-// a press without moving picks its colour
-const pick = t.el.querySelector('input.gt-pick') as HTMLInputElement;
-let opened = false;
-pick.click = () => {
-  opened = true;
-};
-(pick as any).showPicker = undefined;
+// a press without moving opens its colour, right under that circle
+const box = (x: number, y: number, w: number, h: number) => () => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h, x, y }) as DOMRect;
+stops()[1].getBoundingClientRect = box(390, 20, 20, 20);
 mouse('pointerdown', stops()[1], 200);
 mouse('pointerup', stops()[1], 200);
-ok('a click on a circle opens its colour', opened && pick.value === '#ffffff');
-pick.value = '#ff0000';
-pick.dispatchEvent(new (dom.window as any).Event('input'));
+const pop = t.el.querySelector('.cp') as HTMLElement;
+ok('a click on a circle opens its colour', !!pop && (pop.querySelector('input') as HTMLInputElement).value === '#ffffff' && stops()[1].classList.contains('picking'));
+ok('…right under that circle, pointing at it', parseInt(pop.style.top) === 50 && Math.abs(parseInt(pop.style.left) + parseInt(pop.style.getPropertyValue('--tip')) - 400) <= 1, [pop.style.left, pop.style.top, pop.style.getPropertyValue('--tip')]);
+const hex = pop.querySelector('input') as HTMLInputElement;
+hex.value = '#ff0000';
+hex.dispatchEvent(new (dom.window as any).Event('input'));
 ok('while a colour is picked, its circle shows it at once', stops()[1].style.getPropertyValue('--c') === '#ff0000' && changes.length === 6, stops()[1].style.getPropertyValue('--c'));
-pick.dispatchEvent(new (dom.window as any).Event('change'));
-ok('the picked colour is kept for that circle', changes[6]?.[1] === 'colour' && changes[6][0].stops[1] === '#ff0000', changes[6]);
+document.body.dispatchEvent(new (dom.window as any).Event('pointerdown', { bubbles: true }));
+ok('the picked colour is kept for that circle (once, when it closes)', changes[6]?.[1] === 'colour' && changes[6][0].stops[1] === '#ff0000' && changes.length === 7 && !t.el.querySelector('.cp'), changes[6]);
+mouse('pointerdown', stops()[0], 0);
+mouse('pointerup', stops()[0], 0);
+const esc = t.el.querySelector('.cp') as HTMLElement;
+(esc.querySelector('input') as HTMLInputElement).value = '#00ff00';
+esc.querySelector('input')!.dispatchEvent(new (dom.window as any).Event('input'));
+esc.dispatchEvent(new (dom.window as any).KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+ok('Esc puts back what it was, nothing kept', changes.length === 7 && !t.el.querySelector('.cp') && stops()[0].style.getPropertyValue('--c') !== '#00ff00');
+ok('colour maths round-trips', hsvToHex(...hexToHsv('#3a7bd5')) === '#3a7bd5' && cleanHex('abc') === '#aabbcc' && cleanHex('#12345') === null);
 
 // four at most
 // a drag the browser cancels: nothing of it stays on the page

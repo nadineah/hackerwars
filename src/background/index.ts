@@ -49,6 +49,7 @@ import { MAX_ATTACHMENTS, providerOf, supportsImages, clampIntensity, clampPolis
 import { runPolish } from './polish';
 import { learnedKey, validateLearned } from '../shared/learned';
 import { addElementWithAi, editElementWithAi } from './elementAi';
+import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
 import { applyClaims, takeEditRules, type EditClaim } from '../shared/claudeEdits';
 import { artKey, isArtRecord } from '../shared/art';
@@ -492,7 +493,10 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
     }
     case 'saveArt': {
       const data = String(msg.dataUrl ?? '');
-      const rec = { data, w: Math.max(1, Math.min(4096, Math.round(Number(msg.w) || 1))), h: Math.max(1, Math.min(4096, Math.round(Number(msg.h) || 1))), prompt: 'An image you chose' };
+      // a picture of the person's own, or one Claude drew (with its still version for less motion)
+      const still = typeof msg.still === 'string' ? msg.still : undefined;
+      const prompt = typeof msg.prompt === 'string' && msg.prompt.trim() ? msg.prompt.trim().slice(0, 300) : 'An image you chose';
+      const rec = { data, ...(still ? { still } : {}), w: Math.max(1, Math.min(4096, Math.round(Number(msg.w) || 1))), h: Math.max(1, Math.min(4096, Math.round(Number(msg.h) || 1))), prompt };
       if (!isArtRecord(rec)) throw new Error('That image is too large or not a picture.');
       const token = newArtToken();
       await chrome.storage.local.set({ [artKey(token)]: rec });
@@ -628,12 +632,26 @@ async function editElement(msg: EditElementMessage): Promise<EditElementResponse
       // adding: the selected element is optional (nothing may be selected); the page's outline places it
       const outline = typeof msg.outline === 'string' ? msg.outline.slice(0, 6000) : undefined;
       const place = typeof msg.place === 'string' ? msg.place.slice(0, 120) : undefined;
-      const { reply, ...add } = await addElementWithAi({ provider, apiKey, model: settings.model, prompt, el: msg.el ? el : undefined, outline, place, onUsage });
-      return { ok: true, add, reply };
+      const opt = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined);
+      // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
+      const imageKey = settings.openaiKey;
+      const painting = !imageKey ? 'unavailable' : msg.paint === true ? 'on' : 'off';
+      // a follow-up: this Edit Mode session so far (no length limit: the panel warns when it grows long)
+      const session = opt(msg.session, 200_000);
+      const names = (Array.isArray(msg.names) ? msg.names : []).filter((n): n is string => typeof n === 'string' && /^a\d{1,4}$/.test(n)).slice(0, 2000);
+      const plan = await addElementWithAi({ provider, apiKey, model: settings.model, prompt, el: msg.el ? el : undefined, outline, place, look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80), painting, session, names, onUsage });
+      if (painting === 'on') {
+        const imageUsage = (u: Usage) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
+        const { pictures, problems } = await paintPictures(plan.pictures, imageKey, imageUsage);
+        plan.pictures = pictures;
+        if (problems.length) plan.limits = [plan.limits, `A picture could not be painted: ${problems[0]}`].filter(Boolean).join(' ');
+      }
+      return { ok: true, plan };
     }
     const targets = (Array.isArray(msg.targets) ? msg.targets : []).slice(0, 60).map((t) => String(t).slice(0, 40)).filter((t) => /^(similar|page|e\d+)$/.test(t));
     const context = typeof msg.context === 'string' ? msg.context.slice(0, 6000) : undefined;
-    const out = await editElementWithAi({ provider, apiKey, model: settings.model, prompt, el, context, targets, final: msg.final === true, onUsage });
+    const today = typeof msg.today === 'string' ? msg.today.slice(0, 80) : undefined;
+    const out = await editElementWithAi({ provider, apiKey, model: settings.model, prompt, el, context, targets, final: msg.final === true, added: msg.added === true, today, onUsage });
     return { ok: true, ...out };
   } finally {
     await Promise.all(writes);

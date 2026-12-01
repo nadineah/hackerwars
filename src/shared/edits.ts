@@ -4,6 +4,7 @@ import parse from 'css-tree/parser';
 import walk from 'css-tree/walker';
 import { isSafeSelector, sanitizeDeclarations } from './validate';
 import { GOOGLE_FONTS, fontImportUrl } from './fonts';
+import { cleanBehavior, type Behavior } from './behaviors';
 
 /**
  * Visual-editor edits: the manual layer that sits above a design's AI-written CSS.
@@ -38,6 +39,11 @@ export interface EditTarget {
    * at (an overlay ignores the pointer, so it is never pointed at itself).
    */
   hoverUp?: number;
+  /**
+   * A small control or piece of text (a button, a chip, a link, a heading, a paragraph): how its words look is set on
+   * it, and reaches the words inside it that the site styles themselves (a chip's label). Not for boxes and sections.
+   */
+  words?: true;
 }
 
 export interface VisualEdit {
@@ -55,7 +61,7 @@ export interface VisualEdit {
    * An element added by hand, placed relative to the target element. The edit's css and text are the NEW element's;
    * the target only says where it goes.
    */
-  insert?: { kind: InsertKind; position: InsertPosition };
+  insert?: Insert;
   /** While the pointer is over it, or over the link/button it is part of. */
   hover?: Record<string, string>;
   /** While it (or the control it is in) has keyboard focus, or a field in it is being typed in. */
@@ -71,6 +77,8 @@ export interface VisualEdit {
    * before/after another element, or first/last inside one. Its target finds it where it was before the move.
    */
   move?: { to: EditTarget; position: MovePosition };
+  /** What it does when clicked, or shows by itself (docs/spec-behaviours.md): built in, only its settings are kept. */
+  behavior?: Behavior;
   updatedAt: number;
   /** Who changed it last: Claude (from a chat reply); absent means the user, in the editor. */
   by?: 'claude';
@@ -99,11 +107,26 @@ export const MOVE_ATTR = 'data-ww-moved';
 export const CONTROL_SELECTOR = 'a[href],button,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="option"],[role="checkbox"],[role="switch"],summary,label,[tabindex]:not([tabindex="-1"])';
 
 type Slots = Partial<Record<Slot, Record<string, string>>>;
-const hasContent = (e: { css: Record<string, string>; text?: string; insert?: unknown; move?: unknown } & Slots): boolean =>
-  !!e.insert || !!e.move || e.text !== undefined || Object.keys(e.css).length > 0 || SLOTS.some((k) => Object.keys(e[k] ?? {}).length > 0);
+const hasContent = (e: { css: Record<string, string>; text?: string; insert?: unknown; move?: unknown; behavior?: unknown } & Slots): boolean =>
+  !!e.insert || !!e.move || !!e.behavior || e.text !== undefined || Object.keys(e.css).length > 0 || SLOTS.some((k) => Object.keys(e[k] ?? {}).length > 0);
 
 export type InsertKind = 'text' | 'heading' | 'button' | 'image' | 'divider' | 'box';
 export type InsertPosition = 'before' | 'after' | 'inside';
+/**
+ * Where an added element goes: next to (or inside) its target, or, repeating, next to every element matching `each`
+ * (the pattern "Select similar" uses, built by the extension), also ones the page loads later; `every`: about every
+ * n-th of them; `skip`: ones whose copy became an element of its own ("Only this one"). One edit however many copies
+ * show (docs/spec-add-with-claude.md, sections 3 and 6).
+ */
+export interface Insert {
+  kind: InsertKind;
+  position: InsertPosition;
+  each?: string;
+  every?: number;
+  skip?: EditTarget[];
+}
+/** Most copies of a repeating element that can become elements of their own (as many as it shows: addPlan MAX_COPIES). */
+const MAX_SKIPS = 200;
 export const INSERT_KINDS: InsertKind[] = ['text', 'heading', 'button', 'image', 'divider', 'box'];
 /** The tag each added kind is made of (a "button" is a styled span: a real link or button would do something). */
 export const INSERT_TAG: Record<InsertKind, string> = { text: 'p', heading: 'h2', button: 'span', image: 'div', divider: 'hr', box: 'div' };
@@ -124,20 +147,45 @@ const hasText = (k: InsertKind) => k !== 'image' && k !== 'divider';
  * A new element next to (or inside) `anchor`, with its starting look plus `css` (a picture for an image, say).
  * Returns the list with it added, and its id.
  */
-export function addElement(edits: VisualEdit[], anchor: EditTarget, kind: InsertKind, position: InsertPosition, css: Record<string, string> = {}, text?: string): { edits: VisualEdit[]; editId: string } {
+export function addElement(edits: VisualEdit[], anchor: EditTarget, kind: InsertKind, position: InsertPosition, css: Record<string, string> = {}, text?: string, repeat?: Pick<Insert, 'each' | 'every'>, givenId?: string): { edits: VisualEdit[]; editId: string } {
   const d = INSERT_DEFAULTS[kind];
   const clean: Record<string, string> = {};
   for (const [p, v] of Object.entries({ ...d.css, ...css })) {
     const c = cleanValue(p, v);
     if (c !== null) clean[p] = c;
   }
-  const id = newEditId();
+  // an id chosen by the caller (Add with Claude names what it added), unless it is malformed or taken
+  const id = givenId && EDIT_ID.test(givenId) && !edits.some((e) => e.id === givenId) ? givenId : newEditId();
   const label = { text: 'Added text', heading: 'Added heading', button: 'Added button', image: 'Added image', divider: 'Added divider', box: 'Added box' }[kind];
   const target: EditTarget = { selectors: anchor.selectors, tag: anchor.tag, ...(anchor.text ? { text: anchor.text } : {}), ...(anchor.hint ? { hint: anchor.hint } : {}) };
   // its words: given ones (trimmed, at most 500 characters), else the kind's placeholder; kinds without words have none
   const words = hasText(kind) ? (typeof text === 'string' && text.trim() ? text.trim().slice(0, 500) : d.text) : undefined;
-  const e: VisualEdit = { id, target, label, origin: 'site', css: clean, ...(words ? { text: words } : {}), insert: { kind, position }, updatedAt: Date.now() };
+  const insert = cleanInsert({ kind, position, ...repeat })!;
+  const e: VisualEdit = { id, target, label, origin: 'site', css: clean, ...(words ? { text: words } : {}), insert, updatedAt: Date.now() };
   return { edits: [...edits, e], editId: id };
+}
+
+/** An added element's place, checked (a repeating pattern must be a safe selector; every: 2–50). Null: not usable. */
+function cleanInsert(raw: unknown): Insert | null {
+  const i = raw as Partial<Insert> | null;
+  if (!i || typeof i !== 'object' || !INSERT_KINDS.includes(i.kind as InsertKind) || !['before', 'after', 'inside'].includes(i.position as string)) return null;
+  const each = typeof i.each === 'string' && isSafeSelector(i.each) ? i.each : undefined;
+  const every = each && Number.isInteger(i.every) && i.every! >= 2 && i.every! <= 50 ? i.every : undefined;
+  const skip = each && Array.isArray(i.skip) ? i.skip.slice(0, MAX_SKIPS).map(cleanTarget).filter((t): t is EditTarget => !!t && !t.all && !t.pseudo) : [];
+  return { kind: i.kind!, position: i.position!, ...(each ? { each } : {}), ...(every ? { every } : {}), ...(skip.length ? { skip } : {}) };
+}
+
+/**
+ * "Only this one": one copy of a repeating element becomes an element of its own, next to `anchor` (what that copy
+ * sits next to), looking and doing the same; the repeating one leaves that place out from now on.
+ */
+export function detachCopy(edits: VisualEdit[], id: string, anchor: EditTarget): { edits: VisualEdit[]; editId: string } | null {
+  const e = edits.find((x) => x.id === id);
+  // never past the limit: a place dropped from skip would get a repeating copy again, next to its own one
+  if (!e?.insert?.each || anchor.all || anchor.pseudo || (e.insert.skip?.length ?? 0) >= MAX_SKIPS) return null;
+  const own: VisualEdit = { ...structuredClone(e), id: newEditId(), target: { selectors: anchor.selectors, tag: anchor.tag, ...(anchor.text ? { text: anchor.text } : {}), ...(anchor.hint ? { hint: anchor.hint } : {}) }, insert: { kind: e.insert.kind, position: e.insert.position }, updatedAt: Date.now() };
+  const skip = [...(e.insert.skip ?? []), own.target];
+  return { edits: [...edits.map((x) => (x.id === id ? { ...x, insert: { ...e.insert!, skip }, updatedAt: Date.now() } : x)), own], editId: own.id };
 }
 
 /** Removes an added element, and anything that was added inside or next to it (they would have nowhere to go). */
@@ -241,7 +289,8 @@ function cleanTarget(raw: unknown): EditTarget | null {
   const text = plain(t.text, 80).trim() || undefined;
   const hint = plain(t.hint, 120).trim() || undefined;
   const hoverUp = Number.isInteger(t.hoverUp) && t.hoverUp! >= 1 && t.hoverUp! <= 5 ? t.hoverUp : undefined;
-  return { selectors, tag, ...(text ? { text } : {}), ...(hint ? { hint } : {}), ...(pseudo ? { pseudo } : {}), ...(all ? { all } : {}), ...(hoverUp ? { hoverUp } : {}) };
+  const words = t.words === true && !pseudo;
+  return { selectors, tag, ...(text ? { text } : {}), ...(hint ? { hint } : {}), ...(pseudo ? { pseudo } : {}), ...(all ? { all } : {}), ...(hoverUp ? { hoverUp } : {}), ...(words ? { words: true as const } : {}) };
 }
 
 /** Validates untrusted edits (from storage, the panel or a model). Invalid edits or declarations are dropped. */
@@ -261,13 +310,15 @@ export function validateEdits(raw: unknown): VisualEdit[] {
       const c = cleanCss(e[k]);
       if (Object.keys(c).length) slots[k] = c;
     }
-    const ins = e.insert && typeof e.insert === 'object' && INSERT_KINDS.includes(e.insert.kind) && ['before', 'after', 'inside'].includes(e.insert.position) && !target.pseudo && !target.all ? { kind: e.insert.kind, position: e.insert.position } : undefined;
+    const ins = e.insert && !target.pseudo && !target.all ? cleanInsert(e.insert) ?? undefined : undefined;
     if (e.insert && !ins) continue; // an added element that cannot be placed safely is dropped, never applied to the anchor
     const text = e.text !== undefined && !target.pseudo && !target.all && (!ins || hasText(ins.kind)) ? plain(e.text, 500) : undefined;
     const mv = e.move && typeof e.move === 'object' ? e.move : undefined;
     const to = mv ? cleanTarget(mv.to) : null;
     const move = mv && to && !to.all && !to.pseudo && to.selectors.length > 0 && MOVE_POSITIONS.includes(mv.position) && !ins && !target.all && !target.pseudo ? { to, position: mv.position } : undefined;
-    if (!hasContent({ css, text, insert: ins, move, ...slots })) continue;
+    // a behaviour on one element (never a decoration or "all like this"), checked like everything else
+    const behavior = e.behavior && !target.pseudo && !target.all ? cleanBehavior(e.behavior, !!ins, cleanTarget) ?? undefined : undefined;
+    if (!hasContent({ css, text, insert: ins, move, behavior, ...slots })) continue;
     seen.add(e.id);
     out.push({
       id: e.id,
@@ -279,6 +330,7 @@ export function validateEdits(raw: unknown): VisualEdit[] {
       ...(ins ? { insert: ins } : {}),
       ...slots,
       ...(move ? { move } : {}),
+      ...(behavior ? { behavior } : {}),
       updatedAt: Number.isFinite(e.updatedAt) ? Number(e.updatedAt) : Date.now(),
       ...(e.by === 'claude' ? { by: 'claude' as const } : {}),
       ...(e.colourBy === 'claude' ? { colourBy: 'claude' as const } : {}),
@@ -296,6 +348,23 @@ export const EDIT_ATTR = 'data-ww-e';
 export const HAND_COLOUR_ATTR = 'data-ww-ec';
 /** The properties that set an element's text colour. */
 export const COLOUR_PROPS = ['color', '-webkit-text-fill-color'];
+/**
+ * On elements with edits of their own, the text settings those set (space-separated, "color" for the colour): the
+ * same setting on a control around them leaves them be.
+ */
+export const OWN_TEXT_ATTR = 'data-ww-ot';
+/** Words that keep their own look inside a control given one: links and headings in it. */
+const KEEP_OWN = 'a[href],h1,h2,h3,h4,h5,h6';
+/** Icons inside a control (an SVG, or an icon font whose name is its ligature: "home" must stay in its font). */
+const ICONS = 'svg,svg *,i,[class*="icon" i],[class*="symbol" i],[aria-hidden="true"]';
+/** How words look: set on a control, these reach the words inside it (each by its name; the colour as "color"). */
+export const WORD_PROPS = ['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'word-spacing', 'text-transform', 'text-align', 'text-shadow'];
+/** The text settings an edit sets (normal, hover or focus), by their names in WORD_PROPS. */
+export function wordSettings(e: Pick<VisualEdit, 'css' | 'hover' | 'focus'>): string[] {
+  const set = new Set([e.css, e.hover, e.focus].flatMap((c) => Object.keys(c ?? {})));
+  if (set.has('-webkit-text-fill-color')) set.add('color');
+  return WORD_PROPS.filter((p) => set.has(p));
+}
 
 /**
  * The stylesheet for a set of edits. Each rule targets the marker attribute three times so it beats the design's own
@@ -336,6 +405,18 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
       rule([`html:has(> ${m})`], pageBg.html);
       rule([`${m}${p}`], pageBg.body);
     } else rule([`${m}${p}`], e.css);
+    // a control's words: text inside it that the site or a design styles itself (a chip's label) takes how the control's
+    // words are set to look (also on hover and focus, by inheriting it); links and headings in it, icons, and words
+    // given that setting themselves keep their own
+    if (e.target.words && !p) {
+      const keep = `${ICONS},${m} :is(${KEEP_OWN}),${m} :is(${KEEP_OWN}) *`;
+      for (const prop of wordSettings(e)) {
+        // under a text gradient, a design's own gradient on the words would cover it
+        const decls: Record<string, string> =
+          prop === 'color' ? { color: 'inherit', '-webkit-text-fill-color': 'inherit', ...(e.css['-webkit-text-fill-color'] === 'transparent' ? { 'background-image': 'none' } : {}) } : { [prop]: 'inherit' };
+        rule([`${m} :not(${keep},[${OWN_TEXT_ATTR}~="${prop}"])`], decls);
+      }
+    }
     // its own hover, or the control it sits in being pointed at (a control's own look is not set off by an outer one);
     // the state attribute shows it while Edit Mode previews that look
     const owner = e.target.hoverUp ? [`:hover > ${'* > '.repeat(e.target.hoverUp - 1)}${m}${p}`] : [];
@@ -460,7 +541,7 @@ export function upsertEdit(
   edits: VisualEdit[],
   base: EditBase,
   patch: Record<string, string | null>,
-  opts: { text?: string | null; all?: string | null; slot?: Slot; move?: VisualEdit['move'] | null; by?: VisualEdit['by'] } = {},
+  opts: { text?: string | null; all?: string | null; slot?: Slot; move?: VisualEdit['move'] | null; behavior?: Behavior | null; by?: VisualEdit['by'] } = {},
 ): { edits: VisualEdit[]; editId: string | undefined } {
   const old = base.editId ? edits.find((e) => e.id === base.editId) : undefined;
   const slots: Slots = {};
@@ -483,23 +564,29 @@ export function upsertEdit(
   let move = old?.move;
   if (opts.move === null) move = undefined;
   else if (opts.move) move = opts.move;
+  let behavior = old?.behavior;
+  if (opts.behavior === null) behavior = undefined;
+  else if (opts.behavior) behavior = opts.behavior;
   let text = old?.text;
   if (opts.text === null) text = undefined;
   else if (typeof opts.text === 'string') text = opts.text.slice(0, 500);
   const target: EditTarget = { ...(old?.target ?? base.target) };
   // an overlay edit made before its owner was recorded learns it
   if (old && base.target.hoverUp && !target.hoverUp) target.hoverUp = base.target.hoverUp;
+  // and one made before its words were followed learns that (a button edited earlier)
+  if (old && base.target.words && !target.words && !target.pseudo) target.words = true;
   if (opts.all === null) delete target.all;
   else if (typeof opts.all === 'string' && isSafeSelector(opts.all)) target.all = opts.all;
   if (target.all || target.pseudo) {
     text = undefined;
     move = undefined;
+    behavior = undefined;
   }
   // who set its text colour: whoever changes it now, else whoever did before
   const colourBy = !opts.slot && COLOUR_PROPS.some((p) => p in patch) ? opts.by : old?.colourBy;
   const others = edits.filter((e) => e.id !== old?.id);
-  if (!hasContent({ css: ownCss, text, insert: old?.insert, move, ...slots })) return { edits: others, editId: undefined };
+  if (!hasContent({ css: ownCss, text, insert: old?.insert, move, behavior, ...slots })) return { edits: others, editId: undefined };
   const id = old?.id ?? newEditId();
-  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), updatedAt: Date.now(), ...(opts.by ? { by: opts.by } : {}), ...(colourBy ? { colourBy } : {}) };
+  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), ...(behavior ? { behavior } : {}), updatedAt: Date.now(), ...(opts.by ? { by: opts.by } : {}), ...(colourBy ? { colourBy } : {}) };
   return { edits: old ? edits.map((e) => (e.id === id ? next : e)) : [...edits, next], editId: id };
 }

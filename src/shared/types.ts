@@ -1,3 +1,4 @@
+import type { AddPlan } from './addPlan';
 export type Position = 'beforebegin' | 'afterbegin' | 'beforeend' | 'afterend';
 
 /** The only DOM mutations a design may perform. No arbitrary JS. */
@@ -308,7 +309,7 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   /** A new design left without anything in it (no message, no edit) is removed, with its chat. */
   | { action: 'dropIfEmpty'; id: string }
   /** Stores an image the user chose in the editor (a small data URL); the response carries its token. */
-  | { action: 'saveArt'; dataUrl: string; w: number; h: number }
+  | { action: 'saveArt'; dataUrl: string; w: number; h: number; still?: string; prompt?: string }
 );
 
 /** "Ask Claude about this element" (side panel only). */
@@ -330,6 +331,17 @@ export type EditElementMessage = {
   /** Adding: an outline of the page (its main parts as refs), and a place the person fixed already. */
   outline?: string;
   place?: string;
+  /** Adding: the page's colours and fonts, its language, and the person's date and time zone. */
+  look?: string;
+  lang?: string;
+  today?: string;
+  /** Modifying: the selection was added with Whimsy Web. */
+  added?: boolean;
+  /** Adding: paint pictures with the image model (the Paint pictures switch). */
+  paint?: boolean;
+  /** Adding, a follow-up: this Edit Mode session so far, and the names of what it added (a1, a2, …). */
+  session?: string;
+  names?: string[];
   /** More of the page, which Claude asked for (the second call). */
   context?: string;
   /** The targets Claude may change besides "selection". */
@@ -337,10 +349,12 @@ export type EditElementMessage = {
   /** The second call: answer now, no more asking. */
   final?: boolean;
 };
-export type EditElementResponse = { ok: true; need: AiContextKind[]; changes: AiChange[]; reply: string } | { ok: false; error: string };
+/** behavior: one for the selection (its refs are the context's, or "selection"); limits: what could not be done, and why. */
+export type EditElementResponse = { ok: true; need: AiContextKind[]; changes: AiChange[]; behavior?: Record<string, unknown>; limits: string; reply: string } | { ok: false; error: string };
 /** A new element the model designed (kind and place are checked by the background; the page cleans the CSS again). */
 /** place: a ref from the outline (r1…), "selected", or "free" (floating where the person is looking). */
-export type AddElementResponse = { ok: true; add: { kind: 'text' | 'heading' | 'button' | 'divider' | 'box'; place: string; position: 'before' | 'after' | 'inside'; text: string; css: Record<string, string> }; reply: string } | { ok: false; error: string };
+/** Add with Claude: what to add (docs/spec-add-with-claude.md); painted pictures already stored, drawn ones not yet. */
+export type AddElementResponse = { ok: true; plan: AddPlan } | { ok: false; error: string };
 
 export type GenerateResponse =
   | { ok: true; conversation: Conversation; design: Design }

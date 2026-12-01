@@ -158,6 +158,42 @@ ok('a click on move opens one row of icons: layout, freely, steps, in front and 
 t2.closeFly();
 ok('closing Move gives the target back (the element is no longer dragged)', moved[moved.length - 1] === 'disarmed', moved);
 
+// ---- what it does: the chip and its settings
+const set: unknown[][] = [];
+const tb = new Toolbar(new Proxy({} as ToolbarActions, { get: (_t, k: string) => (...a: unknown[]) => (k === 'setBehavior' ? set.push(a) : undefined) }));
+document.body.append(tb.el, tb.fly);
+tb.build({ info: info({ editBehavior: { type: 'timer', minutes: 5, ended: 'Done' }, added: true }), layers: null, moveMode: 'layout', picking: true });
+const chip = tb.el.querySelector<HTMLButtonElement>('[data-fly=behavior]');
+ok('an element that does something shows it on a chip', !!chip && /Timer/.test(chip.textContent ?? ''));
+chip!.click();
+const mins = tb.fly.querySelector<HTMLInputElement>('input[type=number]')!;
+ok('…which opens its settings', tb.flyOpen && mins.value === '5' && /Then says/.test(tb.fly.textContent ?? ''));
+mins.value = '10';
+mins.dispatchEvent(new (dom.window as any).Event('change'));
+ok('a changed setting goes to the editor (checked there)', (set[0]?.[0] as any)?.minutes === 10 && set[0]?.[1] === 'Timer', set);
+[...tb.fly.querySelectorAll('button')].find((b) => b.textContent === 'Take it off')!.click();
+ok('it can be taken off (the element stays)', set[1]?.[0] === null, set);
+tb.build({ info: info(), layers: null, moveMode: 'layout', picking: true });
+ok('no chip, and its pop-out closes, for an element that does nothing', !tb.el.querySelector('[data-fly=behavior]') && !tb.flyOpen);
+
+// ---- an element with no words yet: no text controls until it has some
+const t4 = new Toolbar(act);
+document.body.append(t4.el, t4.fly);
+t4.build({ info: info({ kind: 'button', words: false }), layers: null, moveMode: 'layout', picking: true });
+const empty = [...t4.el.querySelectorAll('button')].map((b) => b.title);
+ok('an empty button has no text controls, but its background and padding', !empty.some((x) => /^Text|Bigger|Smaller|Bold/.test(x)) && !t4.el.querySelector('[data-fly=text]') && !!t4.el.querySelector('[data-fly=padding]'), empty);
+t4.build({ info: info({ kind: 'button', words: true }), layers: null, moveMode: 'layout', picking: true });
+ok('…and gets them once it has words', !!t4.el.querySelector('[data-fly=text]'));
+
+// ---- one copy of a repeating element: how many, and Only this one
+const detached: string[] = [];
+const t5 = new Toolbar(new Proxy({} as ToolbarActions, { get: (_t, k: string) => () => (k === 'detachCopy' ? detached.push(k) : undefined) }));
+document.body.append(t5.el, t5.fly);
+t5.build({ info: info({ repeats: 24, added: true }), layers: null, moveMode: 'layout', picking: true });
+ok('a copy shows that it repeats, and how many', /Repeats · 24/.test(t5.el.textContent ?? '') && /All of them/.test(t5.el.textContent ?? ''));
+[...t5.el.querySelectorAll('button')].find((b) => b.textContent === 'Only this one')!.click();
+ok('…Only this one makes it an element of its own', detached.length === 1);
+
 if (fails) {
   console.log(`${fails} failed`);
   process.exit(1);

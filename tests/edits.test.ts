@@ -188,6 +188,14 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   const svgCss = compileEdits(svgSwap);
   ok('an SVG graphic takes a picture, its shapes hidden', svgSwap.length === 1 && /ww-asset-art:0123456789ab/.test(svgCss) && /:is\([^)]*image\)\{visibility:hidden/.test(svgCss), svgCss);
 
+  // a control's text look reaches words it holds that the site styles itself (a chip's label); not a box's, not links, headings or icons
+  const chipCss = compileEdits([{ id: 'ec0c0c0c', target: { selectors: ['#chip'], tag: 'button', words: true }, label: 'Chip', origin: 'site', css: { color: '#123456', 'font-size': '20px' }, updatedAt: 1 }]);
+  ok('a control’s text colour and size reach the words inside it', chipCss.includes('[data-ww-ot~="color"])') && chipCss.includes('-webkit-text-fill-color:inherit !important') && chipCss.includes('[data-ww-ot~="font-size"]){font-size:inherit !important}') && chipCss.includes(':is(a[href],h1,h2,h3,h4,h5,h6)') && chipCss.includes('[class*="icon" i]'), chipCss);
+  const boxCss = compileEdits([{ id: 'ec0c0c0d', target: { selectors: ['#card'], tag: 'div' }, label: 'Card', origin: 'site', css: { color: '#123456' }, updatedAt: 1 }]);
+  const styleOnly = compileEdits([{ id: 'ec0c0c0e', target: { selectors: ['#chip'], tag: 'button', words: true }, label: 'Chip', origin: 'site', css: { margin: '2px' }, updatedAt: 1 }]);
+  ok('…not a box’s (its text keeps its own look), nor an edit with no text setting', !boxCss.includes('data-ww-ot') && !styleOnly.includes('data-ww-ot'), boxCss);
+  ok('the flag is kept when loaded', validateEdits([{ id: 'ec0c0c0c', target: { selectors: ['#chip'], tag: 'button', words: true }, label: 'Chip', origin: 'site', css: { color: '#123456' }, updatedAt: 1 }])[0]?.target.words === true);
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

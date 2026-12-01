@@ -18,7 +18,8 @@ const SAFE_ATTR_VALUE = /^[^"\\{};<>\n\r]{1,60}$/;
 
 /** Elements the editor never offers (scripts, styles, its own overlay). */
 const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TITLE', 'BASE', 'WW-EDITOR']);
-export const isEditable = (el: Element): boolean => !SKIP.has(el.tagName) && !el.closest('ww-editor') && el.getRootNode() === document;
+/** A live element's parts (its bar, buttons, list) are its own: picking one picks the element. */
+export const isEditable = (el: Element): boolean => !SKIP.has(el.tagName) && !el.closest('ww-editor,[data-ww-part]') && el.getRootNode() === document;
 
 /** An element's own text (its direct text nodes), short. */
 export function ownText(el: Element, max = 40): string {
@@ -72,14 +73,20 @@ function stableClasses(el: Element, n = 2): string[] {
   return [...el.classList].filter(isStableToken).slice(0, n);
 }
 
-/** tag:nth-of-type steps from `stop` (exclusive) down to `el`. */
+/**
+ * Position steps from `stop` (exclusive) down to `el`. Elements added in Edit Mode are never counted (a repeating one
+ * puts a copy after every card), so a place found once is found again with or without them.
+ */
+const ADDED = 'data-ww-add';
+/** Tags an added element can have (edits.ts INSERT_TAG): a step of one of these never counts added ones. */
+const ADDED_TAGS = new Set(['p', 'h2', 'span', 'div', 'hr']);
 function nthPath(el: Element, stop: Element): string {
   const parts: string[] = [];
   for (let n: Element | null = el; n && n !== stop && n !== document.documentElement; n = n.parentElement) {
     const tag = n.tagName.toLowerCase();
     const parent = n.parentElement;
-    const same = parent ? [...parent.children].filter((c) => c.tagName === n!.tagName) : [n];
-    parts.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(n) + 1})` : tag);
+    const same = parent ? [...parent.children].filter((c) => c.tagName === n!.tagName && (c === n || !c.hasAttribute(ADDED))) : [n];
+    parts.unshift(same.length > 1 ? (ADDED_TAGS.has(tag) ? `${tag}:nth-child(${same.indexOf(n) + 1} of ${tag}:not([${ADDED}]))` : `${tag}:nth-of-type(${same.indexOf(n) + 1})`) : tag);
     if (parts.length > 14) break;
   }
   return parts.join(' > ');

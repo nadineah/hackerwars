@@ -1,4 +1,5 @@
 import { GLOBAL_HOST, slotOf } from './scope';
+import { CLOSED_KEY, KEPT_KEY, keptEditId } from './behaviors';
 import { artKey, isArtKey, isArtRecord, tokensIn, type ArtRecord } from './art';
 import {
   DEFAULT_MODEL,
@@ -118,6 +119,7 @@ export function markArtFresh(key: string): void {
 
 export async function gcArt(): Promise<number> {
   const all = await chrome.storage.local.get(null);
+  await gcKept(all).catch(() => undefined);
   const now = Date.now();
   for (const [k, at] of freshArt) if (now - at > FRESH_ART_MS) freshArt.delete(k);
   const used = new Set<string>();
@@ -133,6 +135,33 @@ export async function gcArt(): Promise<number> {
   const dead = Object.keys(all).filter((k) => isArtKey(k) && !used.has(k) && !freshArt.has(k));
   if (dead.length) await chrome.storage.local.remove(dead);
   return dead.length;
+}
+
+/**
+ * What behaviours keep on this device (notes, ticks, counts, closed banners) for elements nothing refers to any more:
+ * no design, chat version, undo or working edits has their edit. Ordinary undo and versions keep it (they refer to it).
+ */
+async function gcKept(all: Record<string, unknown>): Promise<void> {
+  const kept = all[KEPT_KEY];
+  const closed = all[CLOSED_KEY];
+  if (!kept && !closed) return;
+  // every edit id mentioned anywhere else (pictures and these two are left out: they are large or are what is checked)
+  let text = '';
+  for (const [k, v] of Object.entries(all)) if (k !== KEPT_KEY && k !== CLOSED_KEY && !isArtKey(k)) text += JSON.stringify(v);
+  const used = (key: string) => {
+    const id = keptEditId(key);
+    return !id || text.includes(`"${id}"`);
+  };
+  const writes: Record<string, unknown> = {};
+  if (kept && typeof kept === 'object' && !Array.isArray(kept)) {
+    const left = Object.fromEntries(Object.entries(kept as Record<string, unknown>).filter(([k]) => used(k)));
+    if (Object.keys(left).length !== Object.keys(kept).length) writes[KEPT_KEY] = left;
+  }
+  if (Array.isArray(closed)) {
+    const left = closed.filter((k): k is string => typeof k === 'string' && used(k));
+    if (left.length !== closed.length) writes[CLOSED_KEY] = left;
+  }
+  if (Object.keys(writes).length) await chrome.storage.local.set(writes);
 }
 
 export async function patchDesign(host: string, id: string, patch: Partial<Design>): Promise<void> {

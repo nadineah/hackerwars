@@ -2,11 +2,12 @@
  * The gradient's colours on a bar, one circle each, placed where it sits: drag a circle to move its colour (a preview
  * each frame, one change when let go), click it to pick its colour, click the bar to add a colour there, drag a
  * circle off the bar to take it away. Keys: arrows move the focused circle (Shift: 10%), Delete takes it away,
- * Enter picks its colour.
+ * Enter picks its colour. The colour is picked in a small picker right under its circle (shared/colourPop.ts).
  *
  * Plain DOM with its own styles, so the side panel (React) and the toolbar on the page (a shadow root) use the same one.
  */
 import { MAX_STOPS, addStop, gradientCss, moveStop, positionsOf, removeStop, type Gradient } from './gradient';
+import { POP_STYLE, colourPop, type ColourPop } from './colourPop';
 
 export interface TrackHandlers {
   /** A step while a circle is dragged or a colour picked (not kept). */
@@ -27,9 +28,9 @@ const STYLE = `
 .gt .gt-track button.gt-stop:focus-visible { outline: 2px solid #7a5ea8; outline-offset: 2px; }
 .gt .gt-track button.gt-stop.drag { cursor: grabbing; transform: scale(1.18); z-index: 1; }
 .gt .gt-track button.gt-stop.off { opacity: .35; transform: scale(.8); }
-.gt input.gt-pick { all: unset; position: absolute; top: 18px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .gt .gt-hint { font: 500 11px/1.3 'Figtree', system-ui, sans-serif; color: #8a8191; }
-`;
+.gt .gt-track button.gt-stop.picking { transform: scale(1.18); box-shadow: 0 0 0 2px var(--cp-edge, #9d86c6), 0 2px 5px rgba(43,38,49,.3); }
+${POP_STYLE}`;
 
 const hexOf = (c: string): string => {
   if (/^#[0-9a-f]{6}$/i.test(c)) return c;
@@ -57,14 +58,9 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
   style.textContent = STYLE;
   const track = document.createElement('div');
   track.className = 'gt-track';
-  const pick = document.createElement('input');
-  pick.type = 'color';
-  pick.className = 'gt-pick';
-  pick.tabIndex = -1;
-  pick.setAttribute('aria-hidden', 'true');
   const hint = document.createElement('div');
   hint.className = 'gt-hint';
-  el.append(style, track, pick, hint);
+  el.append(style, track, hint);
 
   // ---- one preview a frame
   let pending: Gradient | null = null;
@@ -91,28 +87,42 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
     return r.width ? Math.round(((clientX - r.left) / r.width) * 1000) / 10 : 0;
   };
 
-  // ---- the colour picker (one, opened under the circle it is for)
+  // ---- the colour picker (one at a time, right under the circle it is for)
   let picking = -1;
-  pick.addEventListener('input', () => {
-    if (picking < 0) return;
-    const n = withColour(picking, pick.value);
-    paint(n); // the bar shows it as it is picked, as the page does
-    preview(n);
-  });
-  pick.addEventListener('change', () => {
-    if (picking >= 0) keep(withColour(picking, pick.value), 'colour');
-    picking = -1;
-  });
+  let pop: ColourPop | null = null;
   const withColour = (i: number, c: string): Gradient => ({ ...g, stops: g.stops.map((s, j) => (j === i ? c : s)) });
+  const circle = (i: number) => (track.children[i] as HTMLElement | undefined) ?? null;
+  const showPicking = () => [...track.children].forEach((b, j) => b.classList.toggle('picking', j === picking));
   const openPicker = (i: number) => {
+    pop?.close(true);
     picking = i;
-    pick.value = hexOf(g.stops[i]);
-    pick.style.left = `${9 + (track.clientWidth * positionsOf(g)[i]) / 100}px`;
-    try {
-      pick.showPicker();
-    } catch {
-      pick.click();
-    }
+    showPicking();
+    pop = colourPop({
+      start: hexOf(g.stops[i]),
+      anchor: () => circle(i),
+      ignore: track,
+      host: el,
+      label: `${label} colour ${i + 1}`,
+      onInput: (c) => {
+        const n = withColour(i, c);
+        paint(n); // the bar shows it as it is picked, as the page does
+        preview(n);
+      },
+      onClose: (c) => {
+        pop = null;
+        picking = -1;
+        showPicking();
+        if (c) keep((g = withColour(i, c)), 'colour');
+        else paint(g);
+        circle(i)?.focus();
+      },
+    });
+  };
+  /** A press on the bar or a circle first keeps a colour being picked; true when it was this circle's. */
+  const closePicker = (i = -2): boolean => {
+    const was = picking === i;
+    pop?.close(true);
+    return was;
   };
 
   // ---- drawing
@@ -155,6 +165,8 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    const wasOpen = closePicker(i);
+    b = circle(i) ?? b; // closing may have redrawn the circles
     b.focus();
     b.setPointerCapture?.(e.pointerId);
     const base = g;
@@ -190,7 +202,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
         g = base;
         return render();
       }
-      if (!moved) return openPicker(i);
+      if (!moved) return wasOpen ? undefined : openPicker(i);
       g = off ? removeStop(now, i)! : now;
       render();
       keep(g, off ? 'colour removed' : 'moved');
@@ -204,6 +216,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
   track.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target !== track) return;
     e.preventDefault();
+    closePicker();
     const n = addStop(g, pctAt(e.clientX));
     if (!n) return;
     g = n;
@@ -224,7 +237,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
       what = 'colour removed';
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      return openPicker(i);
+      return picking === i ? closePicker() : openPicker(i);
     } else return;
     e.preventDefault();
     e.stopPropagation(); // never the page's or the editor's own arrow keys
@@ -238,7 +251,8 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
   return {
     el,
     set(next) {
-      if (dragging) return;
+      // a drag's own place wins, and so does the colour being picked (it is kept when the picker closes)
+      if (dragging || pop) return;
       g = next;
       render();
     },

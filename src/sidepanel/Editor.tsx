@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
-import { SLOTS, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type Slot, type VisualEdit, type InsertKind, type InsertPosition } from '../shared/edits';
+import { SLOTS, newEditId, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type Slot, type VisualEdit, type InsertKind, type InsertPosition } from '../shared/edits';
 import type { EditState, ElementView, FromPage, MoveMode, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import { ICON_GROUPS, ICON_SET, canFill, iconInMask, iconMatches, iconUrl } from '../shared/iconSet';
 import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
+import { BEHAVIOR_FIELDS, BEHAVIOR_NAMES, LIVE_TYPES, cleanBehavior, fieldValue, withField, type Behavior, type BehaviorField } from '../shared/behaviors';
 import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontStack, matchFont } from '../shared/fonts';
 import { GRADIENT_DIRECTIONS, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
-import { getDesignsForHost } from '../shared/storage';
+import { getDesignsForHost, getSettings } from '../shared/storage';
+import { LONG_SESSION, placementFor, planChanges, planItems, sessionSummary, type AddPicture, type AddTurn, type AddWhere } from '../shared/addPlan';
+import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import type { AddElementResponse, AiChange, AiContextKind, Conversation, Design, EditElementResponse, MutateMessage } from '../shared/types';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
 import { ChevronIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
@@ -138,6 +141,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const targetRef = useRef<Target | null>(null);
   const [edits, setEdits] = useState<VisualEdit[]>([]);
   const editsRef = useRef<VisualEdit[]>([]);
+  // Add with Claude's conversation: kept while Edit Mode is open on this page (a closed card keeps it too)
+  const [addTurns, setAddTurns] = useState<AddTurn[]>([]);
+  useEffect(() => setAddTurns([]), [host, path]);
   const [past, setPast] = useState<Entry[]>([]);
   const [future, setFuture] = useState<Entry[]>([]);
   const chatRef = useRef(chat);
@@ -571,7 +577,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             setMoveOn(m.on);
             return;
           case 'outline':
-            outlineWaitRef.current?.({ text: m.text, refs: m.refs });
+            outlineWaitRef.current?.({ text: m.text, refs: m.refs, look: m.look, lang: m.lang });
             outlineWaitRef.current = null;
             return;
           case 'aiContext':
@@ -722,8 +728,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   };
 
   /** Add with Claude: the page's main parts (from the page), and each ref's tree id. */
-  const outlineWaitRef = useRef<((o: { text: string; refs: Record<string, string> } | null) => void) | null>(null);
-  const getOutline = (): Promise<{ text: string; refs: Record<string, string> } | null> =>
+  const outlineWaitRef = useRef<((o: PageOutline | null) => void) | null>(null);
+  const getOutline = (): Promise<PageOutline | null> =>
     new Promise((resolve) => {
       outlineWaitRef.current?.(null); // an earlier question nobody answered
       outlineWaitRef.current = resolve;
@@ -751,7 +757,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       }, 4000);
     });
   /** Claude's changes, to the selection and to the other elements it chose: one step to undo. */
-  const applyAi = (changes: AiChange[], refs: Record<string, EditBase>, label: string) => {
+  /** Claude's changes, and a behaviour for the selection; returns why the behaviour could not be set, if so. */
+  const applyAi = (changes: AiChange[], refs: Record<string, EditBase>, label: string, behavior?: Record<string, unknown>): string | null => {
     let next = editsRef.current;
     const bases: Record<string, EditBase> = { ...refs };
     let selBases = targets.map((b) => ({ ...b }));
@@ -783,7 +790,19 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         bases[c.target] = { ...b, editId: r.editId };
       }
     }
+    let refused: string | null = null;
+    if (behavior && info) {
+      // its parts of the page: refs from the context (or the selection) become targets; then everything is checked
+      const part = (v: unknown) => (v === 'top' ? 'top' : v === 'selection' ? info.target : typeof v === 'string' ? refs[v]?.target ?? null : null);
+      const raw = { ...behavior, ...(typeof behavior.to === 'string' ? { to: part(behavior.to) } : {}), ...('target' in behavior ? { target: part(behavior.target) } : {}) };
+      const b = cleanBehavior(raw, !!info.added, (t) => (t && typeof t === 'object' ? (t as EditBase['target']) : null));
+      if (info.multi) refused = 'A behaviour goes on one element: select just one.';
+      else if (['link', 'button', 'field'].includes(info.kind) && !info.added) refused = 'It already does something when clicked, so a second action was not added.';
+      else if (!b) refused = 'What it should do could not be set up.';
+      else next = upsertEdit(next, selBases[0] ?? targets[0], {}, { behavior: b }).edits;
+    }
     if (next !== editsRef.current) apply(next, label);
+    return refused;
   };
   const previewPart: PreviewPart = (part, sets) => sendPreview(partEdits(part, sets));
   const val = (prop: string) => info?.editCss[prop] ?? info?.computed[prop] ?? '';
@@ -1222,7 +1241,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       )}
       {ready && (
         <Card id="add" title="Add with Claude" open={cardOpen('add')} onToggle={toggleCard}>
-          <AddElement info={info} send={send} getOutline={getOutline} />
+          <AddElement info={info} host={host} send={send} getOutline={getOutline} getEdits={() => editsRef.current} turns={addTurns} setTurns={setAddTurns} />
         </Card>
       )}
     </div>
@@ -1340,7 +1359,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
 // ------------------------------------------------------------------------------------------- Options
 
 type Patch = Record<string, string | null>;
-type ChangeOpts = { text?: string | null; all?: string | null; slot?: Slot };
+type ChangeOpts = { text?: string | null; all?: string | null; slot?: Slot; behavior?: Behavior | null };
 type Change = (patch: Patch, label: string, opts?: ChangeOpts) => void;
 type Preview = (patch: Patch, slot?: Slot) => void;
 type PartPatch = { patch: Patch; slot?: Slot };
@@ -1354,13 +1373,17 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   const k = info.kind;
   // only an icon (by itself, or a button or link with no words): its colour is in the Icon card, not Typography
   const iconOnly = !!info.parts.icon && info.words === false;
-  const textish = (k === 'text' || k === 'heading' || k === 'link' || k === 'button') && !iconOnly;
+  // text options only once there are words (an empty button gets them when its text is added)
+  const textish = (k === 'text' || k === 'heading' || k === 'link' || k === 'button') && info.words !== false;
+  // what it does (one element): its settings come first; a live one or a show/hide button writes its own words
+  const did = !info.multi ? info.editBehavior : undefined;
+  const ownWords = !!did && !!info.added && (LIVE_TYPES.includes(did.type) || did.type === 'toggle');
   const container = k === 'box' || k === 'section' || k === 'list' || k === 'page' || k === 'field' || k === 'video';
   const deco = k === 'decoration' || !!info.pseudo;
   // a background picture: its icon sits in the Background row (the kinds that can show one behind their content)
   const canBgImage = ['box', 'section', 'list', 'page', 'decoration', 'text', 'heading', 'button', 'link'].includes(k);
   const bgImage = useBackgroundImage(host, info, change, setError);
-  const typography = (textish || k === 'field') && !deco && (
+  const typography = (textish || (k === 'field' && info.words !== false)) && !deco && (
     <Group title="Typography">
       <Row label="Font">
         <select aria-label="Font" value={matchFont(val('font-family'))} onChange={(e) => change({ 'font-family': e.target.value === '' ? null : e.target.value }, 'Font')}>
@@ -1468,7 +1491,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   );
   const textGroup = (
     <>
-        {info.caps.text && !iconOnly && (
+        {info.caps.text && !iconOnly && !ownWords && (
           <Group title="Text">
             <TextField value={info.editText ?? info.text ?? ''} onCommit={(t) => change({}, 'Edit text', { text: t === (info.text ?? '') && info.editText === undefined ? undefined : t })} />
             {info.editText !== undefined && !info.added && (
@@ -1482,6 +1505,8 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   );
   return (
     <div className="ed-options">
+      {!info.multi && info.repeats ? <RepeatsGroup n={info.repeats} send={send} /> : null}
+      {did && <BehaviorGroup b={did} added={!!info.added} change={change} setError={setError} />}
       {/* a picture: replacing it first; text: how it reads (Typography, then its words); then the rest */}
       {replaceImage}
       {typography}
@@ -1619,7 +1644,7 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
   const ch: Change = (patch, label) => change(patch, `${label} (${state})`, { slot });
   const pv: Preview = (patch) => preview(patch, slot);
   const k = info.kind;
-  const textish = ['text', 'heading', 'link', 'button', 'field', 'box'].includes(k) && !(info.parts.icon && info.words === false); // only an icon: its hover colour is in the Icon group
+  const textish = ['text', 'heading', 'link', 'button', 'field', 'box'].includes(k) && info.words !== false; // no words (or only an icon, whose hover colour is in the Icon group): no text colour
   const bordered = parseFloat(val('border-top-width')) > 0 && val('border-top-style') !== 'none';
   return (
     <div className="ed-options">
@@ -2262,6 +2287,85 @@ function PositionPane({ info, val, change, send, moveOn }: { info: SelectionInfo
   );
 }
 
+/** One copy of a repeating element: a change reaches all of them; "Only this one" makes this copy an element of its own. */
+function RepeatsGroup({ n, send }: { n: number; send: (m: ToPage) => void }) {
+  return (
+    <Group title={`Repeats · ${n}`}>
+      <p className="hint">One next to each element like this, also ones the page loads later. Changes reach all of them.</p>
+      <button className="link-btn" title="This copy becomes an element of its own; the others stay" onClick={() => send({ t: 'detachCopy' })}>
+        Only this one
+      </button>
+    </Group>
+  );
+}
+
+/** What the element does (docs/spec-behaviours.md): its settings as fields, and taking it off (the element stays). */
+function BehaviorGroup({ b, added, change, setError }: { b: Behavior; added: boolean; change: Change; setError: (s: string) => void }) {
+  const name = BEHAVIOR_NAMES[b.type];
+  const save = (f: BehaviorField, input: string | boolean) => {
+    const next = cleanBehavior(withField(b, f, input), added, (t) => (t && typeof t === 'object' ? (t as EditBase['target']) : null));
+    if (!next) return setError('That setting could not be used, so it was left as it was.');
+    change({}, name, { behavior: next });
+  };
+  const fields = BEHAVIOR_FIELDS[b.type];
+  return (
+    <Group title={`What it does: ${name}`}>
+      {fields.map((f) => (
+        <BehaviorInput key={`${b.type}-${f.key}`} f={f} value={fieldValue(b, f)} save={(v) => save(f, v)} />
+      ))}
+      {!fields.length && <p className="hint">Nothing to set; how it looks is in its styles.</p>}
+      <button className="link-btn" title="It stops doing this; the element stays" onClick={() => change({}, `${name} off`, { behavior: null })}>
+        Take it off
+      </button>
+    </Group>
+  );
+}
+
+function BehaviorInput({ f, value, save }: { f: BehaviorField; value: string | boolean; save: (v: string | boolean) => void }) {
+  const [d, setD] = useState(String(value));
+  useEffect(() => setD(String(value)), [value]);
+  if (f.kind === 'bool')
+    return (
+      <label className="art-check">
+        <input type="checkbox" checked={value === true} onChange={(e) => save(e.target.checked)} />
+        <span>{f.label}</span>
+      </label>
+    );
+  if (f.kind === 'part')
+    return (
+      <Row label={f.label}>
+        <span className="ed-part">{String(value) || 'Not found'}</span>
+      </Row>
+    );
+  if (f.kind === 'choice')
+    return (
+      <Row label={f.label}>
+        <select aria-label={f.label} value={String(value)} onChange={(e) => save(e.target.value)}>
+          {(f.options ?? []).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </Row>
+    );
+  const commit = () => d !== String(value) && save(d);
+  if (f.kind === 'long' || f.kind === 'lines')
+    return (
+      <div className="ed-bfield">
+        <span className="ed-field-label">{f.label}</span>
+        <textarea className="ed-text" rows={3} value={d} aria-label={f.label} onChange={(e) => setD(e.target.value)} onBlur={commit} />
+      </div>
+    );
+  const type = f.kind === 'url' ? 'url' : f.kind === 'number' ? 'number' : f.kind === 'moment' ? 'datetime-local' : 'text';
+  return (
+    <div className="ed-bfield">
+      <span className="ed-field-label">{f.label}</span>
+      <input type={type} value={d} min={f.min} max={f.max} aria-label={f.label} onChange={(e) => setD(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+    </div>
+  );
+}
+
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="ed-group">
@@ -2513,58 +2617,99 @@ async function storePicture(host: string, file: File): Promise<string | undefine
   return (await mutate(host, { action: 'saveArt', dataUrl: data, w: c.width, h: c.height })).token;
 }
 
-/** Where a new element goes: where it fits (Claude decides from the words), free where the person is looking, or next to the selection. */
-type AddWhere = 'auto' | 'free' | InsertPosition;
-const ADD_WHERE: [AddWhere, string][] = [
-  ['auto', 'Where it fits'],
-  ['free', 'Free, where you are looking'],
+/** The page for Add with Claude: its main parts (refs to tree ids), its look and its language. */
+type PageOutline = { text: string; refs: Record<string, string>; look: string; lang: string };
+
+/** The Where dropdown (docs/spec-add-with-claude.md, section 5): its label, and what it means when pointed at. */
+const ADD_WHERE: [AddWhere, string, string?][] = [
+  ['auto', 'Where it fits', 'Claude places it from your words'],
+  ['free', 'Floating on top', 'Sits over the page where you are looking, not in its layout'],
   ['after', 'After the selected element'],
   ['before', 'Before the selected element'],
   ['inside', 'Inside the selected element'],
+  ['each', 'Next to each one like it', 'One after every element like the selected one, also ones the page loads later (as you scroll)'],
 ];
+const PAINT_KEY = 'ww-add-paint';
 
 /**
- * Add with Claude: a new element made from a description (its kind, words and look, matching the theme). It goes
- * where it fits on the page (Claude places it, from an outline of the page), free where the person is looking, or
- * next to the selected element. Nothing has to be selected.
+ * Add with Claude: new elements made from a description (their kinds, words, pictures and look, matching the theme),
+ * usually one. They go where they fit (Claude places them from an outline of the page), floating on top, next to the
+ * selected element, or next to each element like it. Nothing has to be selected.
+ *
+ * It is a conversation while Edit Mode is open on this page (the editor keeps `turns`, and starts them again on another
+ * page): each request sends the earlier ones, so a follow-up can change or remove what was added. Nothing is stored.
  */
-function AddElement({ info, send, getOutline }: { info: SelectionInfo | null; send: (m: ToPage) => void; getOutline: () => Promise<{ text: string; refs: Record<string, string> } | null> }) {
-  const canNext = !!info && info.caps.add && info.kind !== 'page';
+function AddElement({ info, host, send, getOutline, getEdits, turns, setTurns }: { info: SelectionInfo | null; host: string; send: (m: ToPage) => void; getOutline: () => Promise<PageOutline | null>; getEdits: () => VisualEdit[]; turns: AddTurn[]; setTurns: React.Dispatch<React.SetStateAction<AddTurn[]>> }) {
+  const canNext = !!info && !info.multi && info.caps.add && info.kind !== 'page';
+  const likeIt = canNext ? (info.similar?.count ?? 0) : 0;
   const [where, setWhere] = useState<AddWhere>('auto');
-  const chosen: AddWhere = !canNext && where !== 'auto' && where !== 'free' ? 'auto' : where;
+  const usable = (w: AddWhere) => w === 'auto' || w === 'free' || (w === 'each' ? likeIt > 1 : canNext);
+  const chosen: AddWhere = usable(where) ? where : 'auto';
   const [prompt, setPrompt] = useState('');
   const [thinking, setThinking] = useState(false);
   const [reply, setReply] = useState('');
+  /** What of the request could not be done, and why (Claude says so plainly). */
+  const [limits, setLimits] = useState('');
+  // Paint pictures: only when the image model is set up; remembered on this device
+  const [canPaint, setCanPaint] = useState(false);
+  const [paint, setPaint] = useState(() => {
+    try {
+      return localStorage.getItem(PAINT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    void getSettings().then((s) => setCanPaint(!!s.openaiKey), () => setCanPaint(false));
+  }, []);
+  const togglePaint = (on: boolean) => {
+    setPaint(on);
+    try {
+      localStorage.setItem(PAINT_KEY, on ? '1' : '0');
+    } catch {
+      /* not remembered */
+    }
+  };
+
   const addWithAi = async () => {
     const text = prompt.trim();
     if (!text || thinking) return;
     setThinking(true);
     setReply('');
+    setLimits('');
     // where "the selected element" is: the one selected now (another may be selected before the answer comes)
     const selectedId = info && !info.multi ? info.id : null;
     try {
-      const outline = chosen === 'auto' ? await getOutline() : null;
-      const fixed = chosen === 'free' ? 'free, floating where the user is looking' : chosen === 'auto' ? undefined : `${chosen === 'inside' ? 'inside' : chosen} the selected element`;
+      // the page's parts (to place them, and for what a behaviour scrolls to or shows), its look, and today
+      const outline = await getOutline();
+      const placement = placementFor(chosen);
+      const session = turns.length ? sessionSummary(turns, getEdits()) : null;
       const res = await ask<AddElementResponse>({
         type: 'ww:editElement',
         mode: 'add',
         prompt: text,
         ...(info && !info.multi ? { el: { ...info, similarCount: info.similar?.count ?? 0 } } : {}),
-        ...(outline ? { outline: outline.text } : {}),
-        ...(fixed ? { place: fixed } : {}),
+        ...(outline ? { outline: outline.text, look: outline.look, lang: outline.lang } : {}),
+        ...(placement ? { place: placement } : {}),
+        today: new Date().toString(),
+        paint: canPaint && paint,
+        ...(session ? { session: session.text, names: Object.keys(session.names) } : {}),
       });
       if (!res?.ok) throw new Error(res?.error ?? 'Claude could not add it.');
-      const { kind, css, place, position } = res.add;
-      const add = { t: 'add' as const, kind, css, text: res.add.text };
-      if (chosen === 'free') send({ ...add, position: 'inside', at: 'free' });
-      else if (chosen !== 'auto') {
-        if (!selectedId) throw new Error('Select one element to add next to it.');
-        send({ ...add, position: chosen, at: { id: selectedId } });
-      } else if (place === 'selected' && selectedId) send({ ...add, position, at: { id: selectedId } });
-      else if (outline?.refs[place]) send({ ...add, position, at: { id: outline.refs[place] } });
-      else send({ ...add, position: 'inside', at: 'free' });
-      setReply(res.reply || 'Added.');
-      setPrompt('');
+      const { plan } = res;
+      const notes = [plan.limits];
+      const tokens = await storeDrawn(host, plan.pictures, notes);
+      const { items, skipped } = planItems(plan, { where: chosen, selectedId, refs: outline?.refs ?? {}, tokens, newId: newEditId });
+      const follow = planChanges(plan, session?.names ?? {}, tokens);
+      if (skipped) notes.push(skipped === 1 ? 'One element could not be added.' : `${skipped} elements could not be added.`);
+      const did = items.length + follow.changes.length + follow.remove.length > 0;
+      if (did) {
+        send({ t: 'add', items, changes: follow.changes, remove: follow.remove, label: `Claude: ${text.slice(0, 40)}` });
+        setPrompt('');
+      }
+      setTurns((t) => [...t, { request: text, reply: plan.reply, added: items.map((i) => i.id) }]);
+      setReply(plan.reply || (did ? 'Done.' : 'Nothing was added.'));
+      setLimits(notes.filter(Boolean).join(' '));
     } catch (e) {
       setReply(e instanceof Error ? e.message : String(e));
     } finally {
@@ -2575,24 +2720,65 @@ function AddElement({ info, send, getOutline }: { info: SelectionInfo | null; se
     <div className="ed-options">
       <Row label="Where">
         <select aria-label="Where it goes" value={chosen} onChange={(e) => setWhere(e.target.value as AddWhere)}>
-          {ADD_WHERE.filter(([k]) => canNext || k === 'auto' || k === 'free').map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
+          {ADD_WHERE.filter(([k]) => k !== 'after' && k !== 'before' && k !== 'inside' ? true : canNext).map(([k, l, tip]) => (
+            <option key={k} value={k} disabled={!usable(k)} title={k === 'each' && !usable(k) ? 'Select one first, e.g. a video' : tip}>
+              {k === 'each' ? `${l} (${likeIt > 1 ? `${likeIt}, ` : ''}repeats)` : l}
             </option>
           ))}
         </select>
       </Row>
+      {canPaint && (
+        <label className="art-check ed-paint" title="Pictures are painted by the image model instead of drawn by Claude">
+          <input type="checkbox" checked={paint} onChange={(e) => togglePaint(e.target.checked)} />
+          <span>Paint pictures</span>
+          <span className="hint">Uses more tokens.</span>
+        </label>
+      )}
+      {turns.length > 0 && (
+        <p className="hint ed-session">
+          Message {turns.length + 1} ·{' '}
+          <button className="link-btn" title="Clear this conversation (what was added stays)" onClick={() => setTurns([])}>
+            Start over
+          </button>
+        </p>
+      )}
+      {turns.length >= LONG_SESSION && <p className="hint ed-limits">Each request now sends a lot of earlier context (more tokens). Start over to clear it.</p>}
       <div className="ed-ask ed-ask-plain">
-        <textarea rows={2} value={prompt} placeholder="e.g. a banner above the video grid saying “New this week”, in the theme’s colours" onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void addWithAi())} disabled={thinking} aria-label="Describe the element to add" />
+        <textarea rows={2} value={prompt} placeholder={turns.length ? 'e.g. make them a little bigger, or add one more' : 'e.g. a banner above the video grid saying “New this week”, in the theme’s colours'} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void addWithAi())} disabled={thinking} aria-label="Describe what to add" />
         <div className="ed-inline">
           <button className="primary small-btn" onClick={() => void addWithAi()} disabled={thinking || !prompt.trim()}>
             {thinking ? 'Adding…' : 'Add with Claude'}
           </button>
           {reply && <span className="hint ed-reply">{reply}</span>}
         </div>
+        {limits && <p className="hint ed-limits">{limits}</p>}
       </div>
     </div>
   );
+}
+
+/**
+ * The pictures Claude drew, cleaned (shared/svgPicture.ts) and stored like any picture; painted ones come stored
+ * already. Returns each picture's token by id; ones that could not be used are said in `notes`.
+ */
+async function storeDrawn(host: string, pictures: AddPicture[], notes: string[]): Promise<Record<string, string>> {
+  const tokens: Record<string, string> = {};
+  for (const p of pictures) {
+    if ('token' in p) tokens[p.id] = p.token;
+    if (!('svg' in p)) continue;
+    const clean = cleanSvg(p.svg);
+    if (!clean) {
+      notes.push('A picture Claude drew could not be used.');
+      continue;
+    }
+    try {
+      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Claude drew' });
+      if (saved.token) tokens[p.id] = saved.token;
+    } catch {
+      notes.push('A picture Claude drew was too large to keep.');
+    }
+  }
+  return tokens;
 }
 
 const BG_FITS: [string, string, Record<string, string>][] = [
@@ -2810,7 +2996,9 @@ type AiContext = { text: string; refs: Record<string, EditBase> };
  * what is next to it, the others like it, the page); it is then shown that and answers. Its answer can change the
  * selection and, when the request calls for it, the others like it, the page, or elements it was shown.
  */
-function AskClaude({ info, askContext, onResult }: { info: SelectionInfo; askContext: (want: AiContextKind[]) => Promise<AiContext>; onResult: (changes: AiChange[], refs: Record<string, EditBase>, label: string) => void }) {
+function AskClaude({ info, askContext, onResult }: { info: SelectionInfo; askContext: (want: AiContextKind[]) => Promise<AiContext>; onResult: (changes: AiChange[], refs: Record<string, EditBase>, label: string, behavior?: Record<string, unknown>) => string | null }) {
+  const [limits, setLimits] = useState('');
+  useEffect(() => setLimits(''), [info.id]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState('');
   const [reply, setReply] = useState('');
@@ -2820,22 +3008,26 @@ function AskClaude({ info, askContext, onResult }: { info: SelectionInfo; askCon
     if (!prompt || busy) return;
     setBusy('Modifying…');
     setReply('');
+    setLimits('');
     try {
       const el = { ...info, similarCount: info.similar?.count ?? 0, parents: (info.crumbs ?? []).slice(-3).reverse().map((c) => c.label) };
       // what it can change besides the selection: the others like it, the page
       const usable = (refs: Record<string, EditBase>) => Object.keys(refs);
       let ctx = await askContext([]);
-      let res = await ask<EditElementResponse>({ type: 'ww:editElement', prompt, el, targets: usable(ctx.refs) });
+      const about = { added: !!info.added, today: new Date().toString() };
+      let res = await ask<EditElementResponse>({ type: 'ww:editElement', prompt, el, targets: usable(ctx.refs), ...about });
       if (res?.ok && res.need.length) {
         setBusy('Looking around…');
         const more = await askContext(res.need);
         ctx = { text: more.text, refs: { ...ctx.refs, ...more.refs } };
         setBusy('Modifying…');
-        res = await ask<EditElementResponse>({ type: 'ww:editElement', prompt, el, context: ctx.text, targets: usable(ctx.refs), final: true });
+        res = await ask<EditElementResponse>({ type: 'ww:editElement', prompt, el, context: ctx.text, targets: usable(ctx.refs), final: true, ...about });
       }
       if (!res?.ok) throw new Error(res?.error ?? 'Claude could not change it.');
-      if (res.changes.length) onResult(res.changes, ctx.refs, `Claude: ${prompt.slice(0, 40)}`);
-      setReply(res.reply || (res.changes.length ? 'Done.' : 'Nothing was changed.'));
+      // what it does cannot always be done (a link on a site's button): said, with the reason
+      const refused = res.changes.length || res.behavior ? onResult(res.changes, ctx.refs, `Claude: ${prompt.slice(0, 40)}`, res.behavior) : null;
+      setReply(res.reply || (res.changes.length || res.behavior ? 'Done.' : 'Nothing was changed.'));
+      setLimits([res.limits, refused].filter(Boolean).join(' '));
       setText('');
     } catch (e) {
       setReply(e instanceof Error ? e.message : String(e));
@@ -2852,6 +3044,7 @@ function AskClaude({ info, askContext, onResult }: { info: SelectionInfo; askCon
         </button>
         {reply && <span className="hint ed-reply">{reply}</span>}
       </div>
+      {limits && <p className="hint ed-limits">{limits}</p>}
     </section>
   );
 }

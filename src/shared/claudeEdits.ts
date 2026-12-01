@@ -1,5 +1,6 @@
 import type { CssNode } from 'css-tree';
 import parse from 'css-tree/parser';
+import { describeBehavior } from './behaviors';
 import { EDIT_ATTR, cleanValue, upsertEdit, type VisualEdit } from './edits';
 
 
@@ -18,12 +19,12 @@ const selectorOf = (e: VisualEdit) => `[${EDIT_ATTR}~="${e.id}"]${e.target.pseud
 
 /** The element edits as CSS for Claude, or '' when there are none with styles. */
 export function editsAsCss(edits: VisualEdit[] = []): string {
-  const styled = edits.filter((e) => !e.insert && Object.keys(e.css).length);
+  const styled = edits.filter((e) => !e.insert && (Object.keys(e.css).length || e.behavior));
   if (!styled.length) return '';
   const rules = styled.slice(0, MAX_SHOWN).map((e) => {
     const shown = Object.entries(e.css).filter(([, v]) => v.length <= MAX_VALUE);
     const long = Object.keys(e.css).filter((p) => e.css[p].length > MAX_VALUE);
-    const what = `${e.label.replace(/\*\//g, '')}, by ${e.by === 'claude' ? 'Claude' : 'user'}${long.length ? `; also ${long.join(', ')} (long, not shown)` : ''}`;
+    const what = `${e.label.replace(/\*\//g, '')}, by ${e.by === 'claude' ? 'Claude' : 'user'}${long.length ? `; also ${long.join(', ')} (long, not shown)` : ''}${e.behavior ? `; it ${describeBehavior(e.behavior).replace(/\*\//g, '')}` : ''}`;
     return `${selectorOf(e)} /* ${what} */ { ${shown.map(([p, v]) => `${p}: ${v}`).join('; ')} }`;
   });
   const more = styled.length > MAX_SHOWN ? `\n/* ${styled.length - MAX_SHOWN} more element edits not shown; they stay as they are */` : '';

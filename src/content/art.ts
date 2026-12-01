@@ -7,6 +7,7 @@ import type { Design } from '../shared/types';
  * so the token can be swapped for the image when the stylesheet is built, after it has been sanitized.
  */
 const cache = new Map<string, string>();
+const lessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export async function loadArt(designs: Design[]): Promise<void> {
   const need = new Set<string>();
@@ -17,7 +18,8 @@ export async function loadArt(designs: Design[]): Promise<void> {
     const got = await chrome.storage.local.get(keys);
     for (const t of need) {
       const rec = got[artKey(t)];
-      if (isArtRecord(rec)) cache.set(t, rec.data);
+      // a moving drawn picture is shown still to people who ask for less motion (their system setting)
+      if (isArtRecord(rec)) cache.set(t, rec.still && lessMotion() ? rec.still : rec.data);
     }
   } catch {
     /* storage unavailable: the design still applies, just without its pictures */

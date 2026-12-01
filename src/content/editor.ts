@@ -1,13 +1,15 @@
-import { ADD_ATTR, EDIT_ATTR, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, individualEdit, previewDelta, removeAdded, settleGroupChange, upsertEdit, type EditBase, type GroupScope, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
-import type { EditState, ElementView, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
+import { ADD_ATTR, EDIT_ATTR, WORD_PROPS, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, detachCopy, individualEdit, previewDelta, removeAdded, settleGroupChange, upsertEdit, type EditBase, type GroupScope, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
+import type { AddItem, EditState, ElementView, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import type { AiContextKind } from '../shared/types';
 import { currentEdits, moveGaveUp, movedHome, previewChanged, setWorkingEdits } from './editLayer';
 import { buildTarget, decorationsOf, groupMembers, isEditable, labelOf, leafText, openingTag, originOf, resolveTarget, similarOf, themeRulesFor } from './identity';
 import { canHold, findIcon, findOverlay, inRow, isControl, isPointable, layoutOf, svgAsMask, sameBox, stateEffectsOf, stateLookOf, svgPaint, wrapsControl, type IconType } from './parts';
 import { childRange } from '../shared/treeRange';
-import { alphaOf, elementsAt, forcedElement, hasVisualChild, inVisualTree, invalidateVisual, isVisual, setForced, setView, visualChildren, visualParent, visualStateChanged } from './visual';
+import { alphaOf, elementsAt, hasOwnText, forcedElement, hasVisualChild, inVisualTree, invalidateVisual, isVisual, setForced, setView, visualChildren, visualParent, visualStateChanged } from './visual';
 import { repeatCount } from './units';
 import { pageLookFor } from './lookalike';
+import { BOX_TYPES, cleanBehavior } from '../shared/behaviors';
+import { MAX_ADD_ELEMENTS } from '../shared/addPlan';
 import { TOOLBAR_STYLE, Toolbar, type History, type StackDir } from './toolbar';
 
 /**
@@ -303,10 +305,13 @@ function handlePanelMessage(m: ToPage): void {
       deleteSelection();
       return;
     case 'add':
-      addNext(m.kind, m.position, m.css, m.text, m.at);
+      addItems(m.items, m.label, m.changes, m.remove);
+      return;
+    case 'detachCopy':
+      detachSelectedCopy();
       return;
     case 'outline':
-      post({ t: 'outline', ...pageOutline() });
+      post({ t: 'outline', ...pageOutline(), look: pageLook(), lang: (document.documentElement.lang || navigator.language || '').slice(0, 20) });
       return;
     case 'moveArm':
       ui?.setMoveMode(m.on);
@@ -635,7 +640,7 @@ function guard(e: Event): void {
     if (!hit) return; // a blank spot (only the page itself): the selection stays as it is
     // a button's hover overlay shows while the pointer is on it, so a click lands on it: the button is meant (its
     // overlay has options there; Layers still lists the overlay itself)
-    const el = overlayOwner(hit) ?? hit;
+    const el = meantUnder(hit, stack);
     if (el !== hit && !list.some((x) => !x.pseudo && x.el === el)) list.splice(list.findIndex((x) => !x.pseudo && x.el === hit) + 1, 0, { el });
     if (add) {
       return select({ el }, false, true);
@@ -812,6 +817,16 @@ function decorationOnTop(d: Sel, hit: Element): boolean {
 }
 
 /** The control an element is the hover overlay of (null: it is not one). */
+/**
+ * A click on a layer over a control (its hover or touch layer, which covers all of it) means the control, unless it
+ * landed on words under the layer: those are meant, as they are without the layer (a chip's label on YouTube).
+ */
+function meantUnder(hit: Element, stack: Element[]): Element {
+  const owner = overlayOwner(hit);
+  if (!owner) return hit;
+  return stack.find((x) => x !== owner && owner.contains(x) && !hit.contains(x) && !x.contains(hit) && hasOwnText(x)) ?? owner;
+}
+
 function overlayOwner(el: Element): Element | null {
   // the control itself (a button), else the outermost box it covers (a hand cursor is inherited by its insides)
   let outermost: Element | null = null;
@@ -1407,12 +1422,23 @@ const slotsOf = (e: VisualEdit | undefined): Partial<Record<Slot, Record<string,
  * A part (icon, hover overlay) of the selected element, with the edit its changes go to. When the element's changes
  * apply to every element like it (Select similar, or "Apply to all like this"), so do its parts' changes.
  */
-/** Does it show words other than its icon (an icon font's ligature, such as "home", is the icon, not words)? */
-function wordsBesides(el: Element, icon: Element): boolean {
-  if (icon === el || icon.contains(el)) return false;
+/** The element showing its first words (not inside an icon, link or heading in it, which keep their own colour). */
+function wordsHolder(el: Element): Element | null {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(), i = 0; n && i < 200; n = walk.nextNode(), i++) {
+    const p = n.parentElement;
+    if (!p || !/\S/.test((n as Text).data) || p.closest('svg') || (p !== el && p.closest('a[href],h1,h2,h3,h4,h5,h6') !== el.closest('a[href],h1,h2,h3,h4,h5,h6'))) continue;
+    if (p.getClientRects().length && getComputedStyle(p).visibility !== 'hidden') return p;
+  }
+  return null;
+}
+
+/** Does it show words, other than its icon's (an icon font's ligature, such as "home", is the icon, not words)? */
+function wordsBesides(el: Element, icon: Element | null): boolean {
+  if (icon && (icon === el || icon.contains(el))) return false;
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(), i = 0; n && i < 400; n = walk.nextNode(), i++) {
-    if (!/\S/.test((n as Text).data) || icon.contains(n)) continue;
+    if (!/\S/.test((n as Text).data) || icon?.contains(n)) continue;
     const p = n.parentElement;
     if (p && p.getClientRects().length && getComputedStyle(p).visibility !== 'hidden') return true;
   }
@@ -1551,9 +1577,18 @@ function infoFor(s: Sel): SelectionInfo {
   if (!pseudo && !page && (many.length <= 1 || group)) {
     const icon = findIcon(el);
     if (icon) parts.icon = partInfo('icon', { el: icon.el }, icon.type);
-    if (icon) words = wordsBesides(el, icon.el);
+    // a field shows words (its value or placeholder); anything else only when it has some (an empty button has none)
+    words = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || wordsBesides(el, icon?.el ?? null);
     const overlay = icon && icon.el === el ? null : findOverlay(el);
     if (overlay) parts.overlay = { ...partInfo('overlay', overlay), ...(overlay.around ? { around: true } : {}) };
+  }
+  // how its words look, when they sit in an element inside it (a chip's label): where its text controls start from
+  if (!pseudo && !page && WORDS_KINDS.includes(base.kind) && !hasOwnText(el)) {
+    const w = wordsHolder(el);
+    if (w) {
+      const ws = getComputedStyle(w);
+      for (const p of WORD_PROPS) if (p in computed) computed[p] = ws.getPropertyValue(p);
+    }
   }
   computed['placeholder-color'] = /^(INPUT|TEXTAREA)$/.test(el.tagName) ? getComputedStyle(el, '::placeholder').color : '';
   const html = pseudo
@@ -1566,8 +1601,8 @@ function infoFor(s: Sel): SelectionInfo {
     tag,
     origin: pseudo ? 'webloom' : originOf(el),
     ...(pseudo ? { pseudo } : {}),
-    target: withHoverOwner(edit?.target ?? buildTarget(el, pseudo), el, pseudo),
-    ...(edit ? { editId: edit.id, editCss: edit.css, editText: edit.text, editAll: edit.target.all } : { editCss: {} }),
+    target: withWords(withHoverOwner(edit?.target ?? buildTarget(el, pseudo), el, pseudo), { el, pseudo }),
+    ...(edit ? { editId: edit.id, editCss: edit.css, editText: edit.text, editAll: edit.target.all, ...(edit.behavior ? { editBehavior: edit.behavior } : {}) } : { editCss: {} }),
     ...byClaude(el),
     editSlots: slotsOf(edit),
     states,
@@ -1582,13 +1617,14 @@ function infoFor(s: Sel): SelectionInfo {
     caps: {
       resize: !page && !pseudo && cs.display !== 'inline' && cs.display !== 'contents',
       move: !page,
-      text: !!leaf,
+      text: !!leaf || (el.hasAttribute(ADD_ATTR) && tag !== 'hr' && !el.children.length),
       image: !pseudo && tag === 'img',
       hide: !page,
       // one element at a time; on the page itself only inside it
       add: !pseudo && many.length <= 1,
     },
     ...(el.hasAttribute(ADD_ATTR) ? { added: true } : {}),
+    ...(edit?.insert?.each ? { repeats: document.querySelectorAll(`[${ADD_ATTR}="${edit.id}"]`).length } : {}),
     similar: pseudo ? null : similarOf(el),
     parents,
     crumbs,
@@ -1690,6 +1726,19 @@ function commitEach(fn: (s: Sel) => Record<string, string | null>, label: string
   if (next) commit(next, allSelected().length > 1 ? `${label} (${allSelected().length})` : label);
 }
 
+/**
+ * The Behaviour pop-out: a setting of what the selected element does changed (raw: checked again here), or null to
+ * take the behaviour off (the element stays). New behaviours come from Claude.
+ */
+function setBehavior(raw: Record<string, unknown> | null, label: string): void {
+  if (!sel || sel.pseudo || group || allSelected().length > 1) return;
+  const e = editOf(sel);
+  if (!e?.behavior) return;
+  const b = raw ? cleanBehavior(raw, !!e.insert, (t) => (t && typeof t === 'object' ? (t as EditTarget) : null)) : null;
+  if (raw && !b) return notify('That setting could not be used, so it was left as it was.');
+  commit(upsertEdit(edits, baseFor(sel), {}, { behavior: b }).edits, label);
+}
+
 /** An element that cannot be found again after a reload cannot keep an edit: say so instead of losing it silently. */
 function canKeep(s: Sel, quiet = false): boolean {
   const t = baseFor(s).target;
@@ -1728,37 +1777,32 @@ function deleteSelection(): void {
  * id), or free: floating where the person is looking (on the page itself, so it stays put when they scroll, and can
  * be dragged anywhere).
  */
-function addNext(kind: InsertKind, position: InsertPosition, css?: Record<string, string>, text?: string, at?: 'free' | { id: string }): void {
-  let host: Element;
-  let where = position;
-  let spot: Record<string, string> = {};
-  if (at === 'free') {
-    host = document.body;
-    where = 'inside';
-    spot = freeSpot(kind);
-  } else if (at) {
-    const s = fromId(at.id);
-    if (!s || s.pseudo || !s.el.isConnected) return notify('The place it was meant for is no longer on the page.');
-    host = s.el;
-  } else {
-    if (!sel || sel.pseudo) return;
-    host = sel.el;
+/**
+ * Adds what Add with Claude made (docs/spec-add-with-claude.md): every item in one change (one undo step), the first
+ * one selected. An item goes free (floating on top), next to a tree id, or next to the selection; `repeat` puts it next
+ * to every element like that one instead (the pattern Select similar uses, built here), also ones loaded later.
+ * A follow-up also changes or removes elements added earlier in the session (by edit id), in the same change.
+ */
+function addItems(items: AddItem[], label: string, changes: { id: string; css: Record<string, string>; text?: string }[] = [], remove: string[] = []): void {
+  let next = edits;
+  for (const id of remove) if (next.some((e) => e.id === id && e.insert)) next = removeAdded(next, id);
+  for (const c of changes) {
+    const e = next.find((x) => x.id === c.id && x.insert);
+    if (e) next = upsertEdit(next, { editId: e.id, target: e.target, label: e.label, origin: e.origin }, c.css, { ...(c.text !== undefined ? { text: c.text } : {}), by: 'claude' }).edits;
   }
-  // the page itself only takes new elements inside it
-  if (/^(html|body)$/i.test(host.tagName)) {
-    host = document.body;
-    where = 'inside';
+  const added: string[] = [];
+  let floating = 0;
+  for (const item of items.slice(0, MAX_ADD_ELEMENTS)) {
+    const r = addOne(next, item, item.at === 'free' ? floating++ : 0);
+    if (!r) continue;
+    next = r.edits;
+    added.push(r.editId);
   }
-  if (!canKeep({ el: host })) return;
-  const anchor = baseFor({ el: host }).target;
-  // it starts out in the page's look (a button like the buttons near it, theme included); given styles go on top
-  const near = where === 'inside' ? host : (host.parentElement ?? host);
-  const look = { ...pageLookFor(kind, near), ...(css ?? {}), ...spot };
-  const { edits: next, editId } = addElement(edits, anchor, kind, where, look, text);
+  if (next === edits) return;
   edits = next;
   void setWorkingEdits(designId, next).then(() => {
-    post({ t: 'commit', edits: next, label: `Add ${kind}` });
-    const el = document.querySelector(`[${ADD_ATTR}="${editId}"]`);
+    post({ t: 'commit', edits: next, label });
+    const el = document.querySelector(`[${ADD_ATTR}="${added[0] ?? changes[0]?.id}"]`);
     if (el) {
       select({ el }, true, false);
       bringIntoView(el);
@@ -1766,13 +1810,93 @@ function addNext(kind: InsertKind, position: InsertPosition, css?: Record<string
   });
 }
 
-/** Where a free element goes: in the middle of what the person is looking at, a third of the way down. */
-function freeSpot(kind: InsertKind): Record<string, string> {
+/** "Only this one": the selected copy of a repeating element becomes an element of its own (the others stay). */
+function detachSelectedCopy(): void {
+  if (!sel || sel.pseudo) return;
+  const e = editOf(sel);
+  const pos = e?.insert?.position;
+  if (!e?.insert?.each || !pos) return;
+  // what this copy sits next to (or inside)
+  const anchor = pos === 'before' ? sel.el.nextElementSibling : pos === 'after' ? sel.el.previousElementSibling : sel.el.parentElement;
+  if (!anchor || !canKeep({ el: anchor })) return;
+  const r = detachCopy(edits, e.id, baseFor({ el: anchor }).target);
+  if (!r) return notify('No more copies of this one can become elements of their own.');
+  edits = r.edits;
+  void setWorkingEdits(designId, r.edits).then(() => {
+    post({ t: 'commit', edits: r.edits, label: 'Only this one' });
+    const own = [...document.querySelectorAll(`[${ADD_ATTR}="${r.editId}"]`)][0];
+    if (own) select({ el: own }, true, false);
+    else sendInfo();
+  });
+}
+
+/** One item added to `list` (nth: how many floating ones came before it, so they do not cover each other). */
+function addOne(list: VisualEdit[], item: AddItem, nth: number): { edits: VisualEdit[]; editId: string } | null {
+  let kind = item.kind;
+  let host: Element;
+  let where = item.position;
+  let spot: Record<string, string> = {};
+  if (item.at === 'free') {
+    host = document.body;
+    where = 'inside';
+    spot = freeSpot(kind, nth);
+  } else if (item.at) {
+    const s = fromId(item.at.id);
+    if (!s || s.pseudo || !s.el.isConnected) {
+      notify('The place it was meant for is no longer on the page.');
+      return null;
+    }
+    host = s.el;
+  } else {
+    if (!sel || sel.pseudo) return null;
+    host = sel.el;
+  }
+  // the page itself only takes new elements inside it
+  if (/^(html|body)$/i.test(host.tagName)) {
+    host = document.body;
+    where = 'inside';
+  }
+  if (!canKeep({ el: host })) return null;
+  const anchor = baseFor({ el: host }).target;
+  // repeating: next to every element like the host; when there is nothing else like it, once
+  let repeat: { each: string; every?: number } | undefined;
+  if (item.repeat && item.at !== 'free') {
+    const like = similarOf(host);
+    if (like) repeat = { each: like.selector, ...(item.repeat.every ? { every: item.repeat.every } : {}) };
+    else notify('Nothing else like that part was found, so it was added once.', host);
+  }
+  // what it does: the parts of the page it names (tree ids) become targets, then everything is checked
+  const b = item.behavior ? cleanBehavior(withTargets(item.behavior), true, (t) => (t && typeof t === 'object' ? (t as EditTarget) : null)) : null;
+  if (item.behavior && !b) notify('It was added, but what it should do could not be set up.');
+  // ones with controls or a bar inside go in a box (never in a line of text or a button)
+  if (b && BOX_TYPES.includes(b.type)) kind = 'box';
+  // it starts out in the page's look (a button like the buttons near it, theme included); given styles go on top
+  const near = where === 'inside' ? host : (host.parentElement ?? host);
+  const look = { ...pageLookFor(kind, near), ...(item.css ?? {}), ...spot };
+  const r = addElement(list, anchor, kind, where, look, item.text, repeat, item.id);
+  return b ? { edits: upsertEdit(r.edits, { editId: r.editId, target: anchor, label: '', origin: 'site' }, {}, { behavior: b }).edits, editId: r.editId } : r;
+}
+
+/** A behaviour's parts of the page, from tree ids to targets that find them again (the rest unchanged). */
+function withTargets(raw: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...raw };
+  for (const k of ['to', 'target']) {
+    const v = out[k];
+    if (v && typeof v === 'object' && 'id' in v) {
+      const s = fromId(String((v as { id: unknown }).id));
+      out[k] = s && !s.pseudo ? editOf(s)?.target ?? buildTarget(s.el) : null;
+    }
+  }
+  return out;
+}
+
+/** Where a free element goes: in the middle of what the person is looking at, a third of the way down (the n-th a little lower). */
+function freeSpot(kind: InsertKind, nth = 0): Record<string, string> {
   const w = Math.min(360, Math.round(innerWidth * 0.8));
   // the point in the window it should show at, then in the coordinates of what it is positioned against: the page
   // itself, or the body (or <html>) when the site makes that a positioning box (position, a transform, a filter …)
   const x = (document.documentElement.clientWidth - w) / 2;
-  const y = innerHeight / 3;
+  const y = innerHeight / 3 + nth * 36;
   const box = [document.body, document.documentElement].find(holdsAbsolute);
   const r = box?.getBoundingClientRect();
   const left = Math.max(8, Math.round(box && r ? x - r.left - box.clientLeft + box.scrollLeft : scrollX + x));
@@ -1784,6 +1908,64 @@ function freeSpot(kind: InsertKind): Record<string, string> {
 function holdsAbsolute(el: Element): boolean {
   const cs = getComputedStyle(el);
   return cs.position !== 'static' || cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none' || /paint|layout|strict|content/.test(cs.contain) || /transform|perspective|filter/.test(cs.willChange);
+}
+
+/**
+ * How the page looks, for Add with Claude to match it (also with nothing selected): its background, text colour and
+ * fonts, its headings, links and one real button.
+ */
+function pageLook(): string {
+  const cs = (el: Element | null) => (el ? getComputedStyle(el) : null);
+  const shown = (sel: string) => [...document.querySelectorAll(sel)].find((el) => isEditable(el) && el.getClientRects().length > 0) ?? null;
+  const body = cs(document.body)!;
+  const html = cs(document.documentElement)!;
+  const bg = /rgba\(0, 0, 0, 0\)|transparent/.test(body.backgroundColor) ? html.backgroundColor : body.backgroundColor;
+  const lines = [`Page: background ${bg}${body.backgroundImage !== 'none' ? ' with a picture or gradient' : ''}; text ${body.color}; font ${body.fontFamily.slice(0, 80)} ${body.fontSize}`];
+  const h = shown('h1, h2');
+  const hs = cs(h);
+  if (hs) lines.push(`Headings: ${hs.fontFamily.slice(0, 80)}, ${hs.fontWeight}, ${hs.color}`);
+  const a = cs(shown('a[href]'));
+  if (a) lines.push(`Links: ${a.color}`);
+  const btn = cs(shown('button, [role="button"], a[class*="btn"], a[class*="button"]'));
+  if (btn) lines.push(`A button: background ${btn.backgroundColor}, text ${btn.color}, padding ${btn.padding}, corners ${btn.borderRadius}, border ${btn.border.slice(0, 60)}`);
+  return lines.join('\n');
+}
+
+/**
+ * Parts of the page that repeat (a video card, a product tile, a list row), largest first, with how many there are:
+ * Add with Claude can put one next to each ("each:<ref>"). Cheap: one look per kind of element, at most 40.
+ */
+function repeatingParts(): { el: Element; count: number }[] {
+  const seen = new Set<string>();
+  const out: { el: Element; count: number; area: number }[] = [];
+  let looks = 0;
+  const all = document.body.querySelectorAll('*');
+  for (let i = 0; i < all.length && i < 5000 && looks < 40; i++) {
+    const el = all[i];
+    if (!isEditable(el) || el.hasAttribute(ADD_ATTR) || el.closest(`[${ADD_ATTR}]`)) continue;
+    const sig = `${el.tagName}.${(typeof el.className === 'string' ? el.className.trim().split(/\s+/)[0] : '') || ''}`;
+    if (seen.has(sig)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 40 || r.height < 20) continue;
+    seen.add(sig);
+    looks++;
+    const like = similarOf(el);
+    if (like && like.count >= 3) out.push({ el, count: like.count, area: r.width * r.height });
+  }
+  // an item's insides repeat too (each card's title): the outermost of those is meant, so nested ones are left out
+  const kept = out.sort((a, b) => b.area - a.area).filter((p, i, list) => !list.slice(0, i).some((q) => q.el.contains(p.el) || p.el.contains(q.el)));
+  return kept.slice(0, 8);
+}
+
+/** What is inside the selected element worth naming (its buttons, links, items): "between each button" needs them. */
+function partsInside(el: Element): Element[] {
+  const out: Element[] = [];
+  for (const c of el.querySelectorAll('a[href],button,[role="button"],li,img,h1,h2,h3,h4,p,figure')) {
+    if (!isEditable(c) || out.some((o) => o.contains(c)) || c.getClientRects().length === 0) continue;
+    out.push(c);
+    if (out.length >= 16) break;
+  }
+  return out;
 }
 
 /** The parts of a page worth naming when placing something: its landmarks and headings (and elements added here). */
@@ -1822,6 +2004,20 @@ function pageOutline(): { text: string; refs: Record<string, string> } {
     const what = `${labelOf(el).label} <${el.tagName.toLowerCase()}>`;
     return `${'  '.repeat(depth)}${ref}: ${what}, ${Math.round(r.width)}x${Math.round(r.height)}px, top ${Math.round(r.top + scrollY)}px${onScreen(el) ? ', on screen' : ''}`;
   });
+  // what is inside the selection, and the parts that repeat (one can go next to each)
+  let n = chosen.length;
+  const named = (el: Element, note = '') => {
+    const ref = `r${++n}`;
+    refs[ref] = idOf(el);
+    const r = el.getBoundingClientRect();
+    return `${ref}: ${labelOf(el).label} <${el.tagName.toLowerCase()}>${note}, ${Math.round(r.width)}x${Math.round(r.height)}px, top ${Math.round(r.top + scrollY)}px`;
+  };
+  if (sel && !sel.pseudo && !/^(html|body)$/i.test(sel.el.tagName)) {
+    const inside = partsInside(sel.el);
+    if (inside.length) lines.push('Inside the selected element:', ...inside.map((el) => `  ${named(el)}`));
+  }
+  const repeating = repeatingParts();
+  if (repeating.length) lines.push('Parts that repeat (one of each shown):', ...repeating.map((p) => `  ${named(p.el, ` ×${p.count}, repeats (more may load as you scroll)`)}`));
   const height = document.documentElement.scrollHeight;
   const head = `The user is looking at ${Math.round(scrollY)}-${Math.round(scrollY + vh)}px of a page ${height}px tall, ${document.documentElement.clientWidth}px wide.`;
   return { text: [head, ...lines].join('\n'), refs };
@@ -2147,9 +2343,15 @@ function commit(next: VisualEdit[], label: string): void {
   });
 }
 
+/** Small controls and pieces of text (not boxes): how their words look reaches the words inside them (edits.ts). */
+const WORDS_KINDS = ['button', 'link', 'text', 'heading'];
+function withWords(t: EditTarget, s: Sel): EditTarget {
+  return !s.pseudo && !t.words && WORDS_KINDS.includes(labelOf(s.el).kind) ? { ...t, words: true } : t;
+}
+
 function baseFor(s: Sel) {
   const e = editOf(s);
-  return { editId: e?.id, target: e?.target ?? (sel && same(s, sel) ? selTarget : null) ?? buildTarget(s.el, s.pseudo), label: s.pseudo ? 'Decoration' : labelOf(s.el).label, origin: s.pseudo ? ('webloom' as const) : originOf(s.el) };
+  return { editId: e?.id, target: withWords(e?.target ?? (sel && same(s, sel) ? selTarget : null) ?? buildTarget(s.el, s.pseudo), s), label: s.pseudo ? 'Decoration' : labelOf(s.el).label, origin: s.pseudo ? ('webloom' as const) : originOf(s.el) };
 }
 
 function currentTranslate(s: Sel): [number, number] {
@@ -2755,6 +2957,8 @@ class Overlay {
     return {
       preview: (patch) => schedulePreview(patch),
       commit: (patch, label) => commitPatch(patch, label),
+      setBehavior: (raw, label) => setBehavior(raw, label),
+      detachCopy: () => detachSelectedCopy(),
       selectSimilar: () => selectSimilar(),
       selectOnly: () => selectOnly(),
       toggleLayers: () => {

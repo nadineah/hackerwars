@@ -1,9 +1,11 @@
-import { ADD_ATTR, COLOUR_PROPS, EDIT_ATTR, HAND_COLOUR_ATTR, INSERT_TAG, MOVE_ATTR, SLOTS, compileEdits, editRules, validateEdits, type Slot, type VisualEdit } from '../shared/edits';
+import { ADD_ATTR, COLOUR_PROPS, EDIT_ATTR, HAND_COLOUR_ATTR, OWN_TEXT_ATTR, wordSettings, INSERT_TAG, MOVE_ATTR, SLOTS, compileEdits, editRules, validateEdits, type InsertPosition, type Slot, type VisualEdit } from '../shared/edits';
+import { MAX_COPIES } from '../shared/addPlan';
+import { applyBehaviors, ownsText } from './behaviors';
 import { tokensIn } from '../shared/art';
 import { sanitizeCss } from '../shared/validate';
 import type { Design } from '../shared/types';
 import { loadArtFor, withArt } from './art';
-import { leafText, originalText, resolveTarget, stillMatches } from './identity';
+import { isEditable, leafText, originalText, resolveTarget, stillMatches } from './identity';
 
 /**
  * Renders the visual-editor layer: for every edit of the applied designs, the element is found again (identity.ts),
@@ -113,7 +115,7 @@ function canPreviewInPlace(changed: VisualEdit[], current: VisualEdit[]): boolea
   for (const c of changed) {
     const w = before.get(c.id);
     if (!w || !at.has(c.id)) return false;
-    if (JSON.stringify(w.target) !== JSON.stringify(c.target) || w.text !== c.text || JSON.stringify(w.insert) !== JSON.stringify(c.insert) || JSON.stringify(w.move) !== JSON.stringify(c.move)) return false;
+    if (JSON.stringify(w.target) !== JSON.stringify(c.target) || w.text !== c.text || JSON.stringify(w.insert) !== JSON.stringify(c.insert) || JSON.stringify(w.move) !== JSON.stringify(c.move) || JSON.stringify(w.behavior) !== JSON.stringify(c.behavior)) return false;
     for (const s of SETS) {
       const now = setOf(c, s);
       for (const p of Object.keys(setOf(w, s))) if (!(p in now)) return false;
@@ -246,30 +248,63 @@ const yielded = new WeakMap<Text, string>();
  * removed. Their text is set with textContent (never HTML).
  */
 function placeAdded(edits: VisualEdit[], now: number): void {
-  const want = new Set<string>();
+  const keep = new Set<Element>();
   for (const e of edits) {
-    if (!e.insert) continue;
-    want.add(e.id);
-    const [anchor] = elementsFor(e, now);
-    let el = document.querySelector(`[${ADD_ATTR}="${e.id}"]`);
-    if (!anchor) {
-      el?.remove();
-      continue;
+    const ins = e.insert;
+    if (!ins) continue;
+    const tag = INSERT_TAG[ins.kind];
+    const copies = [...document.querySelectorAll(`[${ADD_ATTR}="${e.id}"]`)];
+    for (const anchor of anchorsOf(e, now)) {
+      // the copy already next to this anchor (of the right kind), else a new one there
+      let el = copies.find((c) => !keep.has(c) && c.tagName.toLowerCase() === tag && besideAnchor(c, anchor, ins.position));
+      if (!el) {
+        el = document.createElement(tag);
+        el.setAttribute(ADD_ATTR, e.id);
+        anchor.insertAdjacentElement(ins.position === 'before' ? 'beforebegin' : ins.position === 'after' ? 'afterend' : 'beforeend', el);
+      }
+      keep.add(el);
+      const text = e.text ?? '';
+      // a countdown or show/hide button on it writes its own words
+      if (tag !== 'hr' && !ownsText(e) && el.textContent !== text) el.textContent = text;
     }
-    const tag = INSERT_TAG[e.insert.kind];
-    const where = e.insert.position === 'before' ? anchor.previousElementSibling === el : e.insert.position === 'after' ? anchor.nextElementSibling === el : el?.parentElement === anchor;
-    if (!el || el.tagName.toLowerCase() !== tag || !where) {
-      el?.remove();
-      el = document.createElement(tag);
-      el.setAttribute(ADD_ATTR, e.id);
-      anchor.insertAdjacentElement(e.insert.position === 'before' ? 'beforebegin' : e.insert.position === 'after' ? 'afterend' : 'beforeend', el);
-    }
-    const text = e.text ?? '';
-    if (tag !== 'hr' && el.textContent !== text) el.textContent = text;
   }
   document.querySelectorAll(`[${ADD_ATTR}]`).forEach((el) => {
-    if (!want.has(el.getAttribute(ADD_ATTR) ?? '')) el.remove();
+    if (!keep.has(el)) el.remove();
   });
+}
+
+/**
+ * Is an added element still in its place? Several can go after (or before) the same anchor, so it only has to be in
+ * the run of added elements right next to it, not the very next one (else each would push the others out, every render).
+ */
+function besideAnchor(el: Element, anchor: Element, pos: InsertPosition): boolean {
+  if (pos === 'inside') return el.parentElement === anchor;
+  const step = (n: Element) => (pos === 'after' ? n.nextElementSibling : n.previousElementSibling);
+  for (let n = step(anchor); n && n.hasAttribute(ADD_ATTR); n = step(n)) if (n === el) return true;
+  return false;
+}
+
+/**
+ * Where an added element shows: next to its one target, or, repeating, next to every element matching its pattern
+ * (queried each time, so ones the page loads later get a copy too), about every n-th of them, at most MAX_COPIES.
+ */
+function anchorsOf(e: VisualEdit, now: number): Element[] {
+  const each = e.insert?.each;
+  if (!each) return elementsFor(e, now).slice(0, 1);
+  let all: Element[];
+  try {
+    all = [...document.querySelectorAll(each)];
+  } catch {
+    return [];
+  }
+  const step = e.insert!.every ?? 1;
+  // places whose copy became an element of its own ("Only this one")
+  const skipped = new Set((e.insert!.skip ?? []).flatMap((t) => resolveTarget(t)));
+  return all
+    .filter((el) => isEditable(el) && !el.closest(`[${ADD_ATTR}]`))
+    .filter((_, i) => (i + 1) % step === 0)
+    .filter((el) => !skipped.has(el))
+    .slice(0, MAX_COPIES);
 }
 
 /**
@@ -367,6 +402,29 @@ function markHandColour(edits: VisualEdit[]): void {
     if (!want.has(el)) el.removeAttribute(HAND_COLOUR_ATTR);
   });
   for (const el of want) if (!el.hasAttribute(HAND_COLOUR_ATTR)) el.setAttribute(HAND_COLOUR_ATTR, '');
+  markOwnText(edits);
+}
+
+/** Marks the text settings each element's own edits set (anyone's): the same setting on a control around it does not reach it. */
+function markOwnText(edits: VisualEdit[]): void {
+  const want = new Map<Element, Set<string>>();
+  for (const e of edits) {
+    if (e.target.pseudo) continue;
+    const props = wordSettings(e);
+    if (!props.length) continue;
+    for (const el of markedEls.get(e.id) ?? []) {
+      const s = want.get(el) ?? new Set<string>();
+      for (const p of props) s.add(p);
+      want.set(el, s);
+    }
+  }
+  document.querySelectorAll(`[${OWN_TEXT_ATTR}]`).forEach((el) => {
+    if (!want.has(el)) el.removeAttribute(OWN_TEXT_ATTR);
+  });
+  for (const [el, s] of want) {
+    const v = [...s].sort().join(' ');
+    if (el.getAttribute(OWN_TEXT_ATTR) !== v) el.setAttribute(OWN_TEXT_ATTR, v);
+  }
 }
 
 /** The edit ids each marked element carries, and the elements each edit marked, as of the last render. */
@@ -385,7 +443,7 @@ export function render(): void {
   for (const e of edits) {
     live.add(e.id);
     // an added element is styled itself; its target only says where it goes
-    const els = e.insert ? [...document.querySelectorAll(`[${ADD_ATTR}="${e.id}"]`)].slice(0, 1) : elementsFor(e, now);
+    const els = e.insert ? [...document.querySelectorAll(`[${ADD_ATTR}="${e.id}"]`)].slice(0, MAX_COPIES) : elementsFor(e, now);
     for (const el of els) {
       const ids = want.get(el) ?? [];
       ids.push(e.id);
@@ -403,6 +461,7 @@ export function render(): void {
     }
   });
   for (const id of found.keys()) if (!live.has(id)) found.delete(id);
+  applyBehaviors(edits, markedEls); // what marked elements do (and undone where an edit no longer has one)
   document.querySelectorAll(`[${EDIT_ATTR}]`).forEach((el) => {
     if (!want.has(el)) el.removeAttribute(EDIT_ATTR);
   });

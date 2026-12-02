@@ -1,6 +1,6 @@
 // The Claude box (docs/spec-claude-box.md): Claude's answer read and checked (changes, the selection, new elements,
 // follow-ups), turned into items for the page, drawn pictures cleaned, decorations built, repeating elements placed
-// next to each element like one, and a conversation per selection.
+// next to each element like one, and the conversation.
 import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: 'https://b.com/p' });
@@ -9,9 +9,11 @@ for (const k of ['window', 'document', 'Node', 'Element', 'HTMLElement', 'Text',
 if (!g.CSS?.escape) g.CSS = { escape: (s: string) => s.replace(/([^\w-])/g, '\\$1') };
 g.chrome = { storage: { local: { get: async () => ({}) } } };
 
-import { MAX_ADD_ELEMENTS, acts, addedFor, followUpLook, conversationKey, conversationText, decorationCss, decorationPseudo, planItems, planUpdates, readPlan, type PlanScope } from '../src/shared/claudePlan';
+import { MAX_ADD_ELEMENTS, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, readPlan, type PlanScope } from '../src/shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../src/shared/svgPicture';
-import { addElement, validateEdits, type VisualEdit } from '../src/shared/edits';
+import { sanitizeCss } from '../src/shared/validate';
+import { editsAsCss } from '../src/shared/claudeEdits';
+import { addElement, cleanKeyframes, compileEdits, scopedSelector, upsertEdit, validateEdits, type VisualEdit } from '../src/shared/edits';
 import { buildTarget } from '../src/content/identity';
 import { render, setAppliedEdits } from '../src/content/editLayer';
 
@@ -20,7 +22,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   if (!cond) fails++;
   console.log(cond ? 'ok  ' : 'FAIL', name, cond ? '' : JSON.stringify(extra)?.slice(0, 400));
 };
-const SCOPE: PlanScope = { targets: ['similar', 'page', 'r1', 'r3', 'r7', 'e12'], hasSelection: true, canPlaceNext: true, names: [], painting: false, final: false, behavior: (v) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined) };
+const SCOPE: PlanScope = { targets: ['similar', 'page', 'r1', 'r3', 'r7', 'e12'], hasSelection: true, canPlaceNext: true, names: [], painting: false, behavior: (v) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined) };
 const read = (raw: unknown, over: Partial<PlanScope> = {}) => readPlan(raw, { ...SCOPE, ...over });
 const el = (over: Record<string, unknown> = {}) => ({ kind: 'text', place: 'r1', position: 'after', text: 'Hi', declarations: 'color: red', ...over });
 const SVG = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#c33"/></svg>';
@@ -45,7 +47,7 @@ ok('no picture it did not make; a move only to a ref it was given', !read({ sele
 ok('with nothing selected, nothing happens to a selection', !Object.keys(read({ selection: { text: 'x', remove: true } }, { hasSelection: false }).selection).length);
 
 // ---- new elements
-ok(`at most ${MAX_ADD_ELEMENTS} new elements`, read({ elements: Array.from({ length: 20 }, () => el()) }).elements.length === MAX_ADD_ELEMENTS);
+ok(`a ceiling against a runaway answer only (${MAX_ADD_ELEMENTS} new elements)`, read({ elements: Array.from({ length: 20 }, () => el()) }).elements.length === 20 && read({ elements: Array.from({ length: MAX_ADD_ELEMENTS + 5 }, () => el()) }).elements.length === MAX_ADD_ELEMENTS);
 const places = read({ elements: [el({ place: 'r7' }), el({ place: 'each:r3', every: 5 }), el({ place: 'each:selected' }), el({ place: 'nowhere' }), el({ place: 'r2' }), el({ place: 'free', every: 5 })] });
 ok('places: refs it was given, each like one (with every), the selection, floating; others are left out', places.elements.map((e) => e.place).join() === 'r7,each:r3,each:selected,free' && places.elements[1].every === 5 && places.elements[3].every === undefined, places.elements);
 ok('"selected" only when something can go next to the selection', !read({ elements: [el({ place: 'selected' })] }, { canPlaceNext: false }).elements.length);
@@ -55,9 +57,40 @@ ok('a picture element without its picture is left out; unused pictures too; a pi
 const painted = read({ elements: [el({ kind: 'picture', picture: 'panda' })], pictures: [{ id: 'panda', svg: SVG, paint: { prompt: 'a panda', shape: 'wide' } }] }, { painting: true });
 ok('with Paint pictures on, a described picture is painted', 'paint' in painted.pictures[0] && (painted.pictures[0] as any).paint.shape === 'wide' && (painted.pictures[0] as any).paint.transparent === true);
 
-// ---- asking to see more first
-ok('it can ask to see more around the selection: then nothing else is used', read({ need_context: ['parents'] }).need.join() === 'parents');
-ok('…not when it also acts, not on the second call, not without a selection', !read({ need_context: ['parents'], changes: [{ target: 'page', state: 'normal', declarations: 'color: red' }] }).need.length && !read({ need_context: ['parents'] }, { final: true }).need.length && !read({ need_context: ['parents'] }, { hasSelection: false }).need.length);
+// ---- rules for the selection and what is inside it (`&` is the selection)
+ok('a selector without & is inside the selection; states and decorations are kept', scopedSelector('.chip') === '& .chip' && scopedSelector('&:hover') === '&:hover' && scopedSelector('& [aria-selected="true"]::before') === '& [aria-selected="true"]::before' && scopedSelector('.dark &') === '.dark &');
+ok('each part of a list names the selection once', scopedSelector('.a, &:focus-visible .b') === '& .a, &:focus-visible .b');
+ok('nothing that reaches outside it: siblings after &, & inside :is(), two &, braces', [
+  '& + div', '& ~ p', ':is(&, body)', '& &', '& { color: red }', '.a & ~ .b', '& .x, & + .y', '', '[title="a&b"] &',
+].every((x) => scopedSelector(x) === null));
+ok('+ and ~ inside brackets or :nth-child are fine', scopedSelector('& li:nth-child(2n+1)') === '& li:nth-child(2n+1)' && scopedSelector('& [class~="chip"]') === '& [class~="chip"]');
+const ruled = read({ rules: [{ selector: '.chip', declarations: 'border-radius: 999px' }, { selector: '& + p', declarations: 'color: red' }, { selector: '&::before', declarations: 'content: ""; background: url("picture:panda")' }], pictures: [{ id: 'panda', svg: SVG }] });
+ok('an answer keeps only rules that stay inside the selection, and the pictures they show', ruled.rules?.length === 2 && ruled.rules[0].selector === '& .chip' && ruled.pictures.length === 1 && acts(ruled), ruled);
+ok('rules for any target it may change (the page, a ref); none for the selection without one, nor for a target it was not given', (() => {
+  const p = read({ rules: [{ target: 'page', selector: '& header', declarations: 'color: red' }, { target: 'r3', selector: '&', declarations: 'color: red' }, { target: 'r99', selector: '&', declarations: 'color: red' }, { selector: '&', declarations: 'color: red' }] }, { hasSelection: false });
+  return p.rules?.map((r) => r.target).join() === 'page,r3';
+})());
+ok('a rule with no declarations is one to take away (it acts)', read({ rules: [{ selector: '.chip', declarations: '' }] }).rules?.[0]?.declarations === '' && acts(read({ rules: [{ selector: '.chip', declarations: '' }] })) && planRules([{ target: 'selection', selector: '& .chip', declarations: '' }], {})[0].drop === true);
+const kept = planRules(ruled.rules!, { panda: 'ww-asset-art:0123456789ab' });
+ok('a picture in a rule becomes its stored token', /ww-asset-art:0123456789ab/.test(JSON.stringify(kept[1]?.css ?? {})) && kept[1].css.content === '""', kept);
+ok('…and one that was not made is left out', !/picture:|url/.test(JSON.stringify(planRules(ruled.rules!, {})[1]?.css ?? {})), planRules(ruled.rules!, {}));
+const target = { selectors: ['#bar'], tag: 'div' };
+const withRules = upsertEdit([], { target, label: 'Bar', origin: 'site' }, {}, { rules: [{ selector: '& .chip:hover', css: { color: 'red' } }, { selector: '& + p', css: { color: 'blue' } }] }).edits;
+const css = compileEdits(withRules);
+ok('kept on the edit and compiled for the selection only (& becomes its marker); a rule that steps out is dropped', withRules[0]?.rules?.length === 1 && /\[data-ww-e~="e[0-9a-f]+"\]\[data-ww-e\]\[data-ww-e\] \.chip:hover,/.test(css) && !css.includes('blue'), css);
+ok('a rule for a state also shows while the page shows that state (Edit Mode, or Claude trying it)', /\.chip\[data-ww-hover\]\{color:red !important\}/.test(css), css);
+ok('rules survive validation, and an edit with only rules is kept', validateEdits(withRules)[0]?.rules?.[0]?.selector === '& .chip:hover');
+const drafts = read({ keyframes: [{ name: 'wiggle', frames: '0%, 100% { transform: rotate(-3deg) }' }, { name: 'Bad Name', frames: 'from { opacity: 0 }' }] });
+ok('keyframes in an answer: a valid name, for a target', drafts.keyframes?.length === 1 && drafts.keyframes[0].target === 'selection', drafts.keyframes);
+const kf = cleanKeyframes([{ name: 'wiggle', frames: '0%, 100% { transform: rotate(-3deg) } 50% { transform: rotate(3deg); background: url(https://x.y/a.png) } junk { color: red }' }]);
+ok('their steps are checked (no url(), no odd places)', kf.length === 1 && kf[0].frames.length === 2 && kf[0].frames[0].at === '0%, 100%' && !JSON.stringify(kf).includes('url'), kf);
+const animated = upsertEdit([], { target, label: 'Bar', origin: 'site' }, {}, { rules: [{ selector: '& .chip', css: { animation: 'wiggle 2s infinite' } }], keyframes: kf }).edits;
+const acss = compileEdits(animated);
+const id = animated[0].id;
+ok('compiled: its own name on the page, used by its rules, only without reduced motion, frames not !important', acss.includes(`animation:ww-${id}-wiggle 2s infinite !important`) && acss.includes(`@media (prefers-reduced-motion: no-preference){@keyframes ww-${id}-wiggle{0%, 100%{transform:rotate(-3deg)}`) && !/@keyframes[^}]*important/.test(acss), acss);
+ok('…and the page stylesheet cleaner keeps them', sanitizeCss(acss).includes('@keyframes ww-' + id + '-wiggle'), sanitizeCss(acss));
+ok('keyframes survive validation', validateEdits(animated)[0]?.keyframes?.[0]?.name === 'wiggle');
+ok('rules: null takes them away (the edit goes when nothing else is left)', upsertEdit(withRules, { editId: withRules[0].id, target, label: 'Bar', origin: 'site' }, {}, { rules: null }).edits.length === 0);
 ok('an answer that does nothing', !acts(read({ reply: 'Hm.' })) && acts(read({ selection: { remove: true } })));
 
 // ---- the plan as items for the page
@@ -120,19 +153,19 @@ render();
 ok('two added after the same place keep their nodes (no replacing each other every render)', before1.length === 2 && nodes().every((n, i) => n === before1[i]), nodes().map((n) => n.textContent));
 setAppliedEdits([]);
 
-// ---- a conversation per selection, and follow-ups
-ok('one conversation per element, group, set picked together, or the page', conversationKey({ id: 'n12' }) === 'n12' && conversationKey({ id: 'n12', multi: { group: '.card', ids: ['a'] } }) === 'group:.card' && conversationKey({ id: 'n1', multi: { ids: ['b', 'a'] } }) === conversationKey({ id: 'n2', multi: { ids: ['a', 'b'] } }) && conversationKey(null) === 'page');
+// ---- the conversation, and follow-ups
 const shownA = addElement([], buildTarget(first), 'image', 'after', { width: '40px', 'background-image': 'url("ww-asset-art:0123456789ab")' }, undefined, { each: 'div.card' }, 'eaaaaaa1');
 const shownB = addElement(shownA.edits, buildTarget(first), 'text', 'before', { color: 'red' }, 'Hello there', undefined, 'eaaaaaa2');
 ok('an added element keeps the id the panel chose', shownA.editId === 'eaaaaaa1' && shownB.editId === 'eaaaaaa2');
 const turns = [
   { request: 'a panda after every card', reply: 'Drew a panda next to each card.', limits: '', added: ['eaaaaaa1'] },
-  { request: 'and a greeting', reply: 'Added a greeting.', limits: '', added: ['eaaaaaa2', 'egone0001'] },
+  { request: 'and a greeting', about: 'Button "Sign in"', reply: 'Added a greeting.', limits: '', added: ['eaaaaaa2', 'egone0001'] },
 ];
 const sum = conversationText(turns, shownB.edits);
 ok('the conversation: each request and reply, and what is still on the page by name', /1\. User: a panda after every card/.test(sum.text) && /You: Added a greeting/.test(sum.text) && sum.names.a1 === 'eaaaaaa1' && sum.names.a2 === 'eaaaaaa2' && !sum.names.a3, sum);
 ok('…described in a few words (a picture, repeating; words and look)', /a1: picture, repeats next to each like it, look: .*width: 40px/.test(sum.text) && /a2: text, "Hello there", before its place, look: .*color: red/.test(sum.text), sum.text);
-ok('what an element was added for, from any conversation', /a panda after every card/.test(addedFor('eaaaaaa1', { page: turns }) ?? '') && addedFor('enope0001', { page: turns }) === undefined);
+ok('each message says what was selected when it was asked', /2\. User \(about Button "Sign in"\): and a greeting/.test(sum.text) && /1\. User: a panda/.test(sum.text), sum.text);
+ok('what an element was added for', /a panda after every card/.test(addedFor('eaaaaaa1', turns) ?? '') && addedFor('enope0001', turns) === undefined);
 const answer = { update: [{ name: 'a1', declarations: 'width: 80px; background: url(https://x.y/a.png)' }, { name: 'a9', declarations: 'color: blue' }, { name: 'a2', picture: 'star', text: 'Hi' }], remove: ['a3', 'a7'], pictures: [{ id: 'star', svg: SVG }] };
 ok('with no conversation, nothing earlier can be changed or removed', (() => { const p = read(answer); return !p.updates.length && !p.remove.length; })());
 const follow = read(answer, { names: ['a1', 'a2', 'a3'] });

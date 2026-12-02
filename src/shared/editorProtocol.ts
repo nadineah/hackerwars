@@ -196,6 +196,12 @@ export type ToPage =
   | { t: 'add'; items: AddItem[]; changes?: { id: string; css: Record<string, string>; text?: string }[]; remove?: string[]; base?: VisualEdit[]; label: string }
   /** The Claude box: a short outline of the page (its main parts, with refs), to place new elements and name parts. */
   | { t: 'outline' }
+  /** The Claude box: something Claude asked to see (docs/spec-claude-box.md); answered with the same req. */
+  | { t: 'lookup'; req: number; name: string; input: Record<string, unknown> }
+  /** The screenshot was taken: the editor's marks show again. */
+  | { t: 'shotDone' }
+  /** While Claude works, the selection stays as it is. */
+  | { t: 'hold'; on: boolean }
   /** Move mode for the selection on or off (the side panel's Move button): the element itself can be dragged. */
   | { t: 'moveArm'; on: boolean }
   /** A level of the tree: the loaded range of a long list (start/end; none: the first batch), and a child that must be in it. */
@@ -237,6 +243,8 @@ export type FromPage =
   | { t: 'aiContext'; text: string; refs: Record<string, EditBase> }
   /** The answer to outline: the outline for the model, each ref's tree id, and the edit base of each one a change can keep (plus "page"). */
   | { t: 'outline'; text: string; refs: Record<string, string>; bases: Record<string, EditBase>; look: string; lang: string }
+  /** The answer to a lookup: what Claude is shown, refs it can change, and for a screenshot where it is on screen. */
+  | { t: 'lookup'; req: number; text: string; refs?: Record<string, EditBase>; shot?: { x: number; y: number; w: number; h: number; dpr: number; fine: boolean } }
   /** A change made on the page (toolbar, drag, resize, keys): becomes one undo step. */
   | { t: 'commit'; edits: VisualEdit[]; label: string }
   | { t: 'undo' }

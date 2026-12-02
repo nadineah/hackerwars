@@ -74,8 +74,6 @@ export interface Design {
   descriptor?: string;
   /** A tiny, blurred preview (data URL) with all text and detail removed before it was stored. */
   thumb?: string;
-  /** Library folder (organisation only). */
-  folder?: string;
   /** Manual visual-editor edits: a layer above the CSS and ops (see shared/edits.ts). */
   edits?: import('./edits').VisualEdit[];
   /** When the edits last changed (saving edits does not change updatedAt, so the design is not re-applied). */
@@ -261,7 +259,8 @@ export type BackgroundMessage = {
 
 export type CancelMessage = { type: 'ww:cancel'; requestId: string };
 
-export type CaptureMessage = { type: 'ww:capture'; tabId: number };
+/** crop: only that part of the window (CSS pixels, with the screen's pixel ratio); fine: it has text or small parts, kept sharp. */
+export type CaptureMessage = { type: 'ww:capture'; tabId: number; crop?: { x: number; y: number; w: number; h: number; dpr: number; fine: boolean } };
 export type CaptureResponse = { ok: true; data: string } | { ok: false; error: string };
 
 /** All writes to saved data go through the background worker's serialized queue. */
@@ -280,7 +279,8 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   | { action: 'clearChat'; id: string }
   /** Brings a cleared chat back as it was (within a day, while nothing new was asked in it). */
   | { action: 'undoClearChat'; id: string }
-  | { action: 'delete'; id: string }
+  /** Deletes a design and its chat; chatTo: the design its chat goes to instead (an all-sites copy that is only stopped). */
+  | { action: 'delete'; id: string; chatTo?: string }
   /** Prepares a design's CSS for the website's publishing flow; the response carries the URL to open. */
   | { action: 'exportDraft'; id: string }
   /** Stores a small PNG favicon (data URL) for `host`, shown in the library next to its designs. */
@@ -290,8 +290,6 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   /** Deletes every saved preview image. */
   | { action: 'clearThumbs' }
   | { action: 'rename'; id: string; name: string }
-  /** Puts design `id` in a Library folder; an empty name takes it out. */
-  | { action: 'setFolder'; id: string; folder: string }
   | { action: 'deleteConversation'; id: string }
   /** "Go back to this version" on a chat entry (a replaced one comes back as a new version). */
   | { action: 'restore'; conversationId: string; messageId: string }
@@ -345,12 +343,29 @@ export type ClaudeMessage = {
   addedFor?: string;
   /** What Claude may change besides "selection" (similar, page, r3, e12). */
   targets?: string[];
-  /** More around the selection, which Claude asked for; and the second call: answer now. */
+  /** What this conversation changed before, as it looks now. */
   context?: string;
-  final?: boolean;
+  /** The selection's outline, its rules now, and a screenshot of it (base64 JPEG). */
+  selOutline?: string;
+  selRules?: string;
+  shot?: string;
+  /** Continuing a request: the messages so far, and what each of Claude's last calls gave. */
+  transcript?: unknown[];
+  results?: { id: string; text: string; image?: string; error?: boolean }[];
+  /** Pictures painted earlier in this request (their ids), and the tokens it has used so far. */
+  known?: string[];
+  spent?: number;
 };
-/** Claude's answer, checked; painted pictures already stored, drawn ones not yet (the panel cleans them). */
-export type ClaudeResponse = { ok: true; plan: ClaudePlan } | { ok: false; error: string };
+/** The Claude box: paint one picture now (Claude sees it before using it). */
+export type PaintMessage = { type: 'ww:paint'; id: string; prompt: string; shape?: string; transparent?: boolean };
+export type PaintResponse = { ok: true; token: string; image: string; w: number; h: number } | { ok: false; error: string };
+/**
+ * One step of a Claude box request: lookups Claude asked for, an answer to apply (painted pictures already stored, drawn
+ * ones not yet: the panel cleans them), or its last words; the transcript to continue with, and the tokens it used.
+ */
+export type ClaudeResponse =
+  | { ok: true; transcript: unknown[]; calls: { id: string; name: string; input: Record<string, unknown> }[]; plan?: { id: string; plan: ClaudePlan }; text: string; more: boolean; tokens: { in: number; out: number } }
+  | { ok: false; error: string };
 
 export type GenerateResponse =
   | { ok: true; conversation: Conversation; design: Design }

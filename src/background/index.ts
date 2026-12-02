@@ -11,7 +11,8 @@ import {
   getSettings,
   migrateLegacy,
   migrateDesignIntensities,
-  patchDesign, setDesignFolder,
+  patchDesign,
+  migrateDropFolders,
   putConversation,
   removeDesign,
   CHAT_UNDO,
@@ -43,11 +44,13 @@ import type {
   MutateMessage,
   PageContext,
   Usage,
+  PaintMessage,
+  PaintResponse,
 } from '../shared/types';
 import { MAX_ATTACHMENTS, providerOf, supportsImages, clampIntensity, clampPolish } from '../shared/types';
 import { runPolish } from './polish';
 import { learnedKey, validateLearned } from '../shared/learned';
-import { askClaude } from './elementAi';
+import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
 import { applyClaims, takeEditRules, type EditClaim } from '../shared/claudeEdits';
@@ -71,6 +74,7 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 enqueue(async () => {
   await migrateLegacy();
   await migrateDesignIntensities();
+  await migrateDropFolders();
 }).catch(() => undefined);
 const community = initCommunity(enqueue);
 
@@ -178,6 +182,10 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
   }
   if ((msg as { type?: string })?.type === 'ww:attach') {
     void attachTab(Number((msg as { tabId?: unknown }).tabId)).then((attached) => sendResponse({ ok: true, attached }));
+    return true;
+  }
+  if ((msg as { type?: string })?.type === 'ww:paint') {
+    void paintOne(msg as unknown as PaintMessage).then(sendResponse, (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     return true;
   }
   if (msg?.type === 'ww:capture') {
@@ -389,10 +397,21 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       return resetUsage();
     case 'excludeHost':
       return setHostExclusion(msg.id, String(msg.siteHost), !!msg.excluded);
-    case 'delete':
+    case 'delete': {
       await removeDesign(msg.host, msg.id);
+      // its chat goes with it (one chat per design); a copy that is only stopped hands it to the design it came from,
+      // unless that one has a chat of its own
+      const all = await getAllConversations();
+      const chats = all.filter((c) => c.designId === msg.id);
+      const heir = msg.chatTo && !all.some((c) => c.designId === msg.chatTo) ? msg.chatTo : undefined;
+      for (const [i, c] of chats.entries()) {
+        if (heir && i === 0) await putConversation({ ...c, designId: heir, updatedAt: Date.now() });
+        else await deleteConversation(c.id);
+      }
+      await chrome.storage.local.remove(CHAT_UNDO + msg.id); // a cleared chat's backup
       await gcArt().catch(() => undefined);
       return;
+    }
     case 'capturePreview': {
       const design = (await getDesignsForHost(msg.host)).find((d) => d.id === msg.id);
       if (!design) return { preview: 'skipped', reason: 'gone' };
@@ -411,8 +430,6 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       await chrome.tabs.create({ url: await exportDraftFor(d, community) });
       return;
     }
-    case 'setFolder':
-      return setDesignFolder(msg.host, msg.id, String(msg.folder ?? ''));
     case 'rename':
       return patchDesign(msg.host, msg.id, { name: String(msg.name).trim().slice(0, 60) || 'Untitled' });
     case 'deleteConversation':
@@ -593,10 +610,71 @@ async function capture(msg: CaptureMessage): Promise<CaptureResponse> {
     if (watch.changed() || !after.active || after.url !== before.url || after.windowId !== before.windowId) {
       return { ok: false, error: 'The tab changed while capturing. Try again.' };
     }
+    if (msg.crop) return { ok: true, data: await cropShot(dataUrl, msg.crop) };
     return { ok: true, data: dataUrl.replace(/^data:image\/jpeg;base64,/, '') };
   } catch (e) {
     return { ok: false, error: `Could not capture a screenshot of this tab: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+/**
+ * Part of a screenshot, for Claude (base64 JPEG). Claude is charged by an image's size, not its quality: text and small
+ * parts stay at full size so they can be read (small ones sharper), big plain areas half size, and nothing over 1200px.
+ */
+async function cropShot(dataUrl: string, c: NonNullable<CaptureMessage['crop']>): Promise<string> {
+  const img = await createImageBitmap(await (await fetch(dataUrl)).blob());
+  const k = Number.isFinite(c.dpr) && c.dpr > 0 ? c.dpr : 1;
+  const sx = Math.max(0, Math.round(c.x * k));
+  const sy = Math.max(0, Math.round(c.y * k));
+  const sw = Math.max(1, Math.min(img.width - sx, Math.round(c.w * k)));
+  const sh = Math.max(1, Math.min(img.height - sy, Math.round(c.h * k)));
+  let scale = c.fine ? (c.w * c.h < 300 * 300 ? Math.min(k, 2) : 1) : 0.5;
+  scale = Math.min(scale, 1200 / Math.max(c.w, c.h));
+  const w = Math.max(1, Math.round(c.w * scale));
+  const h = Math.max(1, Math.round(c.h * scale));
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('No canvas');
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  img.close();
+  const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * The Claude box's paint_picture: the image model paints one picture, it is stored like any picture, and Claude gets
+ * a small copy to look at before it uses it (by its id, which the panel turns into the token).
+ */
+async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
+  const settings = await getSettings();
+  if (!settings.openaiKey) return { ok: false, error: 'Painted pictures need an OpenAI API key in Settings.' };
+  const id = String(msg.id ?? '').slice(0, 30);
+  const prompt = String(msg.prompt ?? '').trim().slice(0, 1000);
+  if (!/^[a-z0-9-]{1,30}$/.test(id) || !prompt) return { ok: false, error: 'A picture needs an id and a description.' };
+  const shape = msg.shape === 'wide' || msg.shape === 'tall' ? msg.shape : 'square';
+  const writes: Promise<unknown>[] = [];
+  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false } }], settings.openaiKey, (u) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
+  await Promise.all(writes);
+  const made = pictures[0];
+  if (!made || !('token' in made)) return { ok: false, error: problems[0] ?? 'The picture could not be painted.' };
+  const rec = (await chrome.storage.local.get(artKey(made.token)))[artKey(made.token)] as ArtRecord | undefined;
+  if (!rec) return { ok: false, error: 'The picture could not be stored.' };
+  // a small JPEG for Claude to look at (on grey, so a cut-out shows)
+  const img = await createImageBitmap(await (await fetch(rec.data)).blob());
+  const k = Math.min(1, 512 / Math.max(img.width, img.height));
+  const canvas = new OffscreenCanvas(Math.round(img.width * k), Math.round(img.height * k));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { ok: false, error: 'No canvas.' };
+  ctx.fillStyle = '#9a9a9a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { ok: true, token: made.token, image: btoa(bin), w: rec.w, h: rec.h };
 }
 
 /** Several selected (all like it, or a few): how many, and whether it is every one like it. */
@@ -650,23 +728,38 @@ async function claudeBox(msg: ClaudeMessage): Promise<ClaudeResponse> {
   const painting = !imageKey ? 'unavailable' : msg.paint === true ? 'on' : 'off';
   const targets = (Array.isArray(msg.targets) ? msg.targets : []).slice(0, 200).map((t) => String(t).slice(0, 40)).filter((t) => /^(similar|page|[re]\d{1,4})$/.test(t));
   const names = (Array.isArray(msg.names) ? msg.names : []).filter((n): n is string => typeof n === 'string' && /^a\d{1,4}$/.test(n)).slice(0, 2000);
+  // continuing: the messages so far come back as this worker sent them; the panel adds what each call gave
+  const transcript = Array.isArray(msg.transcript) && JSON.stringify(msg.transcript).length < 12_000_000 ? msg.transcript : undefined;
+  const results = (Array.isArray(msg.results) ? msg.results : []).slice(0, 40).map((r) => {
+    const x = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+    return { id: str(x.id, 100), text: str(x.text, 40_000), ...(typeof x.image === 'string' ? { image: x.image } : {}), ...(x.error === true ? { error: true } : {}) };
+  });
   const writes: Promise<unknown>[] = [];
+  const tokens = { in: 0, out: 0 };
   try {
-    const onUsage = (u: Usage) => writes.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
-    const plan = await askClaude({
+    const onUsage = (u: Usage) => {
+      tokens.in += u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
+      tokens.out += u.outputTokens;
+      writes.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
+    };
+    const step = await claudeStep({
       provider, apiKey, model: settings.model, prompt, el, targets, painting, names, onUsage,
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
-      // this selection's conversation (no length limit: the panel warns when it grows long)
+      // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
-      context: opt(msg.context, 20_000), final: msg.final === true,
+      context: opt(msg.context, 20_000), selOutline: opt(msg.selOutline, 20_000), selRules: opt(msg.selRules, 8000), shot: typeof msg.shot === 'string' ? msg.shot : undefined,
+      transcript, results: transcript ? results : undefined,
+      known: (Array.isArray(msg.known) ? msg.known : []).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,30}$/.test(k)).slice(0, 40),
+      spent: Math.max(0, Number(msg.spent) || 0),
     });
-    if (painting === 'on' && !plan.need.length) {
+    const plan = step.plan?.plan;
+    if (plan && painting === 'on') {
       const imageUsage = (u: Usage) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
       const { pictures, problems } = await paintPictures(plan.pictures, imageKey, imageUsage);
       plan.pictures = pictures;
       if (problems.length) plan.limits = [plan.limits, `A picture could not be painted: ${problems[0]}`].filter(Boolean).join(' ');
     }
-    return { ok: true, plan };
+    return { ok: true, ...step, tokens };
   } finally {
     await Promise.all(writes);
   }

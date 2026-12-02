@@ -5,16 +5,16 @@
  *
  * Pure functions, shared by the background (reading the answer), the side panel (applying it) and the tests.
  */
-import { parseDeclarations, type MovePosition, type VisualEdit } from './edits';
+import { MAX_KEYFRAMES, MAX_SCOPED_RULES, parseDeclarations, scopedSelector, type MovePosition, type VisualEdit } from './edits';
 import type { AddItem } from './editorProtocol';
-import { AI_CONTEXT_KINDS, type AiChange, type AiContextKind } from './types';
+import type { AiChange, AiContextKind } from './types';
 
 /** Most elements one answer adds (a repeating one counts once, however many copies it shows). */
-export const MAX_ADD_ELEMENTS = 12;
+export const MAX_ADD_ELEMENTS = 40;
 /** Most copies of one repeating element shown at a time. */
 export const MAX_COPIES = 200;
 /** Most pictures one answer makes. */
-export const MAX_PICTURES = 4;
+export const MAX_PICTURES = 16;
 /** The safety ceiling for a drawn picture (Claude is asked to stay under about 30 KB). */
 export const MAX_SVG_CHARS = 200_000;
 /** From this many earlier messages on, the panel warns that each request sends a lot of earlier context. */
@@ -64,11 +64,29 @@ export interface SelectionPlan {
   remove?: boolean;
 }
 
+/**
+ * A rule as Claude wrote it: for the selection, the page, every one like it, or a ref; `&` is that element. Its
+ * pictures as url("picture:<id>"); no declarations: the rule with that selector goes.
+ */
+export interface DraftRule {
+  target: string;
+  selector: string;
+  declarations: string;
+}
+/** An animation as Claude wrote it, for a target like a rule; no frames: it goes. */
+export interface DraftKeyframes {
+  target: string;
+  name: string;
+  frames: string;
+}
+
 export interface ClaudePlan {
-  /** What Claude asked to see first (then nothing else is used). */
-  need: AiContextKind[];
   /** Style changes: to the selection, every one like it, the page, or a ref it was given. */
   changes: AiChange[];
+  /** Rules to add, change (same target and selector) or take away (no declarations). */
+  rules?: DraftRule[];
+  /** Animations the rules use, by target and name, the same way. */
+  keyframes?: DraftKeyframes[];
   selection: SelectionPlan;
   elements: NewElement[];
   updates: Update[];
@@ -91,8 +109,8 @@ export interface PlanScope {
   /** This conversation's added elements still on the page. */
   names: string[];
   painting: boolean;
-  /** The second call: no more asking. */
-  final: boolean;
+  /** Pictures made earlier in this request (painted ones Claude saw), usable by id. */
+  known?: string[];
   /** A behaviour as plain values (the page checks it fully), or undefined. */
   behavior: (v: unknown) => Record<string, unknown> | undefined;
 }
@@ -144,7 +162,6 @@ function readPlace(v: unknown, s: PlanScope): string | null {
 export function readPlan(raw: unknown, s: PlanScope): ClaudePlan {
   const out = obj(raw) ?? {};
   const allowed = new Set(['selection', ...s.targets]);
-  const need = s.final || !s.hasSelection ? [] : (Array.isArray(out.need_context) ? out.need_context : []).filter((k): k is AiContextKind => (AI_CONTEXT_KINDS as string[]).includes(String(k)));
 
   const changes: AiChange[] = [];
   for (const c of (Array.isArray(out.changes) ? out.changes : []).slice(0, 24)) {
@@ -159,7 +176,28 @@ export function readPlan(raw: unknown, s: PlanScope): ClaudePlan {
   }
 
   const pictures = readPictures(out.pictures, s.painting);
-  const made = new Set(pictures.map((p) => p.id));
+  const made = new Set([...pictures.map((p) => p.id), ...(s.known ?? [])]);
+
+  // rules and animations for a target it may change (the selection, the page, all like it, a ref): each stays inside
+  // that element (`&`)
+  const ruleTarget = (v: unknown) => {
+    const t = typeof v === 'string' && v.trim() ? v.trim() : 'selection';
+    return t === 'selection' ? (s.hasSelection ? t : null) : allowed.has(t) ? t : null;
+  };
+  const rules: DraftRule[] = [];
+  for (const r of (Array.isArray(out.rules) ? out.rules : []).slice(0, MAX_SCOPED_RULES)) {
+    const x = obj(r) ?? {};
+    const target = ruleTarget(x.target);
+    const selector = typeof x.selector === 'string' ? scopedSelector(x.selector) : null;
+    if (target && selector) rules.push({ target, selector, declarations: typeof x.declarations === 'string' ? x.declarations.slice(0, 8000) : '' });
+  }
+  const keyframes: DraftKeyframes[] = [];
+  for (const k of (Array.isArray(out.keyframes) ? out.keyframes : []).slice(0, MAX_KEYFRAMES)) {
+    const x = obj(k) ?? {};
+    const target = ruleTarget(x.target);
+    const name = typeof x.name === 'string' ? x.name.trim().toLowerCase() : '';
+    if (target && /^[a-z][a-z0-9-]{0,30}$/.test(name)) keyframes.push({ target, name, frames: typeof x.frames === 'string' ? x.frames.slice(0, 8000) : '' });
+  }
 
   // the selection itself
   const sel = obj(out.selection) ?? {};
@@ -217,16 +255,33 @@ export function readPlan(raw: unknown, s: PlanScope): ClaudePlan {
     if (Object.keys(css).length || text !== undefined || picture) updates.push({ name: x.name, css, ...(text !== undefined ? { text } : {}), ...(picture ? { picture } : {}) });
   }
 
-  const shown = (id: string) => selection.picture?.id === id || elements.some((e) => e.picture === id) || updates.some((u) => u.picture === id);
-  const plan: ClaudePlan = { need: [], changes, selection, elements, updates, remove, removeRefs, pictures: pictures.filter((p) => shown(p.id)), limits: oneLine(out.limits, 400), reply: oneLine(out.reply, 300) };
-  // asking to see more first: nothing else is used (it answers again after the look)
-  return need.length && !acts(plan) ? { ...plan, need } : plan;
+  const inRules = (id: string) => rules.some((r) => r.declarations.includes(`picture:${id}`));
+  const shown = (id: string) => selection.picture?.id === id || elements.some((e) => e.picture === id) || updates.some((u) => u.picture === id) || inRules(id);
+  return { changes, ...(rules.length ? { rules } : {}), ...(keyframes.length ? { keyframes } : {}), selection, elements, updates, remove, removeRefs, pictures: pictures.filter((p) => shown(p.id)), limits: oneLine(out.limits, 400), reply: oneLine(out.reply, 600) };
+}
+
+/**
+ * The rules as kept on the selection's edit: pictures become their stored tokens (a declaration naming a picture that
+ * was not made is left out), and every declaration is checked like any other.
+ */
+export function planRules(rules: DraftRule[], tokens: Record<string, string>): { selector: string; css: Record<string, string>; drop?: true }[] {
+  return rules.flatMap((r) => {
+    if (!r.declarations.trim()) return [{ selector: r.selector, css: {}, drop: true as const }];
+    let missing = false;
+    const text = r.declarations.replace(/url\(\s*["']?picture:([a-z0-9-]{1,30})["']?\s*\)/g, (_, id: string) => {
+      if (!tokens[id]) missing = true;
+      return tokens[id] ? `url("${tokens[id]}")` : 'none';
+    });
+    const { css } = parseDeclarations(text);
+    if (missing) for (const [k, v] of Object.entries(css)) if (v === 'none' && /image|content|mask/.test(k)) delete css[k];
+    return Object.keys(css).length ? [{ selector: r.selector, css }] : [];
+  });
 }
 
 /** Does the plan do anything? */
 export function acts(p: ClaudePlan): boolean {
   const sel = p.selection;
-  return !!(p.changes.length || p.elements.length || p.updates.length || p.remove.length || p.removeRefs.length || sel.picture || sel.text || sel.move || sel.behavior || sel.remove);
+  return !!(p.changes.length || p.rules || p.keyframes || p.elements.length || p.updates.length || p.remove.length || p.removeRefs.length || sel.picture || sel.text || sel.move || sel.behavior || sel.remove);
 }
 
 /** How a picture shows on an added element (its size comes from Claude's CSS). */
@@ -309,7 +364,7 @@ export function decorationPseudo(spot: DecorationSpot, free: ('::before' | '::af
   return spot === 'before-words' || spot === 'after-words' ? null : free[0] ?? null;
 }
 
-// ---- a conversation per selection (while Edit Mode is open on this page)
+// ---- the conversation (one per page, while Edit Mode is open on it)
 
 /**
  * One message: what was asked, the reply, what could not be done, and what it added (edit ids). And what it changed:
@@ -318,25 +373,21 @@ export function decorationPseudo(spot: DecorationSpot, free: ('::before' | '::af
  */
 export interface ClaudeTurn {
   request: string;
+  /** What was selected when it was asked ("Button "Sign in"", "all 21 like "Tab"", "the page"). */
+  about?: string;
   reply: string;
   limits: string;
   added: string[];
   changed?: string;
   touched?: string[];
   looked?: AiContextKind[];
+  /** Tokens the request used: read (with the cached ones) and written. */
+  tokens?: { in: number; out: number };
 }
 
 /** What a conversation changed and looked at so far: the elements (tree ids) and the kinds of context, once each. */
 export function followUpLook(turns: ClaudeTurn[]): { ids: string[]; kinds: AiContextKind[] } {
   return { ids: [...new Set(turns.flatMap((t) => t.touched ?? []))].slice(-24), kinds: [...new Set(turns.flatMap((t) => t.looked ?? []))] };
-}
-
-/** The key of a selection's conversation: the group ("all like this"), elements picked together, one, or the page. */
-export function conversationKey(sel: { id: string; multi?: { group?: string; ids: string[] } } | null): string {
-  if (!sel) return 'page';
-  if (sel.multi?.group) return `group:${sel.multi.group}`;
-  if (sel.multi) return `many:${[...sel.multi.ids].sort().join(',')}`;
-  return sel.id;
 }
 
 /**
@@ -348,7 +399,7 @@ export function conversationText(turns: ClaudeTurn[], edits: VisualEdit[]): { te
   let n = 0;
   const lines: string[] = [];
   turns.forEach((t, i) => {
-    lines.push(`${i + 1}. User: ${t.request.replace(/\s+/g, ' ').slice(0, 300)}`, `   You: ${t.reply.replace(/\s+/g, ' ').slice(0, 300)}`);
+    lines.push(`${i + 1}. User${t.about ? ` (about ${t.about.replace(/\s+/g, ' ').slice(0, 80)})` : ''}: ${t.request.replace(/\s+/g, ' ').slice(0, 300)}`, `   You: ${t.reply.replace(/\s+/g, ' ').slice(0, 300)}`);
     if (t.changed) lines.push(`   You changed: ${t.changed.slice(0, 1200)}`);
     if (t.limits) lines.push(`   Not done: ${t.limits.replace(/\s+/g, ' ').slice(0, 300)}`);
     for (const id of t.added) {
@@ -362,14 +413,10 @@ export function conversationText(turns: ClaudeTurn[], edits: VisualEdit[]): { te
   return { text: lines.join('\n'), names };
 }
 
-/** What Claude added this element for (in any conversation this session): that request and the reply. */
-export function addedFor(editId: string | undefined, all: Record<string, ClaudeTurn[]>): string | undefined {
-  if (!editId) return undefined;
-  for (const turns of Object.values(all)) {
-    const t = turns.find((x) => x.added.includes(editId));
-    if (t) return `"${t.request.replace(/\s+/g, ' ').slice(0, 300)}" (you replied: "${t.reply.replace(/\s+/g, ' ').slice(0, 300)}")`;
-  }
-  return undefined;
+/** What Claude added this element for (in this Edit Mode session): that request and the reply. */
+export function addedFor(editId: string | undefined, turns: ClaudeTurn[]): string | undefined {
+  const t = editId ? turns.find((x) => x.added.includes(editId)) : undefined;
+  return t && `"${t.request.replace(/\s+/g, ' ').slice(0, 300)}" (you replied: "${t.reply.replace(/\s+/g, ' ').slice(0, 300)}")`;
 }
 
 /** An added element in a few words: its kind, words, where it repeats, its picture and a little of its look. */

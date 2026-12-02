@@ -104,6 +104,56 @@ export async function sendAnthropic(a: SendArgs): Promise<Raw> {
   };
 }
 
+/**
+ * One turn of a tool-use loop (the Claude box): several tools, any number of calls, and Claude's own blocks returned
+ * as they came (thinking included), so they go back unchanged with the tool results. The last message is a cache
+ * breakpoint, so each step reads the steps before it from the cache.
+ */
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal }): Promise<{ content: unknown[]; stop: string; usage: Usage }> {
+  const messages = a.messages.map((m, i) => {
+    if (i !== a.messages.length - 1) return m;
+    const msg = m as { role: string; content: unknown };
+    if (!Array.isArray(msg.content) || !msg.content.length) return m;
+    const content = [...msg.content];
+    content[content.length - 1] = { ...(content[content.length - 1] as object), cache_control: { type: 'ephemeral' } };
+    return { ...msg, content };
+  });
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    signal: a.signal,
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': a.apiKey,
+      'anthropic-version': '2023-06-01',
+      // Required for browser-origin requests. DEV ONLY: production must use a backend proxy.
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: a.model,
+      max_tokens: MAX_OUTPUT_TOKENS,
+      ...(supportsClaudeEffort(a.model) ? { output_config: { effort: DESIGN_EFFORT } } : {}),
+      system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
+      tools: a.tools,
+      messages,
+    }),
+  });
+  if (!res.ok) {
+    const detail = await errorDetail(res);
+    throw new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`);
+  }
+  const data = await res.json();
+  return {
+    content: Array.isArray(data.content) ? data.content : [],
+    stop: String(data.stop_reason ?? ''),
+    usage: {
+      inputTokens: data.usage?.input_tokens ?? 0,
+      outputTokens: data.usage?.output_tokens ?? 0,
+      cacheReadTokens: data.usage?.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: data.usage?.cache_creation_input_tokens ?? 0,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------------------- OpenAI
 
 type OpenAIPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };

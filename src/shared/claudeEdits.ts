@@ -19,13 +19,18 @@ const selectorOf = (e: VisualEdit) => `[${EDIT_ATTR}~="${e.id}"]${e.target.pseud
 
 /** The element edits as CSS for Claude, or '' when there are none with styles. */
 export function editsAsCss(edits: VisualEdit[] = []): string {
-  const styled = edits.filter((e) => !e.insert && (Object.keys(e.css).length || e.behavior));
+  const styled = edits.filter((e) => !e.insert && (Object.keys(e.css).length || e.behavior || e.rules?.length));
   if (!styled.length) return '';
   const rules = styled.slice(0, MAX_SHOWN).map((e) => {
     const shown = Object.entries(e.css).filter(([, v]) => v.length <= MAX_VALUE);
     const long = Object.keys(e.css).filter((p) => e.css[p].length > MAX_VALUE);
     const what = `${e.label.replace(/\*\//g, '')}, by ${e.by === 'claude' ? 'Claude' : 'user'}${long.length ? `; also ${long.join(', ')} (long, not shown)` : ''}${e.behavior ? `; it ${describeBehavior(e.behavior).replace(/\*\//g, '')}` : ''}`;
-    return `${selectorOf(e)} /* ${what} */ { ${shown.map(([p, v]) => `${p}: ${v}`).join('; ')} }`;
+    const own = `${selectorOf(e)} /* ${what} */ { ${shown.map(([p, v]) => `${p}: ${v}`).join('; ')} }`;
+    // rules Claude wrote in Edit Mode for it and what is inside it (& is the element), and their animations: shown so
+    // the chat builds on them (it changes them by writing its own rules that win)
+    const scoped = (e.rules ?? []).map((r) => `${r.selector.split('&').join(selectorOf(e))} /* from Edit Mode */ { ${Object.entries(r.css).map(([p, v]) => `${p}: ${v.length > MAX_VALUE ? '(long)' : v}`).join('; ')} }`);
+    const frames = (e.keyframes ?? []).map((k) => `/* animation ${k.name} on it (Edit Mode) */`);
+    return [own, ...scoped, ...frames].join('\n');
   });
   const more = styled.length > MAX_SHOWN ? `\n/* ${styled.length - MAX_SHOWN} more element edits not shown; they stay as they are */` : '';
   return `/* Element edits, on top of everything above. Change one with a rule for its selector; revert-layer takes a property out. */\n${rules.join('\n')}${more}`;

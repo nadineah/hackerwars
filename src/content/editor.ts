@@ -1,4 +1,4 @@
-import { ADD_ATTR, EDIT_ATTR, WORD_PROPS, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, individualEdit, previewDelta, removeAdded, settleGroupChange, upsertEdit, validateEdits, type EditBase, type GroupScope, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
+import { ADD_ATTR, EDIT_ATTR, WORD_PROPS, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, scopedSelector, topLevelParts, individualEdit, previewDelta, removeAdded, settleGroupChange, upsertEdit, validateEdits, type EditBase, type GroupScope, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
 import type { AddItem, EditState, ElementView, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import type { AiContextKind } from '../shared/types';
 import { currentEdits, moveGaveUp, movedHome, previewChanged, setWorkingEdits } from './editLayer';
@@ -152,6 +152,9 @@ function begin(id: string, list: VisualEdit[]): void {
 }
 
 export function stopEditor(): void {
+  held = false;
+  shotDone();
+  showTrying(null, '');
   cancelAnimationFrame(previewRaf);
   previewRaf = 0;
   pendingPreview = null;
@@ -291,6 +294,21 @@ function handlePanelMessage(m: ToPage): void {
       return;
     case 'aiContext':
       post({ t: 'aiContext', ...aiContext(m.want, m.ids) });
+      return;
+    case 'lookup': {
+      const req = m.req;
+      void lookup(m.name, m.input ?? {}).then(
+        (r) => post({ t: 'lookup', req, ...r }),
+        (e: unknown) => post({ t: 'lookup', req, text: `That could not be looked at: ${e instanceof Error ? e.message : String(e)}` }),
+      );
+      return;
+    }
+    case 'shotDone':
+      shotDone();
+      return;
+    case 'hold':
+      held = m.on;
+      if (!m.on) interactLeave();
       return;
     case 'looks':
       setLooks(m.hover, m.focus);
@@ -994,6 +1012,465 @@ function aiContext(want: AiContextKind[], ids: string[] = []): { text: string; r
   return { text: clip(lines), refs };
 }
 
+// ------------------------------------------------------------------------------------------- the Claude box's lookups
+
+/**
+ * What Claude asks to see while it works (docs/spec-claude-box.md): the selection's outline, a closer look at parts of
+ * it (their attributes, styles in every state, the site's own rules for them), what is around it, and screenshots.
+ * Selectors are the ones Claude writes rules with: `&` is the selection, the rest is inside it.
+ */
+async function lookup(name: string, input: Record<string, unknown>): Promise<{ text: string; refs?: Record<string, EditBase>; shot?: ShotArea }> {
+  const selector = typeof input.selector === 'string' ? input.selector.trim() : '';
+  if (name === 'around') {
+    const kinds = (Array.isArray(input.kinds) ? input.kinds : []).filter((k): k is AiContextKind => ['parents', 'siblings', 'similar', 'page'].includes(String(k)));
+    return aiContext(kinds.length ? kinds : ['parents', 'siblings']);
+  }
+  if (name === 'design') return { text: designText(input) };
+  if (name === 'interact' && input.action === 'leave') return { text: interactLeave() };
+  if (name === 'screenshot' && input.view === true) return shotPrep(document.documentElement, 'view');
+  // what it is about: a part named by ref (the panel turned it into its id), a selector, or the selection
+  let found: Element[] | string;
+  const what = typeof input.ref === 'string' && input.ref ? input.ref : selector || '&';
+  if (typeof input.id === 'string') {
+    const el = fromId(input.id)?.el;
+    found = el?.isConnected ? [el] : `${what} is not on the page now.`;
+  } else if (!sel && (!selector || selector.includes('&'))) found = 'Nothing is selected: name a part with a selector or a ref.';
+  else found = matchIn(selector);
+  if (typeof found === 'string') return { text: found };
+  if (!found.length) return { text: `Nothing matches "${what}" right now.` };
+  if (name === 'outline') return { text: found.slice(0, 3).map((el) => outlineOf(el, what === '&' ? 14_000 : 9000)).join('\n\n') };
+  if (name === 'inspect') return { text: inspectAll(found) };
+  if (name === 'screenshot') return shotPrep(found[0], what);
+  if (name === 'interact') return { text: await interact(String(input.action), found[0], what) };
+  return { text: `There is no lookup called ${name}.` };
+}
+
+/** What Claude is trying on the page right now (shown to the person: a dashed outline and a label). */
+let tryingMark: HTMLElement | null = null;
+let tryingFor: Element | null = null;
+function showTrying(el: Element | null, label: string): void {
+  tryingMark?.remove();
+  tryingMark = null;
+  tryingFor = el;
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const m = document.createElement('div');
+  m.setAttribute('data-ww-part', 'trying');
+  m.style.cssText = `position:fixed;left:${r.left - 4}px;top:${r.top - 4}px;width:${r.width + 8}px;height:${r.height + 8}px;border:2px dashed ${WW_COLOR};border-radius:8px;pointer-events:none;z-index:2147483646;box-sizing:border-box;`;
+  const tag = document.createElement('div');
+  tag.textContent = label;
+  tag.style.cssText = `position:absolute;left:-2px;bottom:100%;margin-bottom:4px;padding:2px 8px;border-radius:999px;background:${WW_COLOR};color:#fff;font:600 12px/1.6 system-ui,sans-serif;white-space:nowrap;`;
+  m.append(tag);
+  document.documentElement.append(m);
+  tryingMark = m;
+}
+
+/**
+ * Claude tries the page like a person (docs/spec-claude-agent.md): points at something, focuses it, or scrolls it into
+ * view. The page shows the look it has then (its own hover and focus styles, and Whimsy Web's), and the person sees
+ * what Claude is trying. It all goes back when Claude leaves, or when the request ends.
+ */
+async function interact(action: string, el: Element, what: string): Promise<string> {
+  if (action === 'scroll') {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    await new Promise((res) => setTimeout(res, 300));
+    return `Scrolled ${what} into view.`;
+  }
+  clearFakeHover();
+  clearFakeFocus();
+  for (const n of document.querySelectorAll(`[${STATE_ATTR}][data-ww-tried]`)) {
+    n.removeAttribute(STATE_ATTR);
+    n.removeAttribute('data-ww-tried');
+  }
+  if (action !== 'hover' && action !== 'focus') return `There is no action "${action}".`;
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (action === 'hover') pointAt(el);
+  else focusAt(el);
+  // Whimsy Web's own hover / focus looks for it (the editor's state mark)
+  if (!el.hasAttribute(STATE_ATTR)) {
+    el.setAttribute(STATE_ATTR, action);
+    el.setAttribute('data-ww-tried', '');
+  }
+  showTrying(el, action === 'hover' ? '✦ Claude is pointing here' : '✦ Claude focused this');
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 120))));
+  return `${action === 'hover' ? 'Pointing at' : 'Focused'} ${what} (${compoundOf(el, false)}). Take a screenshot to see its look now; "leave" ends it.`;
+}
+
+/** Claude stops trying: the page's own state comes back. */
+function interactLeave(): string {
+  if (tryingFor) {
+    clearFakeHover();
+    clearFakeFocus();
+  }
+  for (const n of document.querySelectorAll('[data-ww-tried]')) {
+    n.removeAttribute(STATE_ATTR);
+    n.removeAttribute('data-ww-tried');
+  }
+  showTrying(null, '');
+  // the selection's own Hover / Focus looks, as the panel had them
+  if (sel && (fakeHoverOn || fakeFocusOn)) setLooks(fakeHoverOn, fakeFocusOn);
+  return 'Left it: the page is as it was.';
+}
+
+/**
+ * The Whimsy Web design on this page, for Claude: its layers (each applied design, and the editor's element edits)
+ * and their CSS, searched or read in parts.
+ */
+function designText(input: Record<string, unknown>): string {
+  const layers = [...document.querySelectorAll<HTMLStyleElement>('style[data-whimsyweb]')].map((st) => ({ id: st.getAttribute('data-whimsyweb') ?? '', rank: Number(st.getAttribute('data-ww-rank') ?? 0), css: st.textContent ?? '' }));
+  const mine = edits.filter((e) => Object.keys(e.css).length || e.rules?.length || e.hover || e.focus || e.insert || e.move || e.behavior);
+  const part = input.part === 'css' || input.part === 'edits' ? input.part : 'layers';
+  const search = typeof input.search === 'string' ? input.search.trim().toLowerCase() : '';
+  const from = Math.max(0, Number(input.from) || 0);
+  const SIZE = 12_000;
+  const head = [
+    layers.length ? `Designs applied: ${layers.map((l) => `${l.id} (${l.rank ? 'this page' : 'site or all sites'}, ${Math.round(l.css.length / 100) / 10}k characters of CSS)`).join('; ')}.` : 'No design is applied here.',
+    `Element edits (the editor's, and yours from this box): ${mine.length}.`,
+  ].join('\n');
+  const editsCss = mine
+    .map((e) => {
+      const m = `[${EDIT_ATTR}~="${e.id}"]${e.target.pseudo ?? ''}`;
+      return [
+        `/* ${e.label}${e.by === 'claude' ? ', by Claude' : ''}${e.insert ? ', added' : ''} */`,
+        Object.keys(e.css).length ? `${m} { ${Object.entries(e.css).map(([k, v]) => `${k}: ${v}`).join('; ')} }` : '',
+        e.hover ? `${m}:hover { ${Object.entries(e.hover).map(([k, v]) => `${k}: ${v}`).join('; ')} }` : '',
+        e.focus ? `${m}:focus-visible { ${Object.entries(e.focus).map(([k, v]) => `${k}: ${v}`).join('; ')} }` : '',
+        ...(e.rules ?? []).map((r) => `${r.selector.split('&').join(m)} { ${Object.entries(r.css).map(([k, v]) => `${k}: ${v}`).join('; ')} }`),
+        ...(e.keyframes ?? []).map((k) => `@keyframes ${k.name} { … }`),
+      ]
+        .filter(Boolean)
+        .join('\n');
+    })
+    .join('\n');
+  if (part === 'layers' && !search) return `${head}\nRead their CSS with part "css" (the designs) or "edits" (element edits), or search.`;
+  const text = part === 'edits' ? editsCss : layers.map((l) => `/* design ${l.id} */\n${l.css}`).join('\n\n') + (part === 'layers' ? `\n${editsCss}` : '');
+  if (search) {
+    const hits = text.split(/(?<=\})\s*/).filter((r) => r.toLowerCase().includes(search));
+    const shown = hits.join('\n').slice(0, SIZE);
+    return `${head}\n${hits.length} rules contain "${search}":\n${shown}${shown.length < hits.join('\n').length ? '\n… more: search more narrowly' : ''}`;
+  }
+  const chunk = text.slice(from, from + SIZE);
+  return `${head}\n${part === 'edits' ? 'Element edits' : 'Design CSS'} ${from}-${from + chunk.length} of ${text.length} characters:\n${chunk}${from + chunk.length < text.length ? `\n… more: from ${from + chunk.length}` : ''}`;
+}
+
+/** Where a screenshot is on screen (CSS pixels), the screen's pixel ratio, and whether it has text or small parts. */
+export interface ShotArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dpr: number;
+  fine: boolean;
+}
+
+/** The selected elements: the main one, the others picked with it, or every one of "All like this". */
+function selectedEls(): Element[] {
+  if (!sel) return [];
+  if (group) return groupNow().filter((el) => !leftOut.some((x) => x.el === el)).slice(0, MAX_SELECTED);
+  return [sel.el, ...extra.filter((x) => !x.pseudo).map((x) => x.el)];
+}
+
+/** States and pseudo-elements taken off a selector, so it finds the elements they are about. */
+const unstate = (s: string): string =>
+  s
+    .replace(/::?(before|after|placeholder|marker|first-line|first-letter|selection)\b/g, '')
+    .replace(/:(hover|focus-visible|focus-within|focus|active|visited)\b/g, '');
+
+/**
+ * The elements a selector Claude wrote finds, inside the selection (`&`): every selected element is a root. A message
+ * instead when it cannot be read or would reach outside the selection.
+ */
+function matchIn(raw: string): Element[] | string {
+  const roots = selectedEls();
+  if (!raw.trim() || raw.trim() === '&') return roots;
+  // a selector without & is anywhere on the page
+  if (!raw.includes('&')) {
+    try {
+      return [...document.querySelectorAll(unstate(raw).trim() || '*')].filter(isEditable).slice(0, 300);
+    } catch {
+      return `"${raw.slice(0, 80)}" is not a selector this page takes.`;
+    }
+  }
+  const scoped = scopedSelector(raw);
+  if (!scoped) return `"${raw.slice(0, 80)}" cannot be used: write it with & for the selection, reaching only it and what is inside it.`;
+  const out = new Set<Element>();
+  try {
+    for (const part of topLevelParts(scoped)) {
+      const [before, after0] = part.split('&');
+      const after = unstate(after0).trimEnd();
+      const head = /^[\s>]/.test(after) || !after ? '' : after.split(/(?=[\s>])/)[0];
+      const rest = after.slice(head.length);
+      for (const root of roots) {
+        if (before.trim()) {
+          // what comes before & only narrows when (.dark &): the root must sit there
+          const ctx = unstate(before).trim();
+          if (ctx && !root.matches(/[\s>+~]$/.test(before) ? `${ctx} *` : ctx)) continue;
+        }
+        if (head && !root.matches(`:scope${head}`)) continue;
+        if (!rest.trim()) out.add(root);
+        else for (const el of root.querySelectorAll(`:scope${head}${rest}`)) if (isEditable(el)) out.add(el);
+        if (out.size >= 300) break;
+      }
+    }
+  } catch {
+    return `"${raw.slice(0, 80)}" is not a selector this page takes.`;
+  }
+  return [...out];
+}
+
+/** An element as a short selector: tag, id, a few classes and the attributes that mark a state or a role. */
+const STATE_ATTRS = ['role', 'aria-selected', 'aria-pressed', 'aria-current', 'aria-checked', 'aria-expanded', 'aria-disabled', 'selected', 'checked', 'disabled', 'active', 'type'];
+const STATE_CLASS = /(^|[-_])(selected|active|current|checked|open|on|pressed|focus|hover|disabled)$/i;
+const ident = (s: string) => /^-?[_a-zA-Z][\w-]*$/.test(s);
+function compoundOf(el: Element, withState = true): string {
+  const tag = el.tagName.toLowerCase();
+  const id = el.id && ident(el.id) && el.id.length <= 40 ? `#${el.id}` : '';
+  const classes = [...el.classList].filter(ident).filter((c) => !c.startsWith('ww-')).slice(0, 4).map((c) => `.${c}`).join('');
+  const states = withState
+    ? STATE_ATTRS.filter((a) => el.hasAttribute(a))
+        .map((a) => {
+          const v = el.getAttribute(a) ?? '';
+          return v ? `[${a}="${v.slice(0, 30).replace(/"/g, "'")}"]` : `[${a}]`;
+        })
+        .join('')
+    : '';
+  return `${tag}${id}${classes}${states}`;
+}
+
+/** An element's own words (its text nodes), or all its words when it is a leaf. */
+function wordsOf(el: Element, max = 40): string {
+  const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim();
+  const text = own || (el.children.length ? '' : (el.textContent ?? '').replace(/\s+/g, ' ').trim());
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+const QUIET = /^(none|normal|auto|0px|rgba\(0, 0, 0, 0\)|transparent|0px none.*|medium none.*|static|visible|baseline|0|1|start|stretch|ease 0s.*|all 0s ease 0s|0s)$/;
+/** A little of an element's look, for the outline. */
+function lookOf(el: Element): string {
+  const cs = getComputedStyle(el);
+  return (['background-color', 'background-image', 'color', 'border-radius', 'border'] as const)
+    .map((p) => [p, cs.getPropertyValue(p)] as const)
+    .filter(([, v]) => v && !QUIET.test(v))
+    .map(([p, v]) => `${p.replace('background-', 'bg-')}: ${v.length > 60 ? `${v.slice(0, 60)}…` : v}`)
+    .join('; ');
+}
+
+/** The children an outline shows: the page's own elements that take room (hidden ones are counted). */
+function shownKids(el: Element): { kids: Element[]; hidden: number } {
+  const all = [...el.children].filter(isEditable);
+  const kids = all.filter((k) => k.getClientRects().length > 0);
+  return { kids, hidden: all.length - kids.length };
+}
+
+/** What makes siblings alike: the tag and the classes that are not a state (one selected chip stays one of the chips). */
+const kinOf = (el: Element) => `${el.tagName}|${[...el.classList].filter((c) => !STATE_CLASS.test(c)).sort().join('.')}`;
+
+/**
+ * The outline of an element and what is inside it, as a tree. Breadth first, so every child is in before any
+ * grandchild: a row of 21 chips all show, however deep each chip is. Alike siblings share one line (their words, and
+ * which one differs: the selected one), and only the first one's insides are shown.
+ */
+function outlineOf(root: Element, budget: number): string {
+  type Node = { el: Element; depth: number; line: string; kids: Node[] };
+  const top: Node = { el: root, depth: 0, line: '', kids: [] };
+  const r0 = root.getBoundingClientRect();
+  const others = group && root === sel?.el ? selectedEls().length - 1 : 0;
+  top.line = `& = ${compoundOf(root)} ${Math.round(r0.width)}x${Math.round(r0.height)}${wordsOf(root) ? ` "${wordsOf(root)}"` : ''}${lookOf(root) ? ` · ${lookOf(root)}` : ''}${others ? ` (the selection: this and ${others} more like it; & is each of them)` : ' (the selection)'}`;
+  let used = top.line.length;
+  let cut = false;
+  const queue: Node[] = [top];
+  for (let i = 0; i < queue.length && !cut; i++) {
+    const node = queue[i];
+    const { kids, hidden } = shownKids(node.el);
+    // runs of alike siblings
+    const runs: Element[][] = [];
+    for (const k of kids) {
+      const last = runs[runs.length - 1];
+      if (last && kinOf(last[0]) === kinOf(k)) last.push(k);
+      else runs.push([k]);
+    }
+    for (const run of runs) {
+      const el = run[0];
+      const r = el.getBoundingClientRect();
+      let line: string;
+      if (run.length >= 3) {
+        const words = run.map((x) => wordsOf(x, 24)).filter(Boolean);
+        const differs = run
+          .map((x) => [x, compoundOf(x)] as const)
+          .filter(([, c]) => c !== compoundOf(el, false) && /\[(aria-selected|aria-pressed|aria-current|aria-checked|selected|checked|active)/.test(c));
+        const sizes = run.map((x) => Math.round(x.getBoundingClientRect().width));
+        line = `${compoundOf(el, false)} ×${run.length} alike, ${Math.min(...sizes)}-${Math.max(...sizes)}x${Math.round(r.height)}${words.length ? `, words: ${words.slice(0, 30).map((w) => `"${w}"`).join(', ')}${words.length > 30 ? ', …' : ''}` : ''}${lookOf(el) ? ` · ${lookOf(el)}` : ''}`;
+        if (differs.length) line += ` · marked: ${differs.slice(0, 4).map(([x, c]) => `"${wordsOf(x, 24) || '(no words)'}" is ${c.replace(compoundOf(x, false), '')}`).join('; ')}`;
+        line += ' · inside each (the first shown):';
+      } else {
+        line = `${compoundOf(el)} ${Math.round(r.width)}x${Math.round(r.height)}${wordsOf(el) ? ` "${wordsOf(el)}"` : ''}${lookOf(el) ? ` · ${lookOf(el)}` : ''}`;
+      }
+      const child: Node = { el, depth: node.depth + 1, line, kids: [] };
+      node.kids.push(child);
+      queue.push(child);
+      used += line.length + node.depth * 2 + 3;
+      // the second of a pair is its own line (no group for two)
+      if (run.length === 2) {
+        const b = run[1];
+        const rb = b.getBoundingClientRect();
+        const second: Node = { el: b, depth: node.depth + 1, line: `${compoundOf(b)} ${Math.round(rb.width)}x${Math.round(rb.height)}${wordsOf(b) ? ` "${wordsOf(b)}"` : ''}${lookOf(b) ? ` · ${lookOf(b)}` : ''}`, kids: [] };
+        node.kids.push(second);
+        queue.push(second);
+        used += second.line.length + 3;
+      }
+      if (used > budget) {
+        cut = true;
+        break;
+      }
+    }
+    if (hidden) node.kids.push({ el: node.el, depth: node.depth + 1, line: `(+${hidden} hidden now)`, kids: [] });
+  }
+  const lines: string[] = [];
+  const print = (n: Node) => {
+    lines.push(`${'  '.repeat(n.depth)}${n.line}`);
+    for (const k of n.kids) print(k);
+  };
+  print(top);
+  if (cut) lines.push('… more inside than fits here: ask for the outline of a part (its selector) to see deeper.');
+  return lines.join('\n');
+}
+
+/** Styles a closer look reports (only the ones not at their default). */
+const INSPECT = ['display', 'position', 'top', 'right', 'bottom', 'left', 'z-index', 'width', 'height', 'min-width', 'min-height', 'padding', 'margin', 'gap', 'flex-direction', 'align-items', 'justify-content', 'overflow', 'background-color', 'background-image', 'background-size', 'background-position', 'color', 'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-transform', 'text-align', 'border', 'border-radius', 'outline', 'box-shadow', 'opacity', 'transform', 'transition', 'animation', 'filter', 'cursor', 'content', 'mask-image'];
+/** The site's own style rules, read once per look (another origin's sheets cannot be read). */
+function siteRules(): { selector: string; text: string }[] {
+  let from = '';
+  const out: { selector: string; text: string }[] = [];
+  const walk = (rules: CSSRuleList, wrap: string) => {
+    for (const r of rules) {
+      if (out.length > 20_000) return;
+      if (r instanceof CSSStyleRule) {
+        if (r.selectorText.includes(EDIT_ATTR)) continue; // our own edits are shown as rules of the edit
+        out.push({ selector: r.selectorText, text: `${from}${wrap}${r.selectorText} { ${r.style.cssText.slice(0, 400)} }` });
+      } else if (r instanceof CSSMediaRule) walk(r.cssRules, `@media ${r.conditionText} `);
+      else if ('cssRules' in r) walk((r as CSSGroupingRule).cssRules, wrap);
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    const owner = sheet.ownerNode instanceof Element ? sheet.ownerNode : null;
+    from = owner?.hasAttribute('data-whimsyweb') ? '[Whimsy Web design] ' : owner?.id?.startsWith('ww-') ? '[Whimsy Web] ' : '';
+    try {
+      walk(sheet.cssRules, '');
+    } catch {
+      /* another origin's stylesheet */
+    }
+  }
+  return out;
+}
+
+/** A closer look at elements (at most 6): attributes, styles, its ::before / ::after, and the site's rules for it. */
+function inspectAll(els: Element[]): string {
+  const rules = siteRules();
+  const one = (el: Element): string => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const attrs = [...el.attributes].filter((a) => !a.name.startsWith('data-ww') && a.name !== 'style').map((a) => `${a.name}="${a.value.slice(0, 80)}"`).join(' ');
+    const look = INSPECT.map((p) => [p, cs.getPropertyValue(p)] as const).filter(([, v]) => v && !QUIET.test(v)).map(([p, v]) => `${p}: ${v.slice(0, 160)}`).join('; ');
+    const pseudo = (['::before', '::after'] as const)
+      .map((p) => {
+        const ps = getComputedStyle(el, p);
+        return ps.content && ps.content !== 'none' && ps.content !== 'normal' ? `${p}: content ${ps.content.slice(0, 60)}; ${ps.width}x${ps.height}; bg ${ps.backgroundColor}${ps.backgroundImage !== 'none' ? ' + image' : ''}; position ${ps.position}` : '';
+      })
+      .filter(Boolean);
+    // the site's rules for it: the ones for a state or a decoration first (hover, focus, selected, ::before), then the rest
+    const mine = rules.filter((x) => {
+      try {
+        return topLevelParts(x.selector).some((p) => {
+          const s = unstate(p).trim();
+          return !!s && el.matches(s);
+        });
+      } catch {
+        return false;
+      }
+    });
+    const special = /:(hover|focus|active)|::?(before|after)|\[(aria-|selected|checked|active)|\.(?:[\w-]*[-_])?(selected|active|current|checked|on)\b/;
+    const ordered = [...mine.filter((x) => special.test(x.selector)), ...mine.filter((x) => !special.test(x.selector))];
+    let size = 0;
+    const kept = ordered.filter((x) => (size += x.text.length) < 5000);
+    const edit = edits.find((e) => !e.target.pseudo && el.getAttribute(EDIT_ATTR)?.split(' ').includes(e.id));
+    return [
+      `${compoundOf(el)} ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)}${wordsOf(el, 80) ? ` "${wordsOf(el, 80)}"` : ''}`,
+      attrs ? `  attributes: ${attrs.slice(0, 600)}` : '',
+      `  styles now: ${look}`,
+      ...pseudo.map((p) => `  ${p}`),
+      edit?.rules?.length ? `  your rules on it now: ${edit.rules.map((x) => `${x.selector} { ${Object.entries(x.css).map(([k, v]) => `${k}: ${v}`).join('; ')} }`).join(' ')}` : '',
+      edit?.keyframes?.length ? `  your animations on it: ${edit.keyframes.map((k) => k.name).join(', ')}` : '',
+      kept.length ? `  CSS rules for it, the site's and Whimsy Web's (states and decorations first):\n${kept.map((x) => `    ${x.text}`).join('\n')}${ordered.length > kept.length ? `\n    … ${ordered.length - kept.length} more` : ''}` : "  the site's rules for it cannot be read (another origin) or there are none.",
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+  const shown = els.slice(0, 6).map(one);
+  return [els.length > 6 ? `${els.length} match; the first 6:` : '', ...shown].filter(Boolean).join('\n\n');
+}
+
+/** The overlay is hidden while a screenshot is taken (until shotDone), so the picture shows only the page. */
+let shotHidden = false;
+/** Gets an element ready for a screenshot: on screen, the editor's marks hidden, the page drawn. */
+async function shotPrep(el: Element, selector: string): Promise<{ text: string; shot?: ShotArea }> {
+  const vw = document.documentElement.clientWidth;
+  const vh = innerHeight;
+  if (el === document.documentElement) {
+    // the whole window, as the user sees it (without the editor's marks)
+    if (ui) ui.host.style.visibility = 'hidden';
+    if (tryingMark) tryingMark.style.visibility = 'hidden';
+    shotHidden = true;
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 60))));
+    return { text: `Screenshot of the window the user sees (${vw}x${vh}, half size):`, shot: { x: 0, y: 0, w: vw, h: vh, dpr: devicePixelRatio || 1, fine: false } };
+  }
+  let r = el.getBoundingClientRect();
+  const visible = (b: DOMRect) => Math.max(0, Math.min(b.bottom, vh) - Math.max(b.top, 0)) * Math.max(0, Math.min(b.right, vw) - Math.max(b.left, 0));
+  if (visible(r) < r.width * r.height * 0.6) {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    r = el.getBoundingClientRect();
+  }
+  if (ui) ui.host.style.visibility = 'hidden';
+  if (tryingMark) tryingMark.style.visibility = 'hidden';
+  shotHidden = true;
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 60))));
+  r = el.getBoundingClientRect();
+  const pad = 8;
+  const x = Math.max(0, r.left - pad);
+  const y = Math.max(0, r.top - pad);
+  const w = Math.min(vw, r.right + pad) - x;
+  const h = Math.min(vh, r.bottom + pad) - y;
+  if (w < 4 || h < 4) return { text: 'It is not on screen, so it cannot be photographed.' };
+  // text or small parts are shown at full size, so they can be read; big plain areas smaller
+  const fine = !!(el.textContent ?? '').trim() || [...el.querySelectorAll('*')].slice(0, 400).some((n) => {
+    const b = n.getBoundingClientRect();
+    return b.width > 0 && b.width < 48 && b.height < 48;
+  });
+  const cut = w < r.width + 2 * pad - 1 || h < r.height + 2 * pad - 1;
+  return { text: `Screenshot of ${selector.trim() || '&'} (${compoundOf(el, false)}, ${Math.round(r.width)}x${Math.round(r.height)})${cut ? ', only the part on screen' : ''}:`, shot: { x, y, w, h, dpr: devicePixelRatio || 1, fine } };
+}
+
+/** After a screenshot: the editor's marks show again. */
+function shotDone(): void {
+  if (ui && shotHidden) ui.host.style.visibility = '';
+  if (tryingMark && shotHidden) tryingMark.style.visibility = '';
+  shotHidden = false;
+}
+
+/**
+ * While Claude works, the selection stays what it was (its follow-up look and screenshot are of the same thing):
+ * picking something else, or clearing it, waits until Claude is done.
+ */
+let held = false;
+let heldSaid = 0;
+function heldBack(): boolean {
+  if (!held) return false;
+  if (Date.now() - heldSaid > 4000) {
+    heldSaid = Date.now();
+    notify('Claude is still working on this selection. It can be changed once Claude is done.');
+  }
+  return true;
+}
+
 /** Most elements described inside the selection. */
 const INSIDE_MAX = 80;
 /** The context's size for Claude: whole lines, and a note when some did not fit. */
@@ -1154,6 +1631,7 @@ const same = (a: Sel, b: Sel) => a.el === b.el && a.pseudo === b.pseudo;
  * tree, Select parent, adding to a multiselection) drops it.
  */
 function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): void {
+  if (heldBack()) return;
   lostSel = null;
   ui?.hint(null); // the next pointer move shows what this one sits in
   // a hover faked for another element stops (one inside or around it keeps it, like a card's title)
@@ -1332,6 +1810,7 @@ function allSelected(): Sel[] {
 }
 
 function clearSelection(): void {
+  if (heldBack()) return;
   lostSel = null;
   clearFakeHover();
   showState('normal');
@@ -1823,7 +2302,7 @@ function canKeep(s: Sel, quiet = false): boolean {
 
 /** Delete: elements added by hand are removed; the site's own (and a design's) are taken out of the layout. */
 function deleteSelection(): void {
-  if (!sel) return;
+  if (!sel || heldBack()) return;
   const all = group ? [sel] : allSelected();
   const page = (x: Sel) => /^(html|body)$/i.test(x.el.tagName);
   if (all.some(page)) return;

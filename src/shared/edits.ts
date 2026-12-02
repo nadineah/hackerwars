@@ -79,6 +79,13 @@ export interface VisualEdit {
   move?: { to: EditTarget; position: MovePosition };
   /** What it does when clicked, or shows by itself (docs/spec-behaviours.md): built in, only its settings are kept. */
   behavior?: Behavior;
+  /**
+   * CSS rules Claude wrote for it and what is inside it (docs/spec-claude-box.md): `&` is the element, so they reach
+   * only it and its insides, in any state (hover, focus, the site's own selected marker) and its ::before / ::after.
+   */
+  rules?: ScopedRule[];
+  /** Animations its rules use (by these names; on the page each has the edit's id in front). */
+  keyframes?: ScopedKeyframes[];
   updatedAt: number;
   /** Who changed it last: Claude (from a chat reply); absent means the user, in the editor. */
   by?: 'claude';
@@ -107,8 +114,161 @@ export const MOVE_ATTR = 'data-ww-moved';
 export const CONTROL_SELECTOR = 'a[href],button,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="option"],[role="checkbox"],[role="switch"],summary,label,[tabindex]:not([tabindex="-1"])';
 
 type Slots = Partial<Record<Slot, Record<string, string>>>;
-const hasContent = (e: { css: Record<string, string>; text?: string; insert?: unknown; move?: unknown; behavior?: unknown } & Slots): boolean =>
-  !!e.insert || !!e.move || !!e.behavior || e.text !== undefined || Object.keys(e.css).length > 0 || SLOTS.some((k) => Object.keys(e[k] ?? {}).length > 0);
+const hasContent = (e: { css: Record<string, string>; text?: string; insert?: unknown; move?: unknown; behavior?: unknown; rules?: ScopedRule[] } & Slots): boolean =>
+  !!e.insert || !!e.move || !!e.behavior || !!e.rules?.length || e.text !== undefined || Object.keys(e.css).length > 0 || SLOTS.some((k) => Object.keys(e[k] ?? {}).length > 0);
+
+/** A CSS rule for an element and what is inside it: `&` in the selector is the element itself. */
+export interface ScopedRule {
+  selector: string;
+  css: Record<string, string>;
+}
+/** Most rules on one element. */
+export const MAX_SCOPED_RULES = 200;
+/** A stand-in for the element's marker, only to check that a selector parses. */
+const SCOPE_PROBE = `[${'data-ww-e'}~="e000000"]`;
+
+/** The selector's top-level parts (split at commas outside brackets, parentheses and strings). */
+export function topLevelParts(s: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(s.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(s.slice(start));
+  return parts.map((p) => p.trim());
+}
+
+/**
+ * A selector Claude wrote for the selection, made safe to keep: each part names the element as `&` (a part without one
+ * is inside it: `.chip` becomes `& .chip`), once, outside any :is()/:not()/:has(), and nothing after it may step out
+ * to the element's siblings (`+`, `~`). So a rule reaches only the element and what is inside it (what comes before
+ * `&` only narrows when: `.dark &`). Null when a part cannot be kept like that.
+ */
+export function scopedSelector(raw: string): string | null {
+  const s = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length > 300 || /[{};<\\]|\/\*/.test(s)) return null;
+  const out: string[] = [];
+  for (const part0 of topLevelParts(s)) {
+    if (!part0) return null;
+    const part = part0.includes('&') ? part0 : `& ${part0}`;
+    // where `&` stands, outside brackets, parentheses and strings
+    let depth = 0;
+    let quote = '';
+    let at = -1;
+    for (let i = 0; i < part.length; i++) {
+      const c = part[i];
+      if (quote) {
+        if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '(' || c === '[') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if (c === '&') {
+        if (depth !== 0 || at !== -1) return null;
+        at = i;
+      }
+      // after the element, only its insides: no sibling combinators
+      else if ((c === '+' || c === '~') && depth === 0 && at !== -1) return null;
+    }
+    if (at === -1 || depth !== 0 || quote || part.split("&").length !== 2) return null;
+    if (!isSafeSelector(part.split('&').join(SCOPE_PROBE), 400)) return null;
+    out.push(part);
+  }
+  return out.length ? out.join(', ') : null;
+}
+
+/** An animation Claude made for an element's rules: its name (kept apart from the site's), and its frames. */
+export interface ScopedKeyframes {
+  name: string;
+  /** Each step ("0%", "50%", "from, to") and its declarations. */
+  frames: { at: string; css: Record<string, string> }[];
+}
+/** Most animations on one element. */
+export const MAX_KEYFRAMES = 20;
+const KEYFRAMES_NAME = /^[a-z][a-z0-9-]{0,30}$/;
+const FRAME_AT = /^(?:from|to|\d{1,3}(?:\.\d+)?%)(?:\s*,\s*(?:from|to|\d{1,3}(?:\.\d+)?%))*$/;
+
+/**
+ * Animations from an answer or storage. Frames come as text ("0% { transform: rotate(0) } 50% { … }") or as kept
+ * steps; each step's place is checked (from, to, percentages) and its declarations like any other.
+ */
+export function cleanKeyframes(raw: unknown): ScopedKeyframes[] {
+  const out: ScopedKeyframes[] = [];
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, MAX_KEYFRAMES)) {
+    const x = r as { name?: unknown; frames?: unknown } | null;
+    const name = x && typeof x.name === 'string' ? x.name.trim().toLowerCase() : '';
+    if (!KEYFRAMES_NAME.test(name) || out.some((k) => k.name === name)) continue;
+    const steps: { at: string; css: Record<string, string> }[] = [];
+    const add = (at: string, css: unknown) => {
+      const place = at.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!FRAME_AT.test(place) || steps.length >= 20) return;
+      const clean = typeof css === 'string' ? parseDeclarations(css).css : cleanCss(css);
+      if (Object.keys(clean).length) steps.push({ at: place, css: clean });
+    };
+    if (typeof x!.frames === 'string') {
+      for (const m of x!.frames.slice(0, 8000).matchAll(/([a-z0-9.%,\s]+)\{([^{}]*)\}/gi)) add(m[1], m[2]);
+    } else if (Array.isArray(x!.frames)) {
+      for (const f of x!.frames.slice(0, 20)) if (f && typeof f === 'object' && typeof (f as { at?: unknown }).at === 'string') add((f as { at: string }).at, (f as { css?: unknown }).css);
+    }
+    if (steps.length) out.push({ name, frames: steps });
+  }
+  return out;
+}
+
+/**
+ * A rule for a state also shows while Edit Mode (or Claude, testing it) shows that state: the page marks what it
+ * points at or focuses (data-ww-hover on it and around it, data-ww-focus), because a script cannot make :hover real.
+ */
+function withStateMarks(selector: string): string[] {
+  const out = [selector];
+  if (/:hover\b/.test(selector)) out.push(selector.replace(/:hover\b/g, '[data-ww-hover]'));
+  if (/:focus(-visible|-within)?\b/.test(selector)) out.push(selector.replace(/:focus-within\b/g, '[data-ww-focus-within]').replace(/:focus(?:-visible)?\b/g, '[data-ww-focus]'));
+  return out;
+}
+
+/** An animation's name on the page: the edit's id in front, so it never meets (or replaces) one of the site's. */
+export const keyframesName = (editId: string, name: string): string => `ww-${editId}-${name}`;
+
+/** Declarations naming the element's own animations (animation, animation-name) use their names on the page. */
+function withAnimationNames(css: Record<string, string>, e: VisualEdit): Record<string, string> {
+  if (!e.keyframes?.length || !('animation' in css || 'animation-name' in css)) return css;
+  const names = new Set(e.keyframes.map((k) => k.name));
+  const swap = (v: string) => v.replace(/[a-z][a-z0-9-]*/g, (w) => (names.has(w) ? keyframesName(e.id, w) : w));
+  return { ...css, ...('animation' in css ? { animation: swap(css.animation) } : {}), ...('animation-name' in css ? { 'animation-name': swap(css['animation-name']) } : {}) };
+}
+
+/** The edits' animations, only for people who have not asked their system for less motion. */
+function keyframesCss(edits: VisualEdit[]): string {
+  const blocks = edits.flatMap((e) =>
+    (e.keyframes ?? []).map((k) => `@keyframes ${keyframesName(e.id, k.name)}{${k.frames.map((f) => `${f.at}{${Object.entries(f.css).map(([p, v]) => `${p}:${v}`).join(';')}}`).join('')}}`),
+  );
+  return blocks.length ? `@media (prefers-reduced-motion: no-preference){${blocks.join('\n')}}` : '';
+}
+
+/** Rules from storage or an answer, kept only when they stay inside the element (above) and have declarations. */
+export function cleanScopedRules(raw: unknown): ScopedRule[] {
+  const out: ScopedRule[] = [];
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, MAX_SCOPED_RULES)) {
+    const x = r as Partial<ScopedRule> | null;
+    const selector = x && typeof x.selector === 'string' ? scopedSelector(x.selector) : null;
+    if (!selector) continue;
+    const css = cleanCss(x!.css);
+    if (Object.keys(css).length) out.push({ selector, css });
+  }
+  return out;
+}
+
 
 export type InsertKind = 'text' | 'heading' | 'button' | 'image' | 'divider' | 'box';
 export type InsertPosition = 'before' | 'after' | 'inside';
@@ -300,7 +460,9 @@ export function validateEdits(raw: unknown): VisualEdit[] {
     const move = mv && to && !to.all && !to.pseudo && to.selectors.length > 0 && MOVE_POSITIONS.includes(mv.position) && !ins && !target.all && !target.pseudo ? { to, position: mv.position } : undefined;
     // a behaviour on one element (never a decoration or "all like this"), checked like everything else
     const behavior = e.behavior && !target.pseudo && !target.all ? cleanBehavior(e.behavior, !!ins, cleanTarget) ?? undefined : undefined;
-    if (!hasContent({ css, text, insert: ins, move, behavior, ...slots })) continue;
+    const rules = !target.pseudo ? cleanScopedRules(e.rules) : [];
+    const keyframes = !target.pseudo ? cleanKeyframes(e.keyframes) : [];
+    if (!hasContent({ css, text, insert: ins, move, behavior, rules, ...slots })) continue;
     seen.add(e.id);
     out.push({
       id: e.id,
@@ -313,6 +475,8 @@ export function validateEdits(raw: unknown): VisualEdit[] {
       ...slots,
       ...(move ? { move } : {}),
       ...(behavior ? { behavior } : {}),
+      ...(rules.length ? { rules } : {}),
+      ...(keyframes.length ? { keyframes } : {}),
       updatedAt: Number.isFinite(e.updatedAt) ? Number(e.updatedAt) : Date.now(),
       ...(e.by === 'claude' ? { by: 'claude' as const } : {}),
       ...(e.colourBy === 'claude' ? { colourBy: 'claude' as const } : {}),
@@ -355,7 +519,8 @@ export function wordSettings(e: Pick<VisualEdit, 'css' | 'hover' | 'focus'>): st
 export function compileEdits(edits: VisualEdit[]): string {
   const { rules, fonts } = editRules(edits);
   const imports = [...fonts].map((f) => `@import url("${fontImportUrl(f)}");`);
-  return [...imports, ...rules.map((r) => `${r.selector}{${r.decls.map(([p, v]) => `${p}:${v} !important`).join(';')}}`)].join('\n');
+  const animations = keyframesCss(edits);
+  return [...imports, ...rules.map((r) => `${r.selector}{${r.decls.map(([p, v]) => `${p}:${v} !important`).join(';')}}`), ...(animations ? [animations] : [])].join('\n');
 }
 
 /** One rule of the edits' stylesheet: its selector list and its declarations (all `!important`). */
@@ -411,6 +576,8 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
       if (fill) rule([`${shapes}:not([fill="none"])`], { fill });
       if (stroke) rule([`${shapes}:not([stroke="none"])`], { stroke });
     }
+    // Claude's rules: `&` is the element (checked when they were made: they reach only it and what is inside it)
+    if (!p) for (const r of e.rules ?? []) rule(withStateMarks(r.selector.split('&').join(m)), withAnimationNames(r.css, e));
     rule([`${m}::placeholder`], e.placeholder);
     rule([`${m}::marker`, `${m} > li::marker`], e.marker);
   }
@@ -523,7 +690,7 @@ export function upsertEdit(
   edits: VisualEdit[],
   base: EditBase,
   patch: Record<string, string | null>,
-  opts: { text?: string | null; all?: string | null; slot?: Slot; move?: VisualEdit['move'] | null; behavior?: Behavior | null; by?: VisualEdit['by'] } = {},
+  opts: { text?: string | null; all?: string | null; slot?: Slot; move?: VisualEdit['move'] | null; behavior?: Behavior | null; rules?: ScopedRule[] | null; keyframes?: ScopedKeyframes[] | null; by?: VisualEdit['by'] } = {},
 ): { edits: VisualEdit[]; editId: string | undefined } {
   const old = base.editId ? edits.find((e) => e.id === base.editId) : undefined;
   const slots: Slots = {};
@@ -549,6 +716,14 @@ export function upsertEdit(
   let behavior = old?.behavior;
   if (opts.behavior === null) behavior = undefined;
   else if (opts.behavior) behavior = opts.behavior;
+  let rules = old?.rules;
+  if (opts.rules === null) rules = undefined;
+  else if (opts.rules) rules = cleanScopedRules(opts.rules);
+  if (!rules?.length) rules = undefined;
+  let keyframes = old?.keyframes;
+  if (opts.keyframes === null) keyframes = undefined;
+  else if (opts.keyframes) keyframes = cleanKeyframes(opts.keyframes);
+  if (!keyframes?.length) keyframes = undefined;
   let text = old?.text;
   if (opts.text === null) text = undefined;
   else if (typeof opts.text === 'string') text = opts.text.slice(0, 500);
@@ -564,11 +739,15 @@ export function upsertEdit(
     move = undefined;
     behavior = undefined;
   }
+  if (target.pseudo) {
+    rules = undefined;
+    keyframes = undefined;
+  }
   // who set its text colour: whoever changes it now, else whoever did before
   const colourBy = !opts.slot && COLOUR_PROPS.some((p) => p in patch) ? opts.by : old?.colourBy;
   const others = edits.filter((e) => e.id !== old?.id);
-  if (!hasContent({ css: ownCss, text, insert: old?.insert, move, behavior, ...slots })) return { edits: others, editId: undefined };
+  if (!hasContent({ css: ownCss, text, insert: old?.insert, move, behavior, rules, ...slots })) return { edits: others, editId: undefined };
   const id = old?.id ?? newEditId();
-  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), ...(behavior ? { behavior } : {}), updatedAt: Date.now(), ...(opts.by ? { by: opts.by } : {}), ...(colourBy ? { colourBy } : {}) };
+  const next: VisualEdit = { id, target, label: old?.label ?? base.label.slice(0, 80), origin: base.origin, css: ownCss, ...(text !== undefined ? { text } : {}), ...(old?.insert ? { insert: old.insert } : {}), ...slots, ...(move ? { move } : {}), ...(behavior ? { behavior } : {}), ...(rules ? { rules } : {}), ...(keyframes ? { keyframes } : {}), updatedAt: Date.now(), ...(opts.by ? { by: opts.by } : {}), ...(colourBy ? { colourBy } : {}) };
   return { edits: old ? edits.map((e) => (e.id === id ? next : e)) : [...edits, next], editId: id };
 }

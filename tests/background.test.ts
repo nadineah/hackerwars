@@ -93,6 +93,15 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   await send({ type: 'ww:mutate', host: 'b.com', action: 'delete', id: g2.design.id });
   (deferred as any)?.resolve(); const g3 = await pending;
   ok('deleted design is NOT resurrected', !g3.ok && /deleted/i.test(g3.error) && !sites().some((d) => d.id === g2.design.id), g3);
+  ok('deleting a design deletes its chat too', !convos().some((c) => c.id === convoId), convos().map((c) => c.designId));
+  // an all-sites copy that is only stopped hands its chat to the design it came from (when that one has none)
+  mem['convo:heir1'] = { id: 'heir1', host: 'b.com', title: 'x', createdAt: 1, updatedAt: 1, designId: 'gcopy', messages: [] };
+  mem['convo:heir2'] = { id: 'heir2', host: 'b.com', title: 'y', createdAt: 1, updatedAt: 1, designId: 'gcopy2', messages: [] };
+  mem['convo:taken'] = { id: 'taken', host: 'b.com', title: 'z', createdAt: 1, updatedAt: 1, designId: 'orig2', messages: [] };
+  await send({ type: 'ww:mutate', host: '*', action: 'delete', id: 'gcopy', chatTo: 'orig1' });
+  await send({ type: 'ww:mutate', host: '*', action: 'delete', id: 'gcopy2', chatTo: 'orig2' });
+  ok('…its chat moves to the original; one that has a chat already keeps only its own', convos().find((c) => c.id === 'heir1')?.designId === 'orig1' && !convos().some((c) => c.id === 'heir2') && convos().some((c) => c.id === 'taken'), convos().map((c) => c.id + ':' + c.designId));
+  for (const k of ['convo:heir1', 'convo:taken']) delete mem[k];
 
   // 5. delete the conversation while generating
   deferred = null; (globalThis as any).__hold = false;
@@ -118,7 +127,7 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   const g8a = await send({ type: 'ww:generate', tabId: 1, prompt: 'mk', scope: 'site', requestId: 'r8a' });
   await send({ type: 'ww:mutate', host: 'b.com', action: 'delete', id: g8a.design.id });
   const g8b = await send({ type: 'ww:generate', tabId: 1, prompt: 'continue', conversationId: g8a.conversation.id, requestId: 'r8b' });
-  ok('turn on a conversation whose design was deleted earlier is refused', !g8b.ok && /deleted/i.test(g8b.error) && !sites().some((d) => d.host === 'b.com' && d.id !== undefined && d.name === 'N' && d.id !== g8a.design.id && d.enabled && false), g8b);
+  ok('turn on a conversation whose design (and so the chat) was deleted earlier is refused', !g8b.ok && /deleted|no longer exists/i.test(g8b.error) && !sites().some((d) => d.host === 'b.com' && d.id !== undefined && d.name === 'N' && d.id !== g8a.design.id && d.enabled && false), g8b);
   ok('...and no replacement design was created', !sites().some((d) => d.prompt === 'continue'), sites());
 
   // 9. atomic save: a failing write leaves neither the design nor the conversation half-saved

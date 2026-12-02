@@ -795,21 +795,6 @@ textarea { scrollbar-gutter: auto; }
 /* Back and Forward sit a little closer together */
 .toolbar .ghost.icon-only + .ghost.icon-only { margin-left: -4px; }
 
-/* Library folders (collapsed by default) and selecting several designs */
-.select-btn { flex: none; border: 1px solid var(--line); background: var(--surface); }
-.select-btn[aria-pressed="true"] { border-color: var(--plum); }
-.select-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-size: 13.5px; }
-.select-bar > span { font-weight: 600; margin-right: auto; }
-.select-bar .ghost { border: 1px solid var(--line); background: var(--surface); }
-.drow .pick { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--plum); cursor: pointer; }
-.drow.picked { background: var(--accent-soft); }
-.folder { margin: 6px 0 10px; }
-.folder > summary { cursor: pointer; list-style: none; }
-.folder > summary::-webkit-details-marker { display: none; }
-.folder-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: var(--muted); transition: transform .15s; }
-.folder[open] .folder-icon { transform: rotate(90deg); }
-.folder > .group { margin-left: 10px; }
-
 /* Edit Mode: add an element, delete */
 .ed-add { display: flex; flex-wrap: wrap; gap: 6px; }
 .ed-add .ghost { border: 1px solid var(--line); background: var(--surface); }
@@ -984,6 +969,13 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .ed-card-body .ed-options .ed-ask { border-top: 1px solid var(--line); padding-top: 12px; }
 /* the Claude box: the conversation's counter, and Paint pictures with its note */
 .ed-session { margin: 0 0 6px; display: flex; align-items: baseline; gap: 4px; }
+/* the conversation: the chat's own bubbles, newest at the bottom (the thread scrolls inside the card) */
+.thread.ed-thread { min-height: 0; max-height: 380px; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 8px; padding: 12px; }
+.ed-thread .bubble { font-size: 14px; overflow-wrap: anywhere; }
+.ed-thread .bubble .ed-limits { margin-top: 6px; }
+.ed-chat-about { font-size: 11.5px; opacity: .75; margin-bottom: 2px; }
+.ed-chat-spent { font-size: 11.5px; font-style: normal; }
+.composer.ed-composer { position: static; background: transparent; padding: 0; }
 .ed-paint { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .ed-paint .hint { margin-left: auto; }
 

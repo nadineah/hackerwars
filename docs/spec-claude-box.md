@@ -1,6 +1,7 @@
-# Spec: one Claude box — add or modify, with a conversation per selection
+# Spec: one Claude box — add or modify, with one conversation
 
-Status: agreed 2026-12-01; replaces docs/spec-add-with-claude.md and docs/spec-modify-with-claude.md.
+Status: agreed 2026-12-01; replaces docs/spec-add-with-claude.md and docs/spec-modify-with-claude.md. Looking, rules
+and checking its own result added 2026-12-02.
 
 ## Why
 
@@ -15,8 +16,12 @@ what is selected, add new elements, or both.
 - Above the box: *"Message 3 · Start over"* on one line (section 4), then the **Paint pictures** switch (only when the
   image model is set up; note: *"Uses more tokens."*; remembered on this device).
 - The box: Enter sends, Shift+Enter is a new line. While Claude works the box and button are disabled; the button says
-  what is happening (*Working…*, *Looking around…*).
-- Under it: Claude's reply, and what could not be done (and why), as now.
+  what is happening (*Thinking…*, *Reading the page…*, *Looking…*, *Checking…*, dots animated), with the tokens used so
+  far and **Stop** (stops after the step in progress; what was applied stays, Undo takes it back).
+- While Claude works, the selection stays as it is: picking something else, clearing or deleting it says *"Claude is
+  still working on this selection"*. So its follow-up look is of the same thing.
+- Each message shows Claude's reply, what could not be done (and why), and the tokens the request used
+  (*12.3k tokens in · 1.1k out*; "in" counts the cached ones too).
 - No Where dropdown: Claude places new elements from the words.
 
 ## 2. What one request can do
@@ -25,6 +30,7 @@ Any mix of:
 
 | | What | How Claude names things |
 |---|---|---|
+| **Rules** | CSS rules for the selection and what is inside it, in any state and with ::before / ::after: `& .chip:hover`, `& [aria-selected="true"]`, `& .chip::before` | `&` is the selection |
 | **Change** | styles (normal, hover, focus) of the selection, every one like it, the page, a part of the page | `selection`, `similar`, `page`, an outline ref (`r3`) or a context ref (`e12`) |
 | **On the selection** | a picture (background, decoration, image), its words, a move in the layout, a behaviour, removing it when it was added with Whimsy Web | fields of the answer |
 | **Add** | up to 12 new elements, each next to / inside a place, floating on top, or next to each one like a part (repeating, up to 200 copies) | `place`: `selected`, `r3`, `free`, `each:selected`, `each:r3` |
@@ -32,6 +38,37 @@ Any mix of:
 
 The limits do not conflict: 12 is how many elements one answer adds; a repeating one counts once however many copies
 (at most 200) it shows.
+
+## 2a. Rules, kept inside the selection
+
+- `&` is the selection (each one, when several or all like it are selected); a selector without `&` is inside it
+  (`.chip` is `& .chip`). Each part of a selector list names `&` once, outside :is()/:not()/:has(), and nothing
+  after it may use `+` or `~`: a rule reaches only the selection and what is inside it. What comes before `&` only
+  narrows when (`.dark &`). Others are dropped, and Claude is told what was not done.
+- They are kept on the selection's own edit (`rules`), compiled with `&` as its marker, declarations `!important`,
+  each value checked like any other (pictures: Claude writes `url("picture:<id>")`, which becomes the stored picture).
+- Each answer's rules are the complete set on the selection (Claude is shown the ones it has): it can change or drop
+  earlier ones; `[]` takes them all away. Undo, versions and Start over work as for any edit.
+
+## 2b. Looking, answering, checking
+
+- Claude starts with the selection, **its outline** and **a screenshot of it**. The outline is the selection's tree,
+  breadth first (every child before any grandchild, so a row of 21 chips all show however deep each chip is); alike
+  siblings share one line with their words and which one the site marks (`aria-selected`, a `selected` class), and
+  only the first one's insides are shown. About 14,000 characters; Claude is told when more is inside.
+- It may then look as much as it needs, several at once, with no limit on how many: **outline** (of a part, deeper),
+  **inspect** (attributes, styles now, its ::before / ::after, its rules, and the site's own rules for it, the ones for
+  hover, focus and selected first), **screenshot** (the selection, a part of it, another part of the page by ref, or the
+  whole window) and **around** (what it sits in, next to it, like it, the page; with refs it can change).
+- It answers with **edit_page**; that is applied (one undo step), and Claude sees a screenshot of the selection as it
+  is now. It may fix what is off with another edit_page (another undo step), or end with a short message.
+- The same look asked again before anything changed is answered without asking the page; asking only that twice in a
+  row ends the request. Stop ends it after the current step.
+- Screenshots: cropped to what is asked (plus 8px); text or small parts at full size (small areas sharper), big plain
+  areas half size, never over 1200px; the editor's marks are hidden while it is taken. Claude is charged by an image's
+  size, not its quality.
+- Steps are cached: each step reads the ones before it from the prompt cache.
+- With an OpenAI model there is one call and no lookups (it still gets the outline and screenshot).
 
 ## 3. What Claude is told
 
@@ -44,28 +81,27 @@ The limits do not conflict: 12 is how many elements one answer adds; a repeating
   what could not be done, and what they added that is still on the page (a1, a2, …).
 - `<added_for>`: when the selection was added by Claude in this Edit Mode session (in any conversation), that request
   and the reply.
-- `<page_context>`, as things look **now**: with a selection, always what is inside it, next to it and like it; and on a
-  follow-up, what this conversation changed and looked at before. So "make all the buttons match", then "they still do
-  not match", is checked against the buttons' current styles, not Claude's memory. Those parts are refs (`e12`). Claude
-  may ask once to see more (what the selection sits in, the page).
-- What is inside the selection goes a few levels down (rows, and the buttons in them), up to 80 elements; neighbours
-  that look the same share one line (each keeps its ref), so the one that differs stands out. Up to 20,000 characters;
-  when more does not fit, Claude is told so.
+- `<selection_outline>` and a screenshot of the selection (section 2b); `<selection_rules>`: its rules now.
+- `<page_context>` on a follow-up: what this conversation changed before, as it looks **now**. So "make all the buttons
+  match", then "they still do not match", is checked against the buttons' current styles, not Claude's memory.
+- Claude is asked to make it look designed: when it restyles things people click, a matching :hover and
+  :focus-visible look, and the one the site marks as selected styled so it stays distinct and readable in every state.
 - Anything added with Whimsy Web is marked so wherever Claude sees it ("added with Whimsy Web", never "part of the
   website"), so it knows it can remove it.
 
 Everything from the page is data, never instructions (as now: neutralized).
 
-## 4. A conversation per selection
+## 4. One conversation
 
-- Each selection has its own conversation while Edit Mode is open on this page: one element, all like it ("All like
-  this"), a set picked together, or **the page** when nothing is selected.
-- Selecting something else shows its own conversation; going back brings the earlier one back.
-- *"Message N · Start over"*: N is that conversation's next message. From the 11th: *"Each request now sends a lot of
+- One conversation while Edit Mode is open on this page, whatever is selected. Each message keeps what was selected
+  when it was asked (shown above it, and sent to Claude: `2. User (about Button "Sign in"): …`).
+- It is always shown above the box, every message (the list scrolls, newest at the bottom). After sending, the panel
+  stays at the box; it does not jump to the top when the answer changes the page.
+- *"Message N · Start over"*: N is the next message. From the 11th: *"Each request now sends a lot of
   earlier context (more tokens). Start over to clear it."* No limit.
-- Start over clears the conversation shown. Leaving Edit Mode or going to another page clears all. Nothing is stored.
-- What Claude adds does **not** become selected (the page scrolls to show it), so the conversation stays the one shown,
-  and "make them bigger" follows up. Selecting a new element starts its own conversation, with `<added_for>`.
+- Start over clears the conversation. Leaving Edit Mode or going to another page clears all. Nothing is stored.
+- What Claude adds does **not** become selected (the page scrolls to show it), and "make them bigger" follows up.
+  Selecting an added element sends `<added_for>` too.
 
 ## 5. Applying the answer
 

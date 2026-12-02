@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
-import { SLOTS, newEditId, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type EditTarget, type Slot, type VisualEdit, type InsertKind, type InsertPosition, type MovePosition } from '../shared/edits';
+import { SLOTS, cleanKeyframes, newEditId, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type EditTarget, type Slot, type VisualEdit, type InsertKind, type InsertPosition, type MovePosition } from '../shared/edits';
 import type { EditState, ElementView, FromPage, MoveMode, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import { ICON_GROUPS, ICON_SET, canFill, iconInMask, iconMatches, iconUrl } from '../shared/iconSet';
 import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
@@ -11,9 +11,9 @@ import { GRADIENT_DIRECTIONS, currentGradient, gradientCss, gradientPatch, parse
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost, getSettings } from '../shared/storage';
-import { LONG_SESSION, acts, addedFor, followUpLook, conversationKey, conversationText, decorationCss, decorationPseudo, planItems, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
+import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
-import type { AiContextKind, ClaudeResponse, Conversation, Design, MutateMessage } from '../shared/types';
+import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, MutateMessage, PaintResponse } from '../shared/types';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
 import { ChevronIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
 
@@ -141,9 +141,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const targetRef = useRef<Target | null>(null);
   const [edits, setEdits] = useState<VisualEdit[]>([]);
   const editsRef = useRef<VisualEdit[]>([]);
-  // the Claude box's conversations (one per selection, and the page's), kept while Edit Mode is open on this page
-  const [claudeTurns, setClaudeTurns] = useState<Record<string, ClaudeTurn[]>>({});
-  useEffect(() => setClaudeTurns({}), [host, path]);
+  // the Claude box's conversation (one, whatever is selected), kept while Edit Mode is open on this page
+  const [claudeTurns, setClaudeTurns] = useState<ClaudeTurn[]>([]);
+  useEffect(() => setClaudeTurns([]), [host, path]);
   /** Paint pictures (the Claude box's switch). */
   const painting = usePaintPictures();
   const [past, setPast] = useState<Entry[]>([]);
@@ -595,6 +595,10 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             aiWaitRef.current?.({ text: m.text, refs: m.refs });
             aiWaitRef.current = null;
             return;
+          case 'lookup':
+            lookWaits.current.get(m.req)?.({ text: m.text, refs: m.refs, shot: m.shot });
+            lookWaits.current.delete(m.req);
+            return;
           case 'hoverOnly':
             setHoverOnly(m.on);
             return;
@@ -750,6 +754,34 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       }, 3000);
     });
 
+  /** The Claude box: what Claude asks to see (the page answers each by its number), screenshots, holding the selection. */
+  const lookWaits = useRef(new Map<number, (r: Awaited<ReturnType<PageLook['lookup']>>) => void>());
+  const lookNo = useRef(0);
+  const pageLook: PageLook = {
+    lookup: (name, input) =>
+      new Promise((resolve) => {
+        const req = ++lookNo.current;
+        lookWaits.current.set(req, resolve);
+        send({ t: 'lookup', req, name, input });
+        window.setTimeout(() => {
+          if (!lookWaits.current.has(req)) return;
+          lookWaits.current.delete(req);
+          resolve({ text: 'The page did not answer in time.' });
+        }, 8000);
+      }),
+    shoot: async (input) => {
+      const r = await pageLook.lookup('screenshot', input);
+      if (!r.shot) return { text: r.text };
+      try {
+        const cap = await ask<CaptureResponse>({ type: 'ww:capture', tabId, crop: r.shot });
+        return cap?.ok ? { text: r.text, image: cap.data } : { text: `${r.text} (it could not be taken: ${cap?.error ?? 'no answer'})` };
+      } finally {
+        send({ t: 'shotDone' });
+      }
+    },
+    hold: (on) => send({ t: 'hold', on }),
+  };
+
   /** The Claude box: more of the page around the selection (from the page), and what each ref in it changes. */
   const aiWaitRef = useRef<((c: AiContext) => void) | null>(null);
   const askContext = (want: AiContextKind[], ids: string[] = []): Promise<AiContext> =>
@@ -772,7 +804,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const aiEdits = (plan: ClaudePlan, refs: Record<string, EditBase>, tokens: Record<string, string>): { next: VisualEdit[]; refused: string[] } => {
     let next = editsRef.current;
     const bases: Record<string, EditBase> = { ...refs };
-    let selBases = targets.map((b) => ({ ...b }));
+    // each selected element's own edit as it is now (an earlier answer of the same request may have made it)
+    const same = (x: EditTarget, y: EditTarget) => JSON.stringify(x) === JSON.stringify(y);
+    let selBases: EditBase[] = targets.map((b) => ({ ...b, editId: b.editId && next.some((e) => e.id === b.editId) ? b.editId : next.find((e) => !e.insert && same(e.target, b.target))?.id }));
     for (const c of plan.changes) {
       const slot = c.state === 'normal' ? undefined : (c.state as Slot);
       if (c.target === 'selection') {
@@ -803,6 +837,12 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     }
     const refused: string[] = [];
     const s = plan.selection;
+    // rules and animations, for the selection or any other target (the page, all like it, a ref)
+    if (plan.rules || plan.keyframes) {
+      const r = withRules(next, plan, tokens, selBases, bases, !!info?.pseudo, refused);
+      next = r.next;
+      selBases = r.selBases;
+    }
     if (!info) return { next, refused };
     /** A change to every selected element's own edit. */
     const onSelection = (patch: Record<string, string | null>, opts: Parameters<typeof upsertEdit>[3] = {}) => {
@@ -1346,7 +1386,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       )}
       {ready && (
         <Card id="claude" title="Add or modify with Claude" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
-          <ClaudeBox info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} />
+          <ClaudeBox info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
         </Card>
       )}
     </div>
@@ -2783,6 +2823,13 @@ function canPlaceNext(info: SelectionInfo | null): boolean {
   return info.multi ? !!info.multi.group : info.caps.add;
 }
 
+/** What a message was about, kept with it ("Button "Sign in"", "all 21 like "Tab"", "the page"). */
+function aboutOf(info: SelectionInfo | null): string {
+  if (!info) return 'the page';
+  if (info.multi?.group) return `all ${info.multi.count} like "${info.label}"`;
+  return info.multi ? `${info.multi.count} picked together` : info.label;
+}
+
 /** What the Claude box's card says it is about. */
 function claudeHint(info: SelectionInfo | null): string {
   if (!info) return 'this page';
@@ -2791,55 +2838,145 @@ function claudeHint(info: SelectionInfo | null): string {
 }
 
 /**
- * The Claude box (docs/spec-claude-box.md): one request changes what is selected, adds new elements, or both; Claude
- * decides from the words. Each selection (or the page, when nothing is selected) has its own conversation while Edit
- * Mode is open on this page (the editor keeps them all); each request sends that conversation along. Nothing is stored.
+ * Claude's rules and animations, merged into each target's own edit: a rule replaces the one with the same selector
+ * (no declarations: it goes), an animation the one with the same name (no frames: it goes). Targets: the selection
+ * (each selected element), the page, every one like it, a ref. Returns the edits and the selection's bases (their ids
+ * learned as they go).
  */
-function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, getOutline, getEdits, onPlan }: {
+function withRules(list: VisualEdit[], plan: ClaudePlan, tokens: Record<string, string>, selBases: EditBase[], bases: Record<string, EditBase>, pseudo: boolean, refused: string[]): { next: VisualEdit[]; selBases: EditBase[] } {
+  let next = list;
+  const targets = [...new Set([...(plan.rules ?? []).map((r) => r.target), ...(plan.keyframes ?? []).map((k) => k.target)])];
+  const merge = (b: EditBase, target: string): EditBase => {
+    const old = b.editId ? next.find((e) => e.id === b.editId) : undefined;
+    let rules = [...(old?.rules ?? [])];
+    for (const r of planRules((plan.rules ?? []).filter((x) => x.target === target), tokens)) {
+      rules = rules.filter((x) => x.selector !== r.selector);
+      if (!r.drop) rules.push({ selector: r.selector, css: r.css });
+    }
+    let frames = [...(old?.keyframes ?? [])];
+    for (const k of (plan.keyframes ?? []).filter((x) => x.target === target)) {
+      frames = frames.filter((x) => x.name !== k.name);
+      const made = k.frames.trim() ? cleanKeyframes([{ name: k.name, frames: k.frames }]) : [];
+      if (made.length) frames.push(made[0]);
+      else if (k.frames.trim()) refused.push(`The animation "${k.name}" could not be used.`);
+    }
+    const u = upsertEdit(next, b, {}, { rules: rules.length ? rules : null, keyframes: frames.length ? frames : null, by: 'claude' });
+    next = u.edits;
+    return { ...b, editId: u.editId };
+  };
+  let sel = selBases;
+  for (const t of targets) {
+    if (t === 'selection') {
+      if (pseudo) refused.push('A decoration cannot have rules of its own: select the element that draws it.');
+      else sel = sel.map((b) => merge(b, t));
+    } else if (bases[t]) bases[t] = merge(bases[t], t);
+    else refused.push(`${t} is not on the page now, so its rules were not added.`);
+  }
+  return { next, selBases: sel };
+}
+
+/** What the page answers for the Claude box: lookups, screenshots, and holding the selection while Claude works. */
+export interface PageLook {
+  lookup: (name: string, input: Record<string, unknown>) => Promise<{ text: string; refs?: Record<string, EditBase>; shot?: ShotArea }>;
+  /** A screenshot of what the page got ready (the editor's marks hidden meanwhile): base64 JPEG, or why not. */
+  shoot: (input: Record<string, unknown>) => Promise<{ text: string; image?: string }>;
+  hold: (on: boolean) => void;
+}
+type ShotArea = { x: number; y: number; w: number; h: number; dpr: number; fine: boolean };
+
+/** "12.3k" for a token count. */
+const kTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
+
+/**
+ * The Claude box (docs/spec-claude-box.md): one request changes what is selected, adds new elements, or both; Claude
+ * decides from the words. Claude looks at the page as much as it needs (lookups and screenshots the page answers),
+ * answers, sees the result and may fix it; the selection stays as it is meanwhile. One conversation while Edit Mode is
+ * open on this page, whatever is selected (each message keeps what it was about and the tokens it used); it is always
+ * shown, and each request sends it along. Nothing is stored.
+ */
+function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, getOutline, getEdits, onPlan, look }: {
   info: SelectionInfo | null;
   host: string;
   /** The page Edit Mode is on: an answer for another page (or after Edit Mode closed) is not applied. */
   page: string;
-  /** Every conversation, by conversationKey. */
-  turns: Record<string, ClaudeTurn[]>;
-  setTurns: React.Dispatch<React.SetStateAction<Record<string, ClaudeTurn[]>>>;
+  /** The conversation on this page. */
+  turns: ClaudeTurn[];
+  setTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>;
   painting: ReturnType<typeof usePaintPictures>;
   askContext: (want: AiContextKind[], ids?: string[]) => Promise<AiContext>;
   getOutline: () => Promise<PageOutline | null>;
   getEdits: () => VisualEdit[];
-  /** Applies the answer (to the selection as it was when asked); returns what could not be done, was added, was changed. */
+  /** Applies an answer to the selection; returns what could not be done, was added, was changed. */
   onPlan: (plan: ClaudePlan, ctx: { refs: Record<string, EditBase>; places: Record<string, string>; names: Record<string, string>; tokens: Record<string, string>; label: string }) => ClaudeDone;
+  look: PageLook;
 }) {
-  const key = conversationKey(info);
-  const mine = turns[key] ?? [];
-  const last = mine[mine.length - 1];
+  const mine = turns;
   const [text, setText] = useState('');
+  const box = useRef<HTMLElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState('');
+  /** Tokens the request in progress used so far. */
+  const [spent, setSpent] = useState(0);
+  /** What Claude is doing right now, in its own few words (shown in its bubble while it works), and the request. */
+  const [doing, setDoing] = useState('');
+  const [asking, setAsking] = useState<{ request: string; about: string } | null>(null);
+  const stopRef = useRef(false);
   const pageRef = useRef(page);
   pageRef.current = page;
+  // an answer after the first is applied with what the panel knows then (the edits the first one made)
+  const planRef = useRef(onPlan);
+  planRef.current = onPlan;
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     return () => void (alive.current = false);
   }, []);
-  /** A request that failed (not kept in the conversation): shown with the conversation it was for. */
-  const [error, setError] = useState<{ key: string; text: string } | null>(null);
+  /** A request that failed (not kept in the conversation). */
+  const [error, setError] = useState('');
+  // a new message, an answer or an error: the newest message shows, and the panel stays at the box (applying an answer
+  // can change what is above it, so the page would otherwise jump)
+  const sent = useRef(false);
+  useLayoutEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    if (!sent.current || !box.current) return;
+    const el = box.current;
+    const keep = () => el.scrollIntoView({ block: 'end' });
+    keep();
+    const f = requestAnimationFrame(() => requestAnimationFrame(keep)); // once the page's answer has changed the panel
+    return () => cancelAnimationFrame(f);
+  }, [mine.length, error, busy, doing, asking]);
+  /** The selection's own rules now, for Claude (it answers with the complete set). */
+  const rulesNow = (): string => {
+    const own = getEdits().find((e) => e.id === info?.editId);
+    const rules = (own?.rules ?? []).map((r) => `${r.selector} { ${Object.entries(r.css).map(([k, v]) => `${k}: ${v}`).join('; ')} }`);
+    const frames = (own?.keyframes ?? []).map((k) => `@keyframes ${k.name} { ${k.frames.map((f) => `${f.at} { ${Object.entries(f.css).map(([p, v]) => `${p}: ${v}`).join('; ')} }`).join(' ')} }`);
+    return [...rules, ...frames].join('\n');
+  };
   const go = async () => {
     const prompt = text.trim();
     if (!prompt || busy) return;
-    setBusy('Working…');
-    setError(null);
+    setBusy('Looking');
+    setDoing('Looking at the selection');
+    setSpent(0);
+    setError('');
+    setText('');
+    setAsking({ request: prompt, about: aboutOf(info) });
+    sent.current = true;
+    stopRef.current = false;
     const askedOn = page;
+    const about = aboutOf(info);
+    if (info) look.hold(true);
     try {
-      // the page's parts (to place new elements and name parts to change), and, with a selection, what is around it
-      // a follow-up also shows what this conversation changed and looked at, as it is now ("they still do not match")
-      // with a selection Claude always sees what is inside it, next to it and like it, as they look now
+      // the page's parts (to place new elements and name parts to change); the selection's outline and a picture of
+      // it; and what this conversation changed before, as it looks now ("they still do not match")
       const earlier = followUpLook(mine);
-      const kinds: AiContextKind[] = info ? [...new Set<AiContextKind>(['children', 'siblings', 'similar', ...earlier.kinds])] : earlier.kinds;
-      const [outline, around] = await Promise.all([getOutline(), info || earlier.ids.length ? askContext(kinds, earlier.ids) : Promise.resolve({ text: '', refs: {} } as AiContext)]);
-      let refs: Record<string, EditBase> = { ...(outline?.bases ?? {}), ...around.refs };
-      let looked = kinds;
-      const conversation = mine.length ? conversationText(mine, getEdits()) : null;
+      const outline = await getOutline();
+      const around = earlier.ids.length ? await askContext([], earlier.ids) : ({ text: '', refs: {} } as AiContext);
+      const selOutline = info ? await look.lookup('outline', {}) : null;
+      const first = info ? await look.shoot({}) : null;
+      let refs: Record<string, EditBase> = { ...(outline?.bases ?? {}), ...around.refs, ...(selOutline?.refs ?? {}) };
+      const places = outline?.refs ?? {};
+      let conversation = mine.length ? conversationText(mine, getEdits()) : null;
       const request = {
         type: 'ww:claude' as const,
         prompt,
@@ -2850,6 +2987,9 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
               canRewrite: info.caps.text && !info.multi,
               canDecorate: !!info.freeDecorations?.length,
               canPlaceNext: canPlaceNext(info),
+              selOutline: selOutline?.text,
+              selRules: rulesNow(),
+              ...(first?.image ? { shot: first.image } : {}),
             }
           : {}),
         ...(outline ? { outline: outline.text, look: outline.look, lang: outline.lang } : {}),
@@ -2859,49 +2999,207 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
         ...(info?.added ? { addedFor: addedFor(info.editId, turns) } : {}),
         ...(around.text ? { context: around.text } : {}),
       };
+      const tokens = { in: 0, out: 0 };
+      const all: ClaudeDone = { refused: [], added: [], changed: '', touched: [] };
+      let reply = '';
+      let notes: string[] = [];
+      let applied = 0;
+      /** What Claude looked at already: the same look again is answered without asking the page (it would loop). */
+      const seen = new Set<string>();
+      let repeats = 0;
+      /** Pictures painted in this request (Claude saw them), by id: their stored tokens. */
+      const painted: Record<string, string> = {};
+      setBusy('Thinking');
+      setDoing('Thinking');
       let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
-      if (res?.ok && res.plan.need.length) {
-        setBusy('Looking around…');
-        looked = [...new Set([...looked, ...res.plan.need])];
-        const more = await askContext(looked, earlier.ids);
-        refs = { ...refs, ...more.refs };
-        setBusy('Working…');
-        res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs), context: more.text, final: true });
+      for (;;) {
+        if (!res?.ok) throw new Error(res?.error ?? 'Claude could not do it.');
+        tokens.in += res.tokens.in;
+        tokens.out += res.tokens.out;
+        setSpent(tokens.in + tokens.out);
+        const said = [res.plan?.plan, ...res.calls.map((c) => c.input)].map((x) => (x && typeof (x as { doing?: unknown }).doing === 'string' ? String((x as { doing: string }).doing) : '')).find(Boolean);
+        if (said) setDoing(said.slice(0, 60));
+        if (!alive.current || pageRef.current !== askedOn) return; // Edit Mode closed, or another page: nothing is applied
+        const results: { id: string; text: string; image?: string; error?: boolean }[] = [];
+        if (res.plan) {
+          const { plan } = res.plan;
+          const found = [plan.limits];
+          const drawn = { ...painted, ...(await storeDrawn(host, plan.pictures, found)) };
+          const label = `Claude: ${prompt.slice(0, 40)}${applied ? ' (fix)' : ''}`;
+          const done: ClaudeDone = acts(plan) ? planRef.current(plan, { refs, places, names: conversation?.names ?? {}, tokens: drawn, label }) : { refused: [], added: [], changed: '', touched: [] };
+          applied++;
+          all.refused.push(...done.refused);
+          all.added.push(...done.added);
+          all.touched.push(...done.touched);
+          all.changed = [all.changed, done.changed].filter(Boolean).join('; ');
+          if (plan.reply) reply = plan.reply;
+          notes = [...found, ...done.refused].filter(Boolean);
+          if (res.more) {
+            // Claude sees what it did: a picture of the selection now, and the names of what it added
+            setBusy('Checking');
+            await new Promise((r) => setTimeout(r, 250)); // the page applies it
+            conversation = conversationText([...mine, { request: prompt, about, reply, limits: '', added: all.added }], getEdits());
+            const added = Object.entries(conversation.names).filter(([, id]) => all.added.includes(id)).map(([n]) => n);
+            const after = info ? await look.shoot({}) : null;
+            results.push({
+              id: res.plan.id,
+              text: [
+                acts(plan) ? 'Applied.' : 'Nothing was changed.',
+                done.refused.length ? `Not done: ${done.refused.join(' ')}` : '',
+                added.length ? `What you added is named ${added.join(', ')} (change it with update).` : '',
+                after?.image ? 'The selection now:' : '',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              ...(after?.image ? { image: after.image } : {}),
+            });
+          }
+        }
+        let fresh = 0;
+        for (const c of res.calls) {
+          const key = `${c.name}|${JSON.stringify(c.input)}`;
+          if (seen.has(key) && !applied) {
+            results.push({ id: c.id, text: 'You looked at exactly this already, and nothing has changed since.' });
+            continue;
+          }
+          seen.add(key);
+          fresh++;
+          setBusy(c.name === 'screenshot' ? 'Looking' : 'Reading the page');
+          if (c.name === 'paint_picture') {
+            setBusy('Painting');
+            results.push(await paintCall(c, painted));
+            continue;
+          }
+          results.push(await runCall(c, places, (r) => (refs = { ...refs, ...r })));
+        }
+        repeats = res.calls.length && !fresh && !res.plan ? repeats + 1 : 0;
+        // done: Claude ended (its last words are the reply), cannot go on, was stopped, or keeps asking the same
+        if (!res.more || (!res.calls.length && !res.plan) || stopRef.current || repeats >= 2) {
+          if (res.text && (applied || !res.plan)) reply = res.text;
+          break;
+        }
+        setBusy(res.plan ? 'Checking' : 'Thinking');
+        res = await ask<ClaudeResponse>({ ...request, ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
       }
-      if (!res?.ok) throw new Error(res?.error ?? 'Claude could not do it.');
-      if (!alive.current || pageRef.current !== askedOn) return; // Edit Mode closed, or another page: nothing is applied
-      const { plan } = res;
-      const notes = [plan.limits];
-      const tokens = await storeDrawn(host, plan.pictures, notes);
-      const done: ClaudeDone = acts(plan) ? onPlan(plan, { refs, places: outline?.refs ?? {}, names: conversation?.names ?? {}, tokens, label: `Claude: ${prompt.slice(0, 40)}` }) : { refused: [], added: [], changed: '', touched: [] };
-      const reply = plan.reply || (acts(plan) ? 'Done.' : 'Nothing was changed.');
-      const turn: ClaudeTurn = { request: prompt, reply, limits: [...notes, ...done.refused].filter(Boolean).join(' '), added: done.added, changed: done.changed, touched: done.touched, looked };
-      setTurns((all) => ({ ...all, [key]: [...(all[key] ?? []), turn] }));
-      setText('');
+      const turn: ClaudeTurn = {
+        request: prompt,
+        about,
+        reply: (stopRef.current ? `Stopped. ${reply}` : reply) || (applied ? 'Done.' : 'Nothing was changed.'),
+        limits: notes.join(' '),
+        added: all.added,
+        changed: all.changed,
+        touched: all.touched,
+        tokens,
+      };
+      setTurns((list) => [...list, turn]);
     } catch (e) {
-      setError({ key, text: e instanceof Error ? e.message : String(e) });
+      setError(e instanceof Error ? e.message : String(e));
+      setText((t) => t || prompt); // the request comes back to try again
     } finally {
+      look.hold(false);
       setBusy('');
+      setDoing('');
+      setAsking(null);
     }
   };
+  /** One lookup Claude asked for, answered by the page (a ref becomes the part's id). */
+  const runCall = async (c: { id: string; name: string; input: Record<string, unknown> }, places: Record<string, string>, addRefs: (r: Record<string, EditBase>) => void) => {
+    try {
+      const ref = typeof c.input.ref === 'string' ? c.input.ref.trim() : '';
+      const id = /^r\d+$/.test(ref) ? places[ref] : /^e\d+$/.test(ref) ? ref.slice(1) : undefined;
+      if (ref && ref !== 'view' && !id) return { id: c.id, text: `There is no ${ref} on the page now.`, error: true };
+      const input = { ...c.input, ...(ref === 'view' ? { view: true } : {}), ...(id ? { id } : {}) };
+      if (c.name === 'screenshot') {
+        const s = await look.shoot(input);
+        return { id: c.id, text: s.text, ...(s.image ? { image: s.image } : {}) };
+      }
+      const r = await look.lookup(c.name, input);
+      if (r.refs) addRefs(r.refs);
+      return { id: c.id, text: r.text };
+    } catch (e) {
+      return { id: c.id, text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}`, error: true };
+    }
+  };
+  /** paint_picture: the image model paints it; Claude sees it, and uses it by its id. */
+  const paintCall = async (c: { id: string; input: Record<string, unknown> }, painted: Record<string, string>) => {
+    const id = String(c.input.id ?? '');
+    const r = await ask<PaintResponse>({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: c.input.shape, transparent: c.input.transparent });
+    if (!r?.ok) return { id: c.id, text: `It could not be painted: ${r?.error ?? 'no answer'}`, error: true };
+    painted[id] = r.token;
+    return { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("picture:${id}") in rules, or by id for selection.picture or a picture element.`, image: r.image };
+  };
   const placeholder = mine.length
-    ? 'e.g. a bit less, or add one more'
+    ? info
+      ? 'e.g. a bit less, add one more, or make this match'
+      : 'e.g. a bit less, or add one more'
     : info
       ? 'e.g. make it look like parchment, put a little star in its corner, or add a matching button under it'
       : 'e.g. a banner above the video grid saying “New this week”, or a darker page background';
   return (
-    <section className="ed-ask ed-claude">
-      <SessionLine count={mine.length} onClear={() => setTurns((all) => ({ ...all, [key]: [] }))} what={info ? 'about this selection' : 'about this page'} />
-      <PaintSwitch painting={painting} />
-      <textarea rows={2} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void go())} disabled={!!busy} aria-label="What Claude should change or add" />
-      <div className="ed-inline">
-        <button className="primary small-btn" onClick={() => void go()} disabled={!!busy || !text.trim()}>
-          {busy || 'Send'}
-        </button>
-        {error?.key === key ? <span className="hint ed-reply">{error.text}</span> : last && <span className="hint ed-reply">{last.reply}</span>}
+    <section className="ed-ask ed-claude" ref={box}>
+      {(mine.length > 0 || asking) && (
+        <div className="thread ed-thread" ref={log} role="log" aria-label="Conversation with Claude">
+          {mine.map((t, i) => (
+            <Fragment key={i}>
+              <div className="bubble user">
+                {t.about && <div className="ed-chat-about">{t.about}</div>}
+                <div>{t.request}</div>
+              </div>
+              <div className="bubble assistant">
+                <div>{t.reply}</div>
+                {t.limits && <p className="hint ed-limits">{t.limits}</p>}
+                {t.tokens && (
+                  <div className="bubble-foot">
+                    <span title="Tokens this request used: read (with the cached ones) and written">{kTokens(t.tokens.in)} in · {kTokens(t.tokens.out)} out</span>
+                  </div>
+                )}
+              </div>
+            </Fragment>
+          ))}
+          {asking && (
+            <>
+              <div className="bubble user">
+                {asking.about && <div className="ed-chat-about">{asking.about}</div>}
+                <div>{asking.request}</div>
+              </div>
+              <div className="bubble assistant thinking" aria-live="polite">
+                <span>
+                  {doing || busy}
+                  <Dots />
+                </span>
+                {spent > 0 && <span className="ed-chat-spent">{kTokens(spent)}</span>}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {error && <p className="hint ed-reply" role="alert">{error}</p>}
+      <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
+      <div className="composer ed-composer">
+        <PaintSwitch painting={painting} />
+        <textarea rows={2} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void go())} disabled={!!busy} aria-label="What Claude should change or add" />
+        {busy ? (
+          <button className="primary stop" disabled={stopRef.current} onClick={() => { stopRef.current = true; setBusy('Stopping'); setDoing('Stopping after this step'); }} title="Stop after this step (what was applied stays; Undo takes it back)">
+            Stop
+          </button>
+        ) : (
+          <button className="primary" onClick={() => void go()} disabled={!text.trim()}>
+            Send
+          </button>
+        )}
       </div>
-      {error?.key !== key && last?.limits && <p className="hint ed-limits">{last.limits}</p>}
     </section>
+  );
+}
+
+/** Animated dots for Claude's working bubble (the chat's). */
+function Dots() {
+  return (
+    <span className="dots" aria-hidden="true">
+      <span>.</span>
+      <span>.</span>
+      <span>.</span>
+    </span>
   );
 }
 
@@ -3154,13 +3452,13 @@ function moveAdded(list: VisualEdit[], added: VisualEdit, to: EditTarget, positi
 }
 
 /** A conversation's counter, Start over, and (from the 11th message) the note that a lot of earlier context is sent. */
-function SessionLine({ count, onClear, what }: { count: number; onClear: () => void; what: string }) {
+function SessionLine({ count, onClear }: { count: number; onClear: () => void }) {
   if (!count) return null;
   return (
     <>
       <p className="hint ed-session">
         Message {count + 1} ·
-        <button className="link-btn" title={`Clear this conversation ${what} (what was done stays)`} onClick={onClear}>
+        <button className="link-btn" title="Clear the conversation (what was done stays)" onClick={onClear}>
           Start over
         </button>
       </p>

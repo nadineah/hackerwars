@@ -982,9 +982,8 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .ed-card-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 14px; }
 .ed-card-body .ed-ask { border-top: none; padding-top: 0; }
 .ed-card-body .ed-options .ed-ask { border-top: 1px solid var(--line); padding-top: 12px; }
-/* what Claude could not do, and why: plain, not an error */
-/* Add with Claude: the conversation's counter, and Paint pictures with its note */
-.ed-session { margin: 0 0 6px; }
+/* the Claude box: the conversation's counter, and Paint pictures with its note */
+.ed-session { margin: 0 0 6px; display: flex; align-items: baseline; gap: 4px; }
 .ed-paint { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .ed-paint .hint { margin-left: auto; }
 
@@ -992,9 +991,8 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .ed-bfield { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
 .ed-bfield input { min-width: 0; padding: 6px 10px; font: inherit; font-size: 14px; border-radius: 10px; }
 .ed-part { font-weight: 600; overflow-wrap: anywhere; }
+/* what Claude could not do, and why: plain, not an error */
 .ed-limits { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); color: var(--muted); }
-/* Add with Claude: right under Where, no line between them */
-.ed-card-body .ed-options .ed-ask.ed-ask-plain { border-top: none; padding-top: 0; }
 .ed-card-body .ed-looks { padding-bottom: 4px; }
 /* the path in the pinned bar */
 .ed-path { display: flex; align-items: center; gap: 8px; min-width: 0; }

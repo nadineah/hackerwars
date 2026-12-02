@@ -1,4 +1,4 @@
-import type { AddPlan } from './addPlan';
+import type { ClaudePlan } from './claudePlan';
 export type Position = 'beforebegin' | 'afterbegin' | 'beforeend' | 'afterend';
 
 /** The only DOM mutations a design may perform. No arbitrary JS. */
@@ -314,7 +314,7 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
 
 /** "Ask Claude about this element" (side panel only). */
 /** mode: restyle the selected element (default), or add a new element next to or inside it. */
-/** What "Modify with Claude" can ask to see before answering (gathered from the page by the panel). */
+/** What the Claude box can ask to see around the selection before answering (gathered from the page by the panel). */
 export type AiContextKind = 'parents' | 'children' | 'siblings' | 'similar' | 'page';
 export const AI_CONTEXT_KINDS: AiContextKind[] = ['parents', 'children', 'siblings', 'similar', 'page'];
 /**
@@ -322,39 +322,35 @@ export const AI_CONTEXT_KINDS: AiContextKind[] = ['parents', 'children', 'siblin
  * was shown (a ref like "e12"); in the normal look, or while pointed at or focused.
  */
 export type AiChange = { target: string; state: 'normal' | 'hover' | 'focus'; css: Record<string, string> };
-export type EditElementMessage = {
-  type: 'ww:editElement';
+/** One request to the Claude box (docs/spec-claude-box.md). */
+export type ClaudeMessage = {
+  type: 'ww:claude';
   prompt: string;
-  /** The selected element (adding: absent when nothing is selected). */
+  /** The selection (absent when nothing is selected), with what can be done to it. */
   el?: unknown;
-  mode?: 'edit' | 'add';
-  /** Adding: an outline of the page (its main parts as refs), and a place the person fixed already. */
+  added?: boolean;
+  canRewrite?: boolean;
+  canDecorate?: boolean;
+  canPlaceNext?: boolean;
+  /** The page's outline (its main parts as refs), its colours and fonts, its language, and the person's date and time. */
   outline?: string;
-  place?: string;
-  /** Adding: the page's colours and fonts, its language, and the person's date and time zone. */
   look?: string;
   lang?: string;
   today?: string;
-  /** Modifying: the selection was added with Whimsy Web. */
-  added?: boolean;
-  /** Adding: paint pictures with the image model (the Paint pictures switch). */
+  /** Paint pictures with the image model (the Paint pictures switch). */
   paint?: boolean;
-  /** Adding, a follow-up: this Edit Mode session so far, and the names of what it added (a1, a2, …). */
-  session?: string;
+  /** This selection's conversation so far, the names of what it added (a1, …), and what the selection was added for. */
+  conversation?: string;
   names?: string[];
-  /** More of the page, which Claude asked for (the second call). */
-  context?: string;
-  /** The targets Claude may change besides "selection". */
+  addedFor?: string;
+  /** What Claude may change besides "selection" (similar, page, r3, e12). */
   targets?: string[];
-  /** The second call: answer now, no more asking. */
+  /** More around the selection, which Claude asked for; and the second call: answer now. */
+  context?: string;
   final?: boolean;
 };
-/** behavior: one for the selection (its refs are the context's, or "selection"); limits: what could not be done, and why. */
-export type EditElementResponse = { ok: true; need: AiContextKind[]; changes: AiChange[]; behavior?: Record<string, unknown>; limits: string; reply: string } | { ok: false; error: string };
-/** A new element the model designed (kind and place are checked by the background; the page cleans the CSS again). */
-/** place: a ref from the outline (r1…), "selected", or "free" (floating where the person is looking). */
-/** Add with Claude: what to add (docs/spec-add-with-claude.md); painted pictures already stored, drawn ones not yet. */
-export type AddElementResponse = { ok: true; plan: AddPlan } | { ok: false; error: string };
+/** Claude's answer, checked; painted pictures already stored, drawn ones not yet (the panel cleans them). */
+export type ClaudeResponse = { ok: true; plan: ClaudePlan } | { ok: false; error: string };
 
 export type GenerateResponse =
   | { ok: true; conversation: Conversation; design: Design }

@@ -68,7 +68,7 @@ export interface TreeNode {
 }
 
 /**
- * One element Add with Claude adds: free (floating on top), next to a tree id, or (no at) next to the selection.
+ * One element the Claude box adds: free (floating on top), next to a tree id, or (no at) next to the selection.
  * repeat: next to every element like that place instead, also ones loaded later (every: about every n-th).
  */
 export interface AddItem {
@@ -131,8 +131,8 @@ export interface SelectionInfo {
   caps: { resize: boolean; move: boolean; text: boolean; image: boolean; hide: boolean; add: boolean };
   /** It was added by hand in Edit Mode (Delete removes it). */
   added?: boolean;
-  /** It is one copy of a repeating added element: how many copies show now (a change reaches them all). */
-  repeats?: number;
+  /** Which of ::before / ::after it does not draw yet (a decoration Claude adds goes there), or ones it drew for an edit. */
+  freeDecorations?: ('::before' | '::after')[];
   similar: { selector: string; count: number } | null;
   /** Up to three ancestors, nearest first ("Card · 300x200"), for the AI. */
   parents: string[];
@@ -181,18 +181,20 @@ export type ToPage =
   | { t: 'fakeHover'; on: boolean }
   /** The looks the page shows for the selection, for as long as it is selected (the panel's Hover and Focus boxes). */
   | { t: 'looks'; hover: boolean; focus: boolean }
-  /** Modify with Claude: more of the page around the selection, described for the model, with what each ref changes. */
-  | { t: 'aiContext'; want: AiContextKind[] }
+  /** The Claude box: more of the page around the selection, described for the model, with what each ref changes. */
+  /** ids: elements (tree ids) changed earlier in the conversation, described as they look now. */
+  | { t: 'aiContext'; want: AiContextKind[]; ids?: string[] }
   /** Deletes the selection: an element added by hand is removed, a site element is taken out of the layout. */
   | { t: 'delete' }
   /** Adds an element before, after or inside the selected one (css: e.g. its picture). */
   /** text: the new element's words (else its kind's placeholder). */
   /** at: where it goes besides the selection: next to (or inside) an element by its tree id, or free (floating where the person is looking). */
-  /** Add with Claude: every item, and a follow-up's changes to and removals of elements it added, in one change (one undo step). */
-  | { t: 'add'; items: AddItem[]; changes?: { id: string; css: Record<string, string>; text?: string }[]; remove?: string[]; label: string }
-  /** "Only this one": the selected copy of a repeating element becomes an element of its own. */
-  | { t: 'detachCopy' }
-  /** Add with Claude: a short outline of the page (its main parts, with refs), to place a new element. */
+  /**
+   * The Claude box: new elements, and changes to and removals of elements it added, in one change (one undo step).
+   * base: the edits to start from (the panel's changes to the selection already made), so all of it is one step.
+   */
+  | { t: 'add'; items: AddItem[]; changes?: { id: string; css: Record<string, string>; text?: string }[]; remove?: string[]; base?: VisualEdit[]; label: string }
+  /** The Claude box: a short outline of the page (its main parts, with refs), to place new elements and name parts. */
   | { t: 'outline' }
   /** Move mode for the selection on or off (the side panel's Move button): the element itself can be dragged. */
   | { t: 'moveArm'; on: boolean }
@@ -233,8 +235,8 @@ export type FromPage =
   | { t: 'treeChanged'; ids: string[] }
   /** The answer to aiContext: the description, and the edit base for each ref in it (plus "similar" and "page"). */
   | { t: 'aiContext'; text: string; refs: Record<string, EditBase> }
-  /** The answer to outline: the outline for the model, and each ref's tree id. */
-  | { t: 'outline'; text: string; refs: Record<string, string>; look: string; lang: string }
+  /** The answer to outline: the outline for the model, each ref's tree id, and the edit base of each one a change can keep (plus "page"). */
+  | { t: 'outline'; text: string; refs: Record<string, string>; bases: Record<string, EditBase>; look: string; lang: string }
   /** A change made on the page (toolbar, drag, resize, keys): becomes one undo step. */
   | { t: 'commit'; edits: VisualEdit[]; label: string }
   | { t: 'undo' }

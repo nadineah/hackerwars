@@ -1,5 +1,5 @@
 import { ADD_ATTR, COLOUR_PROPS, EDIT_ATTR, HAND_COLOUR_ATTR, OWN_TEXT_ATTR, wordSettings, INSERT_TAG, MOVE_ATTR, SLOTS, compileEdits, editRules, validateEdits, type InsertPosition, type Slot, type VisualEdit } from '../shared/edits';
-import { MAX_COPIES } from '../shared/addPlan';
+import { MAX_COPIES } from '../shared/claudePlan';
 import { applyBehaviors, ownsText } from './behaviors';
 import { tokensIn } from '../shared/art';
 import { sanitizeCss } from '../shared/validate';
@@ -298,12 +298,9 @@ function anchorsOf(e: VisualEdit, now: number): Element[] {
     return [];
   }
   const step = e.insert!.every ?? 1;
-  // places whose copy became an element of its own ("Only this one")
-  const skipped = new Set((e.insert!.skip ?? []).flatMap((t) => resolveTarget(t)));
   return all
     .filter((el) => isEditable(el) && !el.closest(`[${ADD_ATTR}]`))
     .filter((_, i) => (i + 1) % step === 0)
-    .filter((el) => !skipped.has(el))
     .slice(0, MAX_COPIES);
 }
 

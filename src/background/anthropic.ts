@@ -138,7 +138,7 @@ const restoreOps = (ops: unknown[], assets: Assets): DomOp[] =>
 
 // Untrusted text (page content, saved designs, notes) must not be able to close or forge our own
 // delimiter tags and smuggle in instructions that look like they come from the system.
-const DELIMS = /<\s*(\/?)\s*(page_context|current_design|applied_designs|user_request|scope|design_origin|selected_element)/gi;
+const DELIMS = /<\s*(\/?)\s*(page_context|current_design|applied_designs|user_request|scope|design_origin|selected_element|page_outline|page_look|this_conversation|added_for|painting|today)/gi;
 export const neutralize = (s: string): string => s.replace(DELIMS, '‹$1$2');
 
 const ROLE = `You are Whimsy Web's design engine: a world-class web designer and CSS artist who transforms existing websites into imaginative, beautiful, cohesive experiences. You work in a conversation: the user describes a look, you apply it, and they refine it with follow-up requests.`;

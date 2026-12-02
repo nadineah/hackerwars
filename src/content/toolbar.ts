@@ -22,8 +22,6 @@ export interface ToolbarActions {
   commit(patch: Patch, label: string): void;
   /** A setting of the selection's behaviour changed (null: take it off). */
   setBehavior(raw: Record<string, unknown> | null, label: string): void;
-  /** "Only this one": the selected copy of a repeating element becomes an element of its own. */
-  detachCopy(): void;
   selectSimilar(): void;
   selectOnly(): void;
   toggleLayers(): void;
@@ -168,11 +166,6 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; } input[type=col
 .fly .note { font-size: 11.5px; color: #8a8191; }
 /* what it does: the chip, and its settings (label above the field) */
 .bar button.chip { color: #7a5ea8; }
-/* one copy of a repeating element: how many, and All of them / Only this one */
-.bar .repeats { display: inline-flex; align-items: center; gap: 4px; }
-.bar .repeats .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: #f4eee8; }
-.bar .repeats .seg button { height: 28px; min-width: 0; padding: 0 8px; font-weight: 600; font-size: 12px; }
-.bar .repeats .seg button[aria-pressed=true] { background: #fff; color: #5b4386; box-shadow: 0 1px 3px rgba(60,40,80,.16); }
 .fly .bfield { display: flex; flex-direction: column; gap: 4px; }
 .fly .bfield > span:first-child { font-size: 12px; color: #6c6475; }
 .fly .bfield input, .fly .bfield textarea { font: 500 12.5px/1.3 'Figtree', system-ui, sans-serif; padding: 6px 8px; border-radius: 8px; border: 1px solid #ddd2c7; background: #fff; color: #2b2631; box-sizing: border-box; width: 100%; min-width: 0; }
@@ -332,7 +325,6 @@ export class Toolbar {
     }
     top.append(el('span', 'sep'));
     this.looks(top, info);
-    if (info.repeats && !info.multi) top.append(el('span', 'sep'), this.repeatsChip(info.repeats));
     if (info.editBehavior && !info.multi) {
       const name = BEHAVIOR_NAMES[info.editBehavior.type];
       const chip = this.flyButton('bolt', 'behavior', `What it does: ${name}`);
@@ -565,23 +557,6 @@ export class Toolbar {
     else this.gradientFly(f.slice(9) as GradientUse);
     this.fly.scrollTop = scroll;
     this.placeFly();
-  }
-
-  /**
-   * One copy of a repeating element: how many show, and whose look a change reaches (all of them; "Only this one"
-   * makes this copy an element of its own).
-   */
-  private repeatsChip(n: number): HTMLElement {
-    const wrap = el('span', 'repeats');
-    const label = el('span', 'count', `Repeats · ${n}`);
-    label.title = 'One next to each element like this, also ones the page loads later';
-    wrap.append(
-      label,
-      this.seg<'all' | 'one'>([['all', 'All of them'], ['one', 'Only this one']], 'all', (v) => {
-        if (v === 'one') this.act.detachCopy();
-      }),
-    );
-    return wrap;
   }
 
   /** What the element does: its settings (a change is checked again by the editor), and taking it off. */

@@ -185,15 +185,6 @@ ok('an empty button has no text controls, but its background and padding', !empt
 t4.build({ info: info({ kind: 'button', words: true }), layers: null, moveMode: 'layout', picking: true });
 ok('…and gets them once it has words', !!t4.el.querySelector('[data-fly=text]'));
 
-// ---- one copy of a repeating element: how many, and Only this one
-const detached: string[] = [];
-const t5 = new Toolbar(new Proxy({} as ToolbarActions, { get: (_t, k: string) => () => (k === 'detachCopy' ? detached.push(k) : undefined) }));
-document.body.append(t5.el, t5.fly);
-t5.build({ info: info({ repeats: 24, added: true }), layers: null, moveMode: 'layout', picking: true });
-ok('a copy shows that it repeats, and how many', /Repeats · 24/.test(t5.el.textContent ?? '') && /All of them/.test(t5.el.textContent ?? ''));
-[...t5.el.querySelectorAll('button')].find((b) => b.textContent === 'Only this one')!.click();
-ok('…Only this one makes it an element of its own', detached.length === 1);
-
 if (fails) {
   console.log(`${fails} failed`);
   process.exit(1);

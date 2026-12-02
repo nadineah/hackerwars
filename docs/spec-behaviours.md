@@ -4,6 +4,9 @@ Status: agreed 2026-11-30; built 2026-12-01 (all four steps).
 
 ## Why
 
+> Since 2026-12-01 Add with Claude and Modify with Claude are one box (docs/spec-claude-box.md); what this spec says
+> about either applies to it.
+
 Add with Claude makes elements with words and CSS only. People soon want them to do something: a button that opens
 their portfolio, a countdown to an exam, a banner they can close, a "back to top" button. And they ask Claude to make
 the site's own elements do things ("make the sidebar collapsible").

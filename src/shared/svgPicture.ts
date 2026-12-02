@@ -1,5 +1,5 @@
 /**
- * Pictures Claude draws (docs/spec-add-with-claude.md, section 2): an SVG, cleaned here and stored like any picture.
+ * Pictures Claude draws (docs/spec-claude-box.md): an SVG, cleaned here and stored like any picture.
  * It is only ever shown as a picture (a background image), where an SVG can animate but never run anything or load
  * anything; the cleaner keeps it to shapes, text, paint and animation anyway, so what is stored is only that.
  *

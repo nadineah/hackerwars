@@ -1,4 +1,4 @@
-import { ADD_ATTR, EDIT_ATTR, WORD_PROPS, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, detachCopy, individualEdit, previewDelta, removeAdded, settleGroupChange, upsertEdit, type EditBase, type GroupScope, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
+import { ADD_ATTR, EDIT_ATTR, WORD_PROPS, MOVE_ATTR, SLOTS, STATE_ATTR, addElement, individualEdit, previewDelta, removeAdded, settleGroupChange, upsertEdit, validateEdits, type EditBase, type GroupScope, type EditTarget, type InsertKind, type InsertPosition, type MovePosition, type Slot, type VisualEdit } from '../shared/edits';
 import type { AddItem, EditState, ElementView, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import type { AiContextKind } from '../shared/types';
 import { currentEdits, moveGaveUp, movedHome, previewChanged, setWorkingEdits } from './editLayer';
@@ -9,7 +9,7 @@ import { alphaOf, elementsAt, hasOwnText, forcedElement, hasVisualChild, inVisua
 import { repeatCount } from './units';
 import { pageLookFor } from './lookalike';
 import { BOX_TYPES, cleanBehavior } from '../shared/behaviors';
-import { MAX_ADD_ELEMENTS } from '../shared/addPlan';
+import { MAX_ADD_ELEMENTS } from '../shared/claudePlan';
 import { TOOLBAR_STYLE, Toolbar, type History, type StackDir } from './toolbar';
 
 /**
@@ -290,7 +290,7 @@ function handlePanelMessage(m: ToPage): void {
       } else clearFakeHover();
       return;
     case 'aiContext':
-      post({ t: 'aiContext', ...aiContext(m.want) });
+      post({ t: 'aiContext', ...aiContext(m.want, m.ids) });
       return;
     case 'looks':
       setLooks(m.hover, m.focus);
@@ -305,10 +305,7 @@ function handlePanelMessage(m: ToPage): void {
       deleteSelection();
       return;
     case 'add':
-      addItems(m.items, m.label, m.changes, m.remove);
-      return;
-    case 'detachCopy':
-      detachSelectedCopy();
+      addItems(m.items, m.label, m.changes, m.remove, m.base);
       return;
     case 'outline':
       post({ t: 'outline', ...pageOutline(), look: pageLook(), lang: (document.documentElement.lang || navigator.language || '').slice(0, 20) });
@@ -884,15 +881,17 @@ function showHint(): void {
 
 /** What an element sits in, as the current view lists it (null: only the page). */
 /**
- * Modify with Claude: what is around the selection, for the model (each element with a ref it can change, its size,
+ * The Claude box: what is around the selection, for the model (each element with a ref it can change, its size,
  * words and look), and the edit base behind each ref. "similar" (every element like it) and "page" are always there
- * to change; the rest only when asked for.
+ * to change; the rest only when asked for. `ids`: elements changed earlier in the conversation (tree ids), shown as
+ * they look now, also with nothing selected.
  */
-function aiContext(want: AiContextKind[]): { text: string; refs: Record<string, EditBase> } {
-  const refs: Record<string, EditBase> = {};
+/** For Claude: an element added with Whimsy Web (not the site's own) says so; it can be removed. */
+const addedNote = (el: Element): string => (el.hasAttribute(ADD_ATTR) ? ' (added with Whimsy Web)' : '');
+
+function aiContext(want: AiContextKind[], ids: string[] = []): { text: string; refs: Record<string, EditBase> } {
+  const refs: Record<string, EditBase> = { page: baseFor({ el: document.body }) };
   const lines: string[] = [];
-  if (!sel) return { text: '', refs };
-  const el = sel.el;
   const LOOK = ['background-color', 'background-image', 'color', 'font-family', 'font-size', 'font-weight', 'border', 'border-radius', 'padding', 'margin', 'box-shadow', 'display', 'gap', 'opacity'];
   const quiet = /^(none|normal|auto|0px|rgba\(0, 0, 0, 0\)|0px none.*|medium none.*)$/;
   const describeEl = (n: Element, ref: string): string => {
@@ -900,38 +899,79 @@ function aiContext(want: AiContextKind[]): { text: string; refs: Record<string, 
     const r = n.getBoundingClientRect();
     const look = LOOK.map((p) => [p, cs.getPropertyValue(p)] as const).filter(([, v]) => v && !quiet.test(v)).map(([p, v]) => `${p}: ${v.slice(0, 80)}`).join('; ');
     const words = (n.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    return `[${ref}] ${labelOf(n).label} <${n.tagName.toLowerCase()}> ${Math.round(r.width)}x${Math.round(r.height)}${words ? ` "${words}"` : ''}: ${look.slice(0, 500)}`;
+    return `[${ref}] ${labelOf(n).label} <${n.tagName.toLowerCase()}>${addedNote(n)} ${Math.round(r.width)}x${Math.round(r.height)}${words ? ` "${words}"` : ''}: ${look.slice(0, 500)}`;
   };
-  const add = (n: Element) => {
-    const b = baseFor({ el: n });
-    if (!b.target?.selectors?.length) return; // cannot be found again after a reload: not offered
-    const ref = 'e' + idOf(n);
-    refs[ref] = b;
-    lines.push(describeEl(n, ref));
-  };
+  const kidsOf = (p: Element) => (visualMode ? visualChildren(p, isEditable) : [...p.children].filter(isEditable)).filter((k) => k.getClientRects().length > 0);
+  /**
+   * Elements with a ref each; neighbours at the same depth that look the same (tag, height, look) share one line, so
+   * a row of 20 matching buttons stays short and the one that differs stands out.
+   */
+  function addAll(list: { n: Element; depth: number }[]): void {
+    let run: { key: string; depth: number; items: string[]; tail: string } | null = null;
+    const flush = () => {
+      if (run) lines.push(`${'  '.repeat(run.depth)}${run.items.join(', ')}${run.tail}`);
+      run = null;
+    };
+    for (const { n, depth } of list) {
+      const b = baseFor({ el: n });
+      if (!b.target?.selectors?.length) continue; // cannot be found again after a reload: not offered
+      const ref = 'e' + idOf(n);
+      refs[ref] = b;
+      const cs = getComputedStyle(n);
+      const r = n.getBoundingClientRect();
+      const look = LOOK.map((p) => [p, cs.getPropertyValue(p)] as const).filter(([, v]) => v && !quiet.test(v)).map(([p, v]) => `${p}: ${v.slice(0, 80)}`).join('; ').slice(0, 500);
+      const words = (n.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      const item = `[${ref}] ${labelOf(n).label} ${Math.round(r.width)}x${Math.round(r.height)}${words ? ` "${words}"` : ''}`;
+      const tail = ` <${n.tagName.toLowerCase()}>${addedNote(n)}: ${look}`;
+      const key = `${depth}|${Math.round(r.height)}|${tail}`;
+      if (run && run.key === key) run.items.push(item);
+      else {
+        flush();
+        run = { key, depth, items: [item], tail };
+      }
+    }
+    flush();
+  }
+  const earlier = ids.map((id) => fromId(id)).filter((x): x is Sel => !!x && !x.pseudo);
+  if (earlier.length) {
+    lines.push('What you changed earlier in this conversation, as it looks now:');
+    addAll(earlier.map((x) => ({ n: x.el, depth: 0 })));
+  }
+  if (!sel) return { text: clip(lines), refs };
+  const el = sel.el;
   const sim = sel.pseudo ? null : similarOf(el);
   if (sim && sim.count > 1) {
     const existing = edits.find((e) => e.target.all === sim.selector && !e.target.pseudo);
     refs.similar = { editId: existing?.id, target: existing?.target ?? { selectors: [], tag: el.tagName.toLowerCase(), all: sim.selector }, label: `${labelOf(el).label} (all like this)`.slice(0, 80), origin: originOf(el) };
   }
-  refs.page = baseFor({ el: document.body });
   if (want.includes('parents')) {
     // the page's real surroundings (Smart view skips plain wrappers; for a description they are what "around it" means)
     const around: Element[] = [];
     for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement && around.length < 4; n = n.parentElement) if (isEditable(n)) around.push(n);
     lines.push(around.length ? 'What it sits in, nearest first:' : 'It sits right on the page.');
-    for (const n of around) add(n);
+    addAll(around.map((n) => ({ n, depth: 0 })));
   }
   if (want.includes('children')) {
-    const kids = (visualMode ? visualChildren(el, isEditable) : [...el.children].filter(isEditable)).slice(0, 12);
-    lines.push(kids.length ? 'What is inside it:' : 'Nothing is inside it.');
-    for (const k of kids) add(k);
+    // what is inside, a few levels down (rows, and the buttons in them), up to 80
+    const inside: { n: Element; depth: number }[] = [];
+    let more = false;
+    const walk = (p: Element, depth: number) => {
+      for (const k of kidsOf(p)) {
+        if (inside.length >= INSIDE_MAX) return void (more = true);
+        inside.push({ n: k, depth });
+        if (depth < 3) walk(k, depth + 1);
+      }
+    };
+    walk(el, 0);
+    lines.push(inside.length ? 'What is inside it (nested by depth; alike neighbours on one line):' : 'Nothing is inside it.');
+    addAll(inside);
+    if (more) lines.push(`  … more inside than the ${INSIDE_MAX} shown (to change all like one, select that one with "All like this").`);
   }
   if (want.includes('siblings')) {
     const p = el.parentElement;
-    const sibs = p ? [...p.children].filter((n) => isEditable(n) && n !== el && n.getClientRects().length > 0).slice(0, 8) : [];
+    const sibs = p ? [...p.children].filter((n) => isEditable(n) && n !== el && n.getClientRects().length > 0).slice(0, 40) : [];
     lines.push(sibs.length ? 'Next to it (in the same place):' : 'Nothing is next to it.');
-    for (const s of sibs) add(s);
+    addAll(sibs.map((n) => ({ n, depth: 0 })));
   }
   if (want.includes('similar')) {
     if (refs.similar && sim) {
@@ -951,7 +991,24 @@ function aiContext(want: AiContextKind[]): { text: string; refs: Record<string, 
     const colour = paints(bg) ? bg.backgroundColor : 'white (the browser default; nothing sets one)';
     lines.push(`[page] The page itself: background ${colour}${bg.backgroundImage !== 'none' ? ' with a picture' : ''}; text ${body.color}; font ${body.fontFamily.slice(0, 80)}. Target "page" changes it (its background fills the whole window).`);
   }
-  return { text: lines.join('\n').slice(0, 6000), refs };
+  return { text: clip(lines), refs };
+}
+
+/** Most elements described inside the selection. */
+const INSIDE_MAX = 80;
+/** The context's size for Claude: whole lines, and a note when some did not fit. */
+function clip(lines: string[], max = 20_000): string {
+  let n = 0;
+  const kept: string[] = [];
+  for (const l of lines) {
+    if (n + l.length + 1 > max) {
+      kept.push(`… ${lines.length - kept.length} more lines not shown.`);
+      break;
+    }
+    kept.push(l);
+    n += l.length + 1;
+  }
+  return kept.join('\n');
 }
 
 /**
@@ -1152,8 +1209,10 @@ function setPicking(on: boolean, fromPanel: boolean): void {
   picking = on;
   document.documentElement.classList.toggle('ww-editing', on); // the crosshair, only while picking
   if (!on) {
+    // the page works as usual again: nothing stays selected
     ui?.cancelDrag();
     document.documentElement.classList.remove('ww-move-here');
+    if (sel) clearSelection();
   }
   ui?.hint(null);
   ui?.setPicking(on);
@@ -1168,7 +1227,7 @@ function lostNow(): typeof lostSel {
 /** A lost selection that is on the page again (an undo brought it back) is selected again, as it was. */
 function selectLostAgain(): void {
   const lost = lostSel;
-  if (!lost) return;
+  if (!lost || !picking) return;
   const shown = (el: Element, pseudo?: Sel['pseudo']) => el.isConnected && (pseudo ? getComputedStyle(el, pseudo).display !== 'none' : el.getClientRects().length > 0);
   const found = resolveTarget(lost.main);
   if (found.length !== 1 || !shown(found[0], lost.pseudo)) return; // not back (yet): kept for a later undo
@@ -1422,6 +1481,20 @@ const slotsOf = (e: VisualEdit | undefined): Partial<Record<Slot, Record<string,
  * A part (icon, hover overlay) of the selected element, with the edit its changes go to. When the element's changes
  * apply to every element like it (Select similar, or "Apply to all like this"), so do its parts' changes.
  */
+/**
+ * Which of ::before / ::after an element does not draw (or draws only for a decoration Claude put there): a decoration
+ * can go there. One the site draws stays its own, even when it was restyled here.
+ */
+function freeDecorations(el: Element): ('::before' | '::after')[] {
+  return (['::before', '::after'] as const).filter((p) => {
+    const c = getComputedStyle(el, p).content;
+    return !c || c === 'none' || c === 'normal' || isDecoration(editOf({ el, pseudo: p }));
+  });
+}
+
+/** A decoration the Claude box made: a picture of ours, drawn by a ::before / ::after. */
+const isDecoration = (e: VisualEdit | undefined): boolean => e?.label === 'Decoration' && !!e.css['background-image']?.includes('ww-asset-art:');
+
 /** The element showing its first words (not inside an icon, link or heading in it, which keep their own colour). */
 function wordsHolder(el: Element): Element | null {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -1617,14 +1690,15 @@ function infoFor(s: Sel): SelectionInfo {
     caps: {
       resize: !page && !pseudo && cs.display !== 'inline' && cs.display !== 'contents',
       move: !page,
-      text: !!leaf || (el.hasAttribute(ADD_ATTR) && tag !== 'hr' && !el.children.length),
+      // an added element can be given words, except a picture or a divider (they show none)
+      text: !!leaf || (el.hasAttribute(ADD_ATTR) && tag !== 'hr' && !el.children.length && edit?.insert?.kind !== 'image'),
       image: !pseudo && tag === 'img',
       hide: !page,
       // one element at a time; on the page itself only inside it
       add: !pseudo && many.length <= 1,
     },
     ...(el.hasAttribute(ADD_ATTR) ? { added: true } : {}),
-    ...(edit?.insert?.each ? { repeats: document.querySelectorAll(`[${ADD_ATTR}="${edit.id}"]`).length } : {}),
+    ...(!pseudo && !page ? { freeDecorations: freeDecorations(el) } : {}),
     similar: pseudo ? null : similarOf(el),
     parents,
     crumbs,
@@ -1778,13 +1852,14 @@ function deleteSelection(): void {
  * be dragged anywhere).
  */
 /**
- * Adds what Add with Claude made (docs/spec-add-with-claude.md): every item in one change (one undo step), the first
- * one selected. An item goes free (floating on top), next to a tree id, or next to the selection; `repeat` puts it next
- * to every element like that one instead (the pattern Select similar uses, built here), also ones loaded later.
- * A follow-up also changes or removes elements added earlier in the session (by edit id), in the same change.
+ * Adds what the Claude box made (docs/spec-claude-box.md): every item in one change (one undo step), together with its
+ * other changes (`base`: the edits with them made). An item goes free (floating on top), or next to a tree id; `repeat`
+ * puts it next to every element like that one instead (the pattern Select similar uses, built here), also ones loaded
+ * later. A follow-up also changes or removes elements added earlier (by edit id). Nothing becomes selected (the box's
+ * conversation stays the one shown); the page scrolls to show what was added.
  */
-function addItems(items: AddItem[], label: string, changes: { id: string; css: Record<string, string>; text?: string }[] = [], remove: string[] = []): void {
-  let next = edits;
+function addItems(items: AddItem[], label: string, changes: { id: string; css: Record<string, string>; text?: string }[] = [], remove: string[] = [], base?: VisualEdit[]): void {
+  let next = base ? validateEdits(base) : edits;
   for (const id of remove) if (next.some((e) => e.id === id && e.insert)) next = removeAdded(next, id);
   for (const c of changes) {
     const e = next.find((x) => x.id === c.id && x.insert);
@@ -1802,31 +1877,9 @@ function addItems(items: AddItem[], label: string, changes: { id: string; css: R
   edits = next;
   void setWorkingEdits(designId, next).then(() => {
     post({ t: 'commit', edits: next, label });
-    const el = document.querySelector(`[${ADD_ATTR}="${added[0] ?? changes[0]?.id}"]`);
-    if (el) {
-      select({ el }, true, false);
-      bringIntoView(el);
-    } else sendInfo();
-  });
-}
-
-/** "Only this one": the selected copy of a repeating element becomes an element of its own (the others stay). */
-function detachSelectedCopy(): void {
-  if (!sel || sel.pseudo) return;
-  const e = editOf(sel);
-  const pos = e?.insert?.position;
-  if (!e?.insert?.each || !pos) return;
-  // what this copy sits next to (or inside)
-  const anchor = pos === 'before' ? sel.el.nextElementSibling : pos === 'after' ? sel.el.previousElementSibling : sel.el.parentElement;
-  if (!anchor || !canKeep({ el: anchor })) return;
-  const r = detachCopy(edits, e.id, baseFor({ el: anchor }).target);
-  if (!r) return notify('No more copies of this one can become elements of their own.');
-  edits = r.edits;
-  void setWorkingEdits(designId, r.edits).then(() => {
-    post({ t: 'commit', edits: r.edits, label: 'Only this one' });
-    const own = [...document.querySelectorAll(`[${ADD_ATTR}="${r.editId}"]`)][0];
-    if (own) select({ el: own }, true, false);
-    else sendInfo();
+    const el = added[0] ? document.querySelector(`[${ADD_ATTR}="${added[0]}"]`) : null;
+    if (el) bringIntoView(el);
+    sendInfo();
   });
 }
 
@@ -1911,7 +1964,7 @@ function holdsAbsolute(el: Element): boolean {
 }
 
 /**
- * How the page looks, for Add with Claude to match it (also with nothing selected): its background, text colour and
+ * How the page looks, for the Claude box to match it (also with nothing selected): its background, text colour and
  * fonts, its headings, links and one real button.
  */
 function pageLook(): string {
@@ -1933,7 +1986,7 @@ function pageLook(): string {
 
 /**
  * Parts of the page that repeat (a video card, a product tile, a list row), largest first, with how many there are:
- * Add with Claude can put one next to each ("each:<ref>"). Cheap: one look per kind of element, at most 40.
+ * The Claude box can put one next to each ("each:<ref>"). Cheap: one look per kind of element, at most 40.
  */
 function repeatingParts(): { el: Element; count: number }[] {
   const seen = new Set<string>();
@@ -1973,10 +2026,10 @@ const OUTLINE_TAGS = /^(HEADER|NAV|MAIN|SECTION|ARTICLE|ASIDE|FOOTER|H1|H2|H3|FO
 const OUTLINE_MAX = 40;
 
 /**
- * The page for Add with Claude: its main parts, in page order and nested, each with a ref (r1, r2, …) Claude can
+ * The page for the Claude box: its main parts, in page order and nested, each with a ref (r1, r2, …) Claude can
  * place a new element next to; mostly what is on screen, and the big parts around it. refs: each ref's tree id.
  */
-function pageOutline(): { text: string; refs: Record<string, string> } {
+function pageOutline(): { text: string; refs: Record<string, string>; bases: Record<string, EditBase> } {
   const vh = innerHeight;
   const found: Element[] = [];
   for (const el of document.body.querySelectorAll('*')) {
@@ -2001,7 +2054,7 @@ function pageOutline(): { text: string; refs: Record<string, string> } {
     const r = el.getBoundingClientRect();
     let depth = 0;
     for (let n = el.parentElement; n && depth < 3; n = n.parentElement) if (keep.has(n)) depth++;
-    const what = `${labelOf(el).label} <${el.tagName.toLowerCase()}>`;
+    const what = `${labelOf(el).label} <${el.tagName.toLowerCase()}>${addedNote(el)}`;
     return `${'  '.repeat(depth)}${ref}: ${what}, ${Math.round(r.width)}x${Math.round(r.height)}px, top ${Math.round(r.top + scrollY)}px${onScreen(el) ? ', on screen' : ''}`;
   });
   // what is inside the selection, and the parts that repeat (one can go next to each)
@@ -2010,7 +2063,7 @@ function pageOutline(): { text: string; refs: Record<string, string> } {
     const ref = `r${++n}`;
     refs[ref] = idOf(el);
     const r = el.getBoundingClientRect();
-    return `${ref}: ${labelOf(el).label} <${el.tagName.toLowerCase()}>${note}, ${Math.round(r.width)}x${Math.round(r.height)}px, top ${Math.round(r.top + scrollY)}px`;
+    return `${ref}: ${labelOf(el).label} <${el.tagName.toLowerCase()}>${addedNote(el)}${note}, ${Math.round(r.width)}x${Math.round(r.height)}px, top ${Math.round(r.top + scrollY)}px`;
   };
   if (sel && !sel.pseudo && !/^(html|body)$/i.test(sel.el.tagName)) {
     const inside = partsInside(sel.el);
@@ -2020,7 +2073,14 @@ function pageOutline(): { text: string; refs: Record<string, string> } {
   if (repeating.length) lines.push('Parts that repeat (one of each shown):', ...repeating.map((p) => `  ${named(p.el, ` ×${p.count}, repeats (more may load as you scroll)`)}`));
   const height = document.documentElement.scrollHeight;
   const head = `The user is looking at ${Math.round(scrollY)}-${Math.round(scrollY + vh)}px of a page ${height}px tall, ${document.documentElement.clientWidth}px wide.`;
-  return { text: [head, ...lines].join('\n'), refs };
+  // what a change to each part keeps (parts that cannot be found again after a reload are only places)
+  const bases: Record<string, EditBase> = { page: baseFor({ el: document.body }) };
+  for (const [ref, id] of Object.entries(refs)) {
+    const el = fromId(id)?.el;
+    const b = el ? baseFor({ el }) : null;
+    if (b?.target?.selectors?.length) bases[ref] = b;
+  }
+  return { text: [head, ...lines].join('\n'), refs, bases };
 }
 
 // ------------------------------------------------------------------------------------------- moving in the layout
@@ -2958,7 +3018,6 @@ class Overlay {
       preview: (patch) => schedulePreview(patch),
       commit: (patch, label) => commitPatch(patch, label),
       setBehavior: (raw, label) => setBehavior(raw, label),
-      detachCopy: () => detachSelectedCopy(),
       selectSimilar: () => selectSimilar(),
       selectOnly: () => selectOnly(),
       toggleLayers: () => {
@@ -3228,8 +3287,10 @@ class Overlay {
   /** Dragging the move handle in layout mode: the element is dropped between other elements, as part of the layout. */
   private startLayoutDrag(e: PointerEvent, s: Sel): void {
     const r = s.el.getBoundingClientRect();
-    const offX = Math.min(e.clientX - r.left, 260);
-    const offY = Math.min(e.clientY - r.top, 160);
+    // the ghost follows the pointer where it was pressed on the element (a press beside it holds it by its corner)
+    const within = (v: number, max: number) => (v >= 0 && v <= max ? v : 12);
+    const offX = within(Math.min(e.clientX - r.left, 260), r.width);
+    const offY = within(Math.min(e.clientY - r.top, 160), r.height);
     const x0 = e.clientX;
     const y0 = e.clientY;
     resetDropCache();
@@ -3393,13 +3454,13 @@ class Overlay {
     this.endDrag?.();
   }
 
-  /** Move is open: the pointer over the selected element is the move cursor, and a press there drags it. */
+  /** Move is open: anywhere on the page the pointer is the move cursor, and a press drags the selected element. */
   private moveArmed = false;
   armMove(on: boolean): void {
     if (this.moveArmed !== on) post({ t: 'moveArm', on }); // the panel's Move button shows it
     this.moveArmed = on;
     this.host.classList.toggle('moving', on);
-    if (!on) document.documentElement.classList.remove('ww-move-here');
+    document.documentElement.classList.toggle('ww-move-here', this.canMove());
   }
   /**
    * Move mode from the side panel: with the Edit Bar shown, its Move ribbon opens (and closing it ends move mode);
@@ -3412,16 +3473,14 @@ class Overlay {
     this.armMove(on);
   }
 
-  /** Is the point on the selected element (where a press drags it while Move is open)? */
-  private onSelection(x: number, y: number): boolean {
-    if (!this.moveArmed || !this.shown || this.away || !picking) return false;
-    const r = boxOf(this.shown.el);
-    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  /** Is Move open on a selection that can be dragged (a press anywhere on the page drags it)? */
+  private canMove(): boolean {
+    return this.moveArmed && !!this.shown?.el.isConnected && !this.away && picking;
   }
 
   /**
-   * The page's pointer events, before the guard: over the selection while Move is open, the move cursor, and a press
-   * there starts dragging it (from then on the cover has the pointer). Returns whether the event was taken.
+   * The page's pointer events, before the guard: while Move is open, the move cursor everywhere, and a press anywhere
+   * starts dragging the selection (from then on the cover has the pointer). Returns whether the event was taken.
    */
   pagePointer(e: Event): boolean {
     const pe = e as PointerEvent;
@@ -3431,10 +3490,10 @@ class Overlay {
     }
     if (e.type === 'pointerdown') this.swallowUntil = 0;
     if (e.type === 'pointermove') {
-      document.documentElement.classList.toggle('ww-move-here', this.onSelection(pe.clientX, pe.clientY));
+      document.documentElement.classList.toggle('ww-move-here', this.canMove());
       return false;
     }
-    if (e.type === 'pointerdown' && pe.button === 0 && !pe.ctrlKey && !pe.metaKey && !pe.shiftKey && this.onSelection(pe.clientX, pe.clientY) && this.shown?.el.isConnected) {
+    if (e.type === 'pointerdown' && pe.button === 0 && this.canMove()) {
       this.startDrag(pe, 'move');
       return true;
     }

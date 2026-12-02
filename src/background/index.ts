@@ -28,9 +28,8 @@ import {
   loadArtRecords,
 } from '../shared/storage';
 import type {
-  EditElementMessage,
-  EditElementResponse,
-  AddElementResponse,
+  ClaudeMessage,
+  ClaudeResponse,
   BackgroundMessage,
   CancelMessage,
   CaptureMessage,
@@ -48,7 +47,7 @@ import type {
 import { MAX_ATTACHMENTS, providerOf, supportsImages, clampIntensity, clampPolish } from '../shared/types';
 import { runPolish } from './polish';
 import { learnedKey, validateLearned } from '../shared/learned';
-import { addElementWithAi, editElementWithAi } from './elementAi';
+import { askClaude } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
 import { applyClaims, takeEditRules, type EditClaim } from '../shared/claudeEdits';
@@ -137,7 +136,7 @@ async function fetchSheetText(url: string, pageUrl: string | undefined): Promise
   }
 }
 
-chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | CaptureMessage | CancelMessage | EditElementMessage | { type: 'ww:fetchSheet'; url: string }, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | CaptureMessage | CancelMessage | ClaudeMessage | { type: 'ww:fetchSheet'; url: string }, sender, sendResponse) => {
   // The page script may save the theme corrections it learned on its own site (validated: theme colours only).
   if ((msg as { type?: string })?.type === 'ww:learnTheme' && sender.id === chrome.runtime.id && sender.tab?.url) {
     void saveLearnedFor(sender.tab.url, msg).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
@@ -160,8 +159,8 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
       .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     return true;
   }
-  if (msg?.type === 'ww:editElement') {
-    editElement(msg as EditElementMessage)
+  if (msg?.type === 'ww:claude') {
+    claudeBox(msg as ClaudeMessage)
       .then(sendResponse)
       .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     return true;
@@ -600,59 +599,74 @@ async function capture(msg: CaptureMessage): Promise<CaptureResponse> {
   }
 }
 
-/** "Ask Claude about this element": one small model call; the panel turns the answer into an edit. */
-async function editElement(msg: EditElementMessage): Promise<EditElementResponse | AddElementResponse> {
+/** Several selected (all like it, or a few): how many, and whether it is every one like it. */
+function multiOf(raw: unknown): { multi?: { count: number; group?: string; left?: number } } {
+  if (!raw || typeof raw !== 'object') return {};
+  const m = raw as { count?: unknown; group?: unknown; left?: unknown };
+  const count = Math.max(0, Math.min(5000, Number(m.count) || 0));
+  if (count < 2) return {};
+  const left = Math.max(0, Math.min(5000, Number(m.left) || 0));
+  return { multi: { count, ...(typeof m.group === 'string' && m.group ? { group: m.group.slice(0, 300) } : {}), ...(left ? { left } : {}) } };
+}
+
+/**
+ * The Claude box (docs/spec-claude-box.md): one model call that changes the selection, adds elements, or both; its
+ * painted pictures are painted and stored here. The panel applies the answer.
+ */
+async function claudeBox(msg: ClaudeMessage): Promise<ClaudeResponse> {
   const prompt = String(msg.prompt ?? '').trim().slice(0, 1000);
-  if (!prompt) return { ok: false, error: msg.mode === 'add' ? 'Describe what to add first.' : 'Write what to change first.' };
-  const raw = (msg.el ?? {}) as Record<string, unknown>;
+  if (!prompt) return { ok: false, error: 'Write what to change or add first.' };
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const opt = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined);
   const rec = (v: unknown) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? (v as Record<string, unknown>) : {}).slice(0, 80).map(([k, x]) => [String(k).slice(0, 40), str(x, 300)]));
-  const el = {
-    label: str(raw.label, 80),
-    tag: str(raw.tag, 40),
-    origin: raw.origin === 'webloom' ? ('webloom' as const) : ('site' as const),
-    pseudo: raw.pseudo === '::before' || raw.pseudo === '::after' ? raw.pseudo : undefined,
-    html: str(raw.html, 800),
-    text: typeof raw.text === 'string' ? raw.text.slice(0, 300) : null,
-    box: { w: Number((raw.box as { w?: unknown })?.w) || 0, h: Number((raw.box as { h?: unknown })?.h) || 0 },
-    parents: (Array.isArray(raw.parents) ? raw.parents : []).slice(0, 3).map((p) => str(p, 80)),
-    computed: rec(raw.computed),
-    themeRules: (Array.isArray(raw.themeRules) ? raw.themeRules : []).slice(0, 12).map((r) => str(r, 700)),
-    editCss: rec(raw.editCss),
-    similarCount: Math.max(0, Math.min(500, Number(raw.similarCount) || 0)),
-  };
+  const raw = msg.el && typeof msg.el === 'object' ? (msg.el as Record<string, unknown>) : null;
+  const el = raw
+    ? {
+        label: str(raw.label, 80),
+        tag: str(raw.tag, 40),
+        origin: raw.origin === 'webloom' ? ('webloom' as const) : ('site' as const),
+        pseudo: raw.pseudo === '::before' || raw.pseudo === '::after' ? raw.pseudo : undefined,
+        html: str(raw.html, 800),
+        text: typeof raw.text === 'string' ? raw.text.slice(0, 300) : null,
+        box: { w: Number((raw.box as { w?: unknown })?.w) || 0, h: Number((raw.box as { h?: unknown })?.h) || 0 },
+        parents: (Array.isArray(raw.parents) ? raw.parents : []).slice(0, 3).map((p) => str(p, 80)),
+        computed: rec(raw.computed),
+        themeRules: (Array.isArray(raw.themeRules) ? raw.themeRules : []).slice(0, 12).map((r) => str(r, 700)),
+        editCss: rec(raw.editCss),
+        similarCount: Math.max(0, Math.min(500, Number(raw.similarCount) || 0)),
+        ...multiOf(raw.multi),
+        added: msg.added === true,
+        canRewrite: msg.canRewrite === true,
+        canDecorate: msg.canDecorate === true,
+        canPlaceNext: msg.canPlaceNext === true,
+      }
+    : undefined;
   const settings = await getSettings();
   const provider = providerOf(settings.model);
   const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
   if (!apiKey) return { ok: false, error: `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.` };
+  // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
+  const imageKey = settings.openaiKey;
+  const painting = !imageKey ? 'unavailable' : msg.paint === true ? 'on' : 'off';
+  const targets = (Array.isArray(msg.targets) ? msg.targets : []).slice(0, 200).map((t) => String(t).slice(0, 40)).filter((t) => /^(similar|page|[re]\d{1,4})$/.test(t));
+  const names = (Array.isArray(msg.names) ? msg.names : []).filter((n): n is string => typeof n === 'string' && /^a\d{1,4}$/.test(n)).slice(0, 2000);
   const writes: Promise<unknown>[] = [];
   try {
     const onUsage = (u: Usage) => writes.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
-    if (msg.mode === 'add') {
-      // adding: the selected element is optional (nothing may be selected); the page's outline places it
-      const outline = typeof msg.outline === 'string' ? msg.outline.slice(0, 6000) : undefined;
-      const place = typeof msg.place === 'string' ? msg.place.slice(0, 120) : undefined;
-      const opt = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined);
-      // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
-      const imageKey = settings.openaiKey;
-      const painting = !imageKey ? 'unavailable' : msg.paint === true ? 'on' : 'off';
-      // a follow-up: this Edit Mode session so far (no length limit: the panel warns when it grows long)
-      const session = opt(msg.session, 200_000);
-      const names = (Array.isArray(msg.names) ? msg.names : []).filter((n): n is string => typeof n === 'string' && /^a\d{1,4}$/.test(n)).slice(0, 2000);
-      const plan = await addElementWithAi({ provider, apiKey, model: settings.model, prompt, el: msg.el ? el : undefined, outline, place, look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80), painting, session, names, onUsage });
-      if (painting === 'on') {
-        const imageUsage = (u: Usage) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
-        const { pictures, problems } = await paintPictures(plan.pictures, imageKey, imageUsage);
-        plan.pictures = pictures;
-        if (problems.length) plan.limits = [plan.limits, `A picture could not be painted: ${problems[0]}`].filter(Boolean).join(' ');
-      }
-      return { ok: true, plan };
+    const plan = await askClaude({
+      provider, apiKey, model: settings.model, prompt, el, targets, painting, names, onUsage,
+      outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
+      // this selection's conversation (no length limit: the panel warns when it grows long)
+      conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
+      context: opt(msg.context, 20_000), final: msg.final === true,
+    });
+    if (painting === 'on' && !plan.need.length) {
+      const imageUsage = (u: Usage) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
+      const { pictures, problems } = await paintPictures(plan.pictures, imageKey, imageUsage);
+      plan.pictures = pictures;
+      if (problems.length) plan.limits = [plan.limits, `A picture could not be painted: ${problems[0]}`].filter(Boolean).join(' ');
     }
-    const targets = (Array.isArray(msg.targets) ? msg.targets : []).slice(0, 60).map((t) => String(t).slice(0, 40)).filter((t) => /^(similar|page|e\d+)$/.test(t));
-    const context = typeof msg.context === 'string' ? msg.context.slice(0, 6000) : undefined;
-    const today = typeof msg.today === 'string' ? msg.today.slice(0, 80) : undefined;
-    const out = await editElementWithAi({ provider, apiKey, model: settings.model, prompt, el, context, targets, final: msg.final === true, added: msg.added === true, today, onUsage });
-    return { ok: true, ...out };
+    return { ok: true, plan };
   } finally {
     await Promise.all(writes);
   }

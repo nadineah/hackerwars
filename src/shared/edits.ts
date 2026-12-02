@@ -115,18 +115,14 @@ export type InsertPosition = 'before' | 'after' | 'inside';
 /**
  * Where an added element goes: next to (or inside) its target, or, repeating, next to every element matching `each`
  * (the pattern "Select similar" uses, built by the extension), also ones the page loads later; `every`: about every
- * n-th of them; `skip`: ones whose copy became an element of its own ("Only this one"). One edit however many copies
- * show (docs/spec-add-with-claude.md, sections 3 and 6).
+ * n-th of them. One edit however many copies show (docs/spec-claude-box.md).
  */
 export interface Insert {
   kind: InsertKind;
   position: InsertPosition;
   each?: string;
   every?: number;
-  skip?: EditTarget[];
 }
-/** Most copies of a repeating element that can become elements of their own (as many as it shows: addPlan MAX_COPIES). */
-const MAX_SKIPS = 200;
 export const INSERT_KINDS: InsertKind[] = ['text', 'heading', 'button', 'image', 'divider', 'box'];
 /** The tag each added kind is made of (a "button" is a styled span: a real link or button would do something). */
 export const INSERT_TAG: Record<InsertKind, string> = { text: 'p', heading: 'h2', button: 'span', image: 'div', divider: 'hr', box: 'div' };
@@ -154,7 +150,7 @@ export function addElement(edits: VisualEdit[], anchor: EditTarget, kind: Insert
     const c = cleanValue(p, v);
     if (c !== null) clean[p] = c;
   }
-  // an id chosen by the caller (Add with Claude names what it added), unless it is malformed or taken
+  // an id chosen by the caller (the Claude box names what it added), unless it is malformed or taken
   const id = givenId && EDIT_ID.test(givenId) && !edits.some((e) => e.id === givenId) ? givenId : newEditId();
   const label = { text: 'Added text', heading: 'Added heading', button: 'Added button', image: 'Added image', divider: 'Added divider', box: 'Added box' }[kind];
   const target: EditTarget = { selectors: anchor.selectors, tag: anchor.tag, ...(anchor.text ? { text: anchor.text } : {}), ...(anchor.hint ? { hint: anchor.hint } : {}) };
@@ -171,21 +167,7 @@ function cleanInsert(raw: unknown): Insert | null {
   if (!i || typeof i !== 'object' || !INSERT_KINDS.includes(i.kind as InsertKind) || !['before', 'after', 'inside'].includes(i.position as string)) return null;
   const each = typeof i.each === 'string' && isSafeSelector(i.each) ? i.each : undefined;
   const every = each && Number.isInteger(i.every) && i.every! >= 2 && i.every! <= 50 ? i.every : undefined;
-  const skip = each && Array.isArray(i.skip) ? i.skip.slice(0, MAX_SKIPS).map(cleanTarget).filter((t): t is EditTarget => !!t && !t.all && !t.pseudo) : [];
-  return { kind: i.kind!, position: i.position!, ...(each ? { each } : {}), ...(every ? { every } : {}), ...(skip.length ? { skip } : {}) };
-}
-
-/**
- * "Only this one": one copy of a repeating element becomes an element of its own, next to `anchor` (what that copy
- * sits next to), looking and doing the same; the repeating one leaves that place out from now on.
- */
-export function detachCopy(edits: VisualEdit[], id: string, anchor: EditTarget): { edits: VisualEdit[]; editId: string } | null {
-  const e = edits.find((x) => x.id === id);
-  // never past the limit: a place dropped from skip would get a repeating copy again, next to its own one
-  if (!e?.insert?.each || anchor.all || anchor.pseudo || (e.insert.skip?.length ?? 0) >= MAX_SKIPS) return null;
-  const own: VisualEdit = { ...structuredClone(e), id: newEditId(), target: { selectors: anchor.selectors, tag: anchor.tag, ...(anchor.text ? { text: anchor.text } : {}), ...(anchor.hint ? { hint: anchor.hint } : {}) }, insert: { kind: e.insert.kind, position: e.insert.position }, updatedAt: Date.now() };
-  const skip = [...(e.insert.skip ?? []), own.target];
-  return { edits: [...edits.map((x) => (x.id === id ? { ...x, insert: { ...e.insert!, skip }, updatedAt: Date.now() } : x)), own], editId: own.id };
+  return { kind: i.kind!, position: i.position!, ...(each ? { each } : {}), ...(every ? { every } : {}) };
 }
 
 /** Removes an added element, and anything that was added inside or next to it (they would have nowhere to go). */

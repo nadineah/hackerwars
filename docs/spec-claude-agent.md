@@ -89,7 +89,11 @@ Both write the same things (element edits with rules), so either can change what
    anything on the page; `interact`, `design`, page-wide selectors and refs in every lookup; `paint_picture` with the
    result shown to Claude; the cost note and the running token count; the live status bubble and the chat's look; the
    chat seeing Edit Mode's rules; the written caps gone (ceilings against runaway answers stay in the code only).
-2. **The chat uses the agent**: the loop in the background (lookups through the page script, screenshots, applying to
-   the design as one chat version); Polish and Intensity as hints; the fixed pipeline (plan_artwork, review passes,
-   pick-best) retired once the agent covers it.
+2. **The chat uses the agent** (done 2026-12-02, Claude models): the loop runs in the background (src/background/agent.ts);
+   the page script answers its lookups (`ww:look`, also outside Edit Mode); `paint_picture` paints and shows each picture
+   (used by its token); the first `submit_design` is saved as the turn, and the same conversation goes on: Claude may
+   check the page and submit again (each saved as that turn's version, never over a change made meanwhile; the same
+   design submitted twice ends it). Polish is a hint in its instructions; Intensity still sets the design rules and
+   whether it may paint. The written limits (CSS size, few ops) are gone; the cost note and token count are there.
+   OpenAI models keep the old single-call path.
 3. **Tidy up**: one prompt and toolkit module shared by both; the old chat prompt pieces removed; specs merged.

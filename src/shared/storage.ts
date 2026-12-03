@@ -132,6 +132,8 @@ export async function gcArt(): Promise<number> {
     if (k.startsWith('site:') || isConvoKey(k) || (k.startsWith(CHAT_UNDO) && !stale.has(k))) for (const t of tokensIn(JSON.stringify(v))) used.add(artKey(t));
   }
   if (staleUndo.length) await chrome.storage.local.remove(staleUndo);
+  // a picture a saved design or chat uses is no longer waiting to be saved: once nothing uses it, it can go
+  for (const k of used) freshArt.delete(k);
   const dead = Object.keys(all).filter((k) => isArtKey(k) && !used.has(k) && !freshArt.has(k));
   if (dead.length) await chrome.storage.local.remove(dead);
   return dead.length;

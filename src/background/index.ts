@@ -48,7 +48,8 @@ import type {
   PaintResponse,
 } from '../shared/types';
 import { MAX_ATTACHMENTS, providerOf, supportsImages, clampIntensity, clampPolish } from '../shared/types';
-import { runPolish } from './polish';
+import { runPolish, saveVersion, setReply, waitForVersion, type PolishContext } from './polish';
+import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { learnedKey, validateLearned } from '../shared/learned';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
@@ -58,7 +59,7 @@ import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { exportDraftFor, initCommunity } from '../community';
-import { generateDesign, unfulfilledNote, generateDesignWithArt, MAX_CLAUDE_PICTURES, type PaintedPicture } from './anthropic';
+import { designAgentStart, generateDesign, readSubmitted, unfulfilledNote, generateDesignWithArt, MAX_CLAUDE_PICTURES, type GenerateInput, type PaintedPicture } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
 import { bindArtNames, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { capturePreview } from './preview';
@@ -661,12 +662,23 @@ async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
   if (!made || !('token' in made)) return { ok: false, error: problems[0] ?? 'The picture could not be painted.' };
   const rec = (await chrome.storage.local.get(artKey(made.token)))[artKey(made.token)] as ArtRecord | undefined;
   if (!rec) return { ok: false, error: 'The picture could not be stored.' };
-  // a small JPEG for Claude to look at (on grey, so a cut-out shows)
-  const img = await createImageBitmap(await (await fetch(rec.data)).blob());
+  // a small JPEG for Claude to look at (on grey, so a cut-out shows); without one it still has the token
+  const image = await smallJpeg(rec.data).catch(() => '');
+  return { ok: true, token: made.token, image, w: rec.w, h: rec.h };
+}
+
+/** A picture (data URL) as a small JPEG on grey, for Claude to look at. */
+async function smallJpeg(dataUrl: string): Promise<string> {
+  const m = /^data:([^;,]+);base64,(.*)$/.exec(dataUrl);
+  if (!m) return '';
+  const raw = atob(m[2]);
+  const buf = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
+  const img = await createImageBitmap(new Blob([buf], { type: m[1] }));
   const k = Math.min(1, 512 / Math.max(img.width, img.height));
   const canvas = new OffscreenCanvas(Math.round(img.width * k), Math.round(img.height * k));
   const ctx = canvas.getContext('2d');
-  if (!ctx) return { ok: false, error: 'No canvas.' };
+  if (!ctx) return '';
   ctx.fillStyle = '#9a9a9a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -674,7 +686,7 @@ async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
   const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return { ok: true, token: made.token, image: btoa(bin), w: rec.w, h: rec.h };
+  return btoa(bin);
 }
 
 /** Several selected (all like it, or a few): how many, and whether it is every one like it. */
@@ -1019,8 +1031,18 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     signal,
     onUsage,
   };
+  // Claude works as an agent (docs/spec-claude-agent.md): it looks, tries and paints as it needs, then submits; after
+  // the design is saved it may check and refine it. Polish is how much care to take; Intensity, how bold and whether
+  // it may paint.
+  const polishHint = session?.polish ?? existing?.session?.polish ?? 1;
+  const progress = (doing: string, tokens: number) => void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens` })?.catch(() => undefined);
+  const answer = chatAnswer(msg.tabId);
+  let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   try {
-    if (claudeArt) {
+    if (provider === 'anthropic') {
+      agent = await designAgentStart(designInput, polishHint, answer, progress);
+      out = agent.out;
+    } else if (claudeArt) {
       const r = await generateDesignWithArt(designInput, async (specs, artDirection) => {
         try {
           const made = await generateIllustrations(specs, imageKey, signal, { onUsage: imageUsage, styleSpec: artDirection, referenceFirst: true });
@@ -1202,6 +1224,23 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   if (!saved.ok) return saved;
   const { botMessageId, ...result } = saved;
 
+  if (agent && !signal.aborted) {
+    // the same conversation goes on: Claude checks the saved design and refines it as it sees fit
+    await agentCheck(
+      { level: polishHint, tabId: msg.tabId, signal, provider, apiKey, model: settings.model, intensity, imageKey, request: prompt, host: page.host, path: page.path, scope, pageContext: contextText, applied, designId: result.design.id, designHost: result.design.host, conversationId: result.conversation.id, botMessageId, onUsage, imageUsage, enqueue, capture: (tabId) => capture({ type: 'ww:capture', tabId } as CaptureMessage) },
+      agent,
+      designInput,
+      reply,
+      answer,
+    ).catch((e: unknown) => {
+      if (!(e instanceof Error && /abort/i.test(e.name + e.message))) console.warn('Whimsy Web: the check after the design stopped', e);
+    });
+    await chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'interact', input: { action: 'leave' } }).catch(() => undefined);
+    await Promise.all(usageWrites);
+    const convo = await getConversation(result.conversation.id);
+    const design = (await getDesignsForHost(result.design.host)).find((d) => d.id === result.design.id);
+    return { ok: true, conversation: convo ?? result.conversation, design: design ?? result.design };
+  }
   // Polish: Claude reviews the applied result from screenshots (2 = targeted fixes, 3 = studio rework + best of).
   const polish = session ? session.polish : 1;
   if (polish < 2 || signal.aborted) return result;
@@ -1239,6 +1278,66 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const convo = await getConversation(result.conversation.id);
   const design = (await getDesignsForHost(result.design.host)).find((d) => d.id === result.design.id);
   return { ok: true, conversation: convo ?? result.conversation, design: design ?? result.design };
+}
+
+// ---- the chat's Claude as an agent (docs/spec-claude-agent.md) ------------------------------------------------------
+
+/** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
+function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
+  return async (c) => {
+    if (c.name === 'paint_picture') {
+      const id = String(c.input.id ?? '');
+      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false });
+      return r.ok ? { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("${r.token}") in CSS, or as an inserted img's src "${r.token}".`, image: r.image } : { id: c.id, text: `It could not be painted: ${r.error}`, error: true };
+    }
+    const input = { ...c.input, ...(c.input.ref === 'view' ? { view: true } : {}) };
+    if (c.name === 'screenshot') {
+      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+      if (!tab) return { id: c.id, text: 'The tab was closed.', error: true };
+      if (tab.incognito) return { id: c.id, text: 'Screenshots are never taken in private windows.', error: true };
+      if (!tab.active) return { id: c.id, text: 'The tab is not on screen, so no screenshot can be taken now.', error: true };
+      const r = (await chrome.tabs.sendMessage(tabId, { type: 'ww:look', name: 'screenshot', input }).catch(() => null)) as { text: string; shot?: CaptureMessage['crop'] } | null;
+      try {
+        if (!r?.shot) return { id: c.id, text: r?.text ?? 'The page did not answer.' };
+        const cap = await capture({ type: 'ww:capture', tabId, crop: r.shot });
+        return cap.ok ? { id: c.id, text: r.text, image: cap.data } : { id: c.id, text: `${r.text} (it could not be taken: ${cap.error})` };
+      } finally {
+        await chrome.tabs.sendMessage(tabId, { type: 'ww:look', name: 'shotDone' }).catch(() => undefined);
+      }
+    }
+    const r = (await chrome.tabs.sendMessage(tabId, { type: 'ww:look', name: c.name, input }).catch(() => null)) as { text?: string } | null;
+    return { id: c.id, text: r?.text ?? 'The page did not answer.' };
+  };
+}
+
+/**
+ * After the chat's design is saved, Claude's conversation goes on: it may check the page and submit again (each saved
+ * as this turn's version, never over something that changed meanwhile), and ends with a short sentence.
+ */
+async function agentCheck(ctx: PolishContext, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
+  agent.run.pending.push({ id: agent.submitId, text: 'Saved and applied: the page shows it now. Check it if it needs checking, submit_design again to change it, or end with one short sentence for the user.' });
+  let reply = firstReply;
+  let counted = agent.run.usage;
+  const sinceLast = () => {
+    const u = agent.run.usage;
+    const d = { inputTokens: u.inputTokens - counted.inputTokens, outputTokens: u.outputTokens - counted.outputTokens, cacheReadTokens: (u.cacheReadTokens ?? 0) - (counted.cacheReadTokens ?? 0), cacheWriteTokens: (u.cacheWriteTokens ?? 0) - (counted.cacheWriteTokens ?? 0) };
+    counted = u;
+    return d;
+  };
+  const end = await runAgent(agent.setup, agent.run, 'submit_design', answer, async (call) => {
+    const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
+    if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
+    const out = readSubmitted(call, { ...input, base: design, refinement: true }, agent.assets, sinceLast());
+    const css = sanitizeCss(takeEditRules(out.css, design.edits).css);
+    const ops = ctx.scope === 'global' ? [] : sanitizeOps(out.ops);
+    if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops)) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
+    if (out.reply) reply = `${firstReply}\n\n${out.reply}`.slice(0, 1600);
+    const stamp = await saveVersion(ctx, { css, ops }, design.css, new Map(), out.usage, reply);
+    if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
+    await waitForVersion(ctx, stamp).catch(() => false);
+    return { id: call.id, text: 'Saved and applied.' };
+  });
+  if (end.text && end.text.length > 3) await setReply(ctx, `${reply}\n\n${end.text}`.slice(0, 1600));
 }
 
 // ---- attaching to tabs opened before an install or update ------------------------------------------------------------

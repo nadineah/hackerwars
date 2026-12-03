@@ -28,6 +28,9 @@ const PAGE = { host: 'b.com', path: '/p', url: 'https://b.com/p', title: 't', co
 let lastUrl = '';
 let lastHeaders: any = {};
 (globalThis as any).fetch = async (u: string, init: any) => {
+  // the chat's Claude after its design was saved: it ends the turn (tests of the check itself set their own answers)
+  if (u.includes('anthropic.com') && (globalThis as any).__antQueue?.[0]?.[0] === '__end') { const [, words] = (globalThis as any).__antQueue.shift(); return { ok: true, json: async () => ({ content: [{ type: 'text', text: words }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) }; }
+  if (u.includes('anthropic.com') && !(globalThis as any).__antQueue?.length && JSON.stringify(JSON.parse(init.body).messages?.at?.(-1) ?? '').includes('Saved and applied: the page shows it now')) return { ok: true, json: async () => ({ content: [{ type: 'text', text: '' }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 } }) };
   lastUrl = u; lastHeaders = init.headers;
   lastBody = JSON.parse(init.body);
   ((globalThis as any).__log ??= []).push({ u, body: lastBody });
@@ -35,9 +38,9 @@ let lastHeaders: any = {};
   if (deferred === null && (globalThis as any).__hold) await new Promise<void>((r) => (deferred = { resolve: r }));
   if (u.includes('openai.com')) return { ok: true, status: 200, json: async () => ({ status: 'completed', output: [{ type: 'function_call', name: 'submit_design', arguments: JSON.stringify({ name: 'N', reply: 'R', css: 'a{color:red}', ...((globalThis as any).__oaiExtra ?? {}) }) }], choices: [{ finish_reason: 'tool_calls', message: { tool_calls: [{ function: { arguments: JSON.stringify({ name: 'N', reply: 'R', css: 'a{color:red}' }) } }] } }], usage: { prompt_tokens: 5, completion_tokens: 2, input_tokens: 5, output_tokens: 2 } }) };
   const queued = (globalThis as any).__antQueue as any[] | undefined;
-  if (u.includes('anthropic.com') && queued?.length) { const [name, input] = queued.shift(); return { ok: true, json: async () => ({ content: [{ type: 'tool_use', name, input }], usage: { input_tokens: 3, output_tokens: 2 } }) }; }
+  if (u.includes('anthropic.com') && queued?.length) { const [name, given] = queued.shift(); const input = typeof given === 'function' ? given(JSON.parse(init.body)) : given; return { ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name, input }], usage: { input_tokens: 3, output_tokens: 2 } }) }; }
   if ((globalThis as any).__noTool) return { ok: true, json: async () => ({ content: [], usage: { input_tokens: 7, output_tokens: 3 } }) };
-  return { ok: true, json: async () => ({ content: [{ type: 'tool_use', input: { name: 'N', reply: 'R', css: 'a{color:red}', ...((globalThis as any).__replyExtra ?? {}) } }], usage: { input_tokens: 1, output_tokens: 1 } }) };
+  return { ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name: 'submit_design', input: { name: 'N', reply: 'R', css: 'a{color:red}', ...((globalThis as any).__replyExtra ?? {}) } }], usage: { input_tokens: 1, output_tokens: 1 } }) };
 };
 
 const send = (msg: any) => new Promise<any>((res) => listener(msg, { id: 'me' }, res));
@@ -607,7 +610,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ok('illustrations OFF: the CSS-only designer instructions, no illustrations field, no image request', /professional UI\/UX designer/.test(off.body.instructions) && /Do not invoke image-generation tools/.test(off.body.instructions) && !off.body.tools[0].parameters.properties.illustrations && !log().some((c) => c.u.includes('/images/generations')));
   ok('a CSS-only reply that still asks for pictures never reaches the image service', !sites().some((d) => d.name === 'Pond' && /ww-asset-hero/.test(d.css) && d.prompt === 'plain look'));
 
-  // Claude + illustrations: Claude plans the pictures, OpenAI's image model paints them, Claude designs around them
+  // Claude + illustrations: Claude, as an agent, has the image model paint a picture, sees it, and designs with it
   mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
   log().length = 0;
   const artNoKey = await send({ type: "ww:generate", tabId: 1, prompt: "claude look", scope: "site", requestId: "a4", illustrations: true });
@@ -615,23 +618,37 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
   log().length = 0;
   (globalThis as any).__antQueue = [
-    ['plan_artwork', { plan: 'Night garden; plum and gold.', art_direction: 'Soft gouache, plum #2a1442 and gold #d4af37, moonlit.', pictures: [{ id: 'moon', use: 'corner of each card, 80px', prompt: 'a small crescent moon ornament with gold leaf edges', shape: 'square', transparent: true, quality: 'low', size: 'small' }] }],
-    ['submit_design', { name: 'Moon Garden', plan: 'Moon came out warmer, gold accents follow it.', reply: 'Painted a moon for your cards.', css: '.card{background:url("ww-asset-moon") top right/80px no-repeat}', checklist: [] }],
+    ['paint_picture', { id: 'moon', prompt: 'Soft gouache: a small crescent moon ornament with gold leaf edges, plum #2a1442 and gold #d4af37', shape: 'square', transparent: true, doing: 'Painting a moon' }],
+    ['submit_design', (body: any) => {
+      const token = /ww-asset-art:[a-f0-9]{12}/.exec(JSON.stringify(body.messages))?.[0] ?? 'none';
+      return { name: 'Moon Garden', plan: 'Moon came out warmer, gold accents follow it.', reply: 'Painted a moon for your cards.', css: `.card{background:url("${token}") top right/80px no-repeat}`, checklist: [] };
+    }],
   ];
   const ca = await send({ type: 'ww:generate', tabId: 1, prompt: 'moonlit garden', scope: 'site', requestId: 'a5', illustrations: true });
   const antCalls = log().filter((c) => c.u.includes('anthropic.com'));
   const imgCall = log().find((c) => c.u.includes('/images/generations'));
-  ok('step 1: Claude gets the artwork steps and both tools', antCalls.length === 2 && /plan_artwork first/.test(antCalls[0].body.system[0].text) && /design engine/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'plan_artwork,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
-  ok('the picture is painted with Claude’s art direction, at the cheap quality it chose, with the OpenAI key', !!imgCall && imgCall.body.quality === 'low' && /Soft gouache/.test(imgCall.body.prompt) && /crescent moon/.test(imgCall.body.prompt) && imgCall.body.size === '1024x1024' && imgCall.body.background === 'transparent', imgCall?.body);
-  const step2 = JSON.stringify(antCalls[1]?.body.messages ?? []);
-  ok('step 2: Claude sees the picture as made, its own plan, and the usable ids', /"type":"image"/.test(step2.slice(step2.lastIndexOf('My plan'))) && step2.includes('Usable ids: moon') && step2.includes('Night garden') && JSON.stringify(antCalls[1].body.tools) === JSON.stringify(antCalls[0].body.tools));
+  ok('Claude gets its tools, with paint_picture when pictures are on', /design engine/.test(antCalls[0].body.system[0].text) && /paint_picture has the image model paint/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'outline,inspect,screenshot,interact,design,paint_picture,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
+  ok('the picture is painted as Claude described it, with the OpenAI key', !!imgCall && /Soft gouache/.test(imgCall.body.prompt) && /crescent moon/.test(imgCall.body.prompt) && imgCall.body.background === 'transparent', imgCall?.body);
+  const step2 = JSON.stringify(antCalls[1]?.body.messages.at(-1) ?? {});
+  ok('Claude sees the picture before using it, with the token to use', /"type":"tool_result"/.test(step2) && /Painted \\"moon\\"/.test(step2) && /ww-asset-art:[a-f0-9]{12}/.test(step2) && JSON.stringify(antCalls[1].body.tools) === JSON.stringify(antCalls[0].body.tools), step2.slice(0, 400));
   const moon = sites().find((d) => d.name === 'Moon Garden');
   ok('the design uses the stored picture by token, and the image is counted', ca.ok && !!moon && /url\("?ww-asset-art:[a-f0-9]{12}"?\)/.test(moon.css) && Object.keys(mem).some((k) => k.startsWith('art:')), { ca, css: moon?.css });
   log().length = 0;
   (globalThis as any).__antQueue = [['submit_design', { name: 'Plain Claude', plan: 'p', reply: 'No pictures needed.', css: 'a{color:#123}', checklist: [] }]];
   const skip = await send({ type: 'ww:generate', tabId: 1, prompt: 'just darker', scope: 'site', requestId: 'a6', illustrations: true });
-  ok('Claude may skip pictures: one call, no image request', skip.ok && log().filter((c) => c.u.includes('anthropic.com')).length === 1 && !log().some((c) => c.u.includes('/images/')), skip);
-  // Intensity: 1 = CSS only, 2 = the artwork steps as they are, 3-5 add their own section
+  ok('Claude may skip pictures: no image request', skip.ok && !log().some((c) => c.u.includes('/images/')), skip);
+  // after its design is saved Claude may look again and refine it: the fix is this turn's version, and its last words join the reply
+  (globalThis as any).__antQueue = [
+    ['submit_design', { name: 'Checked', plan: 'p', reply: 'Made the links ink blue.', css: 'a{color:#123456}', checklist: [] }],
+    ['submit_design', { name: 'Checked', change: 'edit', plan: 'p', reply: 'Then made them readable on the dark cards.', css: '.card a{color:#fefefe}', checklist: [] }],
+    ['__end', 'Both look right now.'],
+  ];
+  const fx = await send({ type: 'ww:generate', tabId: 1, prompt: 'ink blue links', scope: 'site', requestId: 'a6b', conversationId: skip.conversation?.id });
+  const fxDesign = sites().find((d) => d.id === fx.design?.id);
+  const fxReply = fx.conversation?.messages.at(-1);
+  ok('Claude refines its saved design in the same turn: one version, both changes, the reply tells all', fx.ok && /#123456/.test(fxDesign?.css ?? '') && /#fefefe/.test(fxDesign?.css ?? '') && /ink blue/.test(fxReply?.text ?? '') && /readable on the dark cards/.test(fxReply?.text ?? '') && /Both look right now/.test(fxReply?.text ?? '') && /#fefefe/.test(fxReply?.snapshot?.css ?? ''), { css: fxDesign?.css, reply: fxReply });
+  (globalThis as any).__antQueue = undefined;
+  // Intensity: 1 = no painting, 2 = painting allowed, 3-5 add their own section
   const sysFor = async (level: number, id: string) => {
     log().length = 0;
     (globalThis as any).__antQueue = [['submit_design', { name: 'L' + level, plan: 'p', reply: 'r', css: 'a{color:#123}', checklist: [] }]];
@@ -643,10 +660,10 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const l2 = await sysFor(2, 'i2');
   const l4 = await sysFor(4, 'i4');
   const l5 = await sysFor(5, 'i5');
-  ok('intensity 1: CSS only (no artwork steps, only the design tool)', !/plan_artwork/.test(l1.sys) && l1.tools === 'submit_design', l1.tools);
-  ok('intensity 2: the artwork steps with no level section', /plan_artwork first/.test(l2.sys) && !/Intensity: /.test(l2.sys) && l2.tools === 'plan_artwork,submit_design');
+  ok('intensity 1: no painting (CSS and SVG)', !/paint_picture/.test(l1.tools) && /Pictures are off for this chat/.test(l1.sys) && l1.tools === 'outline,inspect,screenshot,interact,design,submit_design', l1.tools);
+  ok('intensity 2: painting allowed, with no level section', /paint_picture has the image model paint/.test(l2.sys) && !/Intensity: /.test(l2.sys) && l2.tools.includes('paint_picture'), l2.tools);
   ok('intensity 4 and 5 keep distinct art direction and the same usability floor', /Intensity: Immersive/.test(l4.sys) && /Intensity: Chaos/.test(l5.sys) && !/Chaos/.test(l4.sys) && /keep dense areas easy to scan/.test(l4.sys) && /keep the main task legible/i.test(l5.sys) && /Never make any link, button/.test(l5.sys) && /4.5:1 for normal text and 3:1 for large text at every intensity/.test(l5.sys));
-  ok('intensity 2 uses the common brief and lets artwork serve the design', /one clear visual idea/.test(l2.sys) && /as the design really calls for and no more/.test(l2.sys) && /If pictures would not improve this design/.test(l2.sys));
+  ok('intensity 2 uses the common brief, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(l2.sys) && /painted pictures cost the most/.test(l2.sys) && !/Keep CSS under/.test(l2.sys) && !/Keep ops few/.test(l2.sys));
   const odd = await sysFor(9 as any, 'i9');
   ok('an out-of-range level is clamped (9 becomes Chaos)', /Intensity: Chaos/.test(odd.sys));
   (globalThis as any).__antQueue = undefined;
@@ -654,7 +671,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   log().length = 0;
   await send({ type: 'ww:generate', tabId: 1, prompt: 'claude look', scope: 'site', requestId: 'a7', illustrations: false });
   const cl = log().find((c) => c.u.includes('anthropic.com'))!;
-  ok('Claude, illustrations off: the standard instructions and only the design tool', /design engine/.test(cl.body.system[0].text) && !/plan_artwork/.test(cl.body.system[0].text) && cl.body.tools.length === 1 && !cl.body.tools[0].input_schema.properties.illustrations);
+  ok('Claude, illustrations off: the standard instructions, no painting, and a design tool without pictures', /design engine/.test(cl.body.system[0].text) && !cl.body.tools.some((t: any) => t.name === 'paint_picture') && !cl.body.tools.find((t: any) => t.name === 'submit_design')?.input_schema.properties.illustrations);
 
   // failure: the design still applies, with a short note
   mem.settings = { apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' };
@@ -682,13 +699,13 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
 
   mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u1', scope: 'site', requestId: 'u1' });
-  ok('a Claude request is counted under anthropic only (input 1, output 1, 1 request)', mem.usage.anthropic.requests === 1 && mem.usage.anthropic.inputTokens === 1 && mem.usage.anthropic.outputTokens === 1 && mem.usage.openai.requests === 0, mem.usage);
-  ok('...and under its model, labelled with the provider', mem.usage.byModel['claude-sonnet-5-5']?.provider === 'anthropic' && mem.usage.byModel['claude-sonnet-5-5'].requests === 1);
+  ok('a Claude request is counted under anthropic only (input 1, output 1; its design, then its last words: 2 calls)', mem.usage.anthropic.requests === 2 && mem.usage.anthropic.inputTokens === 1 && mem.usage.anthropic.outputTokens === 1 && mem.usage.openai.requests === 0, mem.usage);
+  ok('...and under its model, labelled with the provider', mem.usage.byModel['claude-sonnet-5-5']?.provider === 'anthropic' && mem.usage.byModel['claude-sonnet-5-5'].requests === 2);
   ok('...and counting started now', typeof mem.usage.since === 'number');
 
   mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'gpt-5.5' };
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u2', scope: 'site', requestId: 'u2' });
-  ok('a GPT request is counted under openai only (mock reports 5 in / 2 out)', mem.usage.openai.requests === 1 && mem.usage.openai.inputTokens === 5 && mem.usage.openai.outputTokens === 2 && mem.usage.anthropic.requests === 1, mem.usage);
+  ok('a GPT request is counted under openai only (mock reports 5 in / 2 out)', mem.usage.openai.requests === 1 && mem.usage.openai.inputTokens === 5 && mem.usage.openai.outputTokens === 2 && mem.usage.anthropic.requests === 2, mem.usage);
 
   mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'my-custom-model' };
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u3', scope: 'site', requestId: 'u3' });
@@ -702,7 +719,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const bad = await send({ type: 'ww:generate', tabId: 1, prompt: 'u4', scope: 'site', requestId: 'u4' });
   (globalThis as any).__noTool = false;
   ok('an unusable reply is reported as an error...', !bad.ok, bad);
-  ok('...but its tokens are still counted, for both tries (the missing tool call is retried once: 14 more input, 6 more output)', mem.usage.anthropic.inputTokens === before2 + 14 && mem.usage.anthropic.outputTokens >= 6 && mem.usage.anthropic.requests === 3, mem.usage.anthropic);
+  ok('...but its tokens are still counted (7 more input, 3 more output)', mem.usage.anthropic.inputTokens === before2 + 7 && mem.usage.anthropic.outputTokens >= 3 && mem.usage.anthropic.requests === 3, mem.usage.anthropic);
 
   // a request that fails BEFORE reaching the provider (no key) adds nothing
   mem.settings = { apiKey: '', openaiKey: '', model: 'gpt-5.5' };

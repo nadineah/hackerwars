@@ -10,7 +10,7 @@ import { cancelSnip, snip } from './snip';
 import { loadArt } from './art';
 import { hasEdits, render as renderEdits, setAppliedEdits } from './editLayer';
 import { editClaims } from './claims';
-import { startEditor, stopEditor } from './editor';
+import { pageLookup, startEditor, stopEditor } from './editor';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
 
 /**
@@ -423,6 +423,10 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
     case 'ww:editClaims':
       sendResponse(original ? [] : editClaims(msg.designId, msg.css));
       return;
+    case 'ww:look':
+      // the chat's Claude looks at and tries the page (docs/spec-claude-agent.md)
+      void pageLookup(msg.name, msg.input ?? {}).then(sendResponse, (e: unknown) => sendResponse({ text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}` }));
+      return true;
     case 'ww:getState': {
       const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), theme: getThemeStats() };
       sendResponse(state);

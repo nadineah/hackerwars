@@ -59,7 +59,7 @@ export interface PolishResult {
   usage: Usage;
 }
 
-interface Version {
+export interface Version {
   css: string;
   ops: DomOp[];
   shot?: string;
@@ -101,7 +101,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
   });
 
 /** Waits until the page shows this version of the design, then a moment longer for pictures, fonts and the colour checks. */
-async function waitForVersion(ctx: PolishContext, version: number): Promise<boolean> {
+export async function waitForVersion(ctx: PolishContext, version: number): Promise<boolean> {
   const until = Date.now() + 10_000;
   while (Date.now() < until) {
     const state = (await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:getState' }).catch(() => null)) as ContentState | null;
@@ -133,7 +133,7 @@ async function reviewBlocker(ctx: PolishContext): Promise<string | null> {
 }
 
 /** Saves a version as the chat's design (and the turn's snapshot); returns its new version stamp, or null if the chat changed meanwhile. */
-async function saveVersion(ctx: PolishContext, v: Version, expectCss: string, art: Map<string, ArtRecord>, usage: Usage, reply?: string): Promise<number | null> {
+export async function saveVersion(ctx: PolishContext, v: Version, expectCss: string, art: Map<string, ArtRecord>, usage: Usage, reply?: string): Promise<number | null> {
   return ctx.enqueue(async () => {
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     const convo = await getConversation(ctx.conversationId);
@@ -154,7 +154,7 @@ async function saveVersion(ctx: PolishContext, v: Version, expectCss: string, ar
 }
 
 /** Sets the turn's reply text (the review's note), without touching the design. */
-async function setReply(ctx: PolishContext, text: string): Promise<void> {
+export async function setReply(ctx: PolishContext, text: string): Promise<void> {
   await ctx.enqueue(async () => {
     const convo = await getConversation(ctx.conversationId);
     if (!convo || convo.messages[convo.messages.length - 1]?.id !== ctx.botMessageId) return;

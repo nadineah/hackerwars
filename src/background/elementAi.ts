@@ -213,7 +213,7 @@ const EDIT_TOOL: ToolDef = {
 const SELECTOR_PROP = { type: 'string', description: '"&" (the selection), "& .chip", any selector on the page (".header .logo"), or leave it out for the selection.' };
 const REF_PROP = { type: 'string', description: 'A ref instead of a selector: r3 (page outline), e12 (around).' };
 /** What Claude can do besides changing the page: look, try, paint. Each is answered by the page (or the image model). */
-const LOOKUPS: ToolDef[] = [
+export const LOOKUPS: ToolDef[] = [
   {
     name: 'outline',
     description: 'The tree of the selection or any part of the page: every child before any grandchild, alike siblings on one line (with which one the site marks selected).',
@@ -246,9 +246,9 @@ const LOOKUPS: ToolDef[] = [
   },
 ];
 /** Only when painted pictures are allowed: Claude sees the painting before it uses it. */
-const PAINT_TOOL: ToolDef = {
+export const PAINT_TOOL: ToolDef = {
   name: 'paint_picture',
-  description: 'Have the image model paint a picture (the most expensive thing you can do: only when a drawn SVG would not do). You see it, then use it by its id like a drawn picture.',
+  description: 'Have the image model paint a picture (the most expensive thing you can do: only when drawing would not do). You see it, then use it as the answer says.',
   input_schema: {
     type: 'object',
     properties: {

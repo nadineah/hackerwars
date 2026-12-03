@@ -3,6 +3,8 @@ import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
+import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
+import { LOOKUPS, PAINT_TOOL } from './elementAi';
 
 const MAX_HISTORY_MESSAGES = 12;
 const MAX_APPLIED_CSS = 12_000; // per applied design; keeps a first message from ballooning
@@ -100,7 +102,7 @@ const compactOps = (ops: DomOp[]): string =>
  * they are swapped for short tokens (ww-asset:1) on the way out and swapped back in the reply. Only
  * data we removed ourselves can be restored; a token the model invents restores to nothing.
  */
-class Assets {
+export class Assets {
   private map = new Map<string, string>();
   /** Random per request: literal CSS text (or a token left over from an earlier turn) can never match. */
   private readonly nonce = Array.from(crypto.getRandomValues(new Uint8Array(4)))
@@ -740,6 +742,57 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
     input.onUsage?.(raw.usage);
   }
   return readDesign(raw, input, assets, art);
+}
+
+// ---- the chat as Claude's agent (docs/spec-claude-agent.md)
+
+const POLISH_HINTS = [
+  '',
+  'Quick: submit, and check the result only when something is likely broken.',
+  'Polished: after submitting, look at the result once (a screenshot of what matters) and fix what is off.',
+  'Studio: review the result like a demanding creative director: rework what is weak or generic, check again, refine.',
+];
+
+/** How the chat works with tools, and what costs money (added to the design instructions). */
+function chatAgentNote(polish: number, pictures: boolean): string {
+  return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view" is what the user sees), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}. Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs, and end with one short sentence for the user.
+The care the user asked for (Polish): ${POLISH_HINTS[Math.min(3, Math.max(1, polish))]}
+Cost matters: each step re-reads the conversation (mostly cached), screenshots cost by their size, painted pictures cost the most (square is cheapest; as many as the design really needs, in one art style described the same way each time). Spend where it improves the result: skip looks you already have, aim screenshots at what you need, stop when it is right. You are told the tokens used so far.${pictures ? '' : ' Pictures are off for this chat: draw with CSS and SVG.'}`;
+}
+
+/** The design instructions for the agent: the chat's own, without the limits a single answer needed. */
+function agentSystem(input: GenerateInput, polish: number): string {
+  return [
+    requestSystemPrompt({ ...input, illustrations: false }, false)
+      .replace(/- Keep CSS under ~25,000 characters\. Spend them on the things people see first \(([^)]*)\) before rarely seen details, and avoid repeating the same rule many times\./, '- Spend CSS on the things people see first ($1) before rarely seen details, and avoid repeating the same rule many times.')
+      .replace(' Keep ops few and purposeful.', ' Use ops where CSS cannot do it.')
+      .replace('\n\nRespond only by calling the submit_design tool.', ''),
+    chatAgentNote(polish, !!input.illustrations),
+  ].join('\n\n');
+}
+
+/** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */
+function chatTools(pictures: boolean): ToolDef[] {
+  return [...LOOKUPS.filter((t) => t.name !== 'around'), ...(pictures ? [PAINT_TOOL] : []), toolFor(false) as unknown as ToolDef];
+}
+
+/**
+ * The chat's first design, by Claude as an agent: it looks and paints with its tools as much as it needs, then submits.
+ * Returns the design and the conversation, which goes on after the design is saved (checking and refining it).
+ */
+export async function designAgentStart(input: GenerateInput, polish: number, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
+  const { messages, assets } = buildRequest(input);
+  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input, polish), tools: chatTools(!!input.illustrations), signal: input.signal, onUsage: input.onUsage, progress };
+  const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
+  const r = await runAgent(setup, run, 'submit_design', answer);
+  if (!r.submitted) throw new Error(r.text ? `Claude answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
+  const out = readDesign({ toolInput: r.submitted.input, truncated: false, usage: run.usage }, input, assets, false);
+  return { out, run, setup, assets, submitId: r.submitted.id };
+}
+
+/** A later submit_design of the same conversation, read against the design as it is saved now. */
+export function readSubmitted(call: ToolCall, input: GenerateInput, assets: Assets, usage: Usage): GenerateOutput {
+  return readDesign({ toolInput: call.input, truncated: false, usage }, input, assets, false);
 }
 
 /** A picture as Claude gets to see it in step 2, and the stored record the design will use. */

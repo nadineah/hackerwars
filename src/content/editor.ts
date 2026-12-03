@@ -1449,6 +1449,16 @@ async function shotPrep(el: Element, selector: string): Promise<{ text: string; 
   return { text: `Screenshot of ${selector.trim() || '&'} (${compoundOf(el, false)}, ${Math.round(r.width)}x${Math.round(r.height)})${cut ? ', only the part on screen' : ''}:`, shot: { x, y, w, h, dpr: devicePixelRatio || 1, fine } };
 }
 
+/** The chat's lookups (outside Edit Mode too): the same as the box's, answered for the background. */
+export async function pageLookup(name: string, input: Record<string, unknown>): Promise<{ text: string; shot?: ShotArea }> {
+  if (name === 'shotDone') {
+    shotDone();
+    return { text: '' };
+  }
+  const r = await lookup(name, input);
+  return { text: r.text, ...(r.shot ? { shot: r.shot } : {}) };
+}
+
 /** After a screenshot: the editor's marks show again. */
 function shotDone(): void {
   if (ui && shotHidden) ui.host.style.visibility = '';

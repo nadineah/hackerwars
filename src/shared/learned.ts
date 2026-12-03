@@ -56,7 +56,7 @@ export function compileLearned(rules: LearnedRule[], exclusion = ''): string {
 
 /**
  * Which designs the theme layer is matching, by what they look like (their CSS and ops), not when they were last
- * saved: re-saving a design without changing its styles (a preview image, a folder, edits) keeps its learned
+ * saved: re-saving a design without changing its styles (a preview image, edits) keeps its learned
  * corrections and does not rebuild anything. (Keyed by save time, every re-save dropped them, so they flashed.)
  */
 export function designKeyOf(designs: { id: string; css: string; ops?: unknown }[]): string {

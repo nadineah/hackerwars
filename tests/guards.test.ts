@@ -15,7 +15,7 @@ const listeners: Array<() => void> = [];
   tabs: { onActivated: { addListener: (f: () => void) => listeners.push(f), removeListener: (f: () => void) => void listeners.splice(listeners.indexOf(f), 1) } },
 };
 import { watchActivation } from '../src/shared/tabguard';
-import { getSettings, saveModelSettings, savePreviewsSetting, saveTheme } from '../src/shared/storage';
+import { getSettings, migrateDropFolders, saveModelSettings, savePreviewsSetting, saveTheme } from '../src/shared/storage';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -39,6 +39,11 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   await saveTheme('light');
   const s2 = await getSettings();
   ok('changing the theme leaves keys and the previews switch alone', s2.theme === 'light' && s2.apiKey === 'k1' && s2.previews === false, s2);
+
+  // Library folders were removed: the names saved on designs go, once, and nothing else changes
+  mem['site:a.com'] = [{ id: 'd1', name: 'A', folder: 'Test', css: 'x' }, { id: 'd2', name: 'B', css: 'y' }];
+  await migrateDropFolders();
+  ok('folder names are taken off saved designs; the rest stays', JSON.stringify(mem['site:a.com']) === JSON.stringify([{ id: 'd1', name: 'A', css: 'x' }, { id: 'd2', name: 'B', css: 'y' }]) && mem['migrated:drop-folders'] === true, mem['site:a.com']);
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

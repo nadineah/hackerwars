@@ -74,8 +74,6 @@ export interface Design {
   descriptor?: string;
   /** A tiny, blurred preview (data URL) with all text and detail removed before it was stored. */
   thumb?: string;
-  /** Library folder (organisation only). */
-  folder?: string;
   /** Manual visual-editor edits: a layer above the CSS and ops (see shared/edits.ts). */
   edits?: import('./edits').VisualEdit[];
   /** When the edits last changed (saving edits does not change updatedAt, so the design is not re-applied). */
@@ -280,7 +278,8 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   | { action: 'clearChat'; id: string }
   /** Brings a cleared chat back as it was (within a day, while nothing new was asked in it). */
   | { action: 'undoClearChat'; id: string }
-  | { action: 'delete'; id: string }
+  /** Deletes a design and its chat; chatTo: the design its chat goes to instead (an all-sites copy that is only stopped). */
+  | { action: 'delete'; id: string; chatTo?: string }
   /** Prepares a design's CSS for the website's publishing flow; the response carries the URL to open. */
   | { action: 'exportDraft'; id: string }
   /** Stores a small PNG favicon (data URL) for `host`, shown in the library next to its designs. */
@@ -290,8 +289,6 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   /** Deletes every saved preview image. */
   | { action: 'clearThumbs' }
   | { action: 'rename'; id: string; name: string }
-  /** Puts design `id` in a Library folder; an empty name takes it out. */
-  | { action: 'setFolder'; id: string; folder: string }
   | { action: 'deleteConversation'; id: string }
   /** "Go back to this version" on a chat entry (a replaced one comes back as a new version). */
   | { action: 'restore'; conversationId: string; messageId: string }

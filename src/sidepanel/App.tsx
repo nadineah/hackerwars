@@ -65,13 +65,13 @@ type MutateAction =
   | { action: 'clearChat'; id: string }
   | { action: 'undoClearChat'; id: string }
   | { action: 'excludeHost'; id: string; siteHost: string; excluded: boolean }
-  | { action: 'delete'; id: string }
+  /** Deletes a design and its chat; chatTo: the design its chat goes to instead (an all-sites copy that is only stopped). */
+  | { action: 'delete'; id: string; chatTo?: string }
   | { action: 'exportDraft'; id: string }
   | { action: 'saveFavicon'; dataUrl: string }
   | { action: 'capturePreview'; id: string }
   | { action: 'clearThumbs' }
   | { action: 'rename'; id: string; name: string }
-  | { action: 'setFolder'; id: string; folder: string }
   | { action: 'deleteConversation'; id: string }
   | { action: 'restore'; conversationId: string; messageId: string }
   | { action: 'stepRevision'; conversationId?: string; designId?: string; dir: -1 | 1 }
@@ -1230,19 +1230,8 @@ export function App() {
     if (name && name !== d.name) await run(d.host, { action: 'rename', id: d.id, name });
   };
 
-  /** Moves designs into a folder (asked by name; the first existing folder is suggested) or, with '', out of one. */
-  const moveToFolder = async (list: Design[], folder?: string) => {
-    let name = folder;
-    if (name === undefined) {
-      const known = [...new Set(allDesigns.map((x) => x.folder).filter(Boolean))] as string[];
-      name = window.prompt(known.length ? `Folder name (existing: ${known.join(', ')})` : 'Folder name', list[0]?.folder || known[0] || 'Test')?.trim();
-      if (!name) return;
-    }
-    for (const d of list) await run(d.host, { action: 'setFolder', id: d.id, folder: name });
-  };
-
   const removeDesign = async (d: Design) => {
-    if (window.confirm(`Delete "${d.name}"?`)) await run(d.host, { action: 'delete', id: d.id });
+    if (window.confirm(`Delete "${d.name}" and its chat?`)) await run(d.host, { action: 'delete', id: d.id });
   };
 
   // ---- views -------------------------------------------------------------
@@ -1803,7 +1792,7 @@ export function App() {
     try {
       if (original) {
         if (!window.confirm(`Stop using “${d.name}” on all sites? It stays on ${siteName(home)}.`)) return;
-        await run(GLOBAL_HOST, { action: 'delete', id: d.id });
+        await run(GLOBAL_HOST, { action: 'delete', id: d.id, chatTo: original.id });
       } else {
         if (!window.confirm(`Stop using “${d.name}” on all sites? It will apply only to ${siteName(home)}.`)) return;
         await run(home, { action: 'setScope', id: d.id, scope: 'site', path: '/' });
@@ -1858,7 +1847,6 @@ export function App() {
       undoAllSites: (d) => void undoAllSites(d),
       share: (d) => void run(d.host, { action: 'exportDraft', id: d.id }),
       rename: (d) => void rename(d),
-      moveToFolder: (list, folder) => void moveToFolder(list, folder),
       remove: (d) => void removeDesign(d),
       openChat: (c) => void openConvo(c),
       openSite: (h) => { if (/^[a-z0-9.-]+$/i.test(h)) void chrome.tabs.create({ url: `https://${h}/` }); },

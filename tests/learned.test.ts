@@ -26,7 +26,7 @@ const many = validateLearned({ designKey: 'k', rules: Array.from({ length: 500 }
 ok('at most 300 rules are kept', many!.rules.length === 300);
 
 const dk = (css: string, extra: Record<string, unknown> = {}) => designKeyOf([{ id: 'd1', css, ops: [], ...extra }]);
-ok('the design key ignores re-saves that keep the styles (save time, preview, folder)', dk('a{color:red}', { updatedAt: 1, thumb: 'x' }) === dk('a{color:red}', { updatedAt: 99, folder: 'Test' }));
+ok('the design key ignores re-saves that keep the styles (save time, preview)', dk('a{color:red}', { updatedAt: 1, thumb: 'x' }) === dk('a{color:red}', { updatedAt: 99, thumb: 'y' }));
 ok('the design key changes when the CSS or ops change', dk('a{color:red}') !== dk('a{color:blue}') && designKeyOf([{ id: 'd1', css: 'a{}', ops: [] }]) !== designKeyOf([{ id: 'd1', css: 'a{}', ops: [{ op: 'hide', selector: '.x' }] }]));
 ok('the design key is short', dk('x'.repeat(100000)).length < 30);
 

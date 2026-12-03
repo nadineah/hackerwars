@@ -172,13 +172,22 @@ export async function patchDesign(host: string, id: string, patch: Partial<Desig
   );
 }
 
-/** Moves a design into a Library folder (empty: out of it). updatedAt stays, so pages do not re-apply anything. */
-export async function setDesignFolder(host: string, id: string, folder: string): Promise<void> {
-  const name = folder.replace(/\s+/g, ' ').trim().slice(0, 40);
-  const list = await getDesignsForHost(host);
-  await writeSite(host, list.map((d) => (d.id === id ? { ...d, folder: name || undefined } : d)));
+/** Library folders were removed (2026-12-01): the folder names saved on designs go, once. */
+export async function migrateDropFolders(): Promise<void> {
+  const marker = 'migrated:drop-folders';
+  const all = await chrome.storage.local.get(null);
+  if (all[marker]) return;
+  const updates: Record<string, unknown> = { [marker]: true };
+  for (const [k, v] of Object.entries(all)) {
+    if (!isSiteKey(k) || !Array.isArray(v) || !v.some((d) => d && typeof d === 'object' && 'folder' in d)) continue;
+    updates[k] = v.map((d) => {
+      if (!d || typeof d !== 'object' || !('folder' in d)) return d;
+      const { folder: _gone, ...rest } = d as Record<string, unknown>;
+      return rest;
+    });
+  }
+  await chrome.storage.local.set(updates);
 }
-
 /** Saves a design's visual-editor edits. updatedAt stays as it is, so pages keep the design applied and only redraw the edits. */
 export async function setDesignEdits(host: string, id: string, edits: Design['edits'], expectVersion?: number): Promise<{ found: boolean; version?: number; conflict?: Design['edits'] }> {
   const list = await getDesignsForHost(host);

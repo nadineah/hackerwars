@@ -11,7 +11,8 @@ import {
   getSettings,
   migrateLegacy,
   migrateDesignIntensities,
-  patchDesign, setDesignFolder,
+  patchDesign,
+  migrateDropFolders,
   putConversation,
   removeDesign,
   CHAT_UNDO,
@@ -71,6 +72,7 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 enqueue(async () => {
   await migrateLegacy();
   await migrateDesignIntensities();
+  await migrateDropFolders();
 }).catch(() => undefined);
 const community = initCommunity(enqueue);
 
@@ -389,10 +391,21 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       return resetUsage();
     case 'excludeHost':
       return setHostExclusion(msg.id, String(msg.siteHost), !!msg.excluded);
-    case 'delete':
+    case 'delete': {
       await removeDesign(msg.host, msg.id);
+      // its chat goes with it (one chat per design); a copy that is only stopped hands it to the design it came from,
+      // unless that one has a chat of its own
+      const all = await getAllConversations();
+      const chats = all.filter((c) => c.designId === msg.id);
+      const heir = msg.chatTo && !all.some((c) => c.designId === msg.chatTo) ? msg.chatTo : undefined;
+      for (const [i, c] of chats.entries()) {
+        if (heir && i === 0) await putConversation({ ...c, designId: heir, updatedAt: Date.now() });
+        else await deleteConversation(c.id);
+      }
+      await chrome.storage.local.remove(CHAT_UNDO + msg.id); // a cleared chat's backup
       await gcArt().catch(() => undefined);
       return;
+    }
     case 'capturePreview': {
       const design = (await getDesignsForHost(msg.host)).find((d) => d.id === msg.id);
       if (!design) return { preview: 'skipped', reason: 'gone' };
@@ -411,8 +424,6 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       await chrome.tabs.create({ url: await exportDraftFor(d, community) });
       return;
     }
-    case 'setFolder':
-      return setDesignFolder(msg.host, msg.id, String(msg.folder ?? ''));
     case 'rename':
       return patchDesign(msg.host, msg.id, { name: String(msg.name).trim().slice(0, 60) || 'Untitled' });
     case 'deleteConversation':

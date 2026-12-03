@@ -2827,7 +2827,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   const go = async () => {
     const prompt = text.trim();
     if (!prompt || busy) return;
-    setBusy('Working…');
+    setBusy('Working');
     setError(null);
     const askedOn = page;
     try {
@@ -2861,11 +2861,11 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       };
       let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
       if (res?.ok && res.plan.need.length) {
-        setBusy('Looking around…');
+        setBusy('Looking around');
         looked = [...new Set([...looked, ...res.plan.need])];
         const more = await askContext(looked, earlier.ids);
         refs = { ...refs, ...more.refs };
-        setBusy('Working…');
+        setBusy('Working');
         res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs), context: more.text, final: true });
       }
       if (!res?.ok) throw new Error(res?.error ?? 'Claude could not do it.');
@@ -2896,7 +2896,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       <textarea rows={2} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void go())} disabled={!!busy} aria-label="What Claude should change or add" />
       <div className="ed-inline">
         <button className="primary small-btn" onClick={() => void go()} disabled={!!busy || !text.trim()}>
-          {busy || 'Send'}
+          {busy ? <>{busy}<span className="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></> : 'Send'}
         </button>
         {error?.key === key ? <span className="hint ed-reply">{error.text}</span> : last && <span className="hint ed-reply">{last.reply}</span>}
       </div>

@@ -48,7 +48,7 @@ import type {
   PaintResponse,
 } from '../shared/types';
 import { MAX_ATTACHMENTS, providerOf, supportsImages, clampIntensity, clampPolish } from '../shared/types';
-import { runPolish, saveVersion, setReply, waitForVersion, type PolishContext } from './polish';
+import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { learnedKey, validateLearned } from '../shared/learned';
 import { claudeStep } from './elementAi';
@@ -59,7 +59,7 @@ import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { exportDraftFor, initCommunity } from '../community';
-import { designAgentStart, generateDesign, readSubmitted, unfulfilledNote, generateDesignWithArt, MAX_CLAUDE_PICTURES, type GenerateInput, type PaintedPicture } from './anthropic';
+import { designAgentStart, generateDesign, readSubmitted, unfulfilledNote, type GenerateInput } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
 import { bindArtNames, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { capturePreview } from './preview';
@@ -88,7 +88,6 @@ chrome.runtime.onInstalled.addListener(() => {
 // In-flight generations by requestId, so the Stop button can abort them.
 const inflight = new Map<string, AbortController>();
 /** Requests whose screenshot review the person chose to skip. */
-const skippedReviews = new Set<string>();
 
 // A non-streaming model reply can take longer than the 30 seconds Chrome allows an extension worker to wait
 // for a response before terminating it (which would lose the request, and the tokens spent on it). Calling an
@@ -172,12 +171,6 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
   }
   if (msg?.type === 'ww:cancel') {
     inflight.get(String(msg.requestId))?.abort();
-    sendResponse({ ok: true });
-    return;
-  }
-  if ((msg as { type?: string })?.type === 'ww:skipReview') {
-    const id = String((msg as { requestId?: unknown }).requestId ?? '');
-    if (inflight.has(id)) skippedReviews.add(id);
     sendResponse({ ok: true });
     return;
   }
@@ -811,7 +804,6 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
   } finally {
     if (requestId) {
       inflight.delete(requestId);
-      skippedReviews.delete(requestId);
     }
     generationFinished();
     // A fresh start briefly showed the ORIGINAL page so the model could read it. Put the page back: on success the
@@ -1000,13 +992,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     return { ok: false, error: 'Generating illustrations uses OpenAI’s image model. Add an OpenAI API key in Settings first, or set Intensity to Simple.' };
   }
   const wantArt = intensity >= 2 && !!imageKey;
-  const claudeArt = wantArt && provider === 'anthropic';
   const imageUsage = (u: Usage) => usageWrites.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
   const existingArt = base ? await loadArtRecords(tokensIn(`${base.css}\n${JSON.stringify(base.ops)}`)) : new Map<string, ArtRecord>();
   const artwork = Array.from(existingArt, ([token, r]) => ({ token, w: r.w, h: r.h, prompt: r.prompt }));
 
   let out: Awaited<ReturnType<typeof generateDesign>>;
-  let painted: { made: Map<string, PaintedPicture>; problems: string[] } | undefined;
+  let painted: { made: Map<string, ArtRecord>; problems: string[] } | undefined;
   const designInput = {
     provider,
     apiKey,
@@ -1026,7 +1017,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     intensity,
     refinement: !!existing,
     // no count in the instructions; this is only a safety stop against a runaway reply
-    maxIllustrations: MAX_CLAUDE_PICTURES,
+    maxIllustrations: 24,
     artwork,
     signal,
     onUsage,
@@ -1042,17 +1033,6 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     if (provider === 'anthropic') {
       agent = await designAgentStart(designInput, polishHint, answer, progress);
       out = agent.out;
-    } else if (claudeArt) {
-      const r = await generateDesignWithArt(designInput, async (specs, artDirection) => {
-        try {
-          const made = await generateIllustrations(specs, imageKey, signal, { onUsage: imageUsage, styleSpec: artDirection, referenceFirst: true });
-          return { made: made.made, problems: made.problems };
-        } finally {
-          await Promise.all(usageWrites);
-        }
-      });
-      painted = { made: r.made, problems: r.artProblems };
-      out = r;
     } else {
       out = await generateDesign(designInput);
     }
@@ -1066,7 +1046,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const missed = unfulfilledNote(out.checklist);
   let reply = missed && !out.reply.includes(missed.slice(0, 30)) ? `${out.reply}\n\n${missed}`.slice(0, 1200) : out.reply;
   const newArt = new Map<string, ArtRecord>();
-  if (!painted && wantArt && out.illustrations.length) {
+  // OpenAI lists its pictures in its answer: they are painted now (Claude painted its own while it worked)
+  if (wantArt && out.illustrations.length) {
     // Each image call is counted in Token usage under the image model, like the design calls.
     try {
       painted = await generateIllustrations(out.illustrations, imageKey, signal, { onUsage: imageUsage });
@@ -1227,7 +1208,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   if (agent && !signal.aborted) {
     // the same conversation goes on: Claude checks the saved design and refines it as it sees fit
     await agentCheck(
-      { level: polishHint, tabId: msg.tabId, signal, provider, apiKey, model: settings.model, intensity, imageKey, request: prompt, host: page.host, path: page.path, scope, pageContext: contextText, applied, designId: result.design.id, designHost: result.design.host, conversationId: result.conversation.id, botMessageId, onUsage, imageUsage, enqueue, capture: (tabId) => capture({ type: 'ww:capture', tabId } as CaptureMessage) },
+      { tabId: msg.tabId, signal, designId: result.design.id, designHost: result.design.host, conversationId: result.conversation.id, botMessageId, enqueue },
+      scope,
       agent,
       designInput,
       reply,
@@ -1241,43 +1223,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     const design = (await getDesignsForHost(result.design.host)).find((d) => d.id === result.design.id);
     return { ok: true, conversation: convo ?? result.conversation, design: design ?? result.design };
   }
-  // Polish: Claude reviews the applied result from screenshots (2 = targeted fixes, 3 = studio rework + best of).
-  const polish = session ? session.polish : 1;
-  if (polish < 2 || signal.aborted) return result;
-  await runPolish(
-    {
-      level: polish,
-      tabId: msg.tabId,
-      signal,
-      provider,
-      apiKey,
-      model: settings.model,
-      intensity,
-      imageKey,
-      request: prompt,
-      host: page.host,
-      path: page.path,
-      scope,
-      pageContext: contextText,
-      applied,
-      designId: result.design.id,
-      designHost: result.design.host,
-      conversationId: result.conversation.id,
-      botMessageId,
-      onUsage,
-      imageUsage,
-      enqueue,
-      capture: (tabId) => capture({ type: 'ww:capture', tabId } as CaptureMessage),
-      progress: (text, needsTab) => void chrome.runtime.sendMessage({ type: 'ww:progress', requestId: msg.requestId, text, needsTab: needsTab === true }).catch(() => undefined),
-      skipped: () => typeof msg.requestId === 'string' && skippedReviews.has(msg.requestId),
-    },
-    reply,
-  );
-  await Promise.all(usageWrites);
-  // the chat and design as the review left them
-  const convo = await getConversation(result.conversation.id);
-  const design = (await getDesignsForHost(result.design.host)).find((d) => d.id === result.design.id);
-  return { ok: true, conversation: convo ?? result.conversation, design: design ?? result.design };
+  return result;
 }
 
 // ---- the chat's Claude as an agent (docs/spec-claude-agent.md) ------------------------------------------------------
@@ -1314,7 +1260,7 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
  * After the chat's design is saved, Claude's conversation goes on: it may check the page and submit again (each saved
  * as this turn's version, never over something that changed meanwhile), and ends with a short sentence.
  */
-async function agentCheck(ctx: PolishContext, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
+async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
   agent.run.pending.push({ id: agent.submitId, text: 'Saved and applied: the page shows it now. Check it if it needs checking, submit_design again to change it, or end with one short sentence for the user.' });
   let reply = firstReply;
   let counted = agent.run.usage;
@@ -1329,7 +1275,7 @@ async function agentCheck(ctx: PolishContext, agent: Awaited<ReturnType<typeof d
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     const out = readSubmitted(call, { ...input, base: design, refinement: true }, agent.assets, sinceLast());
     const css = sanitizeCss(takeEditRules(out.css, design.edits).css);
-    const ops = ctx.scope === 'global' ? [] : sanitizeOps(out.ops);
+    const ops = scope === 'global' ? [] : sanitizeOps(out.ops);
     if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops)) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
     if (out.reply) reply = `${firstReply}\n\n${out.reply}`.slice(0, 1600);
     const stamp = await saveVersion(ctx, { css, ops }, design.css, new Map(), out.usage, reply);

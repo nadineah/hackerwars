@@ -1,5 +1,9 @@
 # Spec: one Claude box — add or modify, with one conversation
 
+Part of the Claude agent (docs/spec-claude-agent.md), which describes the tools, the loop, cost and the shared
+design layer for the box and the chat alike. This spec covers what is the box's own: what one request can change,
+the conversation per page, and how answers are applied in Edit Mode.
+
 Status: agreed 2026-12-01; replaces docs/spec-add-with-claude.md and docs/spec-modify-with-claude.md. Looking, rules
 and checking its own result added 2026-12-02.
 
@@ -47,8 +51,9 @@ The limits do not conflict: 12 is how many elements one answer adds; a repeating
   narrows when (`.dark &`). Others are dropped, and Claude is told what was not done.
 - They are kept on the selection's own edit (`rules`), compiled with `&` as its marker, declarations `!important`,
   each value checked like any other (pictures: Claude writes `url("picture:<id>")`, which becomes the stored picture).
-- Each answer's rules are the complete set on the selection (Claude is shown the ones it has): it can change or drop
-  earlier ones; `[]` takes them all away. Undo, versions and Start over work as for any edit.
+- A rule replaces Claude's earlier rule with the same target and selector; empty declarations take it away; the
+  others stay. Rules can go on any target (the selection, the page, all like it, a ref). Undo, versions and Start over
+  work as for any edit.
 
 ## 2b. Looking, answering, checking
 

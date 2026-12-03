@@ -8,7 +8,7 @@ import { Favicon } from './Library';
  */
 export interface Notice {
   id: string;
-  kind: 'done' | 'needs' | 'problem';
+  kind: 'done' | 'problem';
   host: string;
   path: string;
   tabId: number;
@@ -29,11 +29,10 @@ interface Props {
   notices: Notice[];
   favicons: Record<string, string>;
   onGo: (n: Notice) => void;
-  onSkip: (n: Notice) => void;
   onDismiss: (id: string) => void;
 }
 
-export function Notices({ notices, favicons, onGo, onSkip, onDismiss }: Props) {
+export function Notices({ notices, favicons, onGo, onDismiss }: Props) {
   const [unfolded, setUnfolded] = useState(false);
   useEffect(() => {
     if (notices.length < FOLD_AT) setUnfolded(false);
@@ -47,7 +46,7 @@ export function Notices({ notices, favicons, onGo, onSkip, onDismiss }: Props) {
           <span className="notice-title">{notices.length} updates</span>
         </button>
       ) : (
-        notices.map((n) => <NoticeItem key={n.id} n={n} favicons={favicons} onGo={onGo} onSkip={onSkip} onDismiss={onDismiss} />)
+        notices.map((n) => <NoticeItem key={n.id} n={n} favicons={favicons} onGo={onGo} onDismiss={onDismiss} />)
       )}
       {notices.length >= FOLD_AT && unfolded && (
         <button className="notice-collapse" onClick={() => setUnfolded(false)}>
@@ -58,7 +57,7 @@ export function Notices({ notices, favicons, onGo, onSkip, onDismiss }: Props) {
   );
 }
 
-function NoticeItem({ n, favicons, onGo, onSkip, onDismiss }: { n: Notice; favicons: Record<string, string> } & Omit<Props, 'notices' | 'favicons'>) {
+function NoticeItem({ n, favicons, onGo, onDismiss }: { n: Notice; favicons: Record<string, string> } & Omit<Props, 'notices' | 'favicons'>) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(false);
   // "Done" fades on its own unless you are reading it.
@@ -86,14 +85,9 @@ function NoticeItem({ n, favicons, onGo, onSkip, onDismiss }: { n: Notice; favic
         </button>
       </div>
       {open && n.detail && <p className="notice-detail">{n.detail}</p>}
-      {(open || n.kind === 'needs') && (
+      {open && (
         <div className="notice-actions">
           <button className="notice-btn" onClick={() => onGo(n)}>Go to tab</button>
-          {n.kind === 'needs' && (
-            <button className="notice-btn quiet" onClick={() => onSkip(n)}>
-              Skip review
-            </button>
-          )}
         </div>
       )}
     </div>

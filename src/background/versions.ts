@@ -1,0 +1,86 @@
+import { tokensIn, type ArtRecord } from '../shared/art';
+import { commitDesignAndConversation, getConversation, getDesignsForHost, putConversation } from '../shared/storage';
+import type { ContentState, Conversation, Design, DomOp, Usage } from '../shared/types';
+
+/**
+ * A chat turn's later versions (docs/spec-claude-agent.md): after a turn's design is saved, Claude may check it and
+ * submit again; each submission becomes that turn's design and snapshot, never over something that changed meanwhile.
+ */
+
+/** The turn a version belongs to: its tab, design and chat message. */
+export interface TurnContext {
+  tabId: number;
+  signal: AbortSignal;
+  designId: string;
+  designHost: string;
+  conversationId: string;
+  /** The assistant message of this turn; its snapshot follows each saved version. */
+  botMessageId: string;
+  /** Serialises storage writes with everything else in the background. */
+  enqueue: <T>(job: () => Promise<T>) => Promise<T>;
+  /** For tests: how long to let the page settle after a version is applied. */
+  settleMs?: number;
+}
+
+export interface Version {
+  css: string;
+  ops: DomOp[];
+}
+
+const addUsage = (a: Usage, b: Usage): Usage => ({
+  inputTokens: a.inputTokens + b.inputTokens,
+  outputTokens: a.outputTokens + b.outputTokens,
+  cacheReadTokens: (a.cacheReadTokens ?? 0) + (b.cacheReadTokens ?? 0),
+  cacheWriteTokens: (a.cacheWriteTokens ?? 0) + (b.cacheWriteTokens ?? 0),
+});
+
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => (clearTimeout(t), reject(new DOMException('Aborted', 'AbortError'))), { once: true });
+  });
+
+/** Waits until the page shows this version of the design, then a moment longer for pictures, fonts and the colour checks. */
+export async function waitForVersion(ctx: TurnContext, version: number): Promise<boolean> {
+  const until = Date.now() + 10_000;
+  while (Date.now() < until) {
+    const state = (await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:getState' }).catch(() => null)) as ContentState | null;
+    if (state && state.versions?.[ctx.designId] === version && state.applied) {
+      await sleep(ctx.settleMs ?? 1800, ctx.signal);
+      return true;
+    }
+    await sleep(250, ctx.signal);
+  }
+  return false;
+}
+
+/** Saves a version as the chat's design (and the turn's snapshot); returns its new version stamp, or null if the chat changed meanwhile. */
+export async function saveVersion(ctx: TurnContext, v: Version, expectCss: string, art: Map<string, ArtRecord>, usage: Usage, reply?: string): Promise<number | null> {
+  return ctx.enqueue(async () => {
+    const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
+    const convo = await getConversation(ctx.conversationId);
+    const last = convo?.messages[convo.messages.length - 1];
+    // something else changed the design or the chat while Claude was working: never overwrite it
+    if (!design || !convo || design.css !== expectCss || last?.id !== ctx.botMessageId || convo.revisionIndex !== undefined) return null;
+    const used = new Set(tokensIn(`${v.css}\n${JSON.stringify(v.ops)}`));
+    const keep = new Map([...art].filter(([t]) => used.has(t)));
+    const now = Date.now();
+    const next: Design = { ...design, css: v.css, ops: v.ops, updatedAt: now, usage: addUsage(design.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) };
+    const messages = convo.messages.map((m) => (m.id === ctx.botMessageId ? { ...m, snapshot: { css: v.css, ops: v.ops }, ...(reply !== undefined ? { text: reply } : {}), usage: addUsage(m.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) } : m));
+    const nextConvo: Conversation = { ...convo, messages, updatedAt: now };
+    const ok = await commitDesignAndConversation(next, nextConvo, { art: keep });
+    if (!ok) return null;
+    // the version stamp the design was actually saved with (the save sets its own time)
+    return (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId)?.updatedAt ?? null;
+  });
+}
+
+/** Sets the turn's reply text, without touching the design. */
+export async function setReply(ctx: TurnContext, text: string): Promise<void> {
+  await ctx.enqueue(async () => {
+    const convo = await getConversation(ctx.conversationId);
+    if (!convo || convo.messages[convo.messages.length - 1]?.id !== ctx.botMessageId) return;
+    await putConversation({ ...convo, messages: convo.messages.map((m) => (m.id === ctx.botMessageId ? { ...m, text } : m)) });
+  });
+}

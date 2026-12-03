@@ -443,11 +443,11 @@ export const clampIntensity = (v: unknown): number => {
   return Number.isFinite(n) ? Math.min(5, Math.max(1, n)) : DEFAULT_INTENSITY;
 };
 
-/** How extensively a result is reviewed and improved after it is applied (independent of Intensity). */
+/** How much care Claude takes checking and refining its design (a hint it acts on: docs/spec-claude-agent.md; independent of Intensity). */
 export const POLISH_LEVELS = [
-  { level: 1, name: 'Quick', hint: 'One pass' },
-  { level: 2, name: 'Polished', hint: 'Checks a screenshot, fixes problems' },
-  { level: 3, name: 'Studio', hint: 'Reworks and rechecks, keeps the best' },
+  { level: 1, name: 'Quick', hint: 'Checks only if something looks off' },
+  { level: 2, name: 'Polished', hint: 'Checks the result, fixes problems' },
+  { level: 3, name: 'Studio', hint: 'Reviews critically, reworks and rechecks' },
 ] as const;
 export const DEFAULT_POLISH = 1;
 export const clampPolish = (v: unknown): number => {

@@ -1,5 +1,5 @@
 import type { Usage } from '../shared/types';
-import { neutralize } from './anthropic';
+import { toolResults } from './agentTools';
 import { sendAnthropicTurn, type ToolDef } from './providers';
 
 /**
@@ -53,21 +53,7 @@ export const startRun = (first: unknown[]): AgentRun => ({ messages: [{ role: 'u
 /** One model call: the answers Claude was waiting for go first. Returns its tool calls, or its last words. */
 async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; text: string }> {
   if (run.pending.length) {
-    run.messages.push({
-      role: 'user',
-      content: [
-        ...run.pending.map((r) => ({
-          type: 'tool_result',
-          tool_use_id: r.id,
-          content: [
-            { type: 'text', text: `<lookup_result>\n${neutralize(r.text.slice(0, 40_000))}\n</lookup_result>` },
-            ...(r.image ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.image } }] : []),
-          ],
-          ...(r.error ? { is_error: true } : {}),
-        })),
-        { type: 'text', text: `(This request has used about ${Math.round(total(run.usage) / 100) / 10}k tokens so far.)` },
-      ],
-    });
+    run.messages.push({ role: 'user', content: toolResults(run.pending, total(run.usage)) });
     run.pending = [];
   }
   const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal });

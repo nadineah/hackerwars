@@ -4,6 +4,7 @@ import { GOOGLE_FONTS } from '../shared/edits';
 import type { Provider, Usage } from '../shared/types';
 import { neutralize } from './anthropic';
 import { sendAnthropicTurn, sendOpenAI, type Block, type ToolDef } from './providers';
+import { DOING, LOOKUPS, PAINT_TOOL, toolResults } from './agentTools';
 
 /**
  * The Claude box (docs/spec-claude-box.md): Claude looks at the selection as much as it needs (the page answers its
@@ -73,9 +74,6 @@ const LIVE = 'countdown {at, ended} · timer {minutes | countUp, ended} · clock
 const LIVE_NOTE = 'Those show their own content instead of the text. For progress and scroll_progress the element is the track (give it a height and background; its text colour is the bar); a scroll_progress usually sits fixed at the top of the window. Counter, checklist and note keep what the person does on this device.';
 
 /** Claude's answer (docs/spec-claude-box.md): change what is selected, add new elements, or both. */
-/** Every tool says what Claude is doing, in a few words the person sees while it works. */
-const DOING = { type: 'string', description: 'A few words for the user about what you are doing, shown while you work ("Checking the chips", "Trying the hover look").' };
-
 const EDIT_TOOL: ToolDef = {
   name: 'edit_page',
   description: 'Make changes: CSS rules and animations anywhere on the page, style changes, the selection\'s picture, words, move or behaviour, new elements, changes to what you added. Applied at once (one undo step); you then see a screenshot. Call it as often as you need.',
@@ -207,58 +205,6 @@ const EDIT_TOOL: ToolDef = {
       doing: DOING,
     },
     required: ['limits', 'reply'],
-  },
-};
-
-const SELECTOR_PROP = { type: 'string', description: '"&" (the selection), "& .chip", any selector on the page (".header .logo"), or leave it out for the selection.' };
-const REF_PROP = { type: 'string', description: 'A ref instead of a selector: r3 (page outline), e12 (around).' };
-/** What Claude can do besides changing the page: look, try, paint. Each is answered by the page (or the image model). */
-export const LOOKUPS: ToolDef[] = [
-  {
-    name: 'outline',
-    description: 'The tree of the selection or any part of the page: every child before any grandchild, alike siblings on one line (with which one the site marks selected).',
-    input_schema: { type: 'object', properties: { selector: SELECTOR_PROP, ref: REF_PROP, doing: DOING } },
-  },
-  {
-    name: 'inspect',
-    description: 'A close look at what a selector finds (the first 6): attributes, styles now, ::before / ::after, Whimsy Web\'s edits on it, and the CSS rules for it from the site and from the Whimsy Web design (states and decorations first).',
-    input_schema: { type: 'object', properties: { selector: SELECTOR_PROP, ref: REF_PROP, doing: DOING } },
-  },
-  {
-    name: 'screenshot',
-    description: 'A picture of the selection, any part (selector or ref), or "view" (the window as the user sees it).',
-    input_schema: { type: 'object', properties: { selector: SELECTOR_PROP, ref: { type: 'string', description: 'A ref (r3, e12), or "view".' }, doing: DOING } },
-  },
-  {
-    name: 'interact',
-    description: 'Try the page like a person: point at something (hover), focus it, or scroll it into view; "leave" ends it. The user sees it happen. Then take a screenshot to see the look. Everything goes back when you are done.',
-    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['hover', 'focus', 'scroll', 'leave'] }, selector: SELECTOR_PROP, ref: REF_PROP, doing: DOING }, required: ['action'] },
-  },
-  {
-    name: 'design',
-    description: 'The Whimsy Web design on this page, as it is now: its layers (a chat\'s theme and the editor\'s element edits, yours included), and their CSS. Search it, or read it in parts.',
-    input_schema: { type: 'object', properties: { search: { type: 'string', description: 'Only rules whose selector or declarations contain this.' }, part: { type: 'string', enum: ['layers', 'css', 'edits'] }, from: { type: 'number', description: 'Where to go on reading (characters).' }, doing: DOING } },
-  },
-  {
-    name: 'around',
-    description: 'What is around the selection: what it sits in (parents), next to it (siblings), the elements like it elsewhere (similar: target "similar" changes them all), the page. Each with a ref.',
-    input_schema: { type: 'object', properties: { kinds: { type: 'array', items: { type: 'string', enum: ['parents', 'siblings', 'similar', 'page'] } }, doing: DOING }, required: ['kinds'] },
-  },
-];
-/** Only when painted pictures are allowed: Claude sees the painting before it uses it. */
-export const PAINT_TOOL: ToolDef = {
-  name: 'paint_picture',
-  description: 'Have the image model paint a picture (the most expensive thing you can do: only when drawing would not do). You see it, then use it as the answer says.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      id: { type: 'string', description: 'A short name: lowercase letters, digits, hyphens.' },
-      prompt: { type: 'string', description: 'The picture, fully described: subject, style, colours (hex), background or transparent. No text in it.' },
-      shape: { type: 'string', enum: ['square', 'wide', 'tall'] },
-      transparent: { type: 'boolean' },
-      doing: DOING,
-    },
-    required: ['id', 'prompt'],
   },
 };
 
@@ -404,23 +350,7 @@ export async function claudeStep(a: {
     return { transcript: [], calls: [], plan: { id: 'only', plan: readPlan(raw.toolInput, scope) }, text: '', more: false };
   }
   const messages: unknown[] = Array.isArray(a.transcript) && a.transcript.length ? [...a.transcript] : [{ role: 'user', content: firstContent(a) }];
-  if (a.results?.length) {
-    messages.push({
-      role: 'user',
-      content: [
-        ...a.results.map((r) => ({
-        type: 'tool_result',
-        tool_use_id: String(r.id).slice(0, 100),
-        content: [
-          { type: 'text', text: `<lookup_result>\n${neutralize(String(r.text ?? '').slice(0, 40_000))}\n</lookup_result>` },
-          ...(isJpeg(r.image) ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.image } }] : []),
-        ],
-        ...(r.error ? { is_error: true } : {}),
-      })),
-        ...(a.spent ? [{ type: 'text', text: `(This request has used about ${Math.round(a.spent / 100) / 10}k tokens so far.)` }] : []),
-      ],
-    });
-  }
+  if (a.results?.length) messages.push({ role: 'user', content: toolResults(a.results.map((r) => ({ ...r, id: String(r.id).slice(0, 100), image: isJpeg(r.image) ? r.image : undefined })), a.spent ?? 0) });
   const res = await sendAnthropicTurn({ apiKey: a.apiKey, model: a.model, system: SYSTEM, tools: [...LOOKUPS, ...(a.painting === 'on' ? [PAINT_TOOL] : []), EDIT_TOOL], messages, signal: a.signal });
   a.onUsage?.(res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was cut off. Try a shorter request, or fewer things at once.');

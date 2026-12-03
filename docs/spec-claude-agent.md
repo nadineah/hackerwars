@@ -96,4 +96,8 @@ Both write the same things (element edits with rules), so either can change what
    design submitted twice ends it). Polish is a hint in its instructions; Intensity still sets the design rules and
    whether it may paint. The written limits (CSS size, few ops) are gone; the cost note and token count are there.
    OpenAI models keep the old single-call path.
-3. **Tidy up**: one prompt and toolkit module shared by both; the old chat prompt pieces removed; specs merged.
+3. **Tidy up** (done 2026-12-02): the tools both use live in src/background/agentTools.ts (with the tool-results
+   message, so both loops answer Claude the same way); the chat's old pipeline is gone (plan_artwork, the review passes,
+   pick-best; src/background/polish.ts became src/background/versions.ts, only the version saving the check uses); the
+   "come back to finish the review" notice and Skip review are gone; Polish hints in the panel say what each level
+   asks of Claude; the box spec points here.

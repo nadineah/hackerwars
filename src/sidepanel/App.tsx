@@ -131,8 +131,6 @@ interface Job {
   shot: number;
   images: number;
   stage: string;
-  /** The screenshot review is waiting for its tab to be on screen. */
-  needsTab: boolean;
   newSession: boolean;
   illustrations: boolean;
 }
@@ -401,14 +399,12 @@ export function App() {
       /* not remembered */
     }
   };
-  // What each job is doing right now (Polish reviews take a while), shown in its waiting bubble. A review waiting for
-  // its tab says so with `needsTab`; that becomes a "needs you" notice when you are somewhere else.
+  // What each job is doing right now (Claude's own few words, and the tokens so far), shown in its waiting bubble.
   useEffect(() => {
-    const onMsg = (m: { type?: string; requestId?: string; text?: string; needsTab?: boolean }) => {
+    const onMsg = (m: { type?: string; requestId?: string; text?: string }) => {
       if (m?.type !== 'ww:progress' || !m.requestId || typeof m.text !== 'string') return;
-      const text = m.text.slice(0, 60);
-      const needsTab = m.needsTab === true;
-      setJobs((js) => js.map((j) => (j.requestId === m.requestId ? { ...j, stage: text, needsTab } : j)));
+      const text = m.text.slice(0, 80);
+      setJobs((js) => js.map((j) => (j.requestId === m.requestId ? { ...j, stage: text } : j)));
     };
     chrome.runtime.onMessage.addListener(onMsg);
     return () => chrome.runtime.onMessage.removeListener(onMsg);
@@ -830,21 +826,6 @@ export function App() {
   // ---- notices: what happened in jobs on OTHER tabs (the tab on screen shows its own chat already)
   const addNotice = useCallback((n: Notice) => setNotices((list) => [...list.filter((x) => x.id !== n.id), n]), []);
   const dropNotice = useCallback((id: string) => setNotices((list) => list.filter((x) => x.id !== id)), []);
-  // A review waiting for its tab: "needs you" while you are elsewhere; gone once it carries on.
-  useEffect(() => {
-    setNotices((list) => {
-      let next = list;
-      for (const j of jobs) {
-        const id = `needs:${j.requestId}`;
-        const has = next.some((n) => n.id === id);
-        const want = j.needsTab && j.tabId !== tab?.id;
-        if (want && !has) {
-          next = [...next, { id, kind: 'needs', host: j.host, path: j.path, tabId: j.tabId, requestId: j.requestId, title: `Come back to ${siteName(j.host)} to finish the review`, detail: 'The screenshot review checks the new design on its own tab. Go to the tab and it carries on, or skip the review to keep the design as it is.' }];
-        } else if (!want && has) next = next.filter((n) => n.id !== id);
-      }
-      return next.filter((n) => n.kind !== 'needs' || jobs.some((j) => `needs:${j.requestId}` === n.id));
-    });
-  }, [jobs, tab?.id]);
   // Arriving on a tab settles its "done" notices.
   useEffect(() => {
     if (tab) setNotices((list) => (list.some((n) => n.kind === 'done' && n.tabId === tab.id) ? list.filter((n) => !(n.kind === 'done' && n.tabId === tab.id)) : list));
@@ -1065,7 +1046,6 @@ export function App() {
       shot: attachments.filter((a) => a.label === 'screenshot').length,
       images: attachments.filter((a) => a.label !== 'screenshot').length,
       stage: '',
-      needsTab: false,
       newSession,
       illustrations,
     };
@@ -1540,7 +1520,7 @@ export function App() {
             <>
               <LevelBar label="Intensity" levels={INTENSITY_LEVELS} value={intensity} onChange={chooseIntensity} disabled={busy} />
               <LevelChoice label="Polish" levels={POLISH_LEVELS} value={polish} onChange={choosePolish} disabled={busy} />
-              {polish >= 2 && <p className="level-note">Uses screenshots: stay on this page until it’s done.</p>}
+              {polish >= 2 && <p className="level-note">Claude checks its work with screenshots: stay on this page until it’s done.</p>}
             </>
           )}
           {attachments.length > 0 && (
@@ -2208,10 +2188,6 @@ export function App() {
               if (id !== null && n.convoId) pinTab(id, n.convoId, id === n.tabId ? { host: n.host, path: n.path } : undefined);
               setView('chat');
             });
-          }}
-          onSkip={(n) => {
-            dropNotice(n.id);
-            if (n.requestId) void chrome.runtime.sendMessage({ type: 'ww:skipReview', requestId: n.requestId }).catch(() => undefined);
           }}
         />
         </div>

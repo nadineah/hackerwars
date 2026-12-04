@@ -95,7 +95,9 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         continue;
       }
       const key = `${c.name}|${JSON.stringify({ ...c.input, doing: undefined })}`;
-      if (seen.has(key)) {
+      // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
+      if (c.name === 'interact') seen.clear();
+      else if (seen.has(key)) {
         run.pending.push({ id: c.id, text: 'You looked at exactly this already, and nothing has changed since.' });
         continue;
       }

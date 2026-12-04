@@ -1181,6 +1181,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       agent,
       designInput,
       reply,
+      result.design.css,
       answer,
     ).catch((e: unknown) => {
       if (!(e instanceof Error && /abort/i.test(e.name + e.message))) console.warn('Whimsy Web: the check after the design stopped', e);
@@ -1228,7 +1229,12 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
  * After the chat's design is saved, Claude's conversation goes on: it may check the page and submit again (each saved
  * as this turn's version, never over something that changed meanwhile), and ends with a short sentence.
  */
-async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
+async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, savedCss: string, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
+  // the page shows the first saved design before Claude is told it can look at it
+  const first = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
+  if (first) await waitForVersion(ctx, first.updatedAt).catch(() => false);
+  /** The CSS of the version Claude saved last: a later save only goes over exactly that (never over a change made meanwhile). */
+  let lastCss = savedCss;
   agent.run.pending.push({ id: agent.submitId, text: 'Saved and applied: the page shows it now. Check it if it needs checking, submit_design again to change it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.' });
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
@@ -1245,6 +1251,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   const end = await runAgent(agent.setup, agent.run, 'submit_design', answer, async (call) => {
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
+    if (design.css !== lastCss) return { id: call.id, text: 'The design was changed meanwhile (by the user or elsewhere), so this was not saved: end here, saying so.', error: true };
     const out = readSubmitted(call, { ...input, base: design, refinement: true }, agent.assets, sinceLast());
     // its rules for element edits change those edits (as in the first answer), they are not dropped
     const routed = takeEditRules(out.css, design.edits);
@@ -1254,8 +1261,9 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const edits = editChanges(design.edits ?? [], behaved.edits).length ? behaved.edits : undefined;
     if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
     if (out.reply) reply = withNotes(out.reply);
-    const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, design.css, new Map(), out.usage, reply);
+    const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, lastCss, new Map(), out.usage, reply);
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
+    lastCss = css;
     await waitForVersion(ctx, stamp).catch(() => false);
     return { id: call.id, text: 'Saved and applied.' };
   });

@@ -44,13 +44,16 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', () => (clearTimeout(t), reject(new DOMException('Aborted', 'AbortError'))), { once: true });
   });
 
+/** How long the page is given to settle once a version shows (tests set it to 0). */
+export const settle = { ms: 1800 };
+
 /** Waits until the page shows this version of the design, then a moment longer for pictures, fonts and the colour checks. */
 export async function waitForVersion(ctx: TurnContext, version: number): Promise<boolean> {
   const until = Date.now() + 10_000;
   while (Date.now() < until) {
     const state = (await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:getState' }).catch(() => null)) as ContentState | null;
     if (state && state.versions?.[ctx.designId] === version && state.applied) {
-      await sleep(ctx.settleMs ?? 1800, ctx.signal);
+      await sleep(ctx.settleMs ?? settle.ms, ctx.signal);
       return true;
     }
     await sleep(250, ctx.signal);

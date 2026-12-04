@@ -3118,7 +3118,9 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
         let fresh = 0;
         for (const c of res.calls) {
           const key = `${c.name}|${JSON.stringify(c.input)}`;
-          if (seen.has(key) && !applied) {
+          // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
+          if (c.name === 'interact') seen.clear();
+          else if (seen.has(key) && !applied) {
             results.push({ id: c.id, text: 'You looked at exactly this already, and nothing has changed since.' });
             continue;
           }

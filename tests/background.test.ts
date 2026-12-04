@@ -21,7 +21,7 @@ const PAGE = { host: 'b.com', path: '/p', url: 'https://b.com/p', title: 't', co
     remove: async (k: any) => { delete mem[k]; },
   } },
   tabs: {
-    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); return m?.type === 'ww:targets' ? ((globalThis as any).__targets ?? {}) : PAGE; },
+    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); if (m?.type === 'ww:getState') return { ...PAGE, applied: true, versions: Object.fromEntries(Object.values(mem).flatMap((v: any) => (Array.isArray(v) ? v : [])).filter((d: any) => d?.id && d.updatedAt).map((d: any) => [d.id, d.updatedAt])) }; return m?.type === 'ww:targets' ? ((globalThis as any).__targets ?? {}) : PAGE; },
     get: async () => ({ id: 1, windowId: 1, active: true, url: 'https://b.com/p' }),
   },
 };
@@ -54,6 +54,8 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   mem['site:old.example'] = [{ id: 'old-design', host: 'old.example', css: 'body{color:black}', updatedAt: 1 }];
   mem['convo:old'] = { id: 'old', host: 'old.example', designId: 'old-design', session: { intensity: 2, polish: 1 }, updatedAt: 1 };
   await import('../src/background/index');
+  // the page needs no moment to settle in these tests
+  (await import('../src/background/versions')).settle.ms = 0;
   await tick();
   ok('old designs pick up the known (five-step) intensity from their chat without changing their version', mem['site:old.example'][0].intensity === 2 && mem['site:old.example'][0].updatedAt === 1);
   delete mem['site:old.example'];
@@ -627,6 +629,51 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ];
   const fy = await send({ type: 'ww:generate', tabId: 1, prompt: 'red links', scope: 'site', requestId: 'a6c', conversationId: skip.conversation?.id });
   ok('…without closing words, the latest submitted reply is the one message', fy.ok && fy.conversation?.messages.at(-1)?.text === 'Made the links red, darker on the cards.', fy.conversation?.messages.at(-1)?.text);
+  // Codex review: the first design shows on the page before Claude is told to look; trying the page makes earlier looks
+  // current again; a later save never goes over a change made meanwhile
+  {
+    (globalThis as any).__sent = [];
+    let askedPage = false;
+    let afterHover = '';
+    (globalThis as any).__antQueue = [
+      ['submit_design', { name: 'Looked', plan: 'p', reply: 'Blue links.', css: 'a{color:#0000aa}', checklist: [] }],
+      ['screenshot', () => {
+        askedPage = ((globalThis as any).__sent as any[]).some((m) => m.type === 'ww:getState');
+        return { ref: 'view' };
+      }],
+      ['interact', { action: 'hover', selector: 'a' }],
+      ['screenshot', { ref: 'view' }],
+      ['outline', (body: any) => {
+        afterHover = JSON.stringify(body.messages.at(-1));
+        return { selector: 'body' };
+      }],
+      ['__end', 'Blue links, checked on hover.'],
+    ];
+    const lk = await send({ type: 'ww:generate', tabId: 1, prompt: 'blue links', scope: 'site', requestId: 'cx1' });
+    ok('the first design shows on the page before Claude is told it can look', lk.ok && askedPage);
+    ok('after a hover the same screenshot is taken again (not "looked at exactly this already")', !!afterHover && !/looked at exactly this already/.test(afterHover), afterHover.slice(0, 300));
+
+    const host = 'site:b.com';
+    let refused = '';
+    (globalThis as any).__antQueue = [
+      ['submit_design', { name: 'Mine', plan: 'p', reply: 'Green.', css: 'a{color:#00aa00}', checklist: [] }],
+      // the user changes the design while Claude is checking it
+      ['submit_design', () => {
+        const d = (mem[host] as any[]).find((x) => x.id === lk.design.id);
+        d.css = 'a{color:#ff00ff}';
+        return { name: 'Mine', change: 'redesign', plan: 'p', reply: 'Greener.', css: 'a{color:#008800}', checklist: [] };
+      }],
+      ['outline', (body: any) => {
+        refused = JSON.stringify(body.messages.at(-1));
+        return { selector: 'body' };
+      }],
+      ['__end', ''],
+    ];
+    await send({ type: 'ww:generate', tabId: 1, prompt: 'green', scope: 'site', requestId: 'cx2', conversationId: lk.conversation.id });
+    const after = (mem[host] as any[]).find((x) => x.id === lk.design.id);
+    ok('a later save never goes over a change made meanwhile: the user\'s change stays, Claude is told', after?.css === 'a{color:#ff00ff}' && /changed meanwhile/.test(refused), { css: after?.css, refused: refused.slice(0, 200) });
+    (globalThis as any).__antQueue = undefined;
+  }
   // the chat gives elements built-in behaviours: they become element edits of the design, and what it could not do is said
   (globalThis as any).__targets = { '#banner': { target: { selectors: ['#banner'], tag: 'div' }, label: 'Banner', origin: 'site', count: 1 } };
   (globalThis as any).__antQueue = [

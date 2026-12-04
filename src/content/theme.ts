@@ -854,7 +854,7 @@ export async function dedupeBorders(canRun: () => boolean = () => !document.hidd
 export async function startTheme(designs: Design[]): Promise<void> {
   if (document.hidden) return;
   const designKey = designKeyOf(designs);
-  const paintKey = designs.map((d) => `${d.id}@${d.updatedAt}:${d.intensity ?? ''}#${d.editsUpdatedAt ?? 0}`).join('|');
+  const paintKey = designs.map((d) => `${d.id}@${d.updatedAt}:${d.level ?? d.intensity ?? ''}#${d.editsUpdatedAt ?? 0}`).join('|');
   if (authoredFor !== paintKey) {
     authoredPaint = readAuthoredPaint();
     authoredFor = paintKey;

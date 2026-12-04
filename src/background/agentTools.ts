@@ -45,6 +45,15 @@ export const LOOKUPS: ToolDef[] = [
     input_schema: { type: 'object', properties: { kinds: { type: 'array', items: { type: 'string', enum: ['parents', 'siblings', 'similar', 'page'] } }, doing: DOING }, required: ['kinds'] },
   },
 ];
+/** The chat's lookups: the same, worded for a page with nothing selected (no &; a screenshot is the view unless a part is named). */
+const CHAT_SELECTOR = { type: 'string', description: 'Any selector on the page (".header .logo").' };
+const CHAT_REF = { type: 'string', description: 'A ref from the page outline (r3).' };
+export const CHAT_LOOKUPS: ToolDef[] = LOOKUPS.filter((t) => t.name !== 'around').map((t) => {
+  const props = (t.input_schema as { properties: Record<string, unknown> }).properties;
+  const own = { ...props, ...('selector' in props ? { selector: CHAT_SELECTOR } : {}), ...('ref' in props ? { ref: CHAT_REF } : {}) };
+  if (t.name === 'screenshot') return { ...t, description: 'A picture of the page as the user sees it ("view", the default), or of one part close up (selector or ref).', input_schema: { ...t.input_schema, properties: { ...own, ref: { type: 'string', description: 'A ref (r3), or "view".' } } } };
+  return { ...t, input_schema: { ...t.input_schema, properties: own } };
+});
 /** Only when painted pictures are allowed: Claude sees the painting before it uses it. */
 export const PAINT_TOOL: ToolDef = {
   name: 'paint_picture',

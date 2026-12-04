@@ -47,7 +47,9 @@ export interface CommunityMeta {
 }
 
 export interface Design {
-  /** The generation level, when known. Saved designs keep its rendering rules across visits. */
+  /** Its Intensity (1-3, see INTENSITY_LEVELS), when known. */
+  level?: number;
+  /** The old five-step Intensity (1-5), on designs saved before the three levels: read through levelOf. */
   intensity?: number;
   id: string;
   /** Hostname the design applies to (e.g. "www.youtube.com"). */
@@ -247,12 +249,10 @@ export type BackgroundMessage = {
   scope?: DesignScope;
   /** Lets the panel cancel this request with a `ww:cancel` message. */
   requestId?: string;
-  /** Older panels: let the model also ask for generated illustrations (same as intensity 2). */
+  /** Allow images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
-  /** How far the redesign goes, 1-5 (see INTENSITY_LEVELS). 2 and up use generated pictures. */
-  intensity?: number;
-  /** How much the result is reviewed from screenshots and improved, 1-3 (see POLISH_LEVELS). */
-  polish?: number;
+  /** How far the redesign goes, 1-3 (see INTENSITY_LEVELS): the first message of a chat only. */
+  level?: number;
   /** Ignore the current design, the open chat and anything applied: build a brand new design from the ORIGINAL page. */
   fresh?: boolean;
   /** Images for THIS message only: reference uploads and/or a screenshot. Requires an image-capable model. */
@@ -427,32 +427,27 @@ export interface Conversation {
   /** Back/Forward moves, shown as activity lines and told to the model. */
   events?: import('./revisions').RevisionEvent[];
   /** The settings the chat's first design was made with; later turns are refinements and do not reapply them. */
-  session?: { intensity: number; polish: number };
+  /** (intensity and polish: older chats, read through levelOf; polish is ignored) */
+  session?: { level?: number; intensity?: number; polish?: number };
 }
 
-/** How far a redesign goes. Level 1 is CSS only; 2 and up add pictures painted by OpenAI's image model. */
+/** How far a redesign goes. Every level is explained to the model; images are allowed separately. */
 export const INTENSITY_LEVELS = [
-  { level: 1, name: 'Simple', hint: 'New colours, fonts and shapes' },
-  { level: 2, name: 'Illustrated', hint: 'Adds illustrated accents' },
-  { level: 3, name: 'Enchanted', hint: 'Decorated parts, illustrated backdrops' },
-  { level: 4, name: 'Immersive', hint: 'A whole themed setting' },
-  { level: 5, name: 'Chaos', hint: 'A bold rework of the page' },
+  { level: 1, name: 'Subtle', hint: 'New colours, fonts and shapes; the layout stays' },
+  { level: 2, name: 'Themed', hint: 'A cohesive themed setting' },
+  { level: 3, name: 'Bold', hint: 'A bold rework of the page' },
 ] as const;
-export const DEFAULT_INTENSITY = 1;
-/** A safe level from anything (old messages, storage): whole numbers 1-5. */
-export const clampIntensity = (v: unknown): number => {
+export const DEFAULT_LEVEL = 1;
+/** A safe level from anything (messages, storage): 1-3. */
+export const clampLevel = (v: unknown): number => {
   const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.min(5, Math.max(1, n)) : DEFAULT_INTENSITY;
+  return Number.isFinite(n) ? Math.min(3, Math.max(1, n)) : DEFAULT_LEVEL;
+};
+/** The level of a design or chat, also when it was saved with the old five-step Intensity (1-2 Subtle, 3-4 Themed, 5 Bold). */
+export const levelOf = (x?: { level?: number; intensity?: number } | null): number | undefined => {
+  if (x?.level !== undefined) return clampLevel(x.level);
+  if (x?.intensity === undefined) return undefined;
+  const old = Math.round(Number(x.intensity));
+  return !Number.isFinite(old) ? undefined : old <= 2 ? 1 : old <= 4 ? 2 : 3;
 };
 
-/** How much care Claude takes checking and refining its design (a hint it acts on: docs/spec-claude-agent.md; independent of Intensity). */
-export const POLISH_LEVELS = [
-  { level: 1, name: 'Quick', hint: 'Checks only if something looks off' },
-  { level: 2, name: 'Polished', hint: 'Checks the result, fixes problems' },
-  { level: 3, name: 'Studio', hint: 'Reviews critically, reworks and rechecks' },
-] as const;
-export const DEFAULT_POLISH = 1;
-export const clampPolish = (v: unknown): number => {
-  const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.min(3, Math.max(1, n)) : DEFAULT_POLISH;
-};

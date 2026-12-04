@@ -55,7 +55,7 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   mem['convo:old'] = { id: 'old', host: 'old.example', designId: 'old-design', session: { intensity: 2, polish: 1 }, updatedAt: 1 };
   await import('../src/background/index');
   await tick();
-  ok('old designs pick up the known intensity from their chat without changing their version', mem['site:old.example'][0].intensity === 2 && mem['site:old.example'][0].updatedAt === 1);
+  ok('old designs pick up the known (five-step) intensity from their chat without changing their version', mem['site:old.example'][0].intensity === 2 && mem['site:old.example'][0].updatedAt === 1);
   delete mem['site:old.example'];
   delete mem['convo:old'];
   mem.settings = { apiKey: 'k', model: 'claude-sonnet-5-5' };
@@ -344,12 +344,12 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
       (globalThis as any).__antQueue = undefined;
       return r;
     };
-    const r1 = await turn('frogs', 'body{color:#111}', { intensity: 1, polish: 1 });
+    const r1 = await turn('frogs', 'body{color:#111}', { level: 1 });
     const cid = r1.conversation.id;
-    ok('the first design and chat record the session intensity', r1.ok && r1.design.intensity === 1 && mem[`convo:${cid}`].session?.intensity === 1 && mem[`convo:${cid}`].session?.polish === 1, mem[`convo:${cid}`]?.session);
-    await turn('warmer', 'body{color:#222}', { conversationId: cid, intensity: 5, polish: 3 });
+    ok('the first design and chat record the session Intensity', r1.ok && r1.design.level === 1 && mem[`convo:${cid}`].session?.level === 1, mem[`convo:${cid}`]?.session);
+    await turn('warmer', 'body{color:#222}', { conversationId: cid, level: 3 });
     const sys2 = log().find((c) => c.u.includes('anthropic.com'))?.body.system?.[0]?.text ?? '';
-    ok('a refinement does NOT reapply (or take) Intensity/Polish settings: no Chaos section, no screenshot review', !/Intensity: Chaos/.test(sys2) && !log().some((c) => /Automatic review/.test(JSON.stringify(c.body))));
+    ok('a refinement keeps the chat\'s Intensity (a level sent with it is not taken), no screenshot review', /The user chose Intensity: Subtle\./.test(sys2) && !log().some((c) => /Automatic review/.test(JSON.stringify(c.body))));
     await turn('bigger', 'body{color:#333}', { conversationId: cid });
     const design = () => sites().find((d) => d.id === r1.design.id);
     const convo = () => mem[`convo:${cid}`];
@@ -614,7 +614,8 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
   log().length = 0;
   const artNoKey = await send({ type: "ww:generate", tabId: 1, prompt: "claude look", scope: "site", requestId: "a4", illustrations: true });
-  ok('Claude + illustrations without an OpenAI key: a clear message, nothing is sent', !artNoKey.ok && /OpenAI API key/.test(artNoKey.error) && !log().length, artNoKey);
+  const noKeyTools = (log().find((c) => c.u.includes('anthropic.com'))?.body.tools ?? []).map((t: any) => t.name);
+  ok('Allow images without an OpenAI key: the design is made without painting', artNoKey.ok && !noKeyTools.includes('paint_picture') && !log().some((c) => c.u.includes('/images/generations')), noKeyTools);
   mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
   log().length = 0;
   (globalThis as any).__antQueue = [
@@ -648,24 +649,23 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const fxReply = fx.conversation?.messages.at(-1);
   ok('Claude refines its saved design in the same turn: one version, both changes, the reply tells all', fx.ok && /#123456/.test(fxDesign?.css ?? '') && /#fefefe/.test(fxDesign?.css ?? '') && /ink blue/.test(fxReply?.text ?? '') && /readable on the dark cards/.test(fxReply?.text ?? '') && /Both look right now/.test(fxReply?.text ?? '') && /#fefefe/.test(fxReply?.snapshot?.css ?? ''), { css: fxDesign?.css, reply: fxReply });
   (globalThis as any).__antQueue = undefined;
-  // Intensity: 1 = no painting, 2 = painting allowed, 3-5 add their own section
-  const sysFor = async (level: number, id: string) => {
+  // Intensity (three levels, all explained, the chosen one said last) and Allow images are separate
+  const sysFor = async (level: number, images: boolean, id: string) => {
     log().length = 0;
     (globalThis as any).__antQueue = [['submit_design', { name: 'L' + level, plan: 'p', reply: 'r', css: 'a{color:#123}', checklist: [] }]];
-    await send({ type: 'ww:generate', tabId: 1, prompt: 'frogs', scope: 'site', requestId: id, intensity: level });
+    await send({ type: 'ww:generate', tabId: 1, prompt: 'frogs', scope: 'site', requestId: id, level, illustrations: images });
     const c = log().find((x) => x.u.includes('anthropic.com'));
     return { sys: c?.body.system?.[0]?.text ?? '', tools: (c?.body.tools ?? []).map((t: any) => t.name).join() };
   };
-  const l1 = await sysFor(1, 'i1');
-  const l2 = await sysFor(2, 'i2');
-  const l4 = await sysFor(4, 'i4');
-  const l5 = await sysFor(5, 'i5');
-  ok('intensity 1: no painting (CSS and SVG)', !/paint_picture/.test(l1.tools) && /Pictures are off for this chat/.test(l1.sys) && l1.tools === 'outline,inspect,screenshot,interact,design,submit_design', l1.tools);
-  ok('intensity 2: painting allowed, with no level section', /paint_picture has the image model paint/.test(l2.sys) && !/Intensity: /.test(l2.sys) && l2.tools.includes('paint_picture'), l2.tools);
-  ok('intensity 4 and 5 keep distinct art direction and the same usability floor', /Intensity: Immersive/.test(l4.sys) && /Intensity: Chaos/.test(l5.sys) && !/Chaos/.test(l4.sys) && /keep dense areas easy to scan/.test(l4.sys) && /keep the main task legible/i.test(l5.sys) && /Never make any link, button/.test(l5.sys) && /4.5:1 for normal text and 3:1 for large text at every intensity/.test(l5.sys));
-  ok('intensity 2 uses the common brief, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(l2.sys) && /painted pictures cost the most/.test(l2.sys) && !/Keep CSS under/.test(l2.sys) && !/Keep ops few/.test(l2.sys));
-  const odd = await sysFor(9 as any, 'i9');
-  ok('an out-of-range level is clamped (9 becomes Chaos)', /Intensity: Chaos/.test(odd.sys));
+  const subtleArt = await sysFor(1, true, 'i1');
+  const boldPlain = await sysFor(3, false, 'i3');
+  const without = (s: string) => s.replace(/The user chose Intensity: \w+\./, '').replace(/Images (are allowed|are not allowed)[^\n]*/, '');
+  ok('Subtle with images allowed: painting is offered and left to Claude', subtleArt.tools.includes('paint_picture') && /whether to paint any, and how many, is your call at every intensity/.test(subtleArt.sys) && /The user chose Intensity: Subtle\./.test(subtleArt.sys), subtleArt.tools);
+  ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,submit_design', boldPlain.tools);
+  ok('every level gets the same instructions (all three explained); only the choice and the images line differ', without(subtleArt.sys).replace(/, paint_picture[^.]*?gives you/, '') === without(boldPlain.sys) && /- Subtle: /.test(boldPlain.sys) && /- Themed: /.test(boldPlain.sys) && /- Bold: /.test(boldPlain.sys));
+  ok('the common brief and usability floor at every level, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(boldPlain.sys) && /Never make any link, button/.test(boldPlain.sys) && /painted pictures cost the most/.test(subtleArt.sys) && !/Keep CSS under/.test(subtleArt.sys) && !/Keep ops few/.test(subtleArt.sys));
+  const odd = await sysFor(9 as any, false, 'i9');
+  ok('an out-of-range level is clamped (9 becomes Bold)', /The user chose Intensity: Bold\./.test(odd.sys));
   (globalThis as any).__antQueue = undefined;
   mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
   log().length = 0;

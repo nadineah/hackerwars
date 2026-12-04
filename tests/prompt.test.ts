@@ -1,5 +1,6 @@
 // The click-target rule lives in every prompt, and the outline tells the model the real sizes.
 import { systemPromptFor } from '../src/background/anthropic';
+import { levelOf } from '../src/shared/types';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -15,15 +16,20 @@ for (const [p, art] of [['anthropic', false], ['openai', false], ['openai', true
 }
 ok('the old, vaguer wording is gone', !/controls must stay clickable, do not hide essential navigation unless asked/.test(systemPromptFor('anthropic', false)));
 ok('Simple follows the brief without mandatory decoration counts', /one clear visual idea/.test(systemPromptFor('anthropic', false)) && !/5-7 colours|2-3 recurring motifs|Avoid flat single-colour/.test(systemPromptFor('anthropic', false)));
-ok('Immersive has room for reading and no minimum animation count', /keep dense areas easy to scan/.test(systemPromptFor('anthropic', true, 4)) && !/at least three animated/.test(systemPromptFor('anthropic', true, 4)));
+ok('no minimum animation count at any level', [1, 2, 3].every((l) => !/at least three animated/.test(systemPromptFor('anthropic', true, l))));
 for (const provider of ['anthropic', 'openai'] as const) {
-  const prompts = [1, 2, 3, 4, 5].map((level) => systemPromptFor(provider, level >= 2, level));
-  ok(`${provider}: lower levels preserve hierarchy and local contrast`, prompts.slice(0, 2).every((p) => /existing visual hierarchy, layout and local contrast/.test(p) && /change the affected text and surface colours together/.test(p)) && prompts.slice(2).every((p) => !/existing visual hierarchy, layout and local contrast/.test(p)));
-  ok(`${provider}: all levels preserve native and custom player controls`, prompts.every((p) => /Preserve native video and audio controls and custom player controls/.test(p)));
-  ok(`${provider}: Illustrated puts art beside text; Enchanted allows readable backdrops`, /Keep the surface directly behind text solid/.test(prompts[1]) && !/solid or semi-opaque panel|Text stays readable on top of pictures/.test(prompts[1]) && /Artwork can sit behind text/.test(prompts[2]));
-  ok(`${provider}: all five levels use the same contrast targets`, prompts.every((p) => /4.5:1 for normal text and 3:1 for large text/.test(p)));
-  ok(`${provider}: refinements keep Illustrated placement and higher levels keep their freedom`, /behind text solid/.test(systemPromptFor(provider, false, 2, true)) && !/behind text solid|Intensity: Immersive/.test(systemPromptFor(provider, true, 4, true)));
+  const prompts = [1, 2, 3].map((level) => systemPromptFor(provider, false, level));
+  const chosen = /\n\nThe user chose Intensity: (\w+)\.$/;
+  ok(`${provider}: every level explains all three, and says which one the user chose, last`, prompts.map((p) => chosen.exec(p)?.[1]).join() === 'Subtle,Themed,Bold' && prompts.every((p) => /- Subtle: [^\n]*existing|- Subtle: [^\n]*layout, visual hierarchy and local contrast/.test(p) && /- Themed: /.test(p) && /- Bold: recompose the page/.test(p)));
+  ok(`${provider}: the levels share one text, only the choice differs`, new Set(prompts.map((p) => p.replace(chosen, ''))).size === 1);
+  ok(`${provider}: Subtle keeps art beside text; Themed allows readable backdrops`, /- Subtle: [^\n]*surface directly behind text solid/.test(prompts[0]) && /- Themed: [^\n]*Artwork can sit behind text that has a readable backing/.test(prompts[0]));
+  ok(`${provider}: all levels preserve native and custom player controls and the same contrast targets`, prompts.every((p) => /Preserve native video and audio controls and custom player controls/.test(p) && /4.5:1 for normal text and 3:1 for large text/.test(p)));
+  ok(`${provider}: a refinement keeps the levels and the choice, without the first-design brief`, /The user chose Intensity: Themed\.$/.test(systemPromptFor(provider, false, 2, true)) && !/one clear visual idea/.test(systemPromptFor(provider, false, 2, true)));
 }
+ok('without a level, Subtle', /The user chose Intensity: Subtle\.$/.test(systemPromptFor('anthropic', false)));
+ok('OpenAI with images gets the art director and how to ask for pictures; without, the CSS designer pointing at Allow images', /visual art director/.test(systemPromptFor('openai', true, 1)) && /"illustrations" field/.test(systemPromptFor('openai', true, 1)) && /checking "Allow images"/.test(systemPromptFor('openai', false, 3)) && !/"illustrations" field/.test(systemPromptFor('openai', false, 3)));
+
+ok('old five-step levels map to the three: 1-2 Subtle, 3-4 Themed, 5 Bold; a new level wins; unknown stays unknown', [1, 2, 3, 4, 5].map((i) => levelOf({ intensity: i })).join() === '1,1,2,2,3' && levelOf({ level: 2, intensity: 5 }) === 2 && levelOf({}) === undefined && levelOf(undefined) === undefined);
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

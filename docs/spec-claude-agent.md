@@ -78,9 +78,10 @@ Both write the same things (element edits with rules), so either can change what
 
 ## 4. Settings become hints
 
-- **Polish** (Quick / Polished / Studio): how much care to take. Claude is told it and decides how many checks to do.
+- **Polish**: removed 2026-12-03. Every user wants a polished result, so Claude is told that outcome and decides itself when and how much to look (screenshots of the view or of parts, trying hover looks).
   Quick costs less but is not capped.
-- **Intensity**: how bold the look is (told to Claude), and whether painted pictures are allowed (they cost the most).
+- **Intensity** (Subtle / Themed / Bold, since 2026-12-03): how far the redesign goes. Every prompt explains all three; the one the user chose is said last. Chosen at the start of a chat.
+- **Allow images** (per message, needs an OpenAI key): painted pictures are allowed; whether to paint any, and how many, is Claude's call at every level.
   Claude chooses how many to paint.
 
 ## 5. Phases

@@ -158,7 +158,7 @@ async function sync(): Promise<void> {
   // undo snapshot depends on the layers beneath it. Whenever the set changes, unwind EVERYTHING in
   // reverse order and re-apply the wanted designs in order; otherwise turning off a lower layer
   // can resurrect its text after the layers above it are gone.
-  const wantKey = applicable.map((d) => `${d.id}@${d.updatedAt}:${d.intensity ?? ''}`).join('|');
+  const wantKey = applicable.map((d) => `${d.id}@${d.updatedAt}:${d.level ?? d.intensity ?? ''}`).join('|');
   // Readability is checked again only when a design changes: hand edits (their own save time) are the user's choices,
   // never checked or corrected; Claude's changes to element edits come with a new design version
   const nextReadabilityKey = wantKey;

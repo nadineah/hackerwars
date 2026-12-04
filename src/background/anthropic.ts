@@ -1,10 +1,11 @@
 import type { Design, DesignScope, DomOp, ImageAttachment, Provider, Usage } from '../shared/types';
+import { INTENSITY_LEVELS, DEFAULT_LEVEL, clampLevel } from '../shared/types';
 import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
-import { DOING, LOOKUPS, PAINT_TOOL } from './agentTools';
+import { CHAT_LOOKUPS, DOING, PAINT_TOOL } from './agentTools';
 
 const MAX_HISTORY_MESSAGES = 12;
 const MAX_APPLIED_CSS = 12_000; // per applied design; keeps a first message from ballooning
@@ -148,14 +149,14 @@ const ROLE = `You are Whimsy Web's design engine: a world-class web designer and
 /** How to design at levels 1 and 2 (and for OpenAI without pictures). Levels 3-5 have their own section instead. */
 const DESIGN_STEPS = `Build the design around one clear visual idea from the user's request. Use the layout summary to find the main content, repeated elements and existing focal point. Reinforce that focus and make dense content easy to scan. Use a small, coherent palette and typography that suits the brief. Choose the amount of decoration, texture and motion the idea needs. Keep links, controls and text easy to use at narrow and wide widths.`;
 
-const PRESERVE_STRUCTURE = `Keep the site's existing visual hierarchy, layout and local contrast. Keep prominent text prominent and already-readable text and controls at least as easy to read. Improve weak contrast where possible. When the requested theme calls for a light–dark switch, change the affected text and surface colours together.`;
-const ILLUSTRATED_SURFACES = `Keep artwork beside text, in margins, frames, dividers or separate decorative areas. Keep the surface directly behind text solid. This applies to generated pictures, image references and CSS artwork, including artwork added by pseudo-elements.`;
+/** The three Intensity levels, all explained in every prompt; which one the user chose is said at the end. */
+const LEVELS = `Intensity: the user chooses how far the redesign goes, and you build to that level. At every level the page stays easy to use.
+- Subtle: restyle colours, type, shapes and surfaces. Keep the site's layout, visual hierarchy and local contrast: prominent text stays prominent, and readable text and controls stay at least as easy to read. Artwork sits beside text (margins, frames, dividers, separate decorative areas), with the surface directly behind text solid.
+- Themed: a cohesive themed setting carried through the page. Give the high-impact components a distinctive treatment, and keep content and navigation where people expect them and dense areas easy to scan. Artwork can sit behind text that has a readable backing.
+- Bold: recompose the page around one bold concept, changing layout and visual hierarchy where that serves it. The main task stays legible and easy to complete.`;
 
-function intensityRules(level: number): string {
-  if (level === 1) return PRESERVE_STRUCTURE;
-  if (level === 2) return `${PRESERVE_STRUCTURE}\n${ILLUSTRATED_SURFACES}`;
-  return '';
-}
+/** The level the user chose, said last. */
+const chosenLevel = (level: number) => `The user chose Intensity: ${INTENSITY_LEVELS[clampLevel(level) - 1].name}.`;
 
 /** What every level shares: follow-ups, layers, tokens, images, and the rules that keep the site usable. */
 const FOLLOW_UP = `Follow-up turns: you receive the <current_design> (the version applied now; <design_history> says if the user went back). Decide from the request how big the change is and set "change":
@@ -193,11 +194,8 @@ Rules:
 
 Respond only by calling the submit_design tool.`;
 
-function sharedFor(level: number): string {
-  const shared = SHARED.replace('icons that use currentColor), because', 'icons that use currentColor) outside media controls, because')
+const SHARED_RULES = SHARED.replace('icons that use currentColor), because', 'icons that use currentColor) outside media controls, because')
     .replace('States too: restyle the colours', 'Outside media controls, restyle the colours');
-  return level === 2 ? shared.replace('Where artwork makes text hard to read, add a solid or semi-opaque panel behind the text. ', '') : shared;
-}
 
 /** OpenAI models, illustrations ON: the model is an art director that can also ask for generated pictures. */
 const PREAMBLE_ART = `You are a visual art director with access to AI image generation.
@@ -255,7 +253,7 @@ Preserve readability, responsive layouts, and existing website functionality.
 
 Recognize when illustrations would improve the result. If the user requests an elaborate, immersive, highly decorative, or illustration-heavy design that cannot be convincingly achieved with CSS alone, explain that enabling custom illustrations would allow for a richer visual result.
 
-Suggest enabling the checkbox when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest checking "Generate illustrations" (the checkbox next to Attach image) in the Whimsy Web panel.
+Suggest enabling the checkbox when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest checking "Allow images" (the checkbox under Intensity) in the Whimsy Web panel.
 
 Keep the suggestion brief, friendly, and specific to the user's request. Do not repeatedly suggest it when CSS can adequately achieve the desired effect.
 
@@ -264,7 +262,7 @@ Continue producing the best possible CSS design unless the user explicitly choos
 A CSS-only design can still be dramatic, creative, and visually distinctive.
 
 Example response when appropriate:
-"I've enhanced the design using CSS. For a more immersive look with custom illustrated scenery and decorations, try enabling 'Generate illustrations' and asking me to take it further."
+"I've enhanced the design using CSS. For a more immersive look with custom illustrated scenery and decorations, try checking 'Allow images' and asking me to take it further."
 
 Important: Do not suggest enabling illustrations merely because a theme is colorful, whimsical, or ambitious. Suggest it when actual generated artwork would materially improve the result.`;
 
@@ -275,34 +273,11 @@ export const ART_MECHANISM = `Generated illustrations (image generation is ON fo
 - Artwork made in an earlier turn appears in the current design as tokens like ww-asset-art:0123456789ab, described in <available_artwork>. Reuse those exactly as written instead of generating the same picture again.
 - Position artwork with background-size, background-position, ::before/::after or inserted elements. Keep text readable on top of it (add overlays or panels), and keep the page working at narrow widths.`;
 
-/** Levels 3-5: each has its own design section in place of DESIGN_STEPS (no calmer advice to contradict it). */
-export const LEVEL_DESIGN: Record<number, string> = {
-  3: 'Intensity: Enchanted. Give a few high-impact components a distinctive treatment while keeping content and navigation in familiar places. Artwork can sit behind text when the text has a readable backing.',
-  4: 'Intensity: Immersive. Use a lead scene to establish a cohesive setting and carry it into the main components. Shift emphasis where it serves the concept and keep dense areas easy to scan.',
-  5: 'Intensity: Chaos. Recompose the page and change its visual hierarchy where that serves one bold concept. Keep the main task legible and easy to complete throughout.',
-};
-
-/** Levels 3-5: what the pictures are for and roughly how many (replaces the level-2 wording in the artwork steps). */
-const LEVEL_ART_USE: Record<number, string> = {
-  3: '- Use artwork where it does something CSS cannot do well, such as a distinctive ornament or illustration. Keep CSS for layout, type and colour. A picture used many times costs nothing extra, so paint one card ornament and reuse it on every card rather than one per card.',
-  4: '- Use artwork to build the world: a lead scene and supporting accents where they strengthen the composition. Reuse one asset across all similar elements rather than painting one per element.',
-  5: '- Use artwork to make the concept unmistakable. Give the main scene and supporting details distinct roles, and keep readable surfaces calm. Reuse one asset across all similar elements rather than painting one per element.',
-};
-
 /** Which instructions a request gets. Claude gets the standard prompt (it paints with a tool, see chatAgentNote); OpenAI gets one of two modes. */
-export function systemPromptFor(provider: 'anthropic' | 'openai', illustrations: boolean, intensity?: number, refinement = false): string {
-  const level = intensity ?? (illustrations ? 2 : 1);
-  const design = refinement ? '' : LEVEL_DESIGN[level] ?? DESIGN_STEPS;
-  const rules = intensityRules(level);
-  const shared = sharedFor(level);
-  if (provider === 'openai' && illustrations) {
-    const introduction = level === 2
-      ? 'You are a visual art director. Commission a small set of coordinated illustrations for separate decorative spaces where they improve the design.'
-      : PREAMBLE_ART;
-    const mechanism = level === 2 ? ART_MECHANISM.replace('false for full backgrounds', 'false for standalone illustrations') : ART_MECHANISM;
-    return [introduction, design, rules, shared, mechanism, LEVEL_ART_USE[level]].filter(Boolean).join('\n\n');
-  }
-  return [provider === 'openai' ? PREAMBLE_CSS : ROLE, design, rules, shared].filter(Boolean).join('\n\n');
+export function systemPromptFor(provider: 'anthropic' | 'openai', illustrations: boolean, level?: number, refinement = false): string {
+  const head = provider === 'anthropic' ? ROLE : illustrations ? PREAMBLE_ART : PREAMBLE_CSS;
+  const mechanism = provider === 'openai' && illustrations ? ART_MECHANISM : '';
+  return [head, refinement ? '' : DESIGN_STEPS, LEVELS, SHARED_RULES, mechanism, chosenLevel(level ?? DEFAULT_LEVEL)].filter(Boolean).join('\n\n');
 }
 
 const BASE_TOOL = {
@@ -427,8 +402,8 @@ export interface GenerateInput {
   designState?: string;
   /** Pictures may be painted (Claude: with paint_picture as it works; OpenAI: listed in its one answer). */
   illustrations?: boolean;
-  /** 1-5; levels 3-5 add their own instructions (only with illustrations). */
-  intensity?: number;
+  /** Intensity 1-3 (every level is explained; this says which one the user chose). */
+  level?: number;
   /** Refine an existing session without repeating the first-turn design brief. */
   refinement?: boolean;
   /** OpenAI: how many pictures one answer may ask for (a safety stop, not a target). */
@@ -620,7 +595,7 @@ function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustration
 }
 
 function requestSystemPrompt(input: GenerateInput, art: boolean): string {
-  return systemPromptFor(input.provider, art, input.intensity, input.refinement);
+  return systemPromptFor(input.provider, art, input.level, input.refinement);
 }
 
 export async function generateDesign(input: GenerateInput): Promise<GenerateOutput> {
@@ -648,44 +623,38 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
 
 // ---- the chat as Claude's agent (docs/spec-claude-agent.md)
 
-const POLISH_HINTS = [
-  '',
-  'Quick: submit, and check the result only when something is likely broken.',
-  'Polished: after submitting, look at the result once (a screenshot of what matters) and fix what is off.',
-  'Studio: review the result like a demanding creative director: rework what is weak or generic, check again, refine.',
-];
-
 /** How the chat works with tools, and what costs money (added to the design instructions). */
-function chatAgentNote(polish: number, pictures: boolean): string {
-  return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view" is what the user sees), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}. Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs, and end with one short sentence for the user.
+function chatAgentNote(pictures: boolean): string {
+  return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view", what the user sees, or one part close up), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}. Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs, and end with one short sentence for the user.
 Changes made by hand in Edit Mode are the element edits at the end of the current design: build on them. They win over your CSS, so to change one write a rule for its exact selector; never add again what they added or moved.
-The care the user asked for (Polish): ${POLISH_HINTS[Math.min(3, Math.max(1, polish))]}
-Cost matters: each step re-reads the conversation (mostly cached), screenshots cost by their size, painted pictures cost the most (square is cheapest; as many as the design really needs, in one art style described the same way each time). Spend where it improves the result: skip looks you already have, aim screenshots at what you need, stop when it is right. You are told the tokens used so far.${pictures ? '' : ' Pictures are off for this chat: draw with CSS and SVG.'}`;
+The user expects a finished, polished result: right on the page as they see it, in every state you styled. How you get there is up to you.
+Cost matters: each step re-reads the conversation (mostly cached), screenshots cost by their size, painted pictures cost the most (square is cheapest; in one art style described the same way each time). Spend where it improves the result: skip looks you already have, aim screenshots at what you need, stop when it is right. You are told the tokens used so far.
+${pictures ? 'Images are allowed: whether to paint any, and how many, is your call at every intensity.' : 'Images are not allowed for this request: draw with CSS and SVG.'}`;
 }
 
 /** The design instructions for the agent: the chat's own, without the limits a single answer needed. */
-function agentSystem(input: GenerateInput, polish: number): string {
+function agentSystem(input: GenerateInput): string {
   return [
     requestSystemPrompt({ ...input, illustrations: false }, false)
       .replace(/- Keep CSS under ~25,000 characters\. Spend them on the things people see first \(([^)]*)\) before rarely seen details, and avoid repeating the same rule many times\./, '- Spend CSS on the things people see first ($1) before rarely seen details, and avoid repeating the same rule many times.')
       .replace(' Keep ops few and purposeful.', ' Use ops where CSS cannot do it.')
       .replace('\n\nRespond only by calling the submit_design tool.', ''),
-    chatAgentNote(polish, !!input.illustrations),
+    chatAgentNote(!!input.illustrations),
   ].join('\n\n');
 }
 
 /** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */
 function chatTools(pictures: boolean): ToolDef[] {
-  return [...LOOKUPS.filter((t) => t.name !== 'around'), ...(pictures ? [PAINT_TOOL] : []), toolFor(false) as unknown as ToolDef];
+  return [...CHAT_LOOKUPS, ...(pictures ? [PAINT_TOOL] : []), toolFor(false) as unknown as ToolDef];
 }
 
 /**
  * The chat's first design, by Claude as an agent: it looks and paints with its tools as much as it needs, then submits.
  * Returns the design and the conversation, which goes on after the design is saved (checking and refining it).
  */
-export async function designAgentStart(input: GenerateInput, polish: number, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
+export async function designAgentStart(input: GenerateInput, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
   const { messages, assets } = buildRequest(input);
-  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input, polish), tools: chatTools(!!input.illustrations), signal: input.signal, onUsage: input.onUsage, progress };
+  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations), signal: input.signal, onUsage: input.onUsage, progress };
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
   const r = await runAgent(setup, run, 'submit_design', answer);
   if (!r.submitted) throw new Error(r.text ? `Claude answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');

@@ -1071,7 +1071,8 @@ async function lookup(name: string, input: Record<string, unknown>): Promise<{ t
   }
   if (name === 'design') return { text: designText(input) };
   if (name === 'interact' && input.action === 'leave') return { text: interactLeave() };
-  if (name === 'screenshot' && input.view === true) return shotPrep(document.documentElement, 'view');
+  // nothing named and nothing selected (the chat): the view
+  if (name === 'screenshot' && (input.view === true || (!sel && !selector && !input.ref && typeof input.id !== 'string'))) return shotPrep(document.documentElement, 'view');
   // what it is about: a part named by ref (the panel turned it into its id), a selector, or the selection
   let found: Element[] | string;
   const what = typeof input.ref === 'string' && input.ref ? input.ref : selector || '&';

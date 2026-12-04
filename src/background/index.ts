@@ -47,7 +47,7 @@ import type {
   PaintMessage,
   PaintResponse,
 } from '../shared/types';
-import { MAX_ATTACHMENTS, providerOf, supportsImages, clampIntensity, clampPolish } from '../shared/types';
+import { MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { learnedKey, validateLearned } from '../shared/learned';
@@ -537,6 +537,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
         id: newId(),
         host: scope === 'global' ? GLOBAL_HOST : msg.host,
         scope,
+        level: src.level,
         intensity: src.intensity,
         path: scope === 'page' ? path : undefined,
         name: msg.asCopy ? copyName(src.name, (await getDesignsForHost(scope === 'global' ? GLOBAL_HOST : msg.host)).map((d) => d.name)) : src.name.slice(0, 60),
@@ -976,22 +977,15 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     usageWrites.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
   };
 
-  // Pictures only when the checkbox is on. OpenAI models ask for them in one go; Claude plans them, OpenAI's image
-  // model paints them (with the OpenAI key), and Claude then designs around the results.
-  // A chat is one design session. The first turn uses the Intensity and Polish the user chose; later turns are
-  // refinements the model scopes itself (a tweak, a component, the whole theme or a full redesign), so the session's
-  // ambition and review level are not applied again. Pictures stay available when the session used them.
+  // A chat is one design session. The first turn uses the Intensity the user chose; later turns keep it (Claude scopes
+  // each refinement itself). Images are allowed per message (Allow images): whether to paint, and how much, is the
+  // model's call. Claude paints as it works; OpenAI models list pictures in their answer. Both use the OpenAI key.
   const imageKey = settings.openaiKey;
   // a chat with nothing asked in it yet (a design started from the File menu or in Edit Mode) is still a new session
   const fresh1 = !existing || (!existing.session && !existing.messages.some((m) => m.role === 'user'));
-  const session = !fresh1
-    ? undefined
-    : { intensity: msg.intensity !== undefined ? clampIntensity(msg.intensity) : msg.illustrations === true ? 2 : 1, polish: clampPolish(msg.polish) };
-  const intensity = session?.intensity ?? base?.intensity ?? existing?.session?.intensity ?? (base && tokensIn(base.css).length ? 2 : 1);
-  if (session && intensity >= 2 && !imageKey) {
-    return { ok: false, error: 'Generating illustrations uses OpenAI’s image model. Add an OpenAI API key in Settings first, or set Intensity to Simple.' };
-  }
-  const wantArt = intensity >= 2 && !!imageKey;
+  const session = !fresh1 ? undefined : { level: clampLevel(msg.level) };
+  const level = session?.level ?? levelOf(existing?.session) ?? levelOf(base) ?? DEFAULT_LEVEL;
+  const wantArt = msg.illustrations === true && !!imageKey;
   const imageUsage = (u: Usage) => usageWrites.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
   const existingArt = base ? await loadArtRecords(tokensIn(`${base.css}\n${JSON.stringify(base.ops)}`)) : new Map<string, ArtRecord>();
   const artwork = Array.from(existingArt, ([token, r]) => ({ token, w: r.w, h: r.h, prompt: r.prompt }));
@@ -1014,7 +1008,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     designState: existing ? designHistoryNote(existing) : undefined,
     images,
     illustrations: wantArt,
-    intensity,
+    level,
     refinement: !!existing,
     // no count in the instructions; this is only a safety stop against a runaway reply
     maxIllustrations: 24,
@@ -1023,15 +1017,13 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     onUsage,
   };
   // Claude works as an agent (docs/spec-claude-agent.md): it looks, tries and paints as it needs, then submits; after
-  // the design is saved it may check and refine it. Polish is how much care to take; Intensity, how bold and whether
-  // it may paint.
-  const polishHint = session?.polish ?? existing?.session?.polish ?? 1;
+  // the design is saved it checks and refines it as it sees fit.
   const progress = (doing: string, tokens: number) => void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens` })?.catch(() => undefined);
   const answer = chatAnswer(msg.tabId);
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   try {
     if (provider === 'anthropic') {
-      agent = await designAgentStart(designInput, polishHint, answer, progress);
+      agent = await designAgentStart(designInput, answer, progress);
       out = agent.out;
     } else {
       out = await generateDesign(designInput);
@@ -1120,12 +1112,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     const art = new Map([...newArt].filter(([t]) => usedTokens.has(t)));
 
     const design: Design = latestBase
-      ? { ...latestBase, intensity, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
+      ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
       : {
           id: newId(),
           host: scope === 'global' ? GLOBAL_HOST : page.host,
           scope,
-          intensity,
+          level,
           path: scope === 'page' ? page.path : undefined,
           name: out.name,
           descriptor: out.descriptor || undefined,

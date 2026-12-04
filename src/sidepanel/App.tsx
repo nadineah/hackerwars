@@ -51,11 +51,9 @@ import {
   type UsageTotals,
   totalTokens,
   INTENSITY_LEVELS,
-  DEFAULT_INTENSITY,
-  clampIntensity,
-  POLISH_LEVELS,
-  DEFAULT_POLISH,
-  clampPolish,
+  DEFAULT_LEVEL,
+  clampLevel,
+  levelOf,
 } from '../shared/types';
 
 type MutateAction =
@@ -289,7 +287,7 @@ export function UsageSection({
   );
 }
 
-/** A few levels as buttons side by side, one selected (Polish): its description shows beside the label. */
+/** A few levels as buttons side by side, one selected (Intensity): its description shows beside the label. */
 function LevelChoice({ label, levels, value, onChange, disabled }: { label: string; levels: readonly { level: number; name: string; hint: string }[]; value: number; onChange: (level: number) => void; disabled?: boolean }) {
   const cur = levels[value - 1] ?? levels[0];
   return (
@@ -304,40 +302,6 @@ function LevelChoice({ label, levels, value, onChange, disabled }: { label: stri
             {l.name}
           </button>
         ))}
-      </div>
-    </div>
-  );
-}
-
-/** A bar with a dot per level (Intensity). Drag the knob or click a dot; the arrow keys work too. */
-function LevelBar({ label, levels, value, onChange, disabled }: { label: string; levels: readonly { level: number; name: string; hint: string }[]; value: number; onChange: (level: number) => void; disabled?: boolean }) {
-  const n = levels.length;
-  const cur = levels[value - 1] ?? levels[0];
-  return (
-    <div className={disabled ? 'intensity disabled' : 'intensity'}>
-      <div className="intensity-head">
-        <span className="intensity-label">{label}</span>
-        <span className="intensity-name">{cur.name}</span>
-        <span className="intensity-hint">{cur.hint}</span>
-      </div>
-      <div className="intensity-track" style={{ '--pct': `${((value - 1) / (n - 1)) * 100}%`, '--step': `${100 / (n - 1)}%` } as CSSProperties}>
-        <div className="intensity-rail" aria-hidden="true">
-          <div className="intensity-fill" />
-          {levels.map((l) => (
-            <span key={l.level} className={l.level <= value ? 'intensity-dot on' : 'intensity-dot'} style={{ '--i': l.level - 1 } as CSSProperties} />
-          ))}
-        </div>
-        <input
-          type="range"
-          min={1}
-          max={n}
-          step={1}
-          value={value}
-          disabled={disabled}
-          aria-label={label}
-          aria-valuetext={`${cur.name}: ${cur.hint}`}
-          onChange={(e) => onChange(Math.min(n, Math.max(1, Math.round(Number(e.target.value)))))}
-        />
       </div>
     </div>
   );
@@ -365,37 +329,36 @@ export function App() {
   const [histQuery, setHistQuery] = useState('');
   const faviconTried = useRef(new Set<string>());
   const [input, setInput] = useState('');
-  // Intensity 1-5 (2 and up: pictures by OpenAI's image model). Remembered between sessions; the panel works fine without storage.
-  const [intensity, setIntensity] = useState<number>(() => {
+  // Intensity 1-3, and Allow images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
+  const [level, setLevel] = useState<number>(() => {
     try {
-      const saved = localStorage.getItem('ww.intensity');
-      if (saved) return clampIntensity(saved);
-      return localStorage.getItem('ww.illustrations') === '1' ? 2 : DEFAULT_INTENSITY; // the old checkbox
+      const saved = localStorage.getItem('ww.level');
+      if (saved) return clampLevel(saved);
+      const old = localStorage.getItem('ww.intensity'); // the five-step slider
+      return old ? levelOf({ intensity: Number(old) }) ?? DEFAULT_LEVEL : DEFAULT_LEVEL;
     } catch {
-      return DEFAULT_INTENSITY;
+      return DEFAULT_LEVEL;
     }
   });
-  const chooseIntensity = (level: number) => {
-    setIntensity(level);
+  const chooseLevel = (n: number) => {
+    setLevel(n);
     try {
-      localStorage.setItem('ww.intensity', String(level));
+      localStorage.setItem('ww.level', String(n));
     } catch {
       /* not remembered */
     }
   };
-  const illustrations = intensity >= 2;
-  // Polish 1-3: how much the result is reviewed from screenshots and improved (independent of Intensity).
-  const [polish, setPolish] = useState<number>(() => {
+  const [allowImages, setAllowImages] = useState<boolean>(() => {
     try {
-      return clampPolish(localStorage.getItem('ww.polish') ?? DEFAULT_POLISH);
+      return localStorage.getItem('ww.images') !== '0';
     } catch {
-      return DEFAULT_POLISH;
+      return true;
     }
   });
-  const choosePolish = (level: number) => {
-    setPolish(level);
+  const chooseImages = (on: boolean) => {
+    setAllowImages(on);
     try {
-      localStorage.setItem('ww.polish', String(level));
+      localStorage.setItem('ww.images', on ? '1' : '0');
     } catch {
       /* not remembered */
     }
@@ -427,6 +390,8 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, theme: cachedTheme(), previews: true });
+  const imageKeyOn = !!(savedModels?.openaiKey ?? settings.openaiKey).trim();
+  const illustrations = allowImages && imageKeyOn;
   const [dragOver, setDragOver] = useState(false);
   const [newScope, setNewScope] = useState<DesignScope>('site');
   // "Start fresh": ignore whatever design is on the page or in this chat and build a new one from the original site.
@@ -642,7 +607,7 @@ export function App() {
     if (scopeOf(file) === 'global') await run(GLOBAL_HOST, { action: 'excludeHost', id: file.id, siteHost: host, excluded: fileOn });
     else await run(file.host, { action: 'activate', id: file.id, enabled: !fileOn });
   };
-  /** A new design session: no chat yet (or Start fresh). Only then are Intensity and Polish offered. */
+  /** A new design session: no chat yet (or Start fresh). Only then is Intensity offered (Allow images is per message). */
   // a chat with nothing asked in it yet (a new design from the File menu or Edit Mode) still starts its session
   const newSession = !current || fresh || (!current.session && !current.messages.some((m) => m.role === 'user'));
   // ---- linear design history of this chat (Back / Forward)
@@ -1130,7 +1095,7 @@ export function App() {
         fresh: fresh || undefined,
         requestId,
         // the session settings go with the first design only; later messages are refinements
-        ...(newSession ? { intensity, polish } : {}),
+        ...(newSession ? { level } : {}),
         images: sentImages.map(({ mediaType, data, label }) => ({ mediaType, data, label })),
       };
       const res: GenerateResponse = await chrome.runtime.sendMessage(msg);
@@ -1511,10 +1476,11 @@ export function App() {
         )}
         {busy && (
           <div className="bubble assistant thinking">
-            {stage || (viewJob?.newSession && viewJob.illustrations ? 'Weaving magic and painting images' : 'Weaving magic')}
+            {stage || 'Weaving magic'}
             <Dots />
           </div>
         )}
+        {busy && <p className="level-note">Claude may look at the page to check its work: stay on this tab until it’s done.</p>}
         <div ref={threadEnd} />
       </div>
 
@@ -1569,13 +1535,11 @@ export function App() {
               <span>Start fresh <span className="muted-inline">(write over the current design)</span></span>
             </label>
           )}
-          {newSession && (
-            <>
-              <LevelBar label="Intensity" levels={INTENSITY_LEVELS} value={intensity} onChange={chooseIntensity} disabled={busy} />
-              <LevelChoice label="Polish" levels={POLISH_LEVELS} value={polish} onChange={choosePolish} disabled={busy} />
-              {polish >= 2 && <p className="level-note">Claude checks its work with screenshots: stay on this page until it’s done.</p>}
-            </>
-          )}
+          {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={level} onChange={chooseLevel} disabled={busy} />}
+          <label className="art-check" title={imageKeyOn ? 'Claude may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
+            <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
+            <span>Allow images{!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
+          </label>
           {attachments.length > 0 && (
             <div className="thumbs">
               {attachments.map((a) => (
@@ -2096,7 +2060,7 @@ export function App() {
           <label>
             OpenAI API key for illustrations
             <input type="password" value={settings.openaiKey} placeholder="sk-… (optional)" onChange={(e) => setSettings({ ...settings, openaiKey: e.target.value })} />
-            <span className="hint">Used for generated images, at Intensity 2 and up.</span>
+            <span className="hint">Used for generated images, when Allow images is on.</span>
           </label>
         </>
       )}

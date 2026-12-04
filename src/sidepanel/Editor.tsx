@@ -2791,6 +2791,26 @@ function PaintSwitch({ painting }: { painting: Painting }) {
   );
 }
 
+/** What the box can make an element do, by kind (built-in behaviours: a site's own link, button or field gets none). */
+const BEHAVIOUR_IDEAS: Partial<Record<SelectionInfo['kind'], string[]>> = {
+  box: ['e.g. make it closable, and keep it closed next time', 'e.g. add a button above it that shows and hides it'],
+  section: ['e.g. add a button above it that shows and hides it', 'e.g. make it closable, and keep it closed next time'],
+  list: ['e.g. add a button that shows and hides this list', 'e.g. add a checklist under it that remembers what I tick'],
+  heading: ['e.g. add a countdown to Friday under it', 'e.g. a greeting under it that changes with the time of day'],
+  text: ['e.g. add a button under it that copies this text', 'e.g. add a little note under it I can write in'],
+};
+
+/**
+ * Now and then (about one selection in three, the same each time for the same one), the box's example is something it
+ * can make the selection do instead of a new look: so people find out it can, without anything new in the panel.
+ */
+function behaviourIdea(info: SelectionInfo): string | undefined {
+  const ideas = info.multi ? undefined : BEHAVIOUR_IDEAS[info.kind];
+  if (!ideas) return undefined;
+  const h = [...info.id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return h % 3 === 0 ? ideas[(h >>> 2) % ideas.length] : undefined;
+}
+
 /** What applying an answer did: what could not be done, what was added (edit ids), and what was changed. */
 type ClaudeDone = { refused: string[]; added: string[]; changed: string; touched: string[] };
 
@@ -3165,13 +3185,15 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
     painted[id] = r.token;
     return { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("picture:${id}") in rules, or by id for selection.picture or a picture element.`, image: r.image };
   };
+  // with nothing selected, now and then the example is something it can make happen (decided once, so it does not flicker)
+  const [noneIdea] = useState(() => Math.random());
   const placeholder = mine.length
     ? info
       ? 'e.g. a bit less, add one more, or make this match'
       : 'e.g. a bit less, or add one more'
     : info
-      ? 'e.g. make it look like parchment, put a little star in its corner, or add a matching button under it'
-      : 'e.g. a banner above the video grid saying “New this week”, or a darker page background';
+      ? behaviourIdea(info) ?? 'e.g. make it look like parchment, put a little star in its corner, or add a matching button under it'
+      : (noneIdea < 1 / 3 ? 'e.g. a live clock in the header, or a bar showing how far I have read' : 'e.g. a banner above the video grid saying “New this week”, or a darker page background');
   return (
     <section className="ed-ask ed-claude" ref={box}>
       {(mine.length > 0 || asking) && (

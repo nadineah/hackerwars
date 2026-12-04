@@ -10,7 +10,7 @@ import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontStack, matchFont } from 
 import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
-import { getDesignsForHost, getSettings } from '../shared/storage';
+import { getDesignsForHost } from '../shared/storage';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import { applySvgEdits, colorsOf, hasLines, NO_EDITS, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
@@ -124,7 +124,7 @@ function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): voi
  * fileId: the design the panel's File is on (the chat's too): edits go there. onTarget: the design edits are saved on.
  * chat: that design's chat, whose versions undo and redo go on through when this session has no steps left.
  */
-export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarget, allSitesFile, chat, claudeTurns, setClaudeTurns }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; allSitesFile?: string; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>> }) {
+export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarget, allSitesFile, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; allSitesFile?: string; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
   const fileRef = useRef(fileId);
   fileRef.current = fileId;
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -136,7 +136,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const editsRef = useRef<VisualEdit[]>([]);
   // the Claude box's conversation (one, whatever is selected), kept while Edit Mode is open on this page
   /** Paint pictures (the Claude box's switch). */
-  const painting = usePaintPictures();
+  const painting = { can: images.can, on: images.can && images.allowed, checked: images.allowed, set: images.set };
   const [past, setPast] = useState<Entry[]>([]);
   const [future, setFuture] = useState<Entry[]>([]);
   const chatRef = useRef(chat);
@@ -2777,42 +2777,16 @@ async function storePicture(host: string, file: File): Promise<string | undefine
 /** The page for the Claude box: its main parts (refs to tree ids, and what a change to each keeps), its look and language. */
 type PageOutline = { text: string; refs: Record<string, string>; bases: Record<string, EditBase>; look: string; lang: string };
 
-const PAINT_KEY = 'ww-add-paint';
+/** Allow images, shared with the chat: the image model may paint pictures (whether to is the AI's call); without it, it draws them. */
+export type ImagesSetting = { allowed: boolean; can: boolean; set: (on: boolean) => void };
+type Painting = { can: boolean; on: boolean; checked: boolean; set: (on: boolean) => void };
 
-/**
- * Paint pictures (the Claude box): pictures are painted by the image model instead of drawn by Claude. Offered only
- * when the image model is set up; remembered on this device.
- */
-function usePaintPictures(): { can: boolean; on: boolean; set: (on: boolean) => void; checked: boolean } {
-  const [can, setCan] = useState(false);
-  const [checked, setChecked] = useState(() => {
-    try {
-      return localStorage.getItem(PAINT_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    void getSettings().then((st) => setCan(!!st.openaiKey), () => setCan(false));
-  }, []);
-  const set = (on: boolean) => {
-    setChecked(on);
-    try {
-      localStorage.setItem(PAINT_KEY, on ? '1' : '0');
-    } catch {
-      /* not remembered */
-    }
-  };
-  return { can, on: can && checked, set, checked };
-}
-
-function PaintSwitch({ painting }: { painting: ReturnType<typeof usePaintPictures> }) {
-  if (!painting.can) return null;
+/** Allow images, as in the chat (the same setting). */
+function PaintSwitch({ painting }: { painting: Painting }) {
   return (
-    <label className="art-check ed-paint" title="Pictures are painted by the image model instead of drawn by Whimsy Web">
-      <input type="checkbox" checked={painting.checked} onChange={(e) => painting.set(e.target.checked)} />
-      <span>Paint pictures</span>
-      <span className="hint">Uses more tokens.</span>
+    <label className="art-check ed-paint" title={painting.can ? 'Whimsy Web may have pictures painted by OpenAI’s image model where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
+      <input type="checkbox" checked={painting.can && painting.checked} disabled={!painting.can} onChange={(e) => painting.set(e.target.checked)} />
+      <span>Allow images{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
     </label>
   );
 }
@@ -2856,8 +2830,9 @@ function aboutOf(info: SelectionInfo | null): string {
 }
 
 /** What the Claude box's card says it is about. */
-function claudeHint(info: SelectionInfo | null): string {
-  if (!info) return 'this page';
+/** What the box works on, in the card's corner: the selection (nothing when none is selected: it then works on whatever is asked). */
+function claudeHint(info: SelectionInfo | null): string | undefined {
+  if (!info) return undefined;
   if (info.multi?.group) return `all ${info.multi.count} like this`;
   return info.multi ? `${info.multi.count} selected` : 'this element';
 }
@@ -2929,7 +2904,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   /** The conversation on this page. */
   turns: ClaudeTurn[];
   setTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>;
-  painting: ReturnType<typeof usePaintPictures>;
+  painting: Painting;
   askContext: (want: AiContextKind[], ids?: string[]) => Promise<AiContext>;
   getOutline: () => Promise<PageOutline | null>;
   getEdits: () => VisualEdit[];

@@ -2193,7 +2193,7 @@ export function App() {
         </div>
       )}
       {settingsOpen ? settingsScreen : editMode && tab?.host ? (
-        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} claudeTurns={boxTurns} setClaudeTurns={setBoxTurns} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn && scopeOf(file) !== 'global' ? file.id : undefined} allSitesFile={file && fileOn && scopeOf(file) === 'global' ? file.name : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={(id) => {
+        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} images={{ allowed: allowImages, can: imageKeyOn, set: chooseImages }} claudeTurns={boxTurns} setClaudeTurns={setBoxTurns} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn && scopeOf(file) !== 'global' ? file.id : undefined} allSitesFile={file && fileOn && scopeOf(file) === 'global' ? file.name : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={(id) => {
           editorDesign.current = id;
           setEditorDesignId(id);
         }} onExit={(why) => {

@@ -1,7 +1,7 @@
 import type { CssNode } from 'css-tree';
 import parse from 'css-tree/parser';
 import { describeBehavior } from './behaviors';
-import { EDIT_ATTR, cleanValue, upsertEdit, type VisualEdit } from './edits';
+import { EDIT_ATTR, cleanValue, scopedSelector, upsertEdit, type VisualEdit } from './edits';
 
 
 /**
@@ -17,25 +17,40 @@ const MAX_VALUE = 120;
 
 const selectorOf = (e: VisualEdit) => `[${EDIT_ATTR}~="${e.id}"]${e.target.pseudo ?? ''}`;
 
-/** The element edits as CSS for Claude, or '' when there are none with styles. */
+/** Text for inside a CSS comment. */
+const inComment = (s: string, max = 80) => s.replace(/\*\//g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+const where = (t: { selectors: string[]; tag: string }) => inComment(t.selectors[0] ?? t.tag, 60);
+
+/** What else an edit did besides its styles: an element added, moved, its words changed. */
+function doneBesides(e: VisualEdit): string {
+  if (e.insert) return `; an element the user ADDED (a ${e.insert.kind}${e.text ? ` saying "${inComment(e.text, 60)}"` : ''}, ${e.insert.position} ${where(e.target)}${e.insert.each ? ', in each one like it' : ''}): it is on the page already, do not add another`;
+  const parts: string[] = [];
+  if (e.move) parts.push(`moved by the user, ${e.move.position === 'first' || e.move.position === 'last' ? `${e.move.position} inside` : e.move.position} ${where(e.move.to)}`);
+  if (e.text !== undefined) parts.push(`its words changed to "${inComment(e.text, 60)}"`);
+  return parts.length ? `; ${parts.join('; ')}` : '';
+}
+
+/** The element edits as CSS for Claude, or '' when there are none. */
 export function editsAsCss(edits: VisualEdit[] = []): string {
-  const styled = edits.filter((e) => !e.insert && (Object.keys(e.css).length || e.behavior || e.rules?.length));
+  const styled = edits.filter((e) => e.insert || e.move || e.text !== undefined || Object.keys(e.css).length || e.behavior || e.rules?.length);
   if (!styled.length) return '';
   const rules = styled.slice(0, MAX_SHOWN).map((e) => {
     const shown = Object.entries(e.css).filter(([, v]) => v.length <= MAX_VALUE);
     const long = Object.keys(e.css).filter((p) => e.css[p].length > MAX_VALUE);
-    const what = `${e.label.replace(/\*\//g, '')}, by ${e.by === 'claude' ? 'Claude' : 'user'}${long.length ? `; also ${long.join(', ')} (long, not shown)` : ''}${e.behavior ? `; it ${describeBehavior(e.behavior).replace(/\*\//g, '')}` : ''}`;
+    const what = `${e.label.replace(/\*\//g, '')}, by ${e.by === 'claude' ? 'Claude' : 'user'}${doneBesides(e)}${long.length ? `; also ${long.join(', ')} (long, not shown)` : ''}${e.behavior ? `; it ${describeBehavior(e.behavior).replace(/\*\//g, '')}` : ''}`;
     const own = `${selectorOf(e)} /* ${what} */ { ${shown.map(([p, v]) => `${p}: ${v}`).join('; ')} }`;
     // rules Claude wrote in Edit Mode for it and what is inside it (& is the element), and their animations: shown so
     // the chat builds on them (it changes them by writing its own rules that win)
-    const scoped = (e.rules ?? []).map((r) => `${r.selector.split('&').join(selectorOf(e))} /* from Edit Mode */ { ${Object.entries(r.css).map(([p, v]) => `${p}: ${v.length > MAX_VALUE ? '(long)' : v}`).join('; ')} }`);
+    const scoped = (e.rules ?? []).map((r) => `${r.selector.split('&').join(selectorOf(e))} /* a rule of this edit: the same selector changes it, empty declarations take it out */ { ${Object.entries(r.css).map(([p, v]) => `${p}: ${v.length > MAX_VALUE ? '(long)' : v}`).join('; ')} }`);
     const frames = (e.keyframes ?? []).map((k) => `/* animation ${k.name} on it (Edit Mode) */`);
     return [own, ...scoped, ...frames].join('\n');
   });
   const more = styled.length > MAX_SHOWN ? `\n/* ${styled.length - MAX_SHOWN} more element edits not shown; they stay as they are */` : '';
-  return `/* Element edits, on top of everything above. Change one with a rule for its selector; revert-layer takes a property out. */\n${rules.join('\n')}${more}`;
+  return `/* Element edits: changes made in Edit Mode (by the user, or by Claude there). They are already on the page and sit ON TOP of everything above: a rule of yours with another selector for the same element loses to them. To change one, write a rule for exactly its selector (that updates the edit; the same goes for its rules for what is inside it); revert-layer takes a property out. Never redo them (an added element, a move) in your own CSS or ops: that doubles them. */\n${rules.join('\n')}${more}`;
 }
 
+/** A rule for what is inside one edit: its marker, then more (a part inside it, or a state: ` .chip`, `:hover .x`). */
+const INSIDE = new RegExp(`^\\[${EDIT_ATTR}~=(["']?)(e[a-f0-9]{6,16})\\1\\]((?!::(?:before|after)$)[\\s:.#\\[>][^,]*)$`);
 const MARKER = new RegExp(`^\\[${EDIT_ATTR}~=(["']?)(e[a-f0-9]{6,16})\\1\\](::before|::after)?$`);
 
 /**
@@ -59,7 +74,27 @@ export function takeEditRules(css: string, edits: VisualEdit[] = []): { css: str
   let next = edits;
   ast.children.forEach((node) => {
     if (node.type !== 'Rule' || node.prelude.type !== 'Raw' || !node.loc) return;
-    const m = MARKER.exec(node.prelude.value.replace(/\/\*[\s\S]*?\*\//g, '').trim());
+    const prelude = node.prelude.value.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+    const m = MARKER.exec(prelude);
+    // a rule for what is inside an edit (one the Claude box wrote, & .chip:hover): it changes that edit's own rules,
+    // the same selector replacing it (empty: taken out). Its own stylesheet rule would always lose to the edit
+    const inside = m ? null : INSIDE.exec(prelude);
+    if (inside) {
+      const edit = next.find((e) => e.id === inside[2] && !e.target.pseudo);
+      const selector = edit ? scopedSelector(`&${inside[3]}`) : null;
+      if (!edit || !selector) return;
+      cuts.push([node.loc.start.offset, node.loc.end.offset]);
+      const css: Record<string, string> = {};
+      node.block.children.forEach((d) => {
+        if (d.type !== 'Declaration' || d.value.type !== 'Raw') return;
+        const clean = cleanValue(d.property.toLowerCase(), d.value.value.replace(/!\s*important\s*$/i, '').trim());
+        if (clean !== null) css[d.property.toLowerCase()] = clean;
+      });
+      const rules = [...(edit.rules ?? []).filter((r) => r.selector !== selector), ...(Object.keys(css).length ? [{ selector, css }] : [])];
+      touched.add(`${edit.id}|rules`);
+      next = upsertEdit(next, { editId: edit.id, target: edit.target, label: edit.label, origin: edit.origin }, {}, { by: 'claude', rules }).edits;
+      return;
+    }
     if (!m) return;
     cuts.push([node.loc.start.offset, node.loc.end.offset]);
     const edit = next.find((e) => e.id === m[2] && (e.target.pseudo ?? '') === (m[3] ?? ''));

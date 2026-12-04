@@ -8,6 +8,7 @@ import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
 import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon } from './Icons';
 import { Editor } from './Editor';
+import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
 import { activeIndex, editsSinceVersion, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
 import { DesignRow, GroupHead, HistoryView, LibraryView, siteName, type LibCtx } from './Library';
@@ -414,6 +415,11 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Edit Mode: the visual editor replaces the tabs until Done (or the panel closes).
   const [editMode, setEditMode] = useState(false);
+  /** The Claude box's conversation in Edit Mode: all of it shows until Edit Mode is left (across pages and tabs). */
+  const [boxTurns, setBoxTurns] = useState<ClaudeTurn[]>([]);
+  useEffect(() => {
+    if (!editMode) setBoxTurns([]);
+  }, [editMode]);
   /** Where Edit Mode pins its header and selection bar (inside the top bar, so they stay while the panel scrolls). */
   const [edPin, setEdPin] = useState<HTMLDivElement | null>(null);
   /** What is saved right now, to tell whether the keys/model have unsaved edits. */
@@ -848,7 +854,19 @@ export function App() {
   // Chat tab and coming back puts you where you were in that conversation.
   const chatOn = view === 'chat' && !settingsOpen;
   const pinned = useRef(true);
-  const chatScroll = useRef<Record<string, { y: number; pinned: boolean }>>({});
+  /** Where you were in each conversation (and its message count then), kept while you are in Edit Mode or on another tab. */
+  const chatScroll = useRef<Record<string, { y: number; pinned: boolean; count: number }>>({});
+  /** A place to go back to once the conversation has drawn enough to reach it (it may still be loading). */
+  const restoreTo = useRef<number | null>(null);
+  /** The open conversation's message count now (read by the scroll listener, which outlives a render). */
+  const msgCount = useRef(0);
+  msgCount.current = current?.messages.length ?? 0;
+  const restore = () => {
+    const y = restoreTo.current;
+    if (y === null) return;
+    window.scrollTo({ top: y, behavior: 'auto' });
+    if (Math.abs(window.scrollY - y) < 2) restoreTo.current = null;
+  };
   // Set before a version request: storage can update the conversation before the request resolves.
   const versionScroll = useRef<{ id: string; events: Set<string>; messages: Set<string> } | null>(null);
   /** Where the page should scroll to show the latest message: the bottom of the page, unless that would push the latest message's top out of view. */
@@ -863,39 +881,69 @@ export function App() {
     const lastTop = last.getBoundingClientRect().top + window.scrollY - (header?.getBoundingClientRect().height ?? 0) - 12;
     return Math.max(0, Math.min(maxY, lastTop));
   };
-  const toLatest = () => {
+  /** follow: staying with the chat as it grows, so you are not moved up when you read below the latest message's top. */
+  const toLatest = (follow = false) => {
     const y = latestY();
-    if (y !== null) window.scrollTo({ top: y, behavior: 'auto' });
+    if (y === null) return;
+    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    window.scrollTo({ top: follow ? Math.max(y, Math.min(window.scrollY, maxY)) : y, behavior: 'auto' });
   };
+  // you scroll yourself (wheel, touch, keys) while it is still going back: where you go wins
+  useEffect(() => {
+    const mine = () => (restoreTo.current = null);
+    window.addEventListener('wheel', mine, { passive: true });
+    window.addEventListener('touchmove', mine, { passive: true });
+    window.addEventListener('keydown', mine);
+    window.addEventListener('pointerdown', mine); // the scrollbar
+    return () => {
+      window.removeEventListener('wheel', mine);
+      window.removeEventListener('touchmove', mine);
+      window.removeEventListener('keydown', mine);
+      window.removeEventListener('pointerdown', mine);
+    };
+  }, []);
   // remember where you are in this conversation, and whether you are at the latest message
   useEffect(() => {
     if (!chatOn) return;
     const onScroll = () => {
-      if (!threadRef.current) return; // the chat is not on screen (another tab is being drawn)
+      // the chat is not on screen (another view is being drawn), or it shows another conversation already (a tab
+      // switch draws the new one before this listener goes): nothing is saved for this one
+      if (!threadRef.current || threadRef.current.dataset.conv !== (currentId ?? '')) return;
+      if (restoreTo.current !== null) return; // still going back to where you were
       const y = latestY();
       pinned.current = y === null || window.scrollY >= y - 60;
-      if (currentId) chatScroll.current[currentId] = { y: window.scrollY, pinned: pinned.current };
+      if (currentId) chatScroll.current[currentId] = { y: window.scrollY, pinned: pinned.current, count: msgCount.current };
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatOn, currentId]);
-  // back on the Chat tab, or another conversation opened: where you were in it, or its latest message
+  // back on the chat (from another tab of the panel, Edit Mode, Settings, or after it was drawn again while the page
+  // connected), or another conversation opened: where you were in it, or its latest message. Told by the chat itself
+  // appearing, whatever was shown in its place
+  const shownChat = useRef<{ el: HTMLElement | null; id: string | null }>({ el: null, id: null });
   useLayoutEffect(() => {
-    if (!chatOn) return;
+    const el = chatOn ? threadRef.current : null;
+    const was = shownChat.current;
+    shownChat.current = { el, id: currentId ?? null };
+    if (el !== was.el) watchGrowth(el);
+    if (!el || (el === was.el && (currentId ?? null) === was.id)) return;
     const saved = currentId ? chatScroll.current[currentId] : undefined;
-    if (saved && !saved.pinned) {
-      pinned.current = false;
-      window.scrollTo({ top: saved.y, behavior: 'auto' });
+    // where you were, also at the bottom; at the latest message with new messages since: the latest one
+    if (saved && (!saved.pinned || saved.count === (current?.messages.length ?? 0))) {
+      pinned.current = saved.pinned;
+      restoreTo.current = saved.y;
+      restore();
     } else {
+      restoreTo.current = null;
       pinned.current = true;
       toLatest();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatOn, currentId]);
+  });
   // you sent something: always show it
   useLayoutEffect(() => {
     if (!chatOn || !pending) return;
+    restoreTo.current = null;
     pinned.current = true;
     toLatest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -916,20 +964,25 @@ export function App() {
   }, [chatOn, currentId, current?.updatedAt, current?.events, current?.messages]);
   // a new message arrived: follow it if you were at the latest one
   useLayoutEffect(() => {
-    if (chatOn && pinned.current) toLatest();
+    if (!chatOn) return;
+    if (restoreTo.current !== null) restore();
+    else if (pinned.current) toLatest(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.messages.length, current?.updatedAt]);
-  // the chat grows after drawing (pictures, a longer reply, the waiting bubble's text): stay with it while pinned
-  useEffect(() => {
-    const thread = threadRef.current;
-    if (!chatOn || !thread || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
-      if (pinned.current) toLatest();
+  // the chat grows after drawing (pictures, a longer reply, the waiting bubble's text): stay with it while pinned, or
+  // go on to where you were once it can be reached (watched on the chat shown now: it is a new one after Edit Mode)
+  const grows = useRef<ResizeObserver | null>(null);
+  useEffect(() => () => grows.current?.disconnect(), []);
+  const watchGrowth = (el: HTMLElement | null) => {
+    grows.current?.disconnect();
+    grows.current = null;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    grows.current = new ResizeObserver(() => {
+      if (restoreTo.current !== null) restore();
+      else if (pinned.current) toLatest(true);
     });
-    ro.observe(thread);
-    return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatOn, currentId]);
+    grows.current.observe(el);
+  };
 
   // ---- actions -----------------------------------------------------------
 
@@ -1391,7 +1444,7 @@ export function App() {
           {error}
         </p>
       )}
-      <div className="thread" ref={threadRef}>
+      <div className="thread" ref={threadRef} data-conv={currentId ?? ''}>
         {(!current || blankNew || handStarted) && !pending && (
           <div className="intro">
             <p>
@@ -2198,7 +2251,7 @@ export function App() {
         </div>
       )}
       {settingsOpen ? settingsScreen : editMode && tab?.host ? (
-        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn && scopeOf(file) !== 'global' ? file.id : undefined} allSitesFile={file && fileOn && scopeOf(file) === 'global' ? file.name : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={(id) => {
+        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} claudeTurns={boxTurns} setClaudeTurns={setBoxTurns} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn && scopeOf(file) !== 'global' ? file.id : undefined} allSitesFile={file && fileOn && scopeOf(file) === 'global' ? file.name : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={(id) => {
           editorDesign.current = id;
           setEditorDesignId(id);
         }} onExit={(why) => {

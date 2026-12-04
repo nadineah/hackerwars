@@ -976,6 +976,10 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .ed-chat-about { font-size: 11.5px; opacity: .75; margin-bottom: 2px; }
 .ed-chat-spent { font-size: 11.5px; font-style: normal; }
 .composer.ed-composer { position: static; background: transparent; padding: 0; }
+/* the Claude box: screenshots and snips for the next message */
+.ed-shot-tools { display: flex; gap: 6px; margin: 6px 0; }
+.ed-shot-tools button { display: inline-flex; align-items: center; gap: 5px; }
+.thumbs.ed-shots { margin: 6px 0; }
 .ed-paint { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .ed-paint .hint { margin-left: auto; }
 

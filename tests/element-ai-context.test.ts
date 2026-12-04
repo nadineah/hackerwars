@@ -43,6 +43,11 @@ async function main() {
   r = await claudeStep({ ...base, painting: 'on', known: ['panda'] });
   ok('…and use it by its id (rules and the selection) without drawing it again', r.plan?.plan.selection.picture?.id === 'panda' && r.plan.plan.rules?.length === 1, r.plan);
 
+  // the user's own screenshots and snips come with the request, as images
+  await claudeStep({ ...base, selOutline: 'x', shot: 'QUJD', attached: ['REVG', 'R0hJ', 'not base64!'] });
+  const shots = JSON.parse(lastBody).messages[0].content;
+  ok('attached screenshots go in the first message after the selection', shots.filter((b: { type: string }) => b.type === 'image').length === 3 && JSON.stringify(shots).includes('2 screenshots of the page the user took'), JSON.stringify(shots).slice(0, 400));
+
   // the panel answers; Claude answers with rules
   content = [{ type: 'thinking', thinking: '', signature: 'sig' }, call('inspect', { selector: '& .chip' }), call('screenshot', { ref: 'view' })];
   r = await claudeStep({ ...base, selOutline: 'x', shot: 'QUJD' });

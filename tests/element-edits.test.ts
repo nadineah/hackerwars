@@ -40,7 +40,8 @@ ok('all: revert-layer clears the edit', all.edits.length === 1 && all.edits[0].i
 const unknown = takeEditRules(`[data-ww-e~="e0000000"] { color: red } p{color:blue}`, [h]);
 ok('a rule for an edit that does not exist is dropped', unknown.edits[0] === h && !unknown.css.includes('e0000000') && unknown.css.includes('p{color:blue}'), unknown.css);
 const nested = `@media (max-width: 600px) { [data-ww-e~="e1a2b3c4"] { color: red } }\n[data-ww-e~="e1a2b3c4"] p { color: red }`;
-ok('only top-level rules for the exact selector count; others stay in the stylesheet', takeEditRules(nested, [h]).css === nested && takeEditRules(nested, [h]).edits[0] === h);
+const routedNested = takeEditRules(nested, [h]);
+ok('rules inside @media stay in the stylesheet; a rule for what is inside the element becomes one of its rules', routedNested.css.trim() === '@media (max-width: 600px) { [data-ww-e~="e1a2b3c4"] { color: red } }' && routedNested.edits[0].rules?.[0]?.selector === '& p' && routedNested.edits[0].rules[0].css.color === 'red', routedNested);
 const pseudo = takeEditRules(`[data-ww-e~="e5555555"]::before { content: "✦" }\n[data-ww-e~="e5555555"] { color: red }`, [before]);
 ok('a decoration edit is changed through its own pseudo-element; the plain selector is not it', pseudo.edits[0].css.content === '"✦"' && !('color' in pseudo.edits[0].css), pseudo.edits[0]);
 const evil = takeEditRules(`[data-ww-e~="e1a2b3c4"] { color: red; background: url(https://evil.example/x.png) }`, [h]);

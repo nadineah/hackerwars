@@ -14,7 +14,7 @@ ok('it survives validation (as saved and loaded)', validateEdits(style).length =
 ok('“any tag” needs a group selector', validateEdits([{ ...style[0], target: { selectors: ['#x'], tag: '*' } } as VisualEdit]).length === 0);
 const own = upsertEdit([], { target: { selectors: ['#x'], tag: 'div' }, label: 'x', origin: 'site' }, { color: 'red' }).edits;
 const css = compileEdits([...style, ...own]);
-ok('a group edit is one attribute weaker than one element’s own', css.includes(`[data-ww-e~="${style[0].id}"][data-ww-e]{`) && css.includes(`[data-ww-e~="${own[0].id}"][data-ww-e][data-ww-e]{`), css);
+ok('a group edit is one attribute weaker than one element’s own', css.includes(`[data-ww-e~="${style[0].id}"][data-ww-e]:is(#ww-lift#ww-lift#ww-lift,*){`) && css.includes(`[data-ww-e~="${own[0].id}"][data-ww-e][data-ww-e]:is(#ww-lift#ww-lift#ww-lift,*){`), css);
 const group = upsertEdit([], { target: { selectors: [], tag: 'div', all: '.card' }, label: 'Cards', origin: 'site' }, { color: 'blue' }).edits;
 const marks = [group[0].id];
 const found = individualEdit(group, marks);

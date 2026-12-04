@@ -351,6 +351,8 @@ export type ClaudeMessage = {
   selOutline?: string;
   selRules?: string;
   shot?: string;
+  /** Screenshots and snips the user attached to this message (base64 JPEG). */
+  attached?: string[];
   /** Continuing a request: the messages so far, and what each of Claude's last calls gave. */
   transcript?: unknown[];
   results?: { id: string; text: string; image?: string; error?: boolean }[];

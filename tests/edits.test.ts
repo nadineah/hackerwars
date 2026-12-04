@@ -8,7 +8,7 @@ g.window = dom.window;
 if (!g.CSS?.escape) g.CSS = { escape: (s: string) => s.replace(/([^\w-])/g, '\\$1') };
 g.chrome = { storage: { local: { get: async () => ({}) } } };
 
-import { addElement, compileEdits, parseDeclarations, removeAdded, upsertEdit, validateEdits, type VisualEdit } from '../src/shared/edits';
+import { addElement, compileEdits, roundGradientBorder, parseDeclarations, removeAdded, upsertEdit, validateEdits, type VisualEdit } from '../src/shared/edits';
 import { buildTarget, labelOf, originOf, resolveTarget, similarOf } from '../src/content/identity';
 import { render, setAppliedEdits, setWorkingEdits } from '../src/content/editLayer';
 import { sanitizeCss } from '../src/shared/validate';
@@ -32,7 +32,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   ]);
   ok('validation keeps safe declarations only, drops bad ids, unsafe selectors and injected rules', evil.length === 2 && evil[0].css.color === 'red' && Object.keys(evil[0].css).length === 1 && evil[1].css.content.includes('ww-asset-art:0123456789ab'), evil);
   const css = compileEdits([{ id: 'eaaaaaa', target: { selectors: ['#t'], tag: 'h1', pseudo: '::before' }, label: 'h', origin: 'site', css: { 'font-family': "'Lora', serif", color: '#fff' }, updatedAt: 1 }]);
-  ok('compiled: triple-attribute rule with !important, the pseudo-element, and the Google Font import', /@import url\("https:\/\/fonts\.googleapis\.com\/css2\?family=Lora/.test(css) && css.includes('[data-ww-e~="eaaaaaa"][data-ww-e][data-ww-e]::before{') && css.includes('color:#fff !important'), css);
+  ok('compiled: triple-attribute rule with !important, the pseudo-element, and the Google Font import', /@import url\("https:\/\/fonts\.googleapis\.com\/css2\?family=Lora/.test(css) && css.includes('[data-ww-e~="eaaaaaa"][data-ww-e][data-ww-e]:is(#ww-lift#ww-lift#ww-lift,*)::before{') && css.includes('color:#fff !important'), css);
 
   // ---------- upsert
   const base = { target: { selectors: ['#t'], tag: 'h1' }, label: 'Heading', origin: 'site' as const };
@@ -153,7 +153,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   const cleared = upsertEdit(hv.edits, { ...hb, editId: hv.editId }, { 'background-color': null }, { slot: 'hover' });
   ok('clearing the hover look keeps the edit for its normal change; clearing both removes it', !cleared.edits[0].hover && cleared.edits[0].css.color === 'red' && upsertEdit(cleared.edits, { ...hb, editId: hv.editId }, { color: null }).edits.length === 0);
   const looks = compileEdits(validateEdits([{ id: 'ebbbbbb', target: { selectors: ['#b'], tag: 'button' }, label: 'b', origin: 'site', css: {}, hover: { color: '#f00' }, focus: { 'outline-color': '#0f0' }, shapes: { fill: 'currentColor', visibility: 'hidden' }, placeholder: { color: '#999' }, marker: { color: '#00f' }, updatedAt: 1 }]));
-  const M = '[data-ww-e~="ebbbbbb"][data-ww-e][data-ww-e]';
+  const M = '[data-ww-e~="ebbbbbb"][data-ww-e][data-ww-e]:is(#ww-lift#ww-lift#ww-lift,*)';
   ok('hover compiles to its own :hover, the control it is in, and the preview state', looks.includes(`${M}:hover,`) && looks.includes(`:hover ${M}:not(`) && looks.includes(`${M}[data-ww-state~="hover"]`) && /color:#f00 !important/.test(looks), looks);
   ok('focus, icon shapes (fill only where shapes are filled), placeholder and bullets compile', looks.includes(`${M}:focus-visible`) && looks.includes(':not([fill="none"]){fill:currentColor !important}') && looks.includes('visibility:hidden !important') && looks.includes(`${M}::placeholder{color:#999 !important}`) && looks.includes(`${M} > li::marker`), looks);
   ok('the compiled looks survive the sanitizer', sanitizeCss(looks).includes(':hover') && sanitizeCss(looks).includes('::placeholder') && sanitizeCss(looks).includes(':not([fill="none"])'), sanitizeCss(looks));
@@ -195,6 +195,11 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   const styleOnly = compileEdits([{ id: 'ec0c0c0e', target: { selectors: ['#chip'], tag: 'button', words: true }, label: 'Chip', origin: 'site', css: { margin: '2px' }, updatedAt: 1 }]);
   ok('…not a box’s (its text keeps its own look), nor an edit with no text setting', !boxCss.includes('data-ww-ot') && !styleOnly.includes('data-ww-ot'), boxCss);
   ok('the flag is kept when loaded', validateEdits([{ id: 'ec0c0c0c', target: { selectors: ['#chip'], tag: 'button', words: true }, label: 'Chip', origin: 'site', css: { color: '#123456' }, updatedAt: 1 }])[0]?.target.words === true);
+
+  // a gradient border follows rounded corners: drawn as background layers under the fill
+  const rb = roundGradientBorder({ 'background-color': '#597b4c', 'border-image': 'linear-gradient(135deg,#0f0f0f 21.8%,#939393 100%)1', 'border-radius': '80px' });
+  ok('a gradient border with a fill is drawn under it, to the border edge', rb['border-image'] === 'none' && rb['border-color'] === 'transparent' && rb['background-image'] === 'linear-gradient(#597b4c, #597b4c), linear-gradient(135deg,#0f0f0f 21.8%,#939393 100%)' && rb['background-clip'] === 'padding-box, border-box', rb);
+  ok('with no fill it stays a border-image', roundGradientBorder({ 'border-image': 'linear-gradient(red,blue)1' })['border-image'] === 'linear-gradient(red,blue)1');
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

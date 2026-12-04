@@ -81,7 +81,7 @@ ok('…letting go: its own colour is removed and the group’s applies', !own(le
 
 // the stylesheet agrees: an element's own rule is stronger than the group's
 const css = compileEdits(edits);
-ok('the compiled stylesheet still makes an element’s own rule stronger than the group’s', /\]\[data-ww-e\]\[data-ww-e\]\{/.test(css) && /\]\[data-ww-e\]\{color:orange/.test(css), css);
+ok('the compiled stylesheet still makes an element’s own rule stronger than the group’s', /\]\[data-ww-e\]\[data-ww-e\]:is\(#ww-lift#ww-lift#ww-lift,\*\)\{/.test(css) && /\]\[data-ww-e\]:is\(#ww-lift#ww-lift#ww-lift,\*\)\{color:orange/.test(css), css);
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

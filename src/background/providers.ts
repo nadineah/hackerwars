@@ -109,7 +109,73 @@ export async function sendAnthropic(a: SendArgs): Promise<Raw> {
  * as they came (thinking included), so they go back unchanged with the tool results. The last message is a cache
  * breakpoint, so each step reads the steps before it from the cache.
  */
-export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal }): Promise<{ content: unknown[]; stop: string; usage: Usage }> {
+/**
+ * One streamed answer read as it comes (server-sent events), put back together as the plain answer would be: every
+ * block as it came (thinking with its signature, tool calls with their input). `onDoing` hears a tool call's "doing"
+ * words as soon as they are written, long before a big call (a whole design) is finished.
+ */
+async function readStream(res: Response, onDoing: (words: string) => void): Promise<{ content?: unknown[]; stop_reason?: string; usage?: Record<string, number> }> {
+  const blocks: Record<string, unknown>[] = [];
+  const json: string[] = [];
+  const told = new Set<number>();
+  let usage: Record<string, number> = {};
+  let stop = '';
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  const onEvent = (raw: string) => {
+    const line = raw.split('\n').find((l) => l.startsWith('data:'));
+    if (!line) return;
+    const d = JSON.parse(line.slice(5).trim()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (d.type === 'error') throw new Error(`Anthropic API error: ${d.error?.message ?? 'stream error'}`);
+    if (d.type === 'message_start') usage = { ...(d.message?.usage ?? {}) };
+    else if (d.type === 'message_delta') {
+      stop = d.delta?.stop_reason ?? stop;
+      usage = { ...usage, ...(d.usage ?? {}) };
+    } else if (d.type === 'content_block_start') {
+      blocks[d.index] = { ...d.content_block };
+      if (d.content_block?.type === 'tool_use') json[d.index] = '';
+    } else if (d.type === 'content_block_delta') {
+      const b = blocks[d.index];
+      const x = d.delta ?? {};
+      if (!b) return;
+      if (x.type === 'text_delta') b.text = String(b.text ?? '') + x.text;
+      else if (x.type === 'thinking_delta') b.thinking = String(b.thinking ?? '') + x.thinking;
+      else if (x.type === 'signature_delta') b.signature = String(b.signature ?? '') + x.signature;
+      else if (x.type === 'input_json_delta') {
+        json[d.index] += x.partial_json ?? '';
+        if (!told.has(d.index)) {
+          const m = /"doing"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(json[d.index]);
+          if (m) {
+            told.add(d.index);
+            try {
+              onDoing(JSON.parse(`"${m[1]}"`));
+            } catch {
+              /* not words after all */
+            }
+          }
+        }
+      }
+    } else if (d.type === 'content_block_stop') {
+      const b = blocks[d.index];
+      if (b?.type === 'tool_use') b.input = json[d.index] ? JSON.parse(json[d.index]) : {};
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buf += decoder.decode(value, { stream: true });
+    let cut: number;
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      onEvent(buf.slice(0, cut).replace(/\r/g, ''));
+      buf = buf.slice(cut + 2);
+    }
+    if (done) break;
+  }
+  if (buf.trim()) onEvent(buf.replace(/\r/g, ''));
+  return { content: blocks.filter(Boolean), stop_reason: stop, usage };
+}
+
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void }): Promise<{ content: unknown[]; stop: string; usage: Usage }> {
   const messages = a.messages.map((m, i) => {
     if (i !== a.messages.length - 1) return m;
     const msg = m as { role: string; content: unknown };
@@ -135,13 +201,16 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
       system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
       tools: a.tools,
       messages,
+      // streamed when someone wants Claude's words as it works (and a long answer never waits on one silent request)
+      ...(a.onDoing ? { stream: true } : {}),
     }),
   });
   if (!res.ok) {
     const detail = await errorDetail(res);
     throw new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`);
   }
-  const data = await res.json();
+  const streamed = a.onDoing && res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
+  const data = streamed ? await readStream(res, a.onDoing!) : await res.json();
   return {
     content: Array.isArray(data.content) ? data.content : [],
     stop: String(data.stop_reason ?? ''),

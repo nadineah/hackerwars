@@ -9,7 +9,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
 
 const page = upsertEdit([], { target: { selectors: ['body'], tag: 'body' }, label: 'Page', origin: 'site' }, { 'background-color': '#123456', padding: '8px' }).edits;
 const css = compileEdits(page);
-const m = `[data-ww-e~="${page[0].id}"][data-ww-e][data-ww-e]`;
+const m = `[data-ww-e~="${page[0].id}"][data-ww-e][data-ww-e]:is(#ww-lift#ww-lift#ww-lift,*)`;
 ok('the background goes on <html>', css.includes(`html:has(> ${m}){background-color:#123456 !important}`), css);
 ok('the body keeps its other changes, see-through', css.includes(`${m}{padding:8px !important;background-color:transparent !important;background-image:none !important}`), css);
 const plain = compileEdits(upsertEdit([], { target: { selectors: ['body'], tag: 'body' }, label: 'Page', origin: 'site' }, { padding: '8px' }).edits);

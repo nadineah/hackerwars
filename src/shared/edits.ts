@@ -529,6 +529,32 @@ export interface EditRule {
   decls: [string, string][];
 }
 
+/**
+ * The weight of three ids on every edit's selector (`:is()` counts its strongest choice; `*` is what matches), so an
+ * edit wins over the site's and the designs' own !important rules, also ones that name an element by its id (a design
+ * restyling YouTube's `#right-arrow::before` fade).
+ */
+export const EDIT_LIFT = ':is(#ww-lift#ww-lift#ww-lift,*)';
+
+/**
+ * A gradient border that follows rounded corners: border-image never does, so the gradient is drawn as the bottom
+ * background layer (to the border's outer edge) under the element's fill (to the padding's edge), and the border itself
+ * is see-through. It needs a fill that hides the gradient inside (a background colour, or a picture or gradient of
+ * the edit's own); without one, or under a text gradient, the border-image stays (square corners).
+ */
+export function roundGradientBorder(css: Record<string, string>): Record<string, string> {
+  const bi = css['border-image'];
+  if (!bi || !bi.includes('gradient(') || css['background-clip'] || css['-webkit-text-fill-color']) return css;
+  const grad = bi.slice(0, bi.lastIndexOf(')') + 1);
+  const own = css['background-image'] && css['background-image'] !== 'none' ? css['background-image'] : '';
+  const fill = css['background-color'];
+  const solid = !!fill && !/^(transparent|rgba\(\s*0,\s*0,\s*0,\s*0\s*\)|#0000(0000)?)$/i.test(fill.trim()) && !/,\s*0\s*\)$/.test(fill);
+  if (!grad || (!own && !solid)) return css;
+  const inner = own ? topLevelParts(own) : [`linear-gradient(${fill}, ${fill})`];
+  const boxes = [...inner.map(() => 'padding-box'), 'border-box'].join(', ');
+  return { ...css, 'border-image': 'none', 'border-color': 'transparent', 'background-image': [...inner, grad].join(', '), 'background-origin': boxes, 'background-clip': boxes };
+}
+
 /** The edits' stylesheet as rules (so a live preview can change values in place) and the web fonts it needs. */
 export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<string> } {
   const fonts = new Set<string>();
@@ -542,7 +568,7 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
   const st = (s: string) => `[${STATE_ATTR}~="${s}"]`;
   for (const e of edits) {
     // a group's edit (all like this, a shared style) is one attribute weaker than one element's own: that one wins
-    const m = e.target.all ? `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}]` : `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}][${EDIT_ATTR}]`;
+    const m = e.target.all ? `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}]${EDIT_LIFT}` : `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}][${EDIT_ATTR}]${EDIT_LIFT}`;
     const p = e.target.pseudo ?? '';
     // the page's own edit (not an element added inside the page, which names the body only as where it goes)
     const pageBg = e.target.tag === 'body' && !p && !e.target.all && !e.insert ? pageBackground(e.css) : null;
@@ -551,7 +577,7 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
       // often paints <html>); the body is see-through so nothing is drawn twice (a see-through colour, darker)
       rule([`html:has(> ${m})`], pageBg.html);
       rule([`${m}${p}`], pageBg.body);
-    } else rule([`${m}${p}`], e.css);
+    } else rule([`${m}${p}`], roundGradientBorder(e.css));
     // a control's words: text inside it that the site or a design styles itself (a chip's label) takes how the control's
     // words are set to look (also on hover and focus, by inheriting it); links and headings in it, icons, and words
     // given that setting themselves keep their own
@@ -567,8 +593,8 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
     // its own hover, or the control it sits in being pointed at (a control's own look is not set off by an outer one);
     // the state attribute shows it while Edit Mode previews that look
     const owner = e.target.hoverUp ? [`:hover > ${'* > '.repeat(e.target.hoverUp - 1)}${m}${p}`] : [];
-    rule([`${m}:hover${p}`, `${ctl}:hover ${m}:not(${ctl})${p}`, ...owner, `${m}${st('hover')}${p}`, `${st('hover')} ${m}${p}`], e.hover);
-    rule([`${m}:focus-visible${p}`, `${m}:is(input,textarea,select):focus${p}`, `${m}:has(:is(input,textarea,select):focus)${p}`, `${ctl}:focus-visible ${m}:not(${ctl})${p}`, `${m}${st('focus')}${p}`, `${st('focus')} ${m}${p}`], e.focus);
+    rule([`${m}:hover${p}`, `${ctl}:hover ${m}:not(${ctl})${p}`, ...owner, `${m}${st('hover')}${p}`, `${st('hover')} ${m}${p}`], e.hover && roundGradientBorder(e.hover));
+    rule([`${m}:focus-visible${p}`, `${m}:is(input,textarea,select):focus${p}`, `${m}:has(:is(input,textarea,select):focus)${p}`, `${ctl}:focus-visible ${m}:not(${ctl})${p}`, `${m}${st('focus')}${p}`, `${st('focus')} ${m}${p}`], e.focus && roundGradientBorder(e.focus));
     if (e.shapes) {
       const shapes = `${m} :is(path,circle,rect,ellipse,line,polyline,polygon,use,text,image)`;
       const { fill, stroke, ...rest } = e.shapes;

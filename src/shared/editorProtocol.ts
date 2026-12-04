@@ -32,6 +32,8 @@ export interface PartInfo {
   stateLook?: { opacity?: number; color?: string };
   /** Overlays: the pointer was over its element when measured, so the site's hover look may be what `computed` shows. */
   hovered?: boolean;
+  /** An overlay: it shows while nothing is pointed at (a tint always over it), so the Normal look edits it too. */
+  showsNormally?: boolean;
 }
 
 /** Messages between the side panel's editor and the page, over one port named `ww-editor` (closing it ends Edit Mode). */

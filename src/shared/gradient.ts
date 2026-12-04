@@ -194,16 +194,27 @@ export type GradientUse = 'background' | 'text' | 'border';
 
 const TEXT_KEYS = ['background-image', '-webkit-background-clip', 'background-clip', '-webkit-text-fill-color'];
 
-/** The declarations that paint `g` as that use (null: take the gradient away). */
-export function gradientPatch(use: GradientUse, g: Gradient | null): Record<string, string | null> {
-  if (use === 'background') return { 'background-image': g ? gradientCss(g) : null };
-  if (use === 'border') return { 'border-image': g ? `${gradientCss(g)} 1` : null };
+/**
+ * The declarations that paint `g` as that use (null: take the gradient away). A border gradient takes the element's
+ * fill (`fill`, its background colour now) into the edit: with it, the gradient is drawn round the corners (see
+ * roundGradientBorder in edits.ts).
+ */
+export function gradientPatch(use: GradientUse, g: Gradient | null, fill?: string): Record<string, string | null> {
+  // no gradient: none, not just the edit's own taken out (the site or a design may draw one there: a fade's gradient)
+  if (use === 'background') return { 'background-image': g ? gradientCss(g) : 'none' };
+  if (use === 'border') return g ? { 'border-image': `${gradientCss(g)} 1`, ...(fill && !clear(fill) ? { 'background-color': fill } : {}) } : { 'border-image': null };
   if (!g) return Object.fromEntries(TEXT_KEYS.map((k) => [k, null]));
   // the text shows the background through itself; its colour stays as the first stop (selection, copied text)
   return { 'background-image': gradientCss(g), '-webkit-background-clip': 'text', 'background-clip': 'text', '-webkit-text-fill-color': 'transparent', color: g.stops[0] };
 }
 
 const clear = (v: string) => /^(transparent|rgba\(0,\s*0,\s*0,\s*0\))$/i.test(v.trim());
+
+/**
+ * What fills the inside of a gradient border, so it can follow the corners: the element's background colour, or for a
+ * see-through element the colour seen behind it (`backdrop-color`, measured by the page).
+ */
+export const borderFill = (val: (p: string) => string): string => (clear(val('background-color') || 'transparent') ? val('backdrop-color') : val('background-color'));
 
 /** The gradient an element shows as that use, read through `val` (its edit first, then what the page computes). */
 export function currentGradient(use: GradientUse, val: (p: string) => string): Gradient | null {

@@ -11,7 +11,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
 const base = { target: { selectors: ['.tile > .overlay'], tag: 'div', hoverUp: 1 }, label: 'Hover overlay', origin: 'site' as const };
 const e = upsertEdit([], base, { 'background-color': 'red' }, { slot: 'hover' }).edits;
 const css = compileEdits(e);
-const m = `[data-ww-e~="${e[0].id}"][data-ww-e][data-ww-e]`;
+const m = `[data-ww-e~="${e[0].id}"][data-ww-e][data-ww-e]:is(#ww-lift#ww-lift#ww-lift,*)`;
 ok('its hover look shows when the element it is in is pointed at', css.includes(`:hover > ${m}`), css);
 const two = compileEdits(upsertEdit([], { ...base, target: { ...base.target, hoverUp: 2 } }, { color: 'red' }, { slot: 'hover' }).edits);
 ok('two levels up', /:hover > \* > \[data-ww-e/.test(two), two);

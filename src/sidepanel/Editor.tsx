@@ -7,7 +7,7 @@ import { ICON_GROUPS, ICON_SET, canFill, iconInMask, iconMatches, iconUrl } from
 import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
 import { BEHAVIOR_FIELDS, BEHAVIOR_NAMES, LIVE_TYPES, cleanBehavior, fieldValue, withField, type Behavior, type BehaviorField } from '../shared/behaviors';
 import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontStack, matchFont } from '../shared/fonts';
-import { GRADIENT_DIRECTIONS, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
+import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost, getSettings } from '../shared/storage';
@@ -15,7 +15,7 @@ import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decoratio
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, MutateMessage, PaintResponse } from '../shared/types';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
-import { ChevronIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, SparkleIcon, UndoIcon } from './Icons';
+import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, UndoIcon } from './Icons';
 
 /**
  * Edit Mode in the side panel: the element tree, Options and Code for the selected element, "ask Claude about this
@@ -72,16 +72,6 @@ const readBarShown = (): boolean => {
   }
 };
 
-/** The mouse on the page: Pick (clicks select) or Use page (remembered for this browser; Pick unless changed). */
-const PICK_KEY = 'ww-editor-pointer';
-const readPicking = (): boolean => {
-  try {
-    return localStorage.getItem(PICK_KEY) !== 'use';
-  } catch {
-    return true;
-  }
-};
-
 /** Which elements the tree lists and page clicks pick (remembered for this browser). */
 const VIEW_KEY = 'ww-editor-view';
 const readView = (): ElementView => {
@@ -131,7 +121,7 @@ function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): voi
  * fileId: the design the panel's File is on (the chat's too): edits go there. onTarget: the design edits are saved on.
  * chat: that design's chat, whose versions undo and redo go on through when this session has no steps left.
  */
-export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarget, allSitesFile, chat }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; allSitesFile?: string; chat?: Conversation }) {
+export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarget, allSitesFile, chat, claudeTurns, setClaudeTurns }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; allSitesFile?: string; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>> }) {
   const fileRef = useRef(fileId);
   fileRef.current = fileId;
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -142,8 +132,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [edits, setEdits] = useState<VisualEdit[]>([]);
   const editsRef = useRef<VisualEdit[]>([]);
   // the Claude box's conversation (one, whatever is selected), kept while Edit Mode is open on this page
-  const [claudeTurns, setClaudeTurns] = useState<ClaudeTurn[]>([]);
-  useEffect(() => setClaudeTurns([]), [host, path]);
   /** Paint pictures (the Claude box's switch). */
   const painting = usePaintPictures();
   const [past, setPast] = useState<Entry[]>([]);
@@ -178,18 +166,13 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [moveOn, setMoveOn] = useState(false);
   /**
    * The pointer's mode on the page: Pick (clicks select elements) or Use page (the normal mouse; the page works as
-   * usual, a selection stays). Remembered for this browser, across pages and Edit Mode sessions.
+   * usual). Edit Mode always opens on Pick, with what was selected before selected again (the page keeps it).
    */
-  const [picking, setPickingState] = useState(readPicking);
+  const [picking, setPickingState] = useState(true);
   const pickingRef = useRef(picking);
   pickingRef.current = picking;
   const setPicking = (on: boolean, tellPage = true) => {
     setPickingState(on);
-    try {
-      localStorage.setItem(PICK_KEY, on ? 'pick' : 'use');
-    } catch {
-      /* not remembered */
-    }
     if (tellPage) send({ t: 'picking', on });
   };
   const barShownRef = useRef(barShown);
@@ -775,6 +758,24 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       try {
         const cap = await ask<CaptureResponse>({ type: 'ww:capture', tabId, crop: r.shot });
         return cap?.ok ? { text: r.text, image: cap.data } : { text: `${r.text} (it could not be taken: ${cap?.error ?? 'no answer'})` };
+      } finally {
+        send({ t: 'shotDone' });
+      }
+    },
+    snip: async () => {
+      let rect: { x: number; y: number; w: number; h: number } | null = null;
+      try {
+        rect = await chrome.tabs.sendMessage(tabId, { type: 'ww:snip' });
+      } catch {
+        return { text: 'Could not reach this page. Reload the tab and try again.' };
+      }
+      if (!rect) return null;
+      // the window as the user sees it (the editor's marks hidden), cut to the dragged area at full size
+      const r = await pageLook.lookup('screenshot', { view: true });
+      if (!r.shot) return { text: r.text };
+      try {
+        const cap = await ask<CaptureResponse>({ type: 'ww:capture', tabId, crop: { ...r.shot, ...rect, fine: true } });
+        return cap?.ok ? { text: '', image: cap.data } : { text: `It could not be taken: ${cap?.error ?? 'no answer'}` };
       } finally {
         send({ t: 'shotDone' });
       }
@@ -1551,7 +1552,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
           </optgroup>
         </select>
       </Row>
-      <NumRow label="Size" unit="px" prop="font-size" val={val} change={change} min={6} max={160} />
+      <NumRow label="Size" unit="px" prop="font-size" val={val} change={change} preview={preview} min={6} max={160} />
       <Row label="Weight">
         <select aria-label="Weight" value={String(Math.round(Number(val('font-weight')) / 100) * 100 || 400)} onChange={(e) => change({ 'font-weight': e.target.value }, 'Weight')}>
           {[300, 400, 500, 600, 700, 800, 900].map((w) => (
@@ -1562,8 +1563,8 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
         </select>
       </Row>
       <ColorRow label="Text colour" prop="color" val={val} change={change} preview={preview} gradient="text" fit={textFit(info, val)} note="The text shows the gradient through itself, so a background of its own is not shown." />
-      <NumRow label="Line height" prop="line-height" val={val} change={change} min={0.6} max={4} step={0.05} unitless />
-      <NumRow label="Letter spacing" unit="px" prop="letter-spacing" val={(p) => (val(p) === 'normal' ? '0' : val(p))} change={change} min={-5} max={30} step={0.5} />
+      <NumRow label="Line height" prop="line-height" val={val} change={change} preview={preview} min={0.6} max={4} step={0.05} unitless />
+      <NumRow label="Letter spacing" unit="px" prop="letter-spacing" val={(p) => (val(p) === 'normal' ? '0' : val(p))} change={change} preview={preview} min={-5} max={30} step={0.5} />
       <Row label="Align">
         <Seg value={alignOf(val('text-align'))} options={ALIGNS} onPick={(v) => change(alignPatch(info.computed, v as Align, info.editCss), 'Alignment')} />
       </Row>
@@ -1616,10 +1617,10 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
                 ))}
               </select>
               {!borderGrad && <ColorInput aria-label="Border colour" value={toHex(val('border-top-color'))} onPreview={(v) => preview({ 'border-color': v })} onCommit={(v) => change({ 'border-color': v }, 'Border colour')} />}
-              <GradientToggle on={!!borderGrad} label="Border" disabled={!bordered} onToggle={() => change(gradientPatch('border', borderGrad ? null : startGradient(toHex(val('border-top-color')))), borderGrad ? 'Border: solid' : 'Border gradient')} />
+              <GradientToggle on={!!borderGrad} label="Border" disabled={!bordered} onToggle={() => change(gradientPatch('border', borderGrad ? null : startGradient(toHex(val('border-top-color'))), borderFill(val)), borderGrad ? 'Border: solid' : 'Border gradient')} />
             </span>
           </Row>
-          {borderGrad && <GradientEditor g={borderGrad} label="Border" note="A gradient border has square corners." onPreview={(n) => preview(gradientPatch('border', n))} onChange={(n, what) => change(gradientPatch('border', n), `Border gradient ${what}`)} />}
+          {borderGrad && <GradientEditor g={borderGrad} label="Border" onPreview={(n) => preview(gradientPatch('border', n, borderFill(val)))} onChange={(n, what) => change(gradientPatch('border', n, borderFill(val)), `Border gradient ${what}`)} />}
           <Row label="Shadow">
             <select aria-label="Shadow" value={SHADOWS.find(([v]) => v === info.editCss['box-shadow'])?.[0] ?? ''} onChange={(e) => change({ 'box-shadow': e.target.value || null }, 'Shadow')}>
               <option value="">As the theme has it</option>
@@ -1655,8 +1656,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
       {replaceImage}
       {typography}
       {typography && textGroup}
-      {/* a layer always over it (a dark tint on a button): before Appearance, as it is what people see over the element */}
-      {/* Normal edits only what shows normally: an overlay over it all the time. A hover overlay is edited in Hover only */}
+      {/* Normal edits only what shows normally: an overlay over it all the time (a tint). One that shows on hover is edited in Hover only */}
       {info.parts.overlay && alwaysOn(info.parts.overlay) && <OverlayGroup part={info.parts.overlay} changePart={changePart} previewPart={previewPart} showLook={showLook} look={look} send={send} slot={null} />}
       {info.parts.overlay && !alwaysOn(info.parts.overlay) && info.states.includes('hover') && onHoverTab && (
         <p className="hint ed-hover-note">
@@ -1674,8 +1674,8 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
       {(k === 'image' || k === 'video') && !(info.parts.icon && info.parts.icon.id === info.id) && <ImageLook val={val} change={change} />}
       {info.caps.resize && (
         <Group title="Size">
-          <NumRow label="Width" unit="px" prop="width" val={val} change={(p, l) => change({ ...p, 'max-width': 'none' }, l)} min={1} max={4000} />
-          <NumRow label="Height" unit="px" prop="height" val={val} change={change} min={1} max={4000} />
+          <NumRow label="Width" unit="px" prop="width" val={val} change={(p, l) => change({ ...p, 'max-width': 'none' }, l)} preview={(p) => preview({ ...p, 'max-width': 'none' })} min={1} max={4000} />
+          <NumRow label="Height" unit="px" prop="height" val={val} change={change} preview={preview} min={1} max={4000} />
           {k === 'image' && (
             <>
               <Row label="Fit">
@@ -1763,7 +1763,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
               </select>
             </Row>
           )}
-          {/flex|grid/.test(val('display')) && <NumRow label="Gap" unit="px" prop="gap" val={(p) => (val(p) === 'normal' ? '0' : val(p))} change={change} min={0} max={200} />}
+          {/flex|grid/.test(val('display')) && <NumRow label="Gap" unit="px" prop="gap" val={(p) => (val(p) === 'normal' ? '0' : val(p))} change={change} preview={preview} min={0} max={200} />}
           <Row label="Overflow">
             <select aria-label="Overflow" value={val('overflow')} onChange={(e) => change({ overflow: e.target.value }, 'Overflow')}>
               {['visible', 'hidden', 'auto', 'clip'].map((v) => (
@@ -1792,6 +1792,12 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
   const bordered = parseFloat(val('border-top-width')) > 0 && val('border-top-style') !== 'none';
   return (
     <div className="ed-options">
+      {state === 'hover' && info.parts.overlay && (
+        <p className="hint ed-hover-note">
+          Heads up: it has a hover overlay, a layer drawn over it while pointed at. The overlay and its own hover look below
+          both show at once, so they can clash: the overlay covers its hover background, and tints its text and border.
+        </p>
+      )}
       {state === 'hover' && info.parts.overlay && <OverlayGroup part={info.parts.overlay} changePart={changePart} previewPart={previewPart} showLook={showLook} look={state} send={send} />}
       {/* with an overlay, two cards change the hover look: the overlay (a layer on top) and the element itself (under it) */}
       <Group title={state === 'hover' ? (info.parts.overlay ? `${itselfName(k)}, while pointed at` : 'While pointed at') : 'While focused'}>
@@ -1802,7 +1808,7 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
           <ColorRow label="Background" prop="background-color" val={sv} change={ch} preview={pv} clear gradient="background" />
         )}
         {bordered ? (
-          <ColorRow label="Border colour" prop="border-color" val={(p) => mine[p] ?? (p === 'border-color' ? val('border-top-color') : val(p))} change={ch} preview={pv} gradient="border" note="A gradient border has square corners." />
+          <ColorRow label="Border colour" prop="border-color" val={(p) => mine[p] ?? (p === 'border-color' ? val('border-top-color') : val(p))} change={ch} preview={pv} gradient="border" />
         ) : (
           <ColorRow label={state === 'focus' ? 'Focus ring' : 'Outline'} prop="outline-color" val={(p) => mine[p] ?? ''} change={(patch, l) => ch({ ...patch, 'outline-style': 'solid', 'outline-width': state === 'focus' ? '3px' : '2px', 'outline-offset': '2px' }, l)} preview={(patch) => pv({ ...patch, 'outline-style': 'solid', 'outline-width': '2px', 'outline-offset': '2px' })} />
         )}
@@ -1916,7 +1922,7 @@ function IconColour({ part, slot, changePart, previewPart }: { part: PartInfo; s
   const maskNow = part.editCss['mask-image'] || part.editCss['-webkit-mask-image'];
   const masked = !!maskNow;
   const ownShape = part.iconType === 'svg' && masked && !iconInMask(maskNow);
-  const canMask = !slot && part.iconType === 'svg' && !masked && !!part.svgMask;
+  const canMask = part.iconType === 'svg' && !masked && !!part.svgMask;
   const canGrad = masked || part.iconType === 'font' || canMask;
   const mineSet = (slot ? part.editSlots[slot] : part.editCss) ?? {};
   const g = canGrad ? parseGradient(mineSet['background-image']) : null;
@@ -1924,10 +1930,17 @@ function IconColour({ part, slot, changePart, previewPart }: { part: PartInfo; s
     if (canMask && n) {
       const mask: Patch = {};
       for (const pre of ['', '-webkit-']) Object.assign(mask, { [`${pre}mask-image`]: `url("${part.svgMask}")`, [`${pre}mask-size`]: 'contain', [`${pre}mask-position`]: 'center', [`${pre}mask-repeat`]: 'no-repeat' });
-      return [{ patch: { ...mask, 'background-color': 'transparent', 'background-image': gradientCss(n) } }, { patch: { visibility: 'hidden' }, slot: 'shapes' }];
+      if (!slot) return [{ patch: { ...mask, 'background-color': 'transparent', 'background-image': gradientCss(n) } }, { patch: { visibility: 'hidden' }, slot: 'shapes' }];
+      // a gradient on hover only: the icon becomes its shape filled with its colour as it is now (the text colour, so
+      // colour changes, also on hover, still reach it), and the gradient shows while pointed at
+      const fill = part.computed.fill;
+      const now = part.editCss.color ?? (fill && fill !== 'none' && !fill.startsWith('url') && !/,\s*0\)$/.test(fill) ? fill : part.computed.color);
+      return [{ patch: { ...mask, color: now, 'background-color': 'currentColor' } }, { patch: { visibility: 'hidden' }, slot: 'shapes' }, { patch: { 'background-image': gradientCss(n) }, slot }];
     }
-    // back to solid: the site's own shapes again (the mask was only there for the gradient)
+    // back to solid: the site's own shapes again (the mask was only there for the gradient), unless the normal look
+    // still has a gradient of its own
     if (ownShape && !n && !slot) return [{ patch: clearReplace() }, { patch: { visibility: null }, slot: 'shapes' }];
+    if (ownShape && !n && slot && !parseGradient(part.editCss['background-image'])) return [{ patch: clearReplace() }, { patch: { visibility: null }, slot: 'shapes' }, { patch: { 'background-image': null }, slot }];
     return [{ patch: masked ? { 'background-image': n ? gradientCss(n) : null } : gradientPatch('text', n), slot }];
   };
   const field = (
@@ -2073,13 +2086,11 @@ const OVERLAY_SHAPES: [string, string][] = [['', 'As is'], ['0px', 'Square'], ['
 /** "The button itself": the card for the element's own hover look, told apart from its overlay's. */
 const itselfName = (k: string) => (k === 'button' ? 'The button itself' : k === 'link' ? 'The link itself' : 'The element itself');
 
+/** An overlay over it all the time (edited in the Normal look), measured by the page with nothing pointed at. */
+const alwaysOn = (part: PartInfo) => part.showsNormally === true;
+
 /** Does the overlay show right now, without pointing at it (a dark layer always over a button)? */
 const overlayShowsNow = (part: PartInfo) => (parseFloat(part.computed.opacity || '1') || 0) > 0.02 && alphaOf(part.computed['background-color'] || 'transparent') > 0.02;
-/**
- * An overlay over it all the time (edited as the Normal look), not only on hover. Measured while the pointer was on
- * the element (it was just clicked), what shows may be the site's hover look: then it counts as a hover overlay.
- */
-const alwaysOn = (part: PartInfo) => !!part.editCss['background-color'] || (!part.hovered && overlayShowsNow(part));
 
 /**
  * The layer a button draws over itself. slot "hover": the Hover overlay (the Hover tab). No slot: an overlay that shows
@@ -2514,20 +2525,33 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     </div>
   );
 }
-function NumRow({ label, prop, val, change, unit = '', min, max, step = 1, unitless }: { label: string; prop: string; val: (p: string) => string; change: Change; unit?: string; min: number; max: number; step?: number; unitless?: boolean }) {
+/**
+ * A number field. With `preview`, the page shows each value as it is typed or stepped (live); it is kept (one undo
+ * step) on Enter or when the field is left.
+ */
+function NumRow({ label, prop, val, change, preview, unit = '', min, max, step = 1, unitless }: { label: string; prop: string; val: (p: string) => string; change: Change; preview?: Preview; unit?: string; min: number; max: number; step?: number; unitless?: boolean }) {
   const cur = px(val(prop));
   const [draft, setDraft] = useState(cur);
   useEffect(() => setDraft(cur), [cur]);
+  const valueOf = (d: string): string | null | undefined => {
+    if (d === '') return null;
+    const n = Math.min(max, Math.max(min, Number(d)));
+    return Number.isFinite(n) ? (unitless ? String(n) : `${n}${unit}`) : undefined;
+  };
   const commit = () => {
     if (draft === cur) return;
-    if (draft === '') return change({ [prop]: null }, label);
-    const n = Math.min(max, Math.max(min, Number(draft)));
-    if (Number.isFinite(n)) change({ [prop]: unitless ? String(n) : `${n}${unit}` }, label);
+    const v = valueOf(draft);
+    if (v !== undefined) change({ [prop]: v }, label);
+  };
+  const live = (d: string) => {
+    setDraft(d);
+    const v = valueOf(d);
+    if (preview && typeof v === 'string') preview({ [prop]: v });
   };
   return (
     <Row label={label}>
       <span className="ed-inline">
-        <input className="ed-num" type="number" aria-label={label} min={min} max={max} step={step} value={draft} placeholder="auto" onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+        <input className="ed-num" type="number" aria-label={label} min={min} max={max} step={step} value={draft} placeholder="auto" onChange={(e) => live(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
         {unit && <span className="hint">{unit}</span>}
       </span>
     </Row>
@@ -2574,7 +2598,7 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
   useEffect(() => setA(strength), [strength]);
   const g = gradient ? currentGradient(gradient, val) : null;
   // a text gradient spans the words, not a box far wider than them (fit: sized to the words)
-  const gp = (n: Gradient | null): Patch => ({ ...gradientPatch(gradient!, n), ...(gradient === 'text' ? (n && fit ? fit : NO_FIT) : {}) });
+  const gp = (n: Gradient | null): Patch => ({ ...gradientPatch(gradient!, n, gradient === 'border' ? borderFill(val) : undefined),...(gradient === 'text' ? (n && fit ? fit : NO_FIT) : {}) });
   // a colour picked keeps the strength it had (a fresh colour where there was none is solid)
   const solid = (v: string): Patch => ({ [prop]: strength < 1 ? rgba(v, strength) : v, ...(g && gradient ? gp(null) : {}) });
   const withStrength = (s: number): Patch => ({ [prop]: s >= 0.995 ? hex : rgba(hex, s) });
@@ -2593,8 +2617,9 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
             <GradientToggle on={!!g} label={label} onToggle={() => (g ? change(gp(null), `${label}: solid`) : change(gp(startGradient(transparent(val(prop)) ? '' : hex)), `${label} gradient`))} />
           )}
           {extra}
-          {clear && !g && !none && (
-            <button className="link-btn" onClick={(e) => (e.preventDefault(), change({ [prop]: 'transparent' }, `No ${label.toLowerCase()}`))}>
+          {clear && (g || !none) && (
+            // a gradient goes too (Clear: nothing drawn there at all)
+            <button className="link-btn" onClick={(e) => (e.preventDefault(), change({ [prop]: 'transparent', ...(g && gradient ? gp(null) : {}) }, `No ${label.toLowerCase()}`))}>
               Clear
             </button>
           )}
@@ -2880,6 +2905,8 @@ export interface PageLook {
   lookup: (name: string, input: Record<string, unknown>) => Promise<{ text: string; refs?: Record<string, EditBase>; shot?: ShotArea }>;
   /** A screenshot of what the page got ready (the editor's marks hidden meanwhile): base64 JPEG, or why not. */
   shoot: (input: Record<string, unknown>) => Promise<{ text: string; image?: string }>;
+  /** The user drags over part of the page: that part, as base64 JPEG (null: cancelled), or why not. */
+  snip: () => Promise<{ text: string; image?: string } | null>;
   hold: (on: boolean) => void;
 }
 type ShotArea = { x: number; y: number; w: number; h: number; dpr: number; fine: boolean };
@@ -2933,6 +2960,36 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   }, []);
   /** A request that failed (not kept in the conversation). */
   const [error, setError] = useState('');
+  /** Screenshots and snips for the next message (base64 JPEG), and one being taken. */
+  const [shots, setShots] = useState<{ id: number; image: string }[]>([]);
+  const [taking, setTaking] = useState<'' | 'shot' | 'snip'>('');
+  const stop = () => {
+    stopRef.current = true;
+    setBusy('Stopping');
+    setDoing('Stopping after this step');
+  };
+  // Claude's own words as it writes them (the background streams its answer)
+  useEffect(() => {
+    if (!busy) return;
+    const onMsg = (m: { type?: string; text?: unknown }) => {
+      if (m?.type === 'ww:boxDoing' && typeof m.text === 'string' && !stopRef.current) setDoing(m.text.slice(0, 60));
+    };
+    chrome.runtime.onMessage.addListener(onMsg);
+    return () => chrome.runtime.onMessage.removeListener(onMsg);
+  }, [busy]);
+  const take = async (how: 'shot' | 'snip') => {
+    if (taking || shots.length >= MAX_BOX_SHOTS) return;
+    setTaking(how);
+    setError('');
+    try {
+      const r = how === 'snip' ? await look.snip() : await look.shoot({ view: true });
+      if (!r) return; // cancelled
+      if (!r.image) return setError(r.text || 'The screenshot could not be taken.');
+      setShots((s) => [...s, { id: Date.now(), image: r.image! }].slice(0, MAX_BOX_SHOTS));
+    } finally {
+      setTaking('');
+    }
+  };
   // a new message, an answer or an error: the newest message shows, and the panel stays at the box (applying an answer
   // can change what is above it, so the page would otherwise jump)
   const sent = useRef(false);
@@ -2960,6 +3017,8 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
     setSpent(0);
     setError('');
     setText('');
+    const attached = shots.map((s) => s.image);
+    setShots([]);
     setAsking({ request: prompt, about: aboutOf(info) });
     sent.current = true;
     stopRef.current = false;
@@ -2995,6 +3054,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
         ...(outline ? { outline: outline.text, look: outline.look, lang: outline.lang } : {}),
         today: new Date().toString(),
         paint: painting.on,
+        ...(attached.length ? { attached } : {}),
         ...(conversation ? { conversation: conversation.text, names: Object.keys(conversation.names) } : {}),
         ...(info?.added ? { addedFor: addedFor(info.editId, turns) } : {}),
         ...(around.text ? { context: around.text } : {}),
@@ -3175,11 +3235,50 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       )}
       {error && <p className="hint ed-reply" role="alert">{error}</p>}
       <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
+      {shots.length > 0 && (
+        <div className="thumbs ed-shots">
+          {shots.map((s) => (
+            <div key={s.id} className="thumb shot" title="Sent with your next message">
+              <img src={`data:image/jpeg;base64,${s.image}`} alt="Screenshot of the page" />
+              <span className="shot-badge"><CameraIcon size={13} /></span>
+              <button aria-label="Remove screenshot" onClick={() => setShots((x) => x.filter((y) => y.id !== s.id))}>
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {taking === 'snip' && <p className="hint shot-note">Drag over the part of the page you want to show. Press Esc to cancel.</p>}
+      <div className="ed-shot-tools">
+        <button className="ghost small-btn" disabled={!!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('shot')} title="Capture what the page shows now and send it with your next message (uses more tokens)">
+          <CameraIcon size={16} />
+          Screenshot
+        </button>
+        <button className="ghost small-btn" disabled={!!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('snip')} title="Drag over just the part of the page you want to show (uses more tokens)">
+          <ScissorsIcon size={16} />
+          Snip
+        </button>
+      </div>
       <div className="composer ed-composer">
         <PaintSwitch painting={painting} />
-        <textarea rows={2} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void go())} disabled={!!busy} aria-label="What Claude should change or add" />
+        {/* as in the chat: you can write your next message while Claude works (it is sent once Claude is done) */}
+        <textarea
+          rows={2}
+          value={text}
+          placeholder={placeholder}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && busy) return void (e.preventDefault(), stop());
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (!busy) void go();
+            }
+          }}
+          aria-label="What Claude should change or add"
+        />
         {busy ? (
-          <button className="primary stop" disabled={stopRef.current} onClick={() => { stopRef.current = true; setBusy('Stopping'); setDoing('Stopping after this step'); }} title="Stop after this step (what was applied stays; Undo takes it back)">
+          <button className="primary stop" disabled={stopRef.current} onClick={stop} title="Stop after this step (Esc; what was applied stays, Undo takes it back)">
+            <StopIcon size={16} />
             Stop
           </button>
         ) : (
@@ -3191,6 +3290,9 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
     </section>
   );
 }
+
+/** Screenshots and snips one message to the Claude box can carry. */
+const MAX_BOX_SHOTS = 4;
 
 /** Animated dots for Claude's working bubble (the chat's). */
 function Dots() {

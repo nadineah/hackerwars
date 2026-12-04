@@ -321,20 +321,40 @@ function designPseudoRules(): typeof pseudoRules {
   return pseudoRules;
 }
 
-/** The design's decorations drawn on this element (shown in the tree as their own items). */
-export function decorationsOf(el: Element): ('::before' | '::after')[] {
-  const out = new Set<'::before' | '::after'>();
-  for (const r of designPseudoRules()) {
-    if (out.has(r.pseudo)) continue;
+/** Is this ::before / ::after drawn by an applied design (not by the site)? */
+export function isDesignDecoration(el: Element, pseudo: '::before' | '::after'): boolean {
+  return designPseudoRules().some((r) => {
+    if (r.pseudo !== pseudo) return false;
     try {
-      if (!el.matches(r.base)) continue;
+      return el.matches(r.base);
     } catch {
-      continue;
+      return false;
     }
-    const c = getComputedStyle(el, r.pseudo).content;
-    if (c && c !== 'none' && c !== 'normal') out.add(r.pseudo);
+  });
+}
+
+const CLEAR = /^(transparent|rgba(0, 0, 0, 0))$/;
+/**
+ * Does the site's own ::before / ::after paint a box (a fade, a bar, a tint, a shape)? Those can be picked and changed
+ * like a design's. Words and icon-font glyphs drawn that way are not: they read as part of the element.
+ */
+function sitePaints(cs: CSSStyleDeclaration): boolean {
+  if (cs.backgroundImage !== 'none' || !CLEAR.test(cs.backgroundColor) || (cs.boxShadow && cs.boxShadow !== 'none')) return true;
+  return (['Top', 'Right', 'Bottom', 'Left'] as const).some((s) => parseFloat(cs.getPropertyValue(`border-${s.toLowerCase()}-width`)) > 0 && cs.getPropertyValue(`border-${s.toLowerCase()}-style`) !== 'none' && !CLEAR.test(cs.getPropertyValue(`border-${s.toLowerCase()}-color`)));
+}
+
+/**
+ * The decorations drawn on this element (shown in the tree as their own items): every ::before / ::after an applied
+ * design draws, and the site's own that paint a box (a fade over a scrolling row, an underline bar).
+ */
+export function decorationsOf(el: Element): ('::before' | '::after')[] {
+  const out: ('::before' | '::after')[] = [];
+  for (const p of ['::before', '::after'] as const) {
+    const cs = getComputedStyle(el, p);
+    if (!cs.content || cs.content === 'none' || cs.content === 'normal') continue;
+    if (isDesignDecoration(el, p) || sitePaints(cs)) out.push(p);
   }
-  return [...out];
+  return out;
 }
 
 /** The applied designs' rules that style this element (read-only, for Code mode and the AI). */

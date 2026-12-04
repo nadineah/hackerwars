@@ -4,7 +4,7 @@ import { layerEdit } from '../shared/revisions';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
-import { LOOKUPS, PAINT_TOOL } from './agentTools';
+import { DOING, LOOKUPS, PAINT_TOOL } from './agentTools';
 
 const MAX_HISTORY_MESSAGES = 12;
 const MAX_APPLIED_CSS = 12_000; // per applied design; keeps a first message from ballooning
@@ -311,6 +311,8 @@ const BASE_TOOL = {
   input_schema: {
     type: 'object',
     properties: {
+      // first, so its words show while the design is still being written
+      doing: DOING,
       plan: { type: 'string', description: 'Fill this in FIRST, in under 120 words, before the CSS: the one-sentence concept, the palette with a role for each colour, typography, any recurring motif, and the area that will draw the eye first. For a follow-up edit, write just what changes this turn and what stays. This is your design brief; the CSS must follow it.' },
       name: { type: 'string', description: 'A short, charming name for this design (2-5 words).' },
       descriptor: { type: 'string', description: 'A tiny caption for the design library: two short phrases separated by " · ", 2-3 words each, like "Paper textures · Soft colors" or "Dark · Theater mode". No emoji.' },
@@ -656,6 +658,7 @@ const POLISH_HINTS = [
 /** How the chat works with tools, and what costs money (added to the design instructions). */
 function chatAgentNote(polish: number, pictures: boolean): string {
   return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view" is what the user sees), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}. Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs, and end with one short sentence for the user.
+Changes made by hand in Edit Mode are the element edits at the end of the current design: build on them. They win over your CSS, so to change one write a rule for its exact selector; never add again what they added or moved.
 The care the user asked for (Polish): ${POLISH_HINTS[Math.min(3, Math.max(1, polish))]}
 Cost matters: each step re-reads the conversation (mostly cached), screenshots cost by their size, painted pictures cost the most (square is cheapest; as many as the design really needs, in one art style described the same way each time). Spend where it improves the result: skip looks you already have, aim screenshots at what you need, stop when it is right. You are told the tokens used so far.${pictures ? '' : ' Pictures are off for this chat: draw with CSS and SVG.'}`;
 }

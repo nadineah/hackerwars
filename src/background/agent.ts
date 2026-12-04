@@ -56,7 +56,9 @@ async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; 
     run.messages.push({ role: 'user', content: toolResults(run.pending, total(run.usage)) });
     run.pending = [];
   }
-  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal });
+  // its own words as soon as it writes them (a whole design takes a while to write); meanwhile, what it is at
+  s.progress?.(run.messages.length > 1 ? 'Thinking about what it saw' : 'Reading the page', total(run.usage));
+  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage)) } : {}) });
   s.onUsage?.(res.usage);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');

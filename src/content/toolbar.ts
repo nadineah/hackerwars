@@ -10,7 +10,7 @@ import { BEHAVIOR_FIELDS, BEHAVIOR_NAMES, fieldValue, withField, type Behavior, 
 import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
 import type { MoveMode, MoveStep, SelectionInfo } from '../shared/editorProtocol';
 import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontName, fontStack, matchFont } from '../shared/fonts';
-import { GRADIENT_DIRECTIONS, currentGradient, gradientCss, gradientPatch, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
+import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradientPatch, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 
 type Patch = Record<string, string | null>;
@@ -500,7 +500,7 @@ export class Toolbar {
   /** A text gradient spans the words, not a box far wider than them. */
   private gradientPatchFor(use: GradientUse, g: Gradient): Patch {
     const info = this.state!.info;
-    if (use !== 'text') return gradientPatch(use, g);
+    if (use !== 'text') return gradientPatch(use, g, borderFill(this.val));
     const a = alignOf(info.computed['text-align']);
     const fit: Patch = info.textWidth ? { 'background-size': `${info.textWidth}px 100%`, 'background-repeat': 'no-repeat', 'background-position': a === 'center' ? 'center' : a === 'right' ? 'right' : 'left' } : NO_FIT;
     return { ...gradientPatch('text', g), ...fit };
@@ -771,7 +771,6 @@ export class Toolbar {
     );
     this.fly.append(el('div', 'sub', 'Colour'));
     this.fly.append(this.colour('Border colour', 'border-color', 'border'));
-    if (currentGradient('border', this.val)) this.fly.append(el('div', 'note', 'A gradient border has square corners.'));
     this.fly.append(el('div', 'sub', 'Corners'));
     const r = this.val('border-top-left-radius');
     this.fly.append(this.slider('Roundness', /%$/.test(r) ? 100 : px(r), 0, 100, 1, (v) => ({ 'border-radius': `${v}px` })));

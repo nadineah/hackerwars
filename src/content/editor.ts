@@ -2,7 +2,7 @@ import { ADD_ATTR, EDIT_ATTR, WORD_PROPS, MOVE_ATTR, SLOTS, STATE_ATTR, addEleme
 import type { AddItem, EditState, ElementView, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import type { AiContextKind } from '../shared/types';
 import { currentEdits, moveGaveUp, movedHome, previewChanged, setWorkingEdits } from './editLayer';
-import { buildTarget, decorationsOf, groupMembers, isEditable, labelOf, leafText, openingTag, originOf, resolveTarget, similarOf, themeRulesFor } from './identity';
+import { buildTarget, decorationsOf, isDesignDecoration, groupMembers, isEditable, labelOf, leafText, openingTag, originOf, resolveTarget, similarOf, themeRulesFor } from './identity';
 import { canHold, findIcon, findOverlay, inRow, isControl, isPointable, layoutOf, svgAsMask, sameBox, stateEffectsOf, stateLookOf, svgPaint, wrapsControl, type IconType } from './parts';
 import { childRange } from '../shared/treeRange';
 import { alphaOf, elementsAt, hasOwnText, forcedElement, hasVisualChild, inVisualTree, invalidateVisual, isVisual, setForced, setView, visualChildren, visualParent, visualStateChanged } from './visual';
@@ -128,13 +128,25 @@ export function startEditor(p: chrome.runtime.Port): void {
   });
 }
 
+/** What was selected (or selected before the normal mouse was switched on) when Edit Mode last closed, for its design. */
+let lastSession: { designId: string; sel: ReturnType<typeof lostNow> } | null = null;
+
 function begin(id: string, list: VisualEdit[]): void {
   designId = id;
   edits = list;
   picking = true;
+  pickedBefore = null;
   document.documentElement.classList.add('ww-editing'); // the crosshair (a session that switched it off ended)
   dragIds.clear();
-  void setWorkingEdits(designId, edits);
+  // back in Edit Mode on the same design: what was selected is selected again (once the edits are on the page)
+  const back = lastSession?.designId === id ? lastSession.sel : null;
+  lastSession = null;
+  void setWorkingEdits(designId, edits).then(() => {
+    if (!back || sel || designId !== id) return;
+    lostSel = back;
+    selectLostAgain();
+    lostSel = null;
+  });
   if (!ui) {
     ui = new Overlay();
     for (const t of BLOCKED) window.addEventListener(t, guard, { capture: true, passive: false });
@@ -152,6 +164,10 @@ function begin(id: string, list: VisualEdit[]): void {
 }
 
 export function stopEditor(): void {
+  // kept for coming back (the normal mouse may have been on: then what was selected before it)
+  const keep = sel ? lostNow() : pickedBefore;
+  lastSession = designId && keep ? { designId, sel: keep } : null;
+  pickedBefore = null;
   held = false;
   shotDone();
   showTrying(null, '');
@@ -341,11 +357,13 @@ function handlePanelMessage(m: ToPage): void {
       toggleHidden(m.id);
       return;
     case 'setEdits':
+      cornersBefore();
       edits = m.edits;
       dragIds.clear();
       ui?.release();
       ui?.quiet(); // a change just made (a colour picked, a slider let go): seen without the outline for a moment
       void setWorkingEdits(designId, edits).then(() => {
+        cornersAfter();
         if (!sel && lostSel) selectLostAgain();
         sendInfo();
         refreshRows(); // the tree's markers (a background just set) show what is on the page now
@@ -353,11 +371,14 @@ function handlePanelMessage(m: ToPage): void {
       return;
     case 'preview':
       ui?.hold(); // the outline is off while a change is being made, so the change itself can be seen
-      void setWorkingEdits(designId, m.edits);
+      cornersBefore();
+      void setWorkingEdits(designId, m.edits).then(cornersAfter);
       return;
     case 'previewChanged':
       ui?.hold();
+      cornersBefore();
       previewChanged(designId, m.edits);
+      cornersAfter();
       return;
     case 'state':
       showState(m.state);
@@ -389,7 +410,7 @@ function handlePanelMessage(m: ToPage): void {
 /** Everything that could make the page act on a click; while editing, the page never sees them. */
 const BLOCKED = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'submit', 'touchstart', 'touchend', 'dragstart'];
 
-const isOurs = (e: Event) => !!ui && e.composedPath().includes(ui.host);
+const isOurs = (e: Event) => !!ui && e.composedPath().some((n) => n === ui!.host || (n instanceof Element && n.hasAttribute('data-ww-snip')));
 
 // ------------------------------------------------------------------------------------------- faking the hover
 
@@ -639,14 +660,17 @@ function guard(e: Event): void {
   if (e.type === 'click' && (e as MouseEvent).button === 0) {
     const me = e as MouseEvent;
     const add = me.ctrlKey || me.metaKey || me.shiftKey;
-    const { stack, list } = underPoint(me.clientX, me.clientY);
+    const { stack, list, front } = underPoint(me.clientX, me.clientY);
     // Visual elements: the frontmost thing that draws the spot clicked (looking through invisible overlays and
     // wrappers; a card's padding selects the card). All elements: the element itself as before, or the host of a
     // component whose insides are private (a shadow root).
     const hit = visualMode ? stack[0] : e.composedPath().find((n): n is Element => n instanceof Element && n.getRootNode() === document && isEditable(n));
     // a design's decoration drawn there (a ::before / ::after is no element of its own: the click went through it)
-    const deco = decorationAt(me.clientX, me.clientY, hit ?? null);
-    if (decorationWins(deco, hit)) {
+    // also one the frontmost element draws while ignoring the mouse (a fade over a scrolling row): the click went through
+    const near = decorationAt(me.clientX, me.clientY, hit ?? null);
+    const over = !decorationWins(near, hit) && front && front !== hit ? decorationAt(me.clientX, me.clientY, front) : null;
+    const deco = over && over.el === front ? over : near;
+    if (deco && (deco === over || decorationWins(deco, hit))) {
       if (add) return select(deco, false, true);
       ui?.closeLayers();
       layers = list.some((x) => same(x, deco)) ? list : null;
@@ -691,7 +715,7 @@ const canDecorate = (el: Element) => el === document.documentElement || isEditab
  * belongs to. Large ones too: a picture a design drew across a whole header, which a click leaves to the header, is
  * picked here. Decorations of elements the stack leaves out (wrappers in Visual elements, the page) are listed too.
  */
-function underPoint(x: number, y: number): { stack: Element[]; list: Sel[] } {
+function underPoint(x: number, y: number): { stack: Element[]; list: Sel[]; front: Element | null } {
   const hits = elementsAt(x, y);
   const stack = stackAt(x, y, hits);
   const list: Sel[] = [];
@@ -705,7 +729,7 @@ function underPoint(x: number, y: number): { stack: Element[]; list: Sel[] } {
     }
     if (stack.includes(el)) list.push({ el });
   }
-  return { stack, list };
+  return { stack, list, front: hits.find((el) => !(ui && (el === ui.host || ui.host.contains(el)))) ?? null };
 }
 
 /**
@@ -725,8 +749,7 @@ function flowRect(el: Element, pseudo: Pseudo, cs: CSSStyleDeclaration, w: numbe
   const inner = { left: r.left + px(hs.borderLeftWidth) + px(hs.paddingLeft), top: r.top + px(hs.borderTopWidth) + px(hs.paddingTop), right: r.right - px(hs.borderRightWidth) - px(hs.paddingRight), bottom: r.bottom - px(hs.borderBottomWidth) - px(hs.paddingBottom) };
   const before = pseudo === '::before';
   if (!/^inline/.test(cs.display) || /flex|grid/.test(hs.display)) {
-    // in a flex or grid layout it may sit anywhere (centred, reordered): not guessed, the tree lists it
-    if (/flex|grid/.test(hs.display)) return null;
+    if (/flex|grid/.test(hs.display)) return lineRect(el, before, hs, inner, w, h);
     // a block: its own size, at the start or end of the contents
     if (!(h > 0)) return null;
     const width = w > 0 ? w : inner.right - inner.left;
@@ -752,6 +775,27 @@ function flowRect(el: Element, pseudo: Pseudo, cs: CSSStyleDeclaration, w: numbe
   if (!lines.length) return new DOMRect(before ? inner.left : inner.right - width, inner.top, width, height);
   const line = before ? lines[0] : lines[lines.length - 1];
   return new DOMRect(before ? line.left - width - px(cs.marginRight) : line.right + px(cs.marginLeft), line.top, width, Math.max(height, line.height));
+}
+
+/**
+ * A ::before / ::after in a flex row or column (a fade beside a scroll arrow): the first or last item of the line, just
+ * before or after the element's own items, centred across the line unless it fills it. Grids and reordered items are
+ * not guessed (the tree lists them).
+ */
+function lineRect(el: Element, before: boolean, hs: CSSStyleDeclaration, inner: { left: number; top: number; right: number; bottom: number }, w: number, h: number): DOMRect | null {
+  if (!/flex/.test(hs.display) || /wrap/.test(hs.flexWrap) || !(w > 0 && h > 0)) return null;
+  const items = [...el.children].filter((c) => getComputedStyle(c).position !== 'absolute' && getComputedStyle(c).position !== 'fixed' && c.getClientRects().length).map((c) => c.getBoundingClientRect());
+  const row = !hs.flexDirection.startsWith('column');
+  const reverse = hs.flexDirection.endsWith('reverse');
+  const start = before !== reverse; // drawn at the start of the line (left or top)
+  if (row) {
+    const x = items.length ? (start ? Math.min(...items.map((r) => r.left)) - w : Math.max(...items.map((r) => r.right))) : start ? inner.left : inner.right - w;
+    const y = h >= inner.bottom - inner.top ? inner.top : inner.top + (inner.bottom - inner.top - h) / 2;
+    return new DOMRect(x, y, w, h);
+  }
+  const y = items.length ? (start ? Math.min(...items.map((r) => r.top)) - h : Math.max(...items.map((r) => r.bottom))) : start ? inner.top : inner.bottom - h;
+  const x = w >= inner.right - inner.left ? inner.left : inner.left + (inner.right - inner.left - w) / 2;
+  return new DOMRect(x, y, w, h);
 }
 
 function decorationRect(el: Element, pseudo: Pseudo): DOMRect | null {
@@ -1557,7 +1601,7 @@ function layerLabel(s: Sel): { label: string; detail: string } {
   const cs = getComputedStyle(s.el, s.pseudo);
   const picture = /url\(/.test(cs.backgroundImage) || /url\(/.test(cs.content);
   const owner = s.el === document.documentElement ? 'the page' : labelOf(s.el).label;
-  return { label: `✦ ${picture ? 'Picture' : 'Decoration'} · ${s.pseudo === '::before' ? 'before' : 'after'}`, detail: owner };
+  return { label: `${decoOrigin(s.el, s.pseudo) === 'webloom' ? '✦ ' : ''}${picture ? 'Picture' : 'Decoration'} · ${s.pseudo === '::before' ? 'before' : 'after'}`, detail: owner };
 }
 
 function onKeyUp(e: KeyboardEvent): void {
@@ -1691,16 +1735,78 @@ function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): vo
   post({ t: 'selected', info: infoFor(s), path: pathOf(s) });
 }
 
+/** The first solid background colour from this element outwards (the page's, else white): what shows behind. */
+function backdropColor(from: Element | null): string {
+  for (let n = from; n; n = n.parentElement) {
+    const c = getComputedStyle(n).backgroundColor;
+    if (alphaOf(c) >= 0.99) return c;
+  }
+  return '#ffffff';
+}
+
+/** Whether each overlay showed when last seen with nothing pointed at or previewed (see showsNormally). */
+const normalLooks = new WeakMap<Element, boolean>();
+/**
+ * Does an overlay show while nothing is pointed at (a tint always over a button), or only on hover (YouTube's grey
+ * layer)? Measured when it is neither pointed at nor shown as pointed at, nor fading in or out, and remembered. Before
+ * it could be measured (the pointer is still on it, just clicked): when the site's CSS changes it on hover, it is a
+ * hover overlay; otherwise what shows now.
+ */
+function showsNormally(el: Element): boolean {
+  const cs = getComputedStyle(el);
+  const showing = (parseFloat(cs.opacity) || 0) > 0.02 && cs.visibility !== 'hidden' && cs.display !== 'none' && (alphaOf(cs.backgroundColor) > 0.02 || cs.backgroundImage !== 'none');
+  const owner = sel && !sel.pseudo ? sel.el : null;
+  const pointed = el.matches(':hover') || !!el.closest(`[${HOVER_ATTR}],[${STATE_ATTR}]`) || (!!owner && (owner.matches(':hover') || owner.hasAttribute(HOVER_ATTR) || owner.hasAttribute(STATE_ATTR)));
+  const fading = typeof el.getAnimations === 'function' && el.getAnimations().length > 0;
+  if (!pointed && !fading) {
+    normalLooks.set(el, showing);
+    return showing;
+  }
+  return normalLooks.get(el) ?? (stateLookOf(el) ? false : showing);
+}
+
+/** The selection's rounding before a change (see cornersAfter). */
+let roundingWas: { sel: Sel; r: string } | null = null;
+const roundingOf = (s: Sel): string => {
+  const cs = getComputedStyle(s.el, s.pseudo);
+  return [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].join('|');
+};
+function cornersBefore(): void {
+  // kept from the first step of a drag (a slider) until it settles: each step compares with the one before it
+  if (sel && !(roundingWas && same(roundingWas.sel, sel))) roundingWas = { sel, r: roundingOf(sel) };
+}
+/** The selection's corners changed (a slider, the panel, Claude): they are shown for a moment. */
+function cornersAfter(): void {
+  const was = roundingWas;
+  if (!sel || !ui || !was || !same(was.sel, sel)) return;
+  const r = roundingOf(sel);
+  if (r === was.r) return;
+  roundingWas = { sel, r };
+  const rect = sel.pseudo ? decorationRect(sel.el, sel.pseudo) : sel.el.getBoundingClientRect();
+  if (rect && rect.width >= 1 && rect.height >= 1) ui.showCorners(rect, getComputedStyle(sel.el, sel.pseudo));
+}
+
+/** What was selected when picking was switched off: selected again when it is switched back on. */
+let pickedBefore: ReturnType<typeof lostNow> = null;
+
 /** Turns picking on or off (fromPanel: the panel asked, so it is not told back). */
 function setPicking(on: boolean, fromPanel: boolean): void {
   if (picking === on) return;
   picking = on;
   document.documentElement.classList.toggle('ww-editing', on); // the crosshair, only while picking
   if (!on) {
-    // the page works as usual again: nothing stays selected
+    // the page works as usual again: nothing stays selected (until picking is back on)
     ui?.cancelDrag();
     document.documentElement.classList.remove('ww-move-here');
+    const before = lostNow();
     if (sel) clearSelection();
+    pickedBefore = before;
+  } else if (pickedBefore) {
+    // picking again: what was selected before is selected again (when it is still on the page)
+    lostSel = pickedBefore;
+    pickedBefore = null;
+    selectLostAgain();
+    lostSel = null;
   }
   ui?.hint(null);
   ui?.setPicking(on);
@@ -1974,6 +2080,9 @@ const slotsOf = (e: VisualEdit | undefined): Partial<Record<Slot, Record<string,
  * Which of ::before / ::after an element does not draw (or draws only for a decoration Claude put there): a decoration
  * can go there. One the site draws stays its own, even when it was restyled here.
  */
+/** Who drew a decoration: an applied design, or the site. */
+const decoOrigin = (el: Element, pseudo: Pseudo): 'webloom' | 'site' => (isDesignDecoration(el, pseudo) ? 'webloom' : 'site');
+
 function freeDecorations(el: Element): ('::before' | '::after')[] {
   return (['::before', '::after'] as const).filter((p) => {
     const c = getComputedStyle(el, p).content;
@@ -2074,6 +2183,7 @@ function partInfo(role: 'icon' | 'overlay', p: Sel, iconType?: IconType): PartIn
     ...(iconType === 'svg' && svgMaskOf(p.el) ? { svgMask: svgMaskOf(p.el)! } : {}),
     // (pointed at by the person, or shown as pointed at by Edit Mode)
     ...(role === 'overlay' && !p.pseudo && stateLookOf(p.el) ? { stateLook: stateLookOf(p.el)! } : {}),
+    ...(role === 'overlay' && showsNormally(p.el) ? { showsNormally: true } : {}),
     ...(role === 'overlay' && (sel!.el.matches(':hover') || sel!.el.hasAttribute(HOVER_ATTR)) ? { hovered: true } : {}),
   };
 }
@@ -2152,16 +2262,18 @@ function infoFor(s: Sel): SelectionInfo {
       for (const p of WORD_PROPS) if (p in computed) computed[p] = ws.getPropertyValue(p);
     }
   }
+  // the colour seen behind it (a see-through element): what fills a gradient border so it can follow the corners
+  computed['backdrop-color'] = alphaOf(cs.backgroundColor) >= 0.99 ? cs.backgroundColor : backdropColor(pseudo ? el : el.parentElement);
   computed['placeholder-color'] = /^(INPUT|TEXTAREA)$/.test(el.tagName) ? getComputedStyle(el, '::placeholder').color : '';
   const html = pseudo
-    ? `${openingTag(el)}\n  ${pseudo} (a decoration drawn by the design's CSS)\n</${tag}>`
+    ? `${openingTag(el)}\n  ${pseudo} (a decoration drawn by the ${decoOrigin(el, pseudo) === 'webloom' ? "design's" : "site's own"} CSS)\n</${tag}>`
     : `${openingTag(el)}${leaf ? leaf.data.trim().slice(0, 120) : childCount ? `\n  … ${childCount} element${childCount === 1 ? '' : 's'} inside …\n` : ''}</${tag}>`;
   return {
     id: idOf(el) + (pseudo ?? ''),
     kind: base.kind,
     label: base.label,
     tag,
-    origin: pseudo ? 'webloom' : originOf(el),
+    origin: pseudo ? decoOrigin(el, pseudo) : originOf(el),
     ...(pseudo ? { pseudo } : {}),
     target: withWords(withHoverOwner(edit?.target ?? buildTarget(el, pseudo), el, pseudo), { el, pseudo }),
     ...(edit ? { editId: edit.id, editCss: edit.css, editText: edit.text, editAll: edit.target.all, ...(edit.behavior ? { editBehavior: edit.behavior } : {}) } : { editCss: {} }),
@@ -2261,8 +2373,11 @@ function previewEach(fn: (s: Sel) => Record<string, string | null>): void {
   if (!next) return;
   // only the changed edits, updated in place (the outline follows on its next frame)
   const step = previewDelta(edits, next, dragIds);
-  if (step.changed) previewChanged(designId, step.changed);
-  else void setWorkingEdits(designId, step.edits);
+  cornersBefore();
+  if (step.changed) {
+    previewChanged(designId, step.changed);
+    cornersAfter();
+  } else void setWorkingEdits(designId, step.edits).then(cornersAfter);
 }
 
 /** When Claude made the latest change to the edits marking this element (none: the user did, or nothing is edited). */
@@ -2900,7 +3015,7 @@ function withWords(t: EditTarget, s: Sel): EditTarget {
 
 function baseFor(s: Sel) {
   const e = editOf(s);
-  return { editId: e?.id, target: withWords(e?.target ?? (sel && same(s, sel) ? selTarget : null) ?? buildTarget(s.el, s.pseudo), s), label: s.pseudo ? 'Decoration' : labelOf(s.el).label, origin: s.pseudo ? ('webloom' as const) : originOf(s.el) };
+  return { editId: e?.id, target: withWords(e?.target ?? (sel && same(s, sel) ? selTarget : null) ?? buildTarget(s.el, s.pseudo), s), label: s.pseudo ? 'Decoration' : labelOf(s.el).label, origin: s.pseudo ? decoOrigin(s.el, s.pseudo) : originOf(s.el) };
 }
 
 function currentTranslate(s: Sel): [number, number] {
@@ -2942,9 +3057,12 @@ function withText(b: Pick<TreeNode, 'bg'>, kind: TreeNode['kind'], cs: CSSStyleD
   return { bg: { ...(on ? { color: on } : {}), text: cs.color } };
 }
 
-/** What an element's background is, for the tree's swatch: a video, a picture, a gradient or a colour (none: clear). */
-function bgOf(el: Element, cs: CSSStyleDeclaration): Pick<TreeNode, 'bg'> {
-  if (el.tagName === 'VIDEO' || (el.tagName === 'IFRAME' && /youtube|vimeo|player|video/i.test(el.getAttribute('src') ?? ''))) return { bg: { video: true } };
+/**
+ * What an element's background is, for the tree's swatch: a video, a picture, a gradient or a colour (none: clear).
+ * A decoration (`deco`: its ::before / ::after) shows only its own background: what the element holds is not its.
+ */
+function bgOf(el: Element, cs: CSSStyleDeclaration, deco = false): Pick<TreeNode, 'bg'> {
+  if (!deco && (el.tagName === 'VIDEO' || (el.tagName === 'IFRAME' && /youtube|vimeo|player|video/i.test(el.getAttribute('src') ?? '')))) return { bg: { video: true } };
   const img = cs.backgroundImage;
   if (img && img !== 'none') {
     if (/url\(/i.test(img)) return { bg: { image: true } };
@@ -2955,7 +3073,7 @@ function bgOf(el: Element, cs: CSSStyleDeclaration): Pick<TreeNode, 'bg'> {
   // any colour of its own is shown as that colour (the panel shows how strong it is)
   if (alphaOf(cs.backgroundColor) > 0) return { bg: { color: cs.backgroundColor } };
   // none of its own: a card that shows a picture or a video (its thumbnail) says so; anything else is see-through
-  if (!/^(IMG|PICTURE|SVG|CANVAS|INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.children.length) {
+  if (!deco && !/^(IMG|PICTURE|SVG|CANVAS|INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.children.length) {
     const media = el.querySelector('video, iframe[src*="youtube" i], iframe[src*="vimeo" i], img, picture, canvas');
     const m = media?.getBoundingClientRect();
     const r = el.getBoundingClientRect();
@@ -2964,7 +3082,6 @@ function bgOf(el: Element, cs: CSSStyleDeclaration): Pick<TreeNode, 'bg'> {
   }
   return { bg: { transparent: true } };
 }
-
 
 function childrenOf(id: string, want: { start?: number; end?: number; reveal?: string } = {}): { nodes: TreeNode[]; start: number; end: number; total: number } {
   if (id === 'root') return { nodes: document.body ? [nodeFor(document.body)] : [], start: 0, end: 1, total: 1 };
@@ -2982,7 +3099,7 @@ function childrenOf(id: string, want: { start?: number; end?: number; reveal?: s
   for (const o of owners) {
     for (const p of decorationsOf(o)) {
       const where = o === document.documentElement ? ' (page)' : '';
-      nodes.push({ id: idOf(o) + p, kind: 'decoration', label: `Decoration · ${p === '::before' ? 'before' : 'after'}${where}`, detail: p, origin: 'webloom', hasChildren: false, ...(getComputedStyle(o, p).display === 'none' ? { hidden: true, ...(hiddenByUs({ el: o, pseudo: p }) ? { hiddenByYou: true } : {}) } : {}), ...(edits.some((e) => e.target.pseudo === p && (o.getAttribute(EDIT_ATTR) ?? '').includes(e.id)) ? { edited: true } : {}) });
+      nodes.push({ id: idOf(o) + p, kind: 'decoration', label: `Decoration · ${p === '::before' ? 'before' : 'after'}${where}`, detail: p, origin: decoOrigin(o, p), hasChildren: false, ...bgOf(o, getComputedStyle(o, p), true), ...(getComputedStyle(o, p).display === 'none' ? { hidden: true, ...(hiddenByUs({ el: o, pseudo: p }) ? { hiddenByYou: true } : {}) } : {}), ...(edits.some((e) => e.target.pseudo === p && (o.getAttribute(EDIT_ATTR) ?? '').includes(e.id)) ? { edited: true } : {}) });
     }
   }
   for (const k of kids.slice(start, end)) nodes.push(nodeFor(k));
@@ -3065,6 +3182,10 @@ ${TOOLBAR_STYLE}
 .box.more { border-style: dashed; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
 .chip { position: fixed; pointer-events: none; display: none; align-items: center; gap: 5px; max-width: 260px; padding: 3px 8px; border-radius: 999px; background: var(--c); color: #fff; font: 600 11.5px/1.3 'Figtree', system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(40,30,60,.25); }
 .h { position: fixed; width: 10px; height: 10px; margin: -5px 0 0 -5px; box-sizing: border-box; border: 2px solid var(--c); background: #fffdfb; border-radius: 3px; pointer-events: auto; display: none; touch-action: none; }
+.edge { position: fixed; pointer-events: auto; display: none; cursor: move; touch-action: none; }
+.rh { position: fixed; width: 10px; height: 10px; margin: -5px 0 0 -5px; box-sizing: border-box; border: 2px solid var(--c); background: #fffdfb; border-radius: 50%; display: none; cursor: pointer; touch-action: none; opacity: 0; transition: opacity .12s ease; pointer-events: none; }
+:host(.near) .rh, .rh.on { opacity: 1; pointer-events: auto; }
+:host(.quiet) .rh, :host(.quiet) .edge { opacity: 0; pointer-events: none; }
 .h[data-h=n], .h[data-h=s] { cursor: ns-resize; } .h[data-h=e], .h[data-h=w] { cursor: ew-resize; }
 .h[data-h=nw], .h[data-h=se] { cursor: nwse-resize; } .h[data-h=ne], .h[data-h=sw] { cursor: nesw-resize; }
 .layers { position: fixed; display: none; flex-direction: column; width: 280px; max-width: calc(100vw - 12px); max-height: min(340px, calc(100vh - 12px)); box-sizing: border-box; padding: 6px; border-radius: 12px; background: #fffaf6; border: 1px solid #e7ddd3; box-shadow: 0 10px 30px rgba(60,40,80,.22); pointer-events: auto; font: 500 13px/1.3 'Figtree', system-ui, sans-serif; color: #2b2631; }
@@ -3094,6 +3215,8 @@ ${TOOLBAR_STYLE}
 .hint span { position: absolute; left: -1.5px; bottom: 100%; margin-bottom: 2px; max-width: 220px; padding: 1px 6px; border-radius: 6px; background: rgba(255,250,246,.92); color: #7a5ea8; font: 600 10.5px/1.5 'Figtree', system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint.below span { bottom: auto; top: 100%; margin: 2px 0 0; }
 .hint.again span { left: auto; right: -1.5px; } /* the selection's own name sits top left */
+.corners { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #7a5ea8; box-shadow: 0 0 0 1px rgba(255,255,255,.9), inset 0 0 0 1px rgba(255,255,255,.9); opacity: 0; transition: opacity .35s ease; display: none; }
+.corners.on { opacity: 1; transition: opacity .12s ease; }
 .peek { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #2b2631; border-radius: 3px; background: rgba(122,94,168,.10); box-shadow: 0 0 0 1px rgba(255,255,255,.85); display: none; }
 /* a drag on the page: over everything, it has the pointer until the drag ends (the page sees none of it) */
 .cover { position: fixed; inset: 0; display: none; pointer-events: auto; cursor: move; background: transparent; touch-action: none; }
@@ -3112,6 +3235,13 @@ class Overlay {
   private box: HTMLElement;
   private chip: HTMLElement;
   private handles: HTMLElement[] = [];
+  /** Grab strips along the selection's edges: drag one to move it (as the toolbar's Move does). */
+  private edges: HTMLElement[] = [];
+  /** Round handles just inside the corners (shown while the pointer is over it): drag one inward to round the corners. */
+  private rounders: HTMLElement[] = [];
+  /** May the selection be moved, and rounded? (from its info) */
+  private canEdge = false;
+  private canRound = false;
   private toolbar: Toolbar;
   private bar: HTMLElement;
   /** Where the toolbar was dragged to (window coordinates); null: it follows the selection. */
@@ -3149,6 +3279,9 @@ class Overlay {
   /** The note about what was just done on the page (see say). */
   private sayEl!: HTMLElement;
   private sayTimer = 0;
+  /** Where the selection's corners are, shown for a moment while they are changed (see showCorners). */
+  private cornersEl!: HTMLElement;
+  private cornersTimer = 0;
 
   constructor() {
     this.host = document.createElement('ww-editor');
@@ -3181,10 +3314,30 @@ class Overlay {
     this.sayEl.className = 'say';
     this.sayEl.setAttribute('role', 'status');
     this.sayEl.setAttribute('aria-live', 'polite');
+    this.cornersEl = document.createElement('div');
+    this.cornersEl.className = 'corners';
     this.hintEl = document.createElement('div');
     this.hintEl.className = 'hint';
     this.hintEl.append(document.createElement('span'));
-    this.root.append(style, this.hintEl, this.peek, this.box, this.chip, this.bar, this.toolbar.fly, this.sayEl, this.layersEl, this.dropBox, this.ghost, this.dropLine, this.dropChip, this.cover);
+    this.root.append(style, this.hintEl, this.cornersEl, this.peek, this.box, this.chip, this.bar, this.toolbar.fly, this.sayEl, this.layersEl, this.dropBox, this.ghost, this.dropLine, this.dropChip, this.cover);
+    for (const side of ['n', 'e', 's', 'w']) {
+      const d = document.createElement('div');
+      d.className = 'edge';
+      d.dataset.e = side;
+      d.title = 'Drag to move';
+      d.addEventListener('pointerdown', (e) => this.startDrag(e, 'move'));
+      this.root.append(d);
+      this.edges.push(d);
+    }
+    for (const corner of ['nw', 'ne', 'se', 'sw']) {
+      const d = document.createElement('div');
+      d.className = 'rh';
+      d.dataset.c = corner;
+      d.title = 'Drag inward to round the corners';
+      d.addEventListener('pointerdown', (e) => this.startRound(e, corner));
+      this.root.append(d);
+      this.rounders.push(d);
+    }
     for (const h of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
       const d = document.createElement('div');
       d.className = 'h';
@@ -3216,6 +3369,22 @@ class Overlay {
    */
   private held = false;
   private holdTimer = 0;
+  /**
+   * The corners were just changed: a smooth dashed line shows the element's edge with its rounding, for a moment, so
+   * it is clear where the corners are (and why a rounding may not show: something inside covers it, or there is no
+   * background or border to round).
+   */
+  showCorners(rect: DOMRect, cs: CSSStyleDeclaration): void {
+    const c = this.cornersEl;
+    Object.assign(c.style, { display: 'block', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, borderTopLeftRadius: cs.borderTopLeftRadius, borderTopRightRadius: cs.borderTopRightRadius, borderBottomRightRadius: cs.borderBottomRightRadius, borderBottomLeftRadius: cs.borderBottomLeftRadius });
+    c.classList.add('on');
+    window.clearTimeout(this.cornersTimer);
+    this.cornersTimer = window.setTimeout(() => {
+      c.classList.remove('on');
+      this.cornersTimer = window.setTimeout(() => (c.style.display = 'none'), 400);
+    }, 1600);
+  }
+
   hold(keepBar = false): void {
     window.clearTimeout(this.quietTimer);
     this.host.classList.remove('quiet');
@@ -3336,6 +3505,13 @@ class Overlay {
     this.chip.title = info.origin === 'webloom' ? 'Created by Whimsy Web' : 'Part of the website';
     this.box.classList.toggle('hidden-el', info.computed.visibility === 'hidden' || info.computed.display === 'none' || info.box.w === 0);
     for (const h of this.handles) h.style.display = info.caps.resize ? 'block' : 'none';
+    this.canEdge = info.caps.move;
+    this.canRound = info.caps.move && info.kind !== 'page';
+    for (const d of this.edges) d.style.display = this.canEdge ? 'block' : 'none';
+    for (const d of this.rounders) {
+      d.style.setProperty('--c', color);
+      d.style.display = this.canRound ? 'block' : 'none';
+    }
     this.buildBar(info);
     this.shown = s;
     this.box.style.display = 'block';
@@ -3387,7 +3563,7 @@ class Overlay {
       this.chip.textContent = 'Only shown on hover. Hover it again to see it.';
       this.bar.style.display = 'none';
       this.toolbar.closeFly();
-      for (const h of this.handles) h.style.display = 'none';
+      for (const h of [...this.handles, ...this.edges, ...this.rounders]) h.style.display = 'none';
       this.cancelDrag();
       this.placeSay(); // a note by the bar goes to the top
     }
@@ -3430,7 +3606,8 @@ class Overlay {
     this.away = false;
     this.box.classList.remove('away');
     this.chip.classList.remove('away');
-    for (const el of [this.box, this.chip, this.bar, ...this.handles, ...this.others]) el.style.display = 'none';
+    for (const el of [this.box, this.chip, this.bar, ...this.handles, ...this.edges, ...this.rounders, ...this.others]) el.style.display = 'none';
+    this.host.classList.remove('near');
     this.placeSay(); // a note by the bar goes to the top
   }
 
@@ -3452,6 +3629,7 @@ class Overlay {
       h.style.left = `${x}px`;
       h.style.top = `${y}px`;
     }
+    this.placeEdges(s, r);
     // the other selected elements (dashed outlines)
     this.drawOthers(extra.filter((x) => x.el.isConnected));
     const vw = document.documentElement.clientWidth;
@@ -3468,6 +3646,99 @@ class Overlay {
     this.bar.style.top = `${Math.min(Math.max(6, top), Math.max(6, vh - bh - 6))}px`;
     this.toolbar.placeFly();
     this.placeSay();
+  }
+
+  /**
+   * The grab strips along the edges (clear of the resize handles, so those stay easy to hit), and the corner handles:
+   * each just inside its corner, as far in as the corners are round (at least a little way, so it can be grabbed).
+   */
+  private placeEdges(s: Sel, r: DOMRect): void {
+    const t = 6; // how thick a strip is
+    const gap = 9; // kept clear around each resize handle
+    const strips: Record<string, [number, number, number, number]> = {
+      n: [r.left + gap, r.top - t / 2, r.width - 2 * gap, t],
+      s: [r.left + gap, r.bottom - t / 2, r.width - 2 * gap, t],
+      w: [r.left - t / 2, r.top + gap, t, r.height - 2 * gap],
+      e: [r.right - t / 2, r.top + gap, t, r.height - 2 * gap],
+    };
+    for (const d of this.edges) {
+      const [x, y, w, h] = strips[d.dataset.e!];
+      const show = this.canEdge && w > 4 && h > 4;
+      Object.assign(d.style, { display: show ? 'block' : 'none', left: `${x}px`, top: `${y}px`, width: `${Math.max(0, w)}px`, height: `${Math.max(0, h)}px` });
+    }
+    const big = r.width >= 28 && r.height >= 28;
+    if (!this.canRound || !big || !(this.host.classList.contains('near') || this.rounding)) {
+      for (const d of this.rounders) d.style.display = this.canRound && big ? 'block' : 'none';
+      if (!this.canRound || !big) return;
+      if (!this.host.classList.contains('near') && !this.rounding) return; // see-through until the pointer is over it: not measured
+    }
+    const cs = getComputedStyle(s.el, s.pseudo);
+    const max = Math.min(r.width, r.height) / 2;
+    const radius = (v: string) => Math.min(max, /%$/.test(v) ? (parseFloat(v) / 100) * Math.min(r.width, r.height) : parseFloat(v) || 0);
+    const corners: Record<string, [number, number, number, number, string]> = {
+      nw: [r.left, r.top, 1, 1, cs.borderTopLeftRadius],
+      ne: [r.right, r.top, -1, 1, cs.borderTopRightRadius],
+      se: [r.right, r.bottom, -1, -1, cs.borderBottomRightRadius],
+      sw: [r.left, r.bottom, 1, -1, cs.borderBottomLeftRadius],
+    };
+    for (const d of this.rounders) {
+      const [x, y, sx, sy, v] = corners[d.dataset.c!];
+      // inside the corner by its rounding (where the curve's centre is, as design tools put it), at least 12px in
+      const inset = Math.min(max, Math.max(12, radius(v.split(' ')[0])));
+      Object.assign(d.style, { display: 'block', left: `${x + sx * inset}px`, top: `${y + sy * inset}px` });
+    }
+  }
+
+  /** The pointer is over the selection (or near it): its corner handles show. */
+  private near(e: PointerEvent): void {
+    const s = this.shown;
+    if (!s || !this.canRound) return void this.host.classList.remove('near');
+    const r = s.el.getBoundingClientRect();
+    const m = 14;
+    const inside = e.clientX >= r.left - m && e.clientX <= r.right + m && e.clientY >= r.top - m && e.clientY <= r.bottom + m;
+    if (inside !== this.host.classList.contains('near')) {
+      this.host.classList.toggle('near', inside);
+      if (inside) this.placeEdges(s, boxOf(s.el));
+    }
+  }
+
+  /** A corner handle is being dragged. */
+  private rounding = false;
+  /**
+   * Rounds the corners by dragging a corner handle: the further in along the corner's diagonal, the rounder (all four
+   * corners alike), up to a pill, or a circle for a square. Shown live, kept as one change (Corners) when let go.
+   */
+  private startRound(e: PointerEvent, corner: string): void {
+    const s = this.shown;
+    if (!s || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const r = s.el.getBoundingClientRect();
+    const max = Math.min(r.width, r.height) / 2;
+    const [cx, cy] = corner === 'nw' ? [r.left, r.top] : corner === 'ne' ? [r.right, r.top] : corner === 'se' ? [r.right, r.bottom] : [r.left, r.bottom];
+    const [sx, sy] = [corner.includes('w') ? 1 : -1, corner.includes('n') ? 1 : -1];
+    let fn: ((one: Sel) => Record<string, string | null>) | null = null;
+    this.rounding = true;
+    (e.target as HTMLElement).classList.add('on');
+    const handle = e.target as HTMLElement;
+    const move = (ev: PointerEvent) => {
+      // how far in along the diagonal (the mean of across and down, inward)
+      const d = ((ev.clientX - cx) * sx + (ev.clientY - cy) * sy) / 2;
+      const px = Math.round(Math.min(max, Math.max(0, d)));
+      const value = px >= max - 0.5 ? `${Math.round(max)}px` : `${px}px`;
+      fn = () => ({ 'border-radius': value });
+      previewEach(fn);
+      this.placeEdges(s, boxOf(s.el));
+    };
+    const up = (cancelled: boolean) => {
+      this.rounding = false;
+      handle.classList.remove('on');
+      if (cancelled) {
+        if (fn) void setWorkingEdits(designId, edits);
+      } else if (fn) commitEach(fn, 'Corners');
+    };
+    this.follow(e, move, up);
   }
 
   private buildBar(info: SelectionInfo): void {
@@ -3980,6 +4251,7 @@ class Overlay {
     if (e.type === 'pointerdown') this.swallowUntil = 0;
     if (e.type === 'pointermove') {
       document.documentElement.classList.toggle('ww-move-here', this.canMove());
+      this.near(pe);
       return false;
     }
     if (e.type === 'pointerdown' && pe.button === 0 && this.canMove()) {

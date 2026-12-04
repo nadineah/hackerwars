@@ -77,7 +77,7 @@ ok('…and one that was not made is left out', !/picture:|url/.test(JSON.stringi
 const target = { selectors: ['#bar'], tag: 'div' };
 const withRules = upsertEdit([], { target, label: 'Bar', origin: 'site' }, {}, { rules: [{ selector: '& .chip:hover', css: { color: 'red' } }, { selector: '& + p', css: { color: 'blue' } }] }).edits;
 const css = compileEdits(withRules);
-ok('kept on the edit and compiled for the selection only (& becomes its marker); a rule that steps out is dropped', withRules[0]?.rules?.length === 1 && /\[data-ww-e~="e[0-9a-f]+"\]\[data-ww-e\]\[data-ww-e\] \.chip:hover,/.test(css) && !css.includes('blue'), css);
+ok('kept on the edit and compiled for the selection only (& becomes its marker); a rule that steps out is dropped', withRules[0]?.rules?.length === 1 && /\[data-ww-e~="e[0-9a-f]+"\]\[data-ww-e\]\[data-ww-e\]:is\(#ww-lift#ww-lift#ww-lift,\*\) \.chip:hover,/.test(css) && !css.includes('blue'), css);
 ok('a rule for a state also shows while the page shows that state (Edit Mode, or Claude trying it)', /\.chip\[data-ww-hover\]\{color:red !important\}/.test(css), css);
 ok('rules survive validation, and an edit with only rules is kept', validateEdits(withRules)[0]?.rules?.[0]?.selector === '& .chip:hover');
 const drafts = read({ keyframes: [{ name: 'wiggle', frames: '0%, 100% { transform: rotate(-3deg) }' }, { name: 'Bad Name', frames: 'from { opacity: 0 }' }] });
@@ -181,5 +181,13 @@ ok('a follow-up looks again at what was changed and looked at, once each', look.
 const byRef = read({ remove: ['r3', 'e12', 'e99', 'similar', 'a1'] });
 ok('removing by a ref it was given (the panel removes only what Whimsy Web added)', byRef.removeRefs.join() === 'r3,e12' && !byRef.remove.length && acts(byRef), byRef);
 
+// the chat's Claude sees every hand change, also elements added, moved or reworded, so it builds on them and never redoes them
+const hand = editsAsCss([
+  { id: 'e1a1a1a', target: { selectors: ['#hero'], tag: 'div' }, label: 'Button', origin: 'site', css: { color: 'red' }, insert: { kind: 'button', position: 'after' }, text: 'Join', updatedAt: 1 },
+  { id: 'e2b2b2b', target: { selectors: ['#logo'], tag: 'a' }, label: 'Logo', origin: 'site', css: {}, move: { to: { selectors: ['#nav'], tag: 'nav' }, position: 'first' }, updatedAt: 1 },
+  { id: 'e3c3c3c', target: { selectors: ['h1'], tag: 'h1' }, label: 'Title', origin: 'site', css: {}, text: 'Hello', updatedAt: 1 },
+] as never);
+ok('added, moved and reworded elements are shown with their selectors', hand.includes('[data-ww-e~="e1a1a1a"]') && hand.includes('ADDED (a button saying "Join", after #hero)') && hand.includes('moved by the user, first inside #nav') && hand.includes('its words changed to "Hello"'), hand);
+ok('and Claude is told they win over its CSS and must not be redone', hand.includes('ON TOP') && hand.includes('Never redo them'), hand.slice(0, 300));
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

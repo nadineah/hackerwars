@@ -748,11 +748,11 @@ async function claudeBox(msg: ClaudeMessage): Promise<ClaudeResponse> {
       writes.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
     };
     const step = await claudeStep({
-      provider, apiKey, model: settings.model, prompt, el, targets, painting, names, onUsage,
+      provider, apiKey, model: settings.model, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
       // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
-      context: opt(msg.context, 20_000), selOutline: opt(msg.selOutline, 20_000), selRules: opt(msg.selRules, 8000), shot: typeof msg.shot === 'string' ? msg.shot : undefined,
+      context: opt(msg.context, 20_000), selOutline: opt(msg.selOutline, 20_000), selRules: opt(msg.selRules, 8000), shot: typeof msg.shot === 'string' ? msg.shot : undefined, attached: Array.isArray(msg.attached) ? msg.attached.filter((x): x is string => typeof x === 'string').slice(0, 4) : undefined,
       transcript, results: transcript ? results : undefined,
       known: (Array.isArray(msg.known) ? msg.known : []).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,30}$/.test(k)).slice(0, 40),
       spent: Math.max(0, Number(msg.spent) || 0),
@@ -1274,11 +1274,14 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     const out = readSubmitted(call, { ...input, base: design, refinement: true }, agent.assets, sinceLast());
-    const css = sanitizeCss(takeEditRules(out.css, design.edits).css);
+    // its rules for element edits change those edits (as in the first answer), they are not dropped
+    const routed = takeEditRules(out.css, design.edits);
+    const css = sanitizeCss(routed.css);
     const ops = scope === 'global' ? [] : sanitizeOps(out.ops);
-    if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops)) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
+    const edits = editChanges(design.edits ?? [], routed.edits).length ? routed.edits : undefined;
+    if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
     if (out.reply) reply = `${firstReply}\n\n${out.reply}`.slice(0, 1600);
-    const stamp = await saveVersion(ctx, { css, ops }, design.css, new Map(), out.usage, reply);
+    const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, design.css, new Map(), out.usage, reply);
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     await waitForVersion(ctx, stamp).catch(() => false);
     return { id: call.id, text: 'Saved and applied.' };

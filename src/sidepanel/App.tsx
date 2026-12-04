@@ -132,6 +132,8 @@ interface Job {
   stage: string;
   newSession: boolean;
   illustrations: boolean;
+  /** When it was sent: what the chat saves for it meanwhile shows once it is done (one reply, not each step). */
+  startedAt: number;
 }
 
 /** At most this many messages are worked on at once. */
@@ -448,7 +450,8 @@ export function App() {
   }, [tab]);
   const current = convos.find((c) => c.id === currentId) ?? null;
   /** The job behind what this tab shows: its chat's, or the new chat being made from this tab. */
-  const viewJob = jobs.find((j) => (current ? j.convoId === current.id : tabChat.kind === 'fresh' && tabChat.why === 'pinned' && !!tab && j.convoId === null && j.tabId === tab.id));
+  // a new chat's request is still its job once the chat exists (the chat is made with its first save)
+  const viewJob = jobs.find((j) => (current ? j.convoId === current.id || (j.convoId === null && !!tab && j.tabId === tab.id && current.createdAt >= j.startedAt) : tabChat.kind === 'fresh' && tabChat.why === 'pinned' && !!tab && j.convoId === null && j.tabId === tab.id));
   const busy = !!viewJob;
   const pending = viewJob ? { text: viewJob.text, shot: viewJob.shot, images: viewJob.images } : null;
   const stage = viewJob?.stage ?? '';
@@ -1056,6 +1059,7 @@ export function App() {
       stage: '',
       newSession,
       illustrations,
+      startedAt: Date.now(),
     };
     jobsRef.current = [...jobsRef.current, job];
     setJobs((js) => [...js, job]);
@@ -1436,6 +1440,8 @@ export function App() {
         )}
 
         {current && !blankNew && timeline(current)
+          // while a request runs, what it saved so far waits: its turn shows once, finished
+          .filter((item) => !viewJob || ('kind' in item ? item.createdAt : item.m.createdAt) < viewJob.startedAt)
           // a theme only edited by hand so far: the intro above stands for its welcome message, its versions still show
           .filter((item) => !handStarted || 'kind' in item || !!item.m.kind)
           .map((item) =>

@@ -25,6 +25,8 @@ export interface ColourPopOptions {
   onInput: (hex: string) => void;
   /** It closed: the colour to keep, or null for none (cancelled, or unchanged). */
   onClose: (hex: string | null) => void;
+  /** Offer "transparent" too (a gradient's colour): picking it sends "transparent" and closes. */
+  transparent?: boolean;
 }
 
 export const POP_STYLE = `
@@ -43,6 +45,7 @@ export const POP_STYLE = `
 .cp-row button:hover { background: var(--cp-hover, #f0eaf8); }
 .cp-row button:focus-visible { outline: 2px solid var(--cp-edge, #9d86c6); outline-offset: -1px; }
 .cp-row button.cp-done { background: var(--cp-edge, #9d86c6); color: #fff; }
+.cp-row button.cp-clear { width: 28px; padding: 0; border: 1px solid rgba(0,0,0,.18); background: repeating-conic-gradient(#d9d4de 0 25%, #fff 0 50%) 50% / 10px 10px; }
 `;
 
 // ---- colour maths (hue 0–360, saturation and value 0–1)
@@ -125,6 +128,20 @@ export function colourPop(o: ColourPopOptions): ColourPop {
         .catch(() => undefined);
     });
     row.append(drop);
+  }
+  if (o.transparent) {
+    // see-through: a checked square, like the gradient bar shows it
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'cp-clear';
+    clear.title = 'Transparent';
+    clear.setAttribute('aria-label', 'Transparent');
+    clear.addEventListener('click', () => {
+      hex = 'transparent';
+      o.onInput(hex);
+      close(true);
+    });
+    row.append(clear);
   }
   const done = document.createElement('button');
   done.type = 'button';

@@ -5,11 +5,10 @@
  * what was wired up.
  */
 import type { VisualEdit } from '../shared/edits';
-import { CLOSED_KEY, KEPT_KEY, LIVE_TYPES, type Behavior } from '../shared/behaviors';
+import { CLOSED_KEY, FIELDS, INTERACTIVE, KEPT_KEY, LIVE_TYPES, type Behavior } from '../shared/behaviors';
 import { resolveTarget } from './identity';
 
 /** Things that already do something when clicked: a behaviour there would fight with it. */
-const INTERACTIVE = 'a[href],button,input,select,textarea,label,summary,[contenteditable=""],[contenteditable="true"],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[role="menuitem"]';
 const STYLE_ID = 'ww-behaviors';
 const HIDDEN_ATTR = 'data-ww-hidden';
 const CLOSED_ATTR = 'data-ww-closed';
@@ -33,7 +32,7 @@ export function applyBehaviors(edits: VisualEdit[], els: Map<string, Element[]>)
   const want = new Map<Element, VisualEdit>();
   for (const e of edits) {
     if (!e.behavior) continue;
-    for (const el of els.get(e.id) ?? []) if (e.insert || !el.closest(INTERACTIVE)) want.set(el, e);
+    for (const el of els.get(e.id) ?? []) if (e.insert || !el.closest(FIELDS)) want.set(el, e);
   }
   if (want.size) ensureStyle();
   for (const [el, b] of bound) {
@@ -134,9 +133,10 @@ function bind(el: HTMLElement, e: VisualEdit): () => void {
   // a click on something of the site's inside it (a button in a container that toggles) is that thing's, not this
   const theirs = (ev: Event) => ((ev.target as Element | null)?.closest?.(INTERACTIVE) ?? el) !== el && el.contains((ev.target as Element).closest(INTERACTIVE));
   // and this one's action is only its own: never also the link or button of the site it sits in
+  // first, before the site's own handlers on the element (a link or button of the site it now does this instead of)
   const only = (ev: Event) => {
     ev.preventDefault();
-    ev.stopPropagation();
+    ev.stopImmediatePropagation();
   };
   const click = (ev: MouseEvent) => {
     if (theirs(ev)) return;
@@ -148,11 +148,11 @@ function bind(el: HTMLElement, e: VisualEdit): () => void {
     only(ev);
     act();
   };
-  el.addEventListener('click', click);
-  el.addEventListener('keydown', key);
+  el.addEventListener('click', click, true);
+  el.addEventListener('keydown', key, true);
   return () => {
-    el.removeEventListener('click', click);
-    el.removeEventListener('keydown', key);
+    el.removeEventListener('click', click, true);
+    el.removeEventListener('keydown', key, true);
     el.removeAttribute(DO_ATTR);
     if (b.type === 'link') el.removeAttribute('title');
     if (b.type !== 'dismiss' || !el.hasAttribute(CLOSED_ATTR)) el.removeAttribute('role');

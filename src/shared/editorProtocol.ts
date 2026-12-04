@@ -131,8 +131,8 @@ export interface SelectionInfo {
   /** Its text when it is a plain text element (editable), else null. */
   text: string | null;
   caps: { resize: boolean; move: boolean; text: boolean; image: boolean; hide: boolean; add: boolean };
-  /** The stored picture it shows (an image element's, else its background's), and whether it is an SVG drawing. */
-  art?: { token: string; svg: boolean };
+  /** The picture it shows (an image element's, else its background's): a stored one by token, or an SVG drawn into the design's CSS by its address; and whether it is an SVG drawing. */
+  art?: { token?: string; svg: boolean; data?: string };
   /** It was added by hand in Edit Mode (Delete removes it). */
   added?: boolean;
   /** Which of ::before / ::after it does not draw yet (a decoration Claude adds goes there), or ones it drew for an edit. */

@@ -96,7 +96,7 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
       }
       const key = `${c.name}|${JSON.stringify({ ...c.input, doing: undefined })}`;
       // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
-      if (c.name === 'interact') seen.clear();
+      if (c.name === 'interact' || c.name === 'behavior') seen.clear(); // a behaviour saved changes the page too
       else if (seen.has(key)) {
         run.pending.push({ id: c.id, text: 'You looked at exactly this already, and nothing has changed since.' });
         continue;

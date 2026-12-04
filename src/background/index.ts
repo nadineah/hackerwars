@@ -55,7 +55,7 @@ import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
 import { applyClaims, takeEditRules, type EditClaim } from '../shared/claudeEdits';
-import { behaviorEdits, selectorsOf, type Found } from '../shared/chatBehaviors';
+import { behaviorEdits, behaviourCatalogue, readChatBehaviors, selectorsOf, type ChatBehavior, type Found } from '../shared/chatBehaviors';
 import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
@@ -825,6 +825,45 @@ const isClaim = (c: unknown): c is EditClaim => !!c && typeof c === 'object' && 
  * Asks the page which element-edit values a new stylesheet for design `designId` changes (the safety net for a reply
  * that styled a hand-edited element its own way). None when the page cannot tell in time.
  */
+/** What the chat sent for behaviours and what was refused (the service worker's console), to see why one did not save. */
+function logBehaviors(sent: unknown, problems: string[]): void {
+  if (sent === undefined && !problems.length) return;
+  console.info('[Whimsy Web] behaviours sent:', JSON.stringify(sent)?.slice(0, 2000), problems.length ? `NOT saved: ${problems.join('; ')}` : 'all saved');
+}
+
+/** Behaviours that were not saved, said to Claude so it can try another way (empty when all were). */
+/** How a behaviour is written, shown with every refusal so the AI can put it right at once. */
+const BEHAVIOR_EXAMPLE = 'Use a selector that finds exactly the one element you mean (or add an element for it), written like {"selector": "#start", "add": {"kind": "button", "position": "after", "text": "Wikipedia"}, "behavior": {"type": "link", "url": "https://www.wikipedia.org/"}}; {"list": true} lists every behaviour and its settings.';
+const notSaved = (problems: string[]) => (problems.length ? ` Behaviours NOT saved: ${problems.join('; ')}. ${BEHAVIOR_EXAMPLE}` : '');
+
+/** What one behaviour call does, in a few words ("a timer on a new button after #start"). */
+const behaviourWords = (items: ChatBehavior[]) =>
+  items.map((i) => `${i.behavior === 'none' ? 'no behaviour' : String(i.behavior.type)} ${i.add ? `on a new ${i.add.kind} ${i.add.position} ${i.selector}` : `on ${i.selector}`}`).join('; ');
+
+/**
+ * The chat's behavior tool: before the design is saved, a behaviour is checked on the page and kept for that save;
+ * once it is saved, each is saved at once (saveNow, set while Claude checks its work).
+ */
+interface BehaviorDesk {
+  queued: ChatBehavior[];
+  edits: () => VisualEdit[];
+  saveNow: ((items: ChatBehavior[]) => Promise<string>) | null;
+}
+
+async function behaviorCall(c: ToolCall, tabId: number, desk: BehaviorDesk): Promise<ToolAnswer> {
+  if (c.input.list === true) return { id: c.id, text: behaviourCatalogue(desk.edits()) };
+  const items = readChatBehaviors([c.input]);
+  if (desk.saveNow) {
+    const text = await desk.saveNow(items);
+    return { id: c.id, text, ...(text.startsWith('Not saved') ? { error: true } : {}) };
+  }
+  const r = behaviorEdits(items, await pageTargets(tabId, selectorsOf(items)), desk.edits());
+  logBehaviors(c.input, r.problems);
+  if (r.problems.length) return { id: c.id, text: `Not saved: ${r.problems.join('; ')}. ${BEHAVIOR_EXAMPLE}`, error: true };
+  desk.queued.push(...items);
+  return { id: c.id, text: `Checked: ${behaviourWords(items)}. It is saved with the design when you call submit_design.` };
+}
+
 /** What the page finds for each selector (the elements behaviours go on), as Edit Mode would keep them. */
 async function pageTargets(tabId: number, selectors: string[]): Promise<Map<string, Found | null>> {
   if (!selectors.length) return new Map();
@@ -997,7 +1036,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   // Claude works as an agent (docs/spec-claude-agent.md): it looks, tries and paints as it needs, then submits; after
   // the design is saved it checks and refines it as it sees fit.
   const progress = (doing: string, tokens: number) => void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens` })?.catch(() => undefined);
-  const answer = chatAnswer(msg.tabId);
+  const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
+  const look = chatAnswer(msg.tabId);
+  const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   try {
     if (provider === 'anthropic') {
@@ -1044,11 +1085,16 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const forEdits = takeEditRules(rawCss, base?.edits);
   const css = sanitizeCss(forEdits.css);
   const ops = scope === 'global' ? [] : sanitizeOps(rawOps); // all-sites designs are CSS-only
-  if (!css.trim() && !ops.length && !forEdits.touched.size) return { ok: false, error: 'The model returned an empty design. Try rephrasing.' };
+  // an answer that only gives elements behaviours (a clock, a closable banner) is not empty
+  // the behaviours of its behavior calls, and any it gave in its answer
+  const wanted = [...desk.queued, ...out.behaviors];
+  if (!css.trim() && !ops.length && !forEdits.touched.size && !wanted.length) return { ok: false, error: 'The model returned an empty design. Try rephrasing.' };
   // the safety net: element-edit values the new stylesheet changes, seen on the page itself
   const claims = base?.edits?.length ? await editClaims(msg.tabId, base.id, css) : [];
   // the elements its behaviours go on, as the page finds them
-  const found = await pageTargets(msg.tabId, selectorsOf(out.behaviors));
+  const found = await pageTargets(msg.tabId, selectorsOf(wanted));
+  /** Behaviours of the first answer that could not be saved (Claude is told, to try another way). */
+  let behaviorProblems: string[] = [];
 
   const saved = await enqueue(async () => {
     const now = Date.now();
@@ -1084,9 +1130,10 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     // Claude's changes to the element edits, on the edits as saved now (Edit Mode may have changed them meanwhile)
     const editsBefore = latestBase?.edits ?? [];
     const routed = takeEditRules(rawCss, editsBefore);
-    const behaved = behaviorEdits(out.behaviors, found, applyClaims(routed.edits, claims, routed.touched));
+    const behaved = behaviorEdits(wanted, found, applyClaims(routed.edits, claims, routed.touched));
     const edits = behaved.edits;
-    if (behaved.problems.length) reply = `${reply}\n\n(Not done: ${behaved.problems.join('; ')}.)`.slice(0, 1600);
+    behaviorProblems = behaved.problems;
+    logBehaviors(out.raw.behaviors, behaved.problems);
     const editsChanged = editChanges(editsBefore, edits);
     const withEdits = latestBase && editsChanged.length ? { edits: edits.length ? edits : undefined, editsUpdatedAt: Math.max(now, (latestBase.editsUpdatedAt ?? 0) + 1) } : {};
 
@@ -1182,6 +1229,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       designInput,
       reply,
       result.design.css,
+      behaviorProblems,
+      desk,
       answer,
     ).catch((e: unknown) => {
       if (!(e instanceof Error && /abort/i.test(e.name + e.message))) console.warn('Whimsy Web: the check after the design stopped', e);
@@ -1229,13 +1278,28 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
  * After the chat's design is saved, Claude's conversation goes on: it may check the page and submit again (each saved
  * as this turn's version, never over something that changed meanwhile), and ends with a short sentence.
  */
-async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, savedCss: string, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
+async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, savedCss: string, firstProblems: string[], desk: BehaviorDesk, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
   // the page shows the first saved design before Claude is told it can look at it
   const first = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
   if (first) await waitForVersion(ctx, first.updatedAt).catch(() => false);
   /** The CSS of the version Claude saved last: a later save only goes over exactly that (never over a change made meanwhile). */
   let lastCss = savedCss;
-  agent.run.pending.push({ id: agent.submitId, text: 'Saved and applied: the page shows it now. Check it if it needs checking, submit_design again to change it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.' });
+  desk.edits = () => first?.edits ?? [];
+  desk.saveNow = async (items) => {
+    const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
+    if (!design) return 'Not saved: the design was deleted meanwhile.';
+    if (design.css !== lastCss) return 'Not saved: the design was changed meanwhile (by the user or elsewhere).';
+    desk.edits = () => design.edits ?? [];
+    const behaved = behaviorEdits(items, await pageTargets(ctx.tabId, selectorsOf(items)), design.edits ?? []);
+    logBehaviors(items, behaved.problems);
+    if (behaved.problems.length) return `Not saved: ${behaved.problems.join('; ')}. ${BEHAVIOR_EXAMPLE}`;
+    if (!editChanges(design.edits ?? [], behaved.edits).length) return 'Nothing to change: it is like that already.';
+    const stamp = await saveVersion(ctx, { css: design.css, ops: design.ops, edits: behaved.edits }, lastCss, new Map(), { inputTokens: 0, outputTokens: 0 });
+    if (stamp === null) return 'Not saved: the chat or the design changed meanwhile.';
+    await waitForVersion(ctx, stamp).catch(() => false);
+    return `Saved: ${behaviourWords(items)}. The page shows it now.`;
+  };
+  agent.run.pending.push({ id: agent.submitId, text: `Saved and applied: the page shows it now.${notSaved(firstProblems)} Check it if it needs checking, submit_design again to change it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.` });
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -1256,16 +1320,17 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     // its rules for element edits change those edits (as in the first answer), they are not dropped
     const routed = takeEditRules(out.css, design.edits);
     const behaved = behaviorEdits(out.behaviors, await pageTargets(ctx.tabId, selectorsOf(out.behaviors)), routed.edits);
+    logBehaviors(out.raw.behaviors, behaved.problems);
     const css = sanitizeCss(routed.css);
     const ops = scope === 'global' ? [] : sanitizeOps(out.ops);
     const edits = editChanges(design.edits ?? [], behaved.edits).length ? behaved.edits : undefined;
-    if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
+    if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: `That is the design as it is now: nothing changed.${notSaved(behaved.problems)}` };
     if (out.reply) reply = withNotes(out.reply);
     const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, lastCss, new Map(), out.usage, reply);
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     lastCss = css;
     await waitForVersion(ctx, stamp).catch(() => false);
-    return { id: call.id, text: 'Saved and applied.' };
+    return { id: call.id, text: `Saved and applied.${notSaved(behaved.problems)}` };
   });
   if (end.text && end.text.length > 3) await setReply(ctx, withNotes(end.text));
 }

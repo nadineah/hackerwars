@@ -600,7 +600,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const ca = await send({ type: 'ww:generate', tabId: 1, prompt: 'moonlit garden', scope: 'site', requestId: 'a5', illustrations: true });
   const antCalls = log().filter((c) => c.u.includes('anthropic.com'));
   const imgCall = log().find((c) => c.u.includes('/images/generations'));
-  ok('Claude gets its tools, with paint_picture when pictures are on', /design engine/.test(antCalls[0].body.system[0].text) && /paint_picture has the image model paint/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'outline,inspect,screenshot,interact,design,paint_picture,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
+  ok('Claude gets its tools, with paint_picture when pictures are on', /design engine/.test(antCalls[0].body.system[0].text) && /paint_picture has the image model paint/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'outline,inspect,screenshot,interact,design,behavior,paint_picture,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
   ok('the picture is painted as Claude described it, with the OpenAI key', !!imgCall && /Soft gouache/.test(imgCall.body.prompt) && /crescent moon/.test(imgCall.body.prompt) && imgCall.body.background === 'transparent', imgCall?.body);
   const step2 = JSON.stringify(antCalls[1]?.body.messages.at(-1) ?? {});
   ok('Claude sees the picture before using it, with the token to use', /"type":"tool_result"/.test(step2) && /Painted \\"moon\\"/.test(step2) && /ww-asset-art:[a-f0-9]{12}/.test(step2) && JSON.stringify(antCalls[1].body.tools) === JSON.stringify(antCalls[0].body.tools), step2.slice(0, 400));
@@ -678,13 +678,50 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   (globalThis as any).__targets = { '#banner': { target: { selectors: ['#banner'], tag: 'div' }, label: 'Banner', origin: 'site', count: 1 } };
   (globalThis as any).__antQueue = [
     ['submit_design', { name: 'Closable', plan: 'p', reply: 'The banner can be closed now.', css: 'a{color:#123}', checklist: [], behaviors: [{ selector: '#banner', behavior: { type: 'dismiss', remember: true } }, { selector: '#nothing', behavior: { type: 'copy', text: 'x' } }] }],
+    ['outline', (body: any) => (((globalThis as any).__bhTold = JSON.stringify(body.messages.at(-1))), { selector: 'body' })],
     ['__end', ''],
   ];
   const bh = await send({ type: 'ww:generate', tabId: 1, prompt: 'let me close the banner', scope: 'site', requestId: 'a6d' });
   const bhDesign = sites().find((d) => d.id === bh.design?.id);
   const bhEdit = bhDesign?.edits?.find((e: any) => e.behavior?.type === 'dismiss');
   ok('the chat gives an element a behaviour: an element edit of its new design, made by the AI, the page was asked where it is', bh.ok && bhEdit?.target.selectors[0] === '#banner' && bhEdit?.by === 'claude' && ((globalThis as any).__sent as any[]).some((m) => m.type === 'ww:targets' && m.selectors.includes('#banner')), bhDesign?.edits);
-  ok('…and what it could not do is said in the reply', /Not done: Copy: nothing on the page matches #nothing/.test(bh.conversation?.messages.at(-1)?.text ?? ''), bh.conversation?.messages.at(-1)?.text);
+  const toldAi = String((globalThis as any).__bhTold ?? '');
+  ok('…what it could not do is told to the AI (to fix it), never shown to the user as a note', /Behaviours NOT saved: Copy: nothing on the page matches #nothing/.test(toldAi) && !/Not done/.test(bh.conversation?.messages.at(-1)?.text ?? ''), toldAi.slice(0, 700));
+  // an answer that only adds a behaviour (no CSS at all) is not an empty design: it is saved
+  (globalThis as any).__targets = { 'ytd-masthead #end': { target: { selectors: ['#end'], tag: 'div' }, label: 'Box', origin: 'site', count: 1 } };
+  (globalThis as any).__antQueue = [
+    ['submit_design', { name: 'Ticking', plan: 'p', reply: 'Added a stopwatch.', css: '', checklist: [], behaviors: [{ selector: 'ytd-masthead #end', add: { kind: 'button', position: 'inside' }, behavior: { type: 'timer', countUp: true } }] }],
+    ['__end', ''],
+  ];
+  const only = await send({ type: 'ww:generate', tabId: 1, prompt: 'a stopwatch by the Create button', scope: 'site', requestId: 'a6e' });
+  ok('a behaviour with no CSS is saved, not refused as an empty design', only.ok && !!sites().find((d) => d.id === only.design?.id)?.edits?.some((e: any) => e.behavior?.type === 'timer' && e.insert?.kind === 'button'), only.error ?? only.design);
+  // the behavior tool: the full list on request; a behaviour checked before the first save and saved with it; one
+  // saved at once while Claude checks its work; a refused one answered with why, and never shown to the user
+  {
+    (globalThis as any).__targets = {
+      'ytd-masthead #end': { target: { selectors: ['#end'], tag: 'div' }, label: 'Box', origin: 'site', count: 1 },
+      '#banner': { target: { selectors: ['#banner'], tag: 'div' }, label: 'Banner', origin: 'site', count: 1 },
+    };
+    const answers: string[] = [];
+    const lastAnswer = (body: any) => answers.push(JSON.stringify(body.messages.at(-1)));
+    (globalThis as any).__antQueue = [
+      ['behavior', { list: true }],
+      ['behavior', (body: any) => (lastAnswer(body), { selector: 'ytd-masthead #end', add: { kind: 'button', position: 'inside' }, behavior: { type: 'timer', countUp: true } })],
+      ['submit_design', (body: any) => (lastAnswer(body), { name: 'Tools', plan: 'p', reply: 'Added a stopwatch.', css: '', checklist: [] })],
+      ['behavior', { selector: '#banner', behavior: { type: 'dismiss', remember: true } }],
+      ['behavior', (body: any) => (lastAnswer(body), { selector: '#nothing', behavior: { type: 'copy', text: 'x' } })],
+      ['outline', (body: any) => (lastAnswer(body), { selector: 'body' })],
+      ['__end', 'Added a stopwatch and made the banner closable.'],
+    ];
+    const tl = await send({ type: 'ww:generate', tabId: 1, prompt: 'a stopwatch, and let me close the banner', scope: 'site', requestId: 'bt1' });
+    const tlDesign = sites().find((d) => d.id === tl.design?.id);
+    const types = (tlDesign?.edits ?? []).map((e: any) => e.behavior?.type).filter(Boolean).sort().join();
+    ok('the behavior tool lists every behaviour and its settings when asked', /Built-in behaviours/.test(answers[0] ?? '') && /timer \(Timer\)/.test(answers[0] ?? '') && /countdown/.test(answers[0] ?? ''), (answers[0] ?? '').slice(0, 300));
+    ok('…checks one before the first save and keeps it for that save', /Checked: timer on a new button inside ytd-masthead #end/.test(answers[1] ?? ''), (answers[1] ?? '').slice(0, 300));
+    ok('…saves one at once while Claude checks its work', /Saved: dismiss on #banner/.test(answers[2] ?? ''), (answers[2] ?? '').slice(0, 300));
+    ok('…answers a refused one with why and how to write it', /Not saved: Copy: nothing on the page matches #nothing/.test(answers[3] ?? '') && /list.*every behaviour/.test(answers[3] ?? ''), (answers[3] ?? '').slice(0, 300));
+    ok('both behaviours are on the design, and the reply is the summary only', tl.ok && types === 'dismiss,timer' && tl.conversation?.messages.at(-1)?.text === 'Added a stopwatch and made the banner closable.', { types, reply: tl.conversation?.messages.at(-1)?.text });
+  }
   delete (globalThis as any).__targets;
   (globalThis as any).__antQueue = undefined;
   // Intensity (three levels, all explained, the chosen one said last) and Allow images are separate
@@ -699,7 +736,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const boldPlain = await sysFor(3, false, 'i3');
   const without = (s: string) => s.replace(/The user chose Intensity: \w+\./, '').replace(/Images (are allowed|are not allowed)[^\n]*/, '');
   ok('Subtle with images allowed: painting is offered and left to Claude', subtleArt.tools.includes('paint_picture') && /whether to paint any, and how many, is your call at every intensity/.test(subtleArt.sys) && /The user chose Intensity: Subtle\./.test(subtleArt.sys), subtleArt.tools);
-  ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,submit_design', boldPlain.tools);
+  ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,behavior,submit_design', boldPlain.tools);
   ok('every level gets the same instructions (all three explained); only the choice and the images line differ', without(subtleArt.sys).replace(/, paint_picture[^.]*?gives you/, '') === without(boldPlain.sys) && /- Subtle: /.test(boldPlain.sys) && /- Themed: /.test(boldPlain.sys) && /- Bold: /.test(boldPlain.sys));
   ok('the common brief and usability floor at every level, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(boldPlain.sys) && /Never make any link, button/.test(boldPlain.sys) && /painted pictures cost the most/.test(subtleArt.sys) && !/Keep CSS under/.test(subtleArt.sys) && !/Keep ops few/.test(subtleArt.sys));
   const odd = await sysFor(9 as any, false, 'i9');

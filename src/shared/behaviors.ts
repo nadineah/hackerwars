@@ -27,6 +27,11 @@ export type Behavior =
 
 export type ClockFormat = 'time' | 'date' | 'both';
 export type BehaviorType = Behavior['type'];
+
+/** The site's own links, buttons and fields: a click inside a behaviour's element on one of these is theirs. */
+/** Fields people type or pick in: a behaviour never goes on one (its click must reach the field). */
+export const FIELDS = 'input,select,textarea,[contenteditable=""],[contenteditable="true"]';
+export const INTERACTIVE = 'a[href],button,input,select,textarea,label,summary,[contenteditable=""],[contenteditable="true"],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[role="menuitem"]';
 export const BEHAVIOR_TYPES: BehaviorType[] = ['link', 'scroll_to', 'copy', 'toggle', 'dismiss', 'countdown', 'timer', 'clock', 'greeting', 'progress', 'rotator', 'scroll_progress', 'counter', 'checklist', 'note'];
 
 /** Ones that show something of their own (their content is theirs): only on an element Claude added. */

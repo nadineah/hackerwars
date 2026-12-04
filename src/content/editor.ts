@@ -2203,10 +2203,20 @@ function moveInfo(s: Sel, edit: VisualEdit | undefined, many: number): Selection
 }
 
 /** The stored picture an element shows: an image element's own, else the first in its background. */
+/** The first picture address in a CSS image value, whole (the quotes and brackets inside an SVG never cut it short). */
+function firstUrl(v: string): string {
+  const m = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/.exec(v);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/\\(.)/g, '$1');
+}
+
 function artShown(el: Element, cs: CSSStyleDeclaration, tag: string, pseudo: boolean): { art?: SelectionInfo['art'] } {
-  const src = !pseudo && tag === 'img' ? (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src : /url\(\s*["']?(data:image\/[^"')]+)/.exec(cs.backgroundImage)?.[1] ?? '';
-  const token = src.startsWith('data:') ? artTokenOf(src) : undefined;
-  return token ? { art: { token, svg: src.startsWith('data:image/svg+xml') } } : {};
+  const src = !pseudo && tag === 'img' ? (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src : firstUrl(cs.backgroundImage);
+  if (!src.startsWith('data:image/')) return {};
+  const svg = src.startsWith('data:image/svg+xml');
+  const token = artTokenOf(src);
+  if (token) return { art: { token, svg } };
+  // a drawing written into the design's CSS itself (not a stored picture): editable too, by its address
+  return svg && src.length <= 300_000 ? { art: { svg: true, data: src } } : {};
 }
 
 function infoFor(s: Sel): SelectionInfo {

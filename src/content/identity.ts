@@ -1,4 +1,5 @@
 import { EDIT_ATTR, MAX_TARGET_SELECTOR, type EditTarget, type Origin } from '../shared/edits';
+import { FIELDS } from '../shared/behaviors';
 
 /**
  * Finding an element again after a reload, and describing elements for people.
@@ -195,8 +196,8 @@ function fits(el: Element, t: EditTarget, strong: boolean): boolean {
  * What each selector finds, as Edit Mode would keep it: the first match's target, its name, and how many there are
  * (null: none that can be edited, or not a selector). For the chat's behaviours.
  */
-export function targetsFor(selectors: string[]): Record<string, { target: EditTarget; label: string; origin: Origin; count: number } | null> {
-  const out: Record<string, { target: EditTarget; label: string; origin: Origin; count: number } | null> = {};
+export function targetsFor(selectors: string[]): Record<string, { target: EditTarget; label: string; origin: Origin; count: number; field?: true } | null> {
+  const out: Record<string, { target: EditTarget; label: string; origin: Origin; count: number; field?: true } | null> = {};
   for (const sel of selectors.slice(0, 40)) {
     let els: Element[] = [];
     try {
@@ -204,7 +205,10 @@ export function targetsFor(selectors: string[]): Record<string, { target: EditTa
     } catch {
       /* not a selector */
     }
-    out[sel] = els.length ? { target: buildTarget(els[0]), label: labelOf(els[0]).label, origin: originOf(els[0]), count: els.length } : null;
+    // sites keep hidden copies of a part (another tab's, a template): the ones showing are the ones meant
+    const shown = els.filter((e) => e.getClientRects().length > 0);
+    if (shown.length) els = shown;
+    out[sel] = els.length ? { target: buildTarget(els[0]), label: labelOf(els[0]).label, origin: originOf(els[0]), count: els.length, ...(els[0].closest(FIELDS) ? { field: true as const } : {}) } : null;
   }
   return out;
 }

@@ -5,7 +5,7 @@ import { layerEdit } from '../shared/revisions';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
-import { CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL } from './agentTools';
+import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL } from './agentTools';
 import { COST, GOAL, SUMMARY, USABILITY } from './commonRules';
 import { readChatBehaviors, type ChatBehavior } from '../shared/chatBehaviors';
 
@@ -318,14 +318,14 @@ const BASE_TOOL = {
       },
       behaviors: {
         type: 'array',
-        description: 'Only when the user asks for something to happen or show live (a link, show and hide, copy, a clock, a countdown, …): built-in behaviours, never scripts. Each goes on ONE element (its selector), or on a new element added there ("add"; live ones always need one). They are saved as element edits, like Edit Mode\'s.',
+        description: 'Only when the user asks for something to happen or show live (a link, show and hide, copy, a clock, a countdown, …): built-in behaviours, never scripts. Each goes on ONE element (its selector), or on a new element added there ("add"; live ones always need one). On the site’s own links and buttons it takes over what their click does; not on fields people type in (add an element beside them). They are saved as element edits, like Edit Mode\'s.',
         items: {
           type: 'object',
           properties: {
             selector: { type: 'string', description: 'The element: a selector that finds it on the page, or an element edit\'s own ([data-ww-e~="e…"]).' },
             add: {
               type: 'object',
-              description: 'A new element there that does it.',
+              description: 'A new element there that does it (what it does goes in "behavior", next to "add").',
               properties: {
                 kind: { type: 'string', enum: ['text', 'heading', 'button', 'box'] },
                 position: { type: 'string', enum: ['before', 'after', 'inside'] },
@@ -652,7 +652,7 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
 
 /** How the chat works with tools, and what costs money (added to the design instructions). */
 function chatAgentNote(pictures: boolean): string {
-  return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view", what the user sees, or one part close up), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}. Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs. ${SUMMARY}
+  return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view", what the user sees, or one part close up), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}, behavior makes things on the page do something (a clock, a show/hide button, a link, …; it lists them all when asked). Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs. ${SUMMARY}
 Changes made by hand in Edit Mode are the element edits at the end of the current design: build on them. They win over your CSS, so to change one write a rule for its exact selector; never add again what they added or moved.
 ${GOAL}
 ${COST}
@@ -672,7 +672,10 @@ function agentSystem(input: GenerateInput): string {
 
 /** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */
 function chatTools(pictures: boolean): ToolDef[] {
-  return [...CHAT_LOOKUPS, ...(pictures ? [PAINT_TOOL] : []), toolFor(false) as unknown as ToolDef];
+  // behaviours have their own tool here (checked and answered at once), so the design tool goes without its field
+  const design = toolFor(false) as unknown as ToolDef & { input_schema: { properties: Record<string, unknown> } };
+  const { behaviors: _inTool, ...properties } = design.input_schema.properties;
+  return [...CHAT_LOOKUPS, BEHAVIOR_TOOL, ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
 }
 
 /**

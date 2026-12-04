@@ -43,5 +43,24 @@ ok('four quarter turns are none', !/rotate/.test(applySvgEdits(panda, { ...NO_ED
 const data = svgDataUrl('<svg xmlns="http://www.w3.org/2000/svg"><text>ü</text></svg>');
 ok('the drawing comes back out of its stored data address, also with non-English letters', svgFromDataUrl(data)?.includes('<text>ü</text>') === true && svgFromDataUrl('data:image/webp;base64,AAAA') === null);
 
+// an SVG drawn into a design's CSS (not stored): written out, percent-encoded or plain, with its own quotes
+const inline = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4' fill='#e8a'/></svg>";
+ok('an SVG written into CSS is read too: percent-encoded, plain, and with a charset', [
+  'data:image/svg+xml,' + encodeURIComponent(inline),
+  'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(inline),
+  'data:image/svg+xml,' + inline.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23'),
+].every((d) => svgFromDataUrl(d) === inline) && colorsOf(svgFromDataUrl('data:image/svg+xml,' + encodeURIComponent(inline))!).includes('#e8a'));
+
+// a colour becomes a gradient (the picture's own paint) or transparent; parts sized and stacked
+const graded = applySvgEdits(panda, { ...NO_EDITS, colors: { '#ffffff': 'linear-gradient(90deg, #ff0000, transparent)' } });
+ok('a colour made a gradient: the picture gets it as its own paint, and the fill uses it', /<linearGradient id="ww-paint-1" x1="0" y1="0.5" x2="1" y2="0.5">/.test(graded) && /<stop offset="0%" stop-color="#ff0000"\/>/.test(graded) && /<stop offset="100%" stop-color="transparent"\/>/.test(graded) && /id="face"[^>]*fill="url\(#ww-paint-1\)"/.test(graded), graded);
+ok('a colour made transparent', /id="face"[^>]*fill="transparent"/.test(applySvgEdits(panda, { ...NO_EDITS, colors: { '#ffffff': 'transparent' } })));
+const sized = applySvgEdits(panda, { ...NO_EDITS, sizes: { 0: 1.5 } });
+ok('a part made bigger about its own middle', /<g style="transform-box:fill-box;transform-origin:center;transform:scale\(1.5\)"><circle id="face"/.test(sized), sized);
+const reordered = applySvgEdits(panda, { ...NO_EDITS, order: [1, 2, 0] });
+const at = (re: RegExp) => reordered.search(re);
+ok('parts stacked in a new order: the face now in front (last)', at(/class="ear"/) < at(/<rect/) && at(/<rect/) < at(/id="face"/), reordered);
+ok('an order that leaves parts out keeps them, behind', (() => { const r = applySvgEdits(panda, { ...NO_EDITS, order: [0] }); return r.search(/id="face"/) > r.search(/<rect/); })());
+
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

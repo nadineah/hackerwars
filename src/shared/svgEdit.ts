@@ -1,16 +1,26 @@
 /**
- * Basic editing of a drawn SVG picture (one Whimsy Web drew): its colours, how thick its lines are, which of its parts
- * show, and turning it. Every edit is worked out from the original drawing, so the same settings always give the same
- * picture. Needs a DOM (DOMParser): it runs in the side panel (and the tests).
+ * Basic editing of a drawn SVG picture (one Whimsy Web drew): its colours (a colour, a gradient or transparent), how
+ * thick its lines are, which of its parts show, how big each part is and which is in front, and turning it. Every
+ * edit is worked out from the original drawing, so the same settings always give the same picture. Needs a DOM
+ * (DOMParser): it runs in the side panel (and the tests).
  */
+import { parseGradient, positionsOf, type Gradient } from './gradient';
 
 export interface SvgEdits {
-  /** A colour as written in the drawing (lowercase) → the one to use instead. */
+  /** A colour as written in the drawing (lowercase) → what to use instead: a colour, "transparent", or a CSS gradient. */
   colors: Record<string, string>;
   /** Line width as a multiple of the drawing's own (1: as drawn). */
   stroke: number;
-  /** Top-level parts (by position) not shown. */
+  /** Top-level parts (by their place in the drawing) not shown. */
   hidden: number[];
+  /** Top-level parts' sizes (by their place in the drawing), as a multiple of their own, about their middle. */
+  sizes?: Record<number, number>;
+  /** The parts back to front (by their place in the drawing); absent: as drawn. The last is in front. */
+  order?: number[];
+  /** Top-level parts moved (by their place in the drawing), in the drawing's own units. */
+  moves?: Record<number, { x: number; y: number }>;
+  /** One part's own colours (by its place in the drawing): like colors, inside that part only (they win there). */
+  partColors?: Record<number, Record<string, string>>;
   flipH: boolean;
   flipV: boolean;
   /** Quarter turns clockwise, 0-3. */
@@ -30,17 +40,23 @@ const NOT_A_PART = new Set(['defs', 'style', 'title', 'desc', 'metadata']);
 const parse = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml');
 const serialize = (doc: Document) => new XMLSerializer().serializeToString(doc.documentElement);
 const norm = (c: string) => c.trim().toLowerCase();
+const partsIn = (root: Element) => [...root.children].filter((el) => !NOT_A_PART.has(el.localName));
 
-/** Every element's paint: its attributes, its style attribute, and the picture's style sheets. */
-function eachPaint(doc: Document, visit: (value: string, set: (v: string) => void) => void): void {
-  for (const el of [doc.documentElement, ...doc.documentElement.querySelectorAll('*')]) {
+/** Every element's paint: its attributes, its style attribute, and the picture's style sheets (with which property). */
+function eachPaint(doc: Document, visit: (value: string, set: (v: string) => void, prop: string) => void, within: Element = doc.documentElement): void {
+  for (const el of [within, ...within.querySelectorAll('*')]) {
     for (const a of PAINT_ATTRS) {
       const v = el.getAttribute(a);
-      if (v) visit(v, (nv) => el.setAttribute(a, nv));
+      if (v) visit(v, (nv) => el.setAttribute(a, nv), a);
     }
+    const inCss = (text: string) => text.replace(PAINT_IN_CSS, (m, pre, prop, v) => {
+      let out = m;
+      visit(v, (nv) => (out = `${pre}${prop}:${nv}`), String(prop).toLowerCase());
+      return out;
+    });
     const style = el.getAttribute('style');
-    if (style) el.setAttribute('style', style.replace(PAINT_IN_CSS, (m, pre, prop, v) => { let out = m; visit(v, (nv) => (out = `${pre}${prop}:${nv}`)); return out; }));
-    if (el.localName === 'style' && el.textContent) el.textContent = el.textContent.replace(PAINT_IN_CSS, (m, pre, prop, v) => { let out = m; visit(v, (nv) => (out = `${pre}${prop}:${nv}`)); return out; });
+    if (style) el.setAttribute('style', inCss(style));
+    if (el.localName === 'style' && el.textContent) el.textContent = inCss(el.textContent);
   }
 }
 
@@ -55,6 +71,19 @@ export function colorsOf(svg: string): string[] {
   return [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c);
 }
 
+/** The colours one part uses (by its place in the drawing), most used first. */
+export function partColorsOf(svg: string, part: number): string[] {
+  const doc = parse(svg);
+  const el = partsIn(doc.documentElement)[part];
+  if (!el) return [];
+  const count = new Map<string, number>();
+  eachPaint(doc, (v) => {
+    const c = norm(v);
+    if (!NOT_A_COLOR.test(c)) count.set(c, (count.get(c) ?? 0) + 1);
+  }, el);
+  return [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
+
 /** Whether it draws lines (so their width can change). */
 export function hasLines(svg: string): boolean {
   return /stroke\s*(=\s*["']|:\s*)(?!none\b)[^"';}\s]/i.test(svg);
@@ -62,19 +91,69 @@ export function hasLines(svg: string): boolean {
 
 /** Its top-level parts, named as the drawing names them (id, class) or by what they are. */
 export function partsOf(svg: string): string[] {
-  const root = parse(svg).documentElement;
-  return [...root.children].filter((el) => !NOT_A_PART.has(el.localName)).map((el, i) => el.getAttribute('id') || el.getAttribute('class')?.split(/\s+/)[0] || `${el.localName} ${i + 1}`);
+  return partsIn(parse(svg).documentElement).map((el, i) => el.getAttribute('id') || el.getAttribute('class')?.split(/\s+/)[0] || `${el.localName} ${i + 1}`);
 }
 
-/** The drawing with the edits made. */
-export function applySvgEdits(svg: string, e: SvgEdits): string {
+/** A gradient as the picture's own paint (in its defs), for its fills and lines. */
+function paintServer(doc: Document, g: Gradient, id: string): void {
+  const root = doc.documentElement;
+  let defs = [...root.children].find((el) => el.localName === 'defs');
+  if (!defs) {
+    defs = doc.createElementNS(SVG_NS, 'defs');
+    root.insertBefore(defs, root.firstChild);
+  }
+  const el = doc.createElementNS(SVG_NS, g.kind === 'radial' ? 'radialGradient' : 'linearGradient');
+  el.setAttribute('id', id);
+  if (g.kind !== 'radial') {
+    // CSS angles: 0deg goes up, 90deg to the right; across the shape's own box
+    const a = (g.angle * Math.PI) / 180;
+    const dx = Math.sin(a) / 2;
+    const dy = -Math.cos(a) / 2;
+    for (const [k, v] of [['x1', 0.5 - dx], ['y1', 0.5 - dy], ['x2', 0.5 + dx], ['y2', 0.5 + dy]] as const) el.setAttribute(k, String(round(v)));
+  }
+  const at = positionsOf(g);
+  g.stops.forEach((c, i) => {
+    const stop = doc.createElementNS(SVG_NS, 'stop');
+    stop.setAttribute('offset', `${round(at[i])}%`);
+    stop.setAttribute('stop-color', c);
+    el.append(stop);
+  });
+  defs.append(el);
+}
+
+/** Colours swapped in the drawing or inside one part: a gradient becomes the picture's own paint (where a gradient cannot go, a stop's colour, its first colour does). */
+function recolour(doc: Document, colors: Record<string, string>, within: Element, ids: { n: number }): void {
+  const swap = new Map(Object.entries(colors).map(([k, v]) => [norm(k), v]));
+  if (!swap.size) return;
+  const servers = new Map<string, { url: string; first: string }>();
+  for (const [k, v] of swap) {
+    const g = parseGradient(v);
+    if (!g) continue;
+    const id = `ww-paint-${++ids.n}`;
+    paintServer(doc, g, id);
+    servers.set(k, { url: `url(#${id})`, first: g.stops[0] });
+  }
+  eachPaint(doc, (v, set, prop) => {
+    const k = norm(v);
+    const to = swap.get(k);
+    if (!to) return;
+    const server = servers.get(k);
+    set(server ? (prop === 'fill' || prop === 'stroke' ? server.url : server.first) : to);
+  }, within);
+}
+
+/** A marker on each part's outermost element (by its place in the drawing), for the dialog to know which was clicked. */
+export const PART_MARK = 'data-ww-part';
+
+/** The drawing with the edits made; mark: each part carries PART_MARK (for the editing dialog, never stored). */
+export function applySvgEdits(svg: string, e: SvgEdits, mark = false): string {
   const doc = parse(svg);
   const root = doc.documentElement;
-  const swap = new Map(Object.entries(e.colors).map(([k, v]) => [norm(k), v]));
-  if (swap.size) eachPaint(doc, (v, set) => {
-    const to = swap.get(norm(v));
-    if (to) set(to);
-  });
+  const ids = { n: 0 };
+  // each part's own colours first (they win inside it), then the whole drawing's
+  const original = partsIn(root);
+  for (const [i, colors] of Object.entries(e.partColors ?? {})) if (original[Number(i)]) recolour(doc, colors, original[Number(i)], ids);
+  recolour(doc, e.colors, root, ids);
   if (e.stroke !== 1) {
     let any = false;
     for (const el of [root, ...root.querySelectorAll('*')]) {
@@ -92,8 +171,38 @@ export function applySvgEdits(svg: string, e: SvgEdits): string {
     // lines drawn at the default width (1)
     if (!any) root.setAttribute('stroke-width', String(round(e.stroke)));
   }
-  const parts = [...root.children].filter((el) => !NOT_A_PART.has(el.localName));
+
+  // the parts: hidden, sized about their own middle, and stacked back to front
+  const parts = partsIn(root);
   for (const i of e.hidden) parts[i]?.setAttribute('display', 'none');
+  const placed = parts.map((el, i) => {
+    let outer: Element = el;
+    const k = e.sizes?.[i];
+    if (k && k !== 1 && k > 0) {
+      const g = doc.createElementNS(SVG_NS, 'g');
+      g.setAttribute('style', `transform-box:fill-box;transform-origin:center;transform:scale(${round(k)})`);
+      root.replaceChild(g, outer);
+      g.append(outer);
+      outer = g;
+    }
+    const m = e.moves?.[i];
+    if (m && (m.x || m.y)) {
+      const g = doc.createElementNS(SVG_NS, 'g');
+      g.setAttribute('transform', `translate(${round(m.x)} ${round(m.y)})`);
+      root.replaceChild(g, outer);
+      g.append(outer);
+      outer = g;
+    }
+    if (mark) outer.setAttribute(PART_MARK, String(i));
+    return outer;
+  });
+  if (e.order && e.order.length) {
+    const seen = new Set<number>();
+    const listed = e.order.filter((i) => placed[i] && !seen.has(i) && seen.add(i));
+    // parts the order leaves out stay behind, as they were
+    const order = [...placed.map((_, i) => i).filter((i) => !seen.has(i)), ...listed];
+    for (const i of order) root.append(placed[i]);
+  }
 
   if (e.flipH || e.flipV || e.turns % 4) {
     let [x, y, w, h] = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
@@ -129,10 +238,11 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The SVG text inside a stored picture's data address (null: not an SVG). */
 export function svgFromDataUrl(data: string): string | null {
-  const m = /^data:image\/svg\+xml;base64,(.+)$/.exec(data);
+  // base64 (a stored picture), or written out (an SVG in a design's CSS: "data:image/svg+xml,%3Csvg…" or "…,<svg…")
+  const m = /^data:image\/svg\+xml(?:;charset=[^;,]+)?(;base64)?,([\s\S]+)$/i.exec(data.trim());
   if (!m) return null;
   try {
-    return new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)));
+    return m[1] ? new TextDecoder().decode(Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))) : decodeURIComponent(m[2]);
   } catch {
     return null;
   }

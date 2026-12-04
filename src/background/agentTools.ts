@@ -93,6 +93,36 @@ export const CHAT_BEHAVIOR_PROP = {
   },
 };
 
+/**
+ * The chat's behaviours: one call per behaviour, checked and saved at once, answered with what was saved or exactly
+ * why not (so the AI fixes it and calls again). {"list": true} gives every behaviour's settings and the ones on the page.
+ */
+export const BEHAVIOR_TOOL: ToolDef = {
+  name: 'behavior',
+  description: `Make something on the page DO something with Whimsy Web's built-in behaviours (no scripts run otherwise): ${BEHAVIOR_TYPES.join(', ')}. One call per behaviour: it is checked and saved at once (before your first submit_design, it is saved with that design) and you are told what was saved or exactly why not, so you can fix it and call again. {"list": true} gives every behaviour's settings and the ones already on the page. Live ones (a clock, a timer, a countdown, …) go on an element you add with "add". On the site's own links and buttons it takes over what their click does; not on fields people type in (add an element beside them). {"selector": …, "remove": true} takes one off.`,
+  input_schema: {
+    type: 'object',
+    properties: {
+      doing: DOING,
+      list: { type: 'boolean', description: 'true: answer with every behaviour, its settings, and the ones on the page now (nothing else needed).' },
+      selector: { type: 'string', description: 'The element: a selector that finds exactly it on the page, or an element edit\'s own ([data-ww-e~="e…"]) to change or remove its behaviour.' },
+      add: {
+        type: 'object',
+        description: 'A new element there that does it.',
+        properties: {
+          kind: { type: 'string', enum: ['text', 'heading', 'button', 'box'] },
+          position: { type: 'string', enum: ['before', 'after', 'inside'] },
+          text: { type: 'string', description: 'Its words (a live one writes its own).' },
+          css: { type: 'object', additionalProperties: { type: 'string' }, description: 'Its own styles, property: value.' },
+        },
+        required: ['kind'],
+      },
+      behavior: CHAT_BEHAVIOR_PROP,
+      remove: { type: 'boolean', description: 'Take this element\'s behaviour off.' },
+    },
+  },
+};
+
 /** The chat's lookups: the same, worded for a page with nothing selected (no &; a screenshot is the view unless a part is named). */
 const CHAT_SELECTOR = { type: 'string', description: 'Any selector on the page (".header .logo").' };
 const CHAT_REF = { type: 'string', description: 'A ref from the page outline (r3).' };

@@ -1095,8 +1095,21 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 /* the colour picker by a gradient's circle (shared/colourPop.ts), in the panel's colours */
 .gt { --cp-bg: var(--card); --cp-ink: var(--ink); --cp-edge: var(--plum); --cp-line: var(--line); --cp-field: var(--surface); --cp-hover: var(--accent-soft); }
 /* SVG image: its colours as small swatches, its parts folded away */
+/* Edit SVG image: a dialog over the panel, the drawing large, its options below */
+.ed-svg-dialog { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--cream); color: var(--ink); }
+.ed-svg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+.ed-svg-head h2 { margin: 0; font-size: 16px; }
+.ed-svg-body { flex: 1; overflow-y: auto; padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+.ed-svg-stage { height: min(52vh, 380px); border-radius: 14px; border: 1px solid var(--line); display: grid; place-items: center; padding: 12px; box-sizing: border-box; cursor: pointer; touch-action: none; user-select: none; }
+.ed-svg-stage-art { width: 100%; height: 100%; overflow: visible; }
+.ed-svg-stage-art [data-ww-part] { cursor: move; }
+.ed-svg-picked { fill: none; stroke: #7a5ea8; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .ed-svg-colors { display: flex; flex-wrap: wrap; gap: 6px; }
-.ed-svg-colors input[type='color'] { width: 28px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
-.ed-svg-parts { margin: 4px 0 6px; font-size: 13.5px; }
-.ed-svg-parts summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
-.ed-svg-parts .art-check { display: flex; margin: 2px 0; }
+.ed-svg-sw { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; }
+.ed-svg-sw.on { outline: 2px solid var(--plum); outline-offset: 2px; }
+.ed-svg-paint { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
+.ed-svg-paint input[type='color'] { width: 100%; height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.ed-svg-part { display: block; width: 100%; text-align: left; padding: 7px 10px; margin: 2px 0; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 13.5px; cursor: pointer; }
+.ed-svg-part:hover { background: var(--accent-soft); }
+.ed-svg-part.on { border-color: var(--plum); background: var(--accent-soft); }
+.ed-svg-problem { margin: 8px 16px 0; color: #b3261e; }

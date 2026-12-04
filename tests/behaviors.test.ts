@@ -43,17 +43,19 @@ ok('countdown: leading empty parts left out', countdownText(65_000, 'Done') === 
 ok('countdown: the words for when it is over', countdownText(-5, 'Done') === 'Done');
 
 // ---- on the page
-document.body.innerHTML = '<p id="a">Portfolio</p><a id="l" href="/x">site link</a><section id="s">Sidebar</section><p id="t">Toggle</p>';
+document.body.innerHTML = '<p id="a">Portfolio</p><a id="l" href="/x">site link</a><input id="f"><section id="s">Sidebar</section><p id="t">Toggle</p>';
 const $ = (id: string) => document.getElementById(id)!;
 const edit = (id: string, behavior: unknown): VisualEdit => ({ id, target: target('#x'), label: id, origin: 'site', css: {}, behavior: behavior as any, updatedAt: 1 });
 const link = edit('eb000010', { type: 'link', url: 'https://me.dev', newTab: true });
 const onSiteLink = edit('eb000011', { type: 'copy', text: 'x', done: 'ok' });
+const onField = edit('eb000013', { type: 'copy', text: 'x', done: 'ok' });
 const tog = edit('eb000012', { type: 'toggle', target: { selectors: ['#s'], tag: 'section' }, startHidden: true, show: 'Show', hide: 'Hide' });
-applyBehaviors([link, onSiteLink, tog], new Map([[link.id, [$('a')]], [onSiteLink.id, [$('l')]], [tog.id, [$('t')]]]));
+applyBehaviors([link, onSiteLink, onField, tog], new Map([[link.id, [$('a')]], [onSiteLink.id, [$('l')]], [onField.id, [$('f')]], [tog.id, [$('t')]]]));
 ok('a link shows where it goes and opens it safely', $('a').title === 'https://me.dev' && $('a').getAttribute('role') === 'link');
 $('a').click();
 ok('…in a new tab, without opener', JSON.stringify(opened[0]) === JSON.stringify(['https://me.dev/', '_blank', 'noopener,noreferrer']) || JSON.stringify(opened[0]) === JSON.stringify(['https://me.dev', '_blank', 'noopener,noreferrer']), opened);
-ok('never on the site’s own link', !$('l').hasAttribute('data-ww-do'));
+ok('on the site’s own link it takes over the click: the link does not open', $('l').getAttribute('data-ww-do') === 'copy' && !$('l').dispatchEvent(new (window as any).MouseEvent('click', { bubbles: true, cancelable: true })));
+ok('never on a field (its click must reach it)', !$('f').hasAttribute('data-ww-do'));
 ok('show/hide starts hidden as set', $('s').hasAttribute('data-ww-hidden') && $('t').getAttribute('aria-expanded') === 'false');
 $('t').click();
 ok('…and a click shows it', !$('s').hasAttribute('data-ww-hidden') && $('t').getAttribute('aria-expanded') === 'true');

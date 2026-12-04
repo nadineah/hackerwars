@@ -21,10 +21,10 @@ const OFF = 28;
 
 const STYLE = `
 .gt { display: flex; flex-direction: column; gap: 5px; position: relative; }
-.gt .gt-track { position: relative; height: 16px; margin: 9px 9px 4px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); cursor: copy; touch-action: none; }
+.gt .gt-track { position: relative; height: 16px; background-size: auto, 10px 10px; margin: 9px 9px 4px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); cursor: copy; touch-action: none; }
 .gt .gt-track.full { cursor: default; }
-.gt .gt-track button.gt-stop { all: unset; position: absolute; top: 50%; width: 20px; height: 20px; min-width: 0; padding: 0; margin: -10px 0 0 -10px; box-sizing: border-box; border-radius: 50%; border: 3px solid #fff; background: var(--c); box-shadow: 0 0 0 1px rgba(43,38,49,.35), 0 2px 5px rgba(43,38,49,.3); cursor: grab; touch-action: none; transition: transform .12s ease, opacity .12s ease; }
-.gt .gt-track button.gt-stop:hover { background: var(--c); transform: scale(1.12); }
+.gt .gt-track button.gt-stop { all: unset; position: absolute; top: 50%; width: 20px; height: 20px; min-width: 0; padding: 0; margin: -10px 0 0 -10px; box-sizing: border-box; border-radius: 50%; border: 3px solid #fff; background: linear-gradient(var(--c), var(--c)), repeating-conic-gradient(#d9d4de 0 25%, #fff 0 50%) 50% / 8px 8px; box-shadow: 0 0 0 1px rgba(43,38,49,.35), 0 2px 5px rgba(43,38,49,.3); cursor: grab; touch-action: none; transition: transform .12s ease, opacity .12s ease; }
+.gt .gt-track button.gt-stop:hover { background: linear-gradient(var(--c), var(--c)), repeating-conic-gradient(#d9d4de 0 25%, #fff 0 50%) 50% / 8px 8px; transform: scale(1.12); }
 .gt .gt-track button.gt-stop:focus-visible { outline: 2px solid #7a5ea8; outline-offset: 2px; }
 .gt .gt-track button.gt-stop.drag { cursor: grabbing; transform: scale(1.18); z-index: 1; }
 .gt .gt-track button.gt-stop.off { opacity: .35; transform: scale(.8); }
@@ -37,6 +37,9 @@ const hexOf = (c: string): string => {
   const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(c);
   return m ? '#' + [m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('') : '#ffffff';
 };
+
+/** The bar's picture: the gradient across it, over a checked ground (a transparent colour shows as see-through). */
+const bar = (g: Gradient) => `${gradientCss({ ...g, kind: 'linear', angle: 90 })}, repeating-conic-gradient(#d9d4de 0 25%, #fff 0 50%)`;
 
 export interface GradientTrack {
   el: HTMLElement;
@@ -103,6 +106,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
       ignore: track,
       host: el,
       label: `${label} colour ${i + 1}`,
+      transparent: true,
       onInput: (c) => {
         const n = withColour(i, c);
         paint(n); // the bar shows it as it is picked, as the page does
@@ -128,14 +132,14 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
   // ---- drawing
   /** The bar and its circles in another gradient's colours, without rebuilding them (a colour being picked). */
   const paint = (n: Gradient) => {
-    track.style.backgroundImage = gradientCss({ ...n, kind: 'linear', angle: 90 });
+    track.style.backgroundImage = bar(n);
     [...track.children].forEach((b, i) => n.stops[i] && (b as HTMLElement).style.setProperty('--c', n.stops[i]));
   };
   const render = () => {
     // the focused circle keeps the focus (keys move it step by step)
     const active = (el.getRootNode() as Partial<DocumentOrShadowRoot>).activeElement;
     const focused = active ? [...track.children].indexOf(active) : -1;
-    track.style.backgroundImage = gradientCss({ ...g, kind: 'linear', angle: 90 });
+    track.style.backgroundImage = bar(g);
     track.classList.toggle('full', g.stops.length >= MAX_STOPS);
     track.textContent = '';
     const at = positionsOf(g);
@@ -185,7 +189,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
       b.classList.toggle('off', off);
       now = moveStop(base, i, pctAt(ev.clientX));
       b.style.left = `${positionsOf(now)[i]}%`;
-      track.style.backgroundImage = gradientCss({ ...(off ? removeStop(now, i)! : now), kind: 'linear', angle: 90 });
+      track.style.backgroundImage = bar(off ? removeStop(now, i)! : now);
       preview(off ? removeStop(now, i)! : now);
     };
     const up = (ev: PointerEvent) => {

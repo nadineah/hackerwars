@@ -13,7 +13,7 @@ import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost } from '../shared/storage';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
-import { applySvgEdits, colorsOf, hasLines, NO_EDITS, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
+import { applySvgEdits, colorsOf, hasLines, NO_EDITS, PART_MARK, partColorsOf, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
 import { artKey, isArtRecord } from '../shared/art';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, MutateMessage, PaintResponse } from '../shared/types';
 import type { SnipResult } from '../shared/snip';
@@ -1589,7 +1589,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   const placeImage = (token: string, label: string) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, label);
   const replaceImage = info.caps.image ? (
     <ReplaceImage host={host} title={info.art?.svg ? 'SVG image' : 'Image'} onToken={(token) => placeImage(token, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError}>
-      {info.art?.svg && <SvgImageEdit host={host} token={info.art.token} place={(token) => placeImage(token, 'Edit SVG image')} setError={setError} />}
+      {info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => placeImage(token, 'Edit SVG image')} setError={setError} />}
     </ReplaceImage>
   ) : info.tag === 'svg' && !info.pseudo && !info.parts.icon ? (
     // an SVG graphic (a logo drawn as SVG; icons have their own group): the picture is shown on it, its shapes hidden
@@ -2119,7 +2119,7 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
   const keep = keepable(part);
   const grad = parseGradient(hov['background-image']);
   // a gradient overlay keeps the strength in each colour, like the solid one
-  const tint = (g: Gradient, a: number): Gradient => ({ ...g, stops: g.stops.map((c) => rgba(toHex(c), a)) });
+  const tint = (g: Gradient, a: number): Gradient => ({ ...g, stops: g.stops.map((c) => (c === 'transparent' ? c : rgba(toHex(c), a))) });
   const into = hoverOnly ? 'hover' : undefined;
   // the element around it (its own background is the hover look): its opacity is left alone, it would fade the button
   const op: Patch = part.around ? {} : { opacity: '1' };
@@ -2145,7 +2145,7 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
           <GradientToggle on={!!grad} label="Overlay" disabled={!keep} onToggle={() => changePart(part, gradSets(grad ? null : startGradient(hex === '#000000' ? '' : hex)), grad ? 'Overlay: solid' : 'Overlay gradient')} />
         </span>
       </Row>
-      {grad && <GradientEditor g={{ ...grad, stops: grad.stops.map((c) => toHex(c)) }} label="Overlay" onPreview={(n) => previewPart(part, gradSets(n))} onChange={(n, what) => changePart(part, gradSets(n), `Overlay gradient ${what}`)} />}
+      {grad && <GradientEditor g={{ ...grad, stops: grad.stops.map((c) => (/^transparent$|^rgba\([^)]*,\s*0\)$/.test(c) ? 'transparent' : toHex(c))) }} label="Overlay" onPreview={(n) => previewPart(part, gradSets(n))} onChange={(n, what) => changePart(part, gradSets(n), `Overlay gradient ${what}`)} />}
       <Row label="Opacity">
         <span className="ed-inline ed-slider">
           <input type="range" min={0} max={100} value={Math.round(alpha * 100)} aria-label="Overlay opacity" disabled={!keep} onChange={(e) => { const a = Number(e.target.value) / 100; setAlpha(a); previewPart(part, sets(hex, a)); }} onPointerUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} onKeyUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} />
@@ -3430,7 +3430,7 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
         </button>
       </span>
       {field}
-      {info.art?.svg && <SvgImageEdit host={host} token={info.art.token} place={(token) => place(token, 'Edit SVG image')} setError={setError} />}
+      {info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => place(token, 'Edit SVG image')} setError={setError} />}
       {details}
     </Group>
   );
@@ -3494,91 +3494,283 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
+/** How a colour of the drawing is used now: a colour, a gradient, or none (see-through). */
+const paintKind = (v: string): 'Colour' | 'Gradient' | 'None' => (v === 'transparent' ? 'None' : parseGradient(v) ? 'Gradient' : 'Colour');
+const CHECKED = 'repeating-conic-gradient(#d9d4de 0 25%, #fff 0 50%) 50% / 10px 10px';
+
+/** Edit SVG image: opens the editor for a drawing (a stored picture by its token, or one drawn into the design's CSS). */
+function SvgEditButton({ host, source, place, setError }: { host: string; source: { token?: string; data?: string }; place: (token: string) => void; setError: (s: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <span className="ed-inline">
+        <button className="ghost small-btn" onClick={() => setOpen(true)}>
+          Edit SVG image…
+        </button>
+      </span>
+      {open && (
+        <SvgDialog
+          host={host}
+          source={source}
+          setError={setError}
+          onClose={() => setOpen(false)}
+          onSave={(token) => {
+            place(token);
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** One colour of the drawing (or of a part): its swatch, and when picked, a colour, a gradient or none. */
+function PaintSwatches({ colours, now, set }: { colours: string[]; now: (c: string) => string; set: (c: string, v: string) => void }) {
+  const [active, setActive] = useState<string | null>(null);
+  const c = active && colours.includes(active) ? active : null;
+  const kind = c ? paintKind(now(c)) : 'Colour';
+  const grad = c ? parseGradient(now(c)) ?? { kind: 'linear' as const, angle: 90, stops: [hexOf(c).hex, partnerOf(hexOf(c).hex)] } : null;
+  if (!colours.length) return <p className="hint">It has no colours of its own to change.</p>;
+  return (
+    <>
+      <span className="ed-svg-colors">
+        {colours.map((x) => (
+          <button key={x} type="button" className={c === x ? 'ed-svg-sw on' : 'ed-svg-sw'} style={{ background: now(x) === 'transparent' ? CHECKED : now(x) }} title={`${x}: click for its options`} aria-label={`Colour ${x}`} aria-pressed={c === x} onClick={() => setActive(c === x ? null : x)} />
+        ))}
+      </span>
+      {c && (
+        <div className="ed-svg-paint">
+          <Seg value={kind} options={['Colour', 'Gradient', 'None']} onPick={(k) => set(c, k === 'None' ? 'transparent' : k === 'Gradient' ? gradientCss(grad!) : withAlpha(hexOf(c).hex, hexOf(c).alpha))} />
+          {kind === 'Colour' && <input type="color" aria-label={`Colour for ${c}`} value={hexOf(now(c)).hex} onInput={(ev) => set(c, withAlpha((ev.target as HTMLInputElement).value, hexOf(c).alpha))} onChange={() => undefined} />}
+          {kind === 'Gradient' && grad && <GradientEditor g={grad} label={`Colour ${c}`} onPreview={(n) => set(c, gradientCss(n))} onChange={(n) => set(c, gradientCss(n))} />}
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
- * Basic editing of an SVG picture Whimsy Web drew: its colours, line width, parts, flipping and turning. Each change is
- * stored as a new picture and put in place of the old one (one undo step), worked out from the drawing as it was made.
+ * The SVG editor: the drawing large; click a part (or pick it in the list) to select it, drag it to move it, and size,
+ * stack, hide or recolour it; with nothing selected the colours are the whole drawing's. Lines, flips and turns are
+ * the whole drawing's. Everything is worked out from the drawing as it was made. Save SVG stores the new drawing and
+ * puts it where the old one was (one undo step); Cancel (or Esc) leaves it as it was.
  */
-function SvgImageEdit({ host, token, place, setError }: { host: string; token: string; place: (token: string) => void; setError: (s: string) => void }) {
+function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { host: string; source: { token?: string; data?: string }; setError: (s: string) => void; onClose: () => void; onSave: (token: string) => void }) {
+  // a problem shows in the dialog too (the panel's own message sits behind it)
+  const [problem, setProblem] = useState('');
+  const setError = (m: string) => {
+    setProblem(m);
+    tellPanel(m);
+  };
   const [base, setBase] = useState<{ svg: string; prompt: string } | null>(null);
   const [e, setE] = useState<SvgEdits>(NO_EDITS);
-  /** Pictures these options made: when the selection shows one, it is still the same drawing being edited. */
-  const made = useRef(new Set<string>());
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const [sel, setSel] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (made.current.has(token)) return;
     let live = true;
-    setE(NO_EDITS);
-    setBase(null);
-    void chrome.storage.local.get(artKey(token)).then((got) => {
-      const rec = got[artKey(token)];
-      const svg = isArtRecord(rec) ? svgFromDataUrl(rec.data) : null;
-      if (live && svg) setBase({ svg, prompt: rec.prompt || 'A picture Whimsy Web drew' });
-    });
+    // cleaned first: only shapes, paint and animation are ever drawn here
+    const take = (svg: string | null, prompt: string) => {
+      const clean = svg ? cleanSvg(svg) : null;
+      if (!live) return;
+      if (clean) setBase({ svg: clean.svg, prompt });
+      else setError('This picture could not be opened for editing.');
+    };
+    if (source.token) {
+      void chrome.storage.local.get(artKey(source.token)).then((got) => {
+        const rec = got[artKey(source.token!)];
+        take(isArtRecord(rec) ? svgFromDataUrl(rec.data) : null, isArtRecord(rec) && rec.prompt ? rec.prompt : 'A picture Whimsy Web drew');
+      });
+    } else take(source.data ? svgFromDataUrl(source.data) : null, 'A picture Whimsy Web drew');
+    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
     return () => {
       live = false;
+      window.removeEventListener('keydown', esc);
     };
-  }, [token]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const drawing = useMemo(() => (base ? { colors: colorsOf(base.svg).slice(0, 12), lines: hasLines(base.svg), parts: partsOf(base.svg) } : null), [base]);
-  if (!base || !drawing) return null;
-  const edit = (next: SvgEdits) => {
-    setE(next);
-    clearTimeout(timer.current);
-    // one stored picture per pause, not one per step of a colour being dragged
-    timer.current = setTimeout(async () => {
-      const clean = cleanSvg(applySvgEdits(base.svg, next));
-      if (!clean) return setError('That change could not be made to the picture.');
+  const partColours = useMemo(() => (base && sel !== null ? partColorsOf(base.svg, sel).slice(0, 12) : []), [base, sel]);
+  const shown = useMemo(() => (base ? applySvgEdits(base.svg, e, true) : ''), [base, e]);
+
+  // the drawing, large, as it is now; the selected part outlined
+  useEffect(() => {
+    const box = stage.current;
+    if (!box || !shown) return;
+    const doc = new DOMParser().parseFromString(shown, 'image/svg+xml');
+    const svg = document.importNode(doc.documentElement, true) as unknown as SVGSVGElement;
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.classList.add('ed-svg-stage-art');
+    box.replaceChildren(svg);
+    const picked = sel !== null ? (svg.querySelector(`[${PART_MARK}="${sel}"]`) as SVGGraphicsElement | null) : null;
+    if (picked) {
       try {
-        const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: base.prompt });
-        if (!saved.token) return;
-        made.current.add(saved.token);
-        place(saved.token);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'The picture could not be changed.');
+        const b = picked.getBBox();
+        const m = picked.getCTM();
+        const root = svg.getCTM();
+        // its box in the drawing's units (it may be moved or sized by its own wrappers)
+        const k = m && root ? root.inverse().multiply(m) : null;
+        const pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => (k ? new DOMPoint(x, y).matrixTransform(k) : new DOMPoint(x, y)));
+        const xs = pts.map((p) => p.x);
+        const ys = pts.map((p) => p.y);
+        const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        r.setAttribute('x', String(Math.min(...xs)));
+        r.setAttribute('y', String(Math.min(...ys)));
+        r.setAttribute('width', String(Math.max(...xs) - Math.min(...xs)));
+        r.setAttribute('height', String(Math.max(...ys) - Math.min(...ys)));
+        r.setAttribute('class', 'ed-svg-picked');
+        svg.append(r);
+      } catch {
+        /* not drawn yet: no outline */
       }
-    }, 350);
+    }
+  }, [shown, sel]);
+
+  // click a part to select it; drag it to move it (in the drawing's own units)
+  const press = (ev: React.PointerEvent<HTMLDivElement>) => {
+    const hit = (ev.target as Element).closest?.(`[${PART_MARK}]`);
+    const svg = stage.current?.querySelector('svg');
+    if (!hit || !svg) return setSel(null);
+    const i = Number(hit.getAttribute(PART_MARK));
+    setSel(i);
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    const x0 = ev.clientX;
+    const y0 = ev.clientY;
+    const from = e.moves?.[i] ?? { x: 0, y: 0 };
+    const target = ev.currentTarget;
+    const move = (m: PointerEvent) => setE((now) => ({ ...now, moves: { ...now.moves, [i]: { x: from.x + (m.clientX - x0) / ctm.a, y: from.y + (m.clientY - y0) / ctm.d } } }));
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
   };
+
+  const save = async () => {
+    if (!base) return;
+    const clean = cleanSvg(applySvgEdits(base.svg, e));
+    if (!clean) return setError('That change could not be made to the picture.');
+    setSaving(true);
+    try {
+      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: base.prompt });
+      if (saved.token) onSave(saved.token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The picture could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const order = drawing && e.order && e.order.length === drawing.parts.length ? e.order : (drawing?.parts ?? []).map((_, i) => i);
+  const restack = (i: number, to: number) => {
+    const next = order.filter((x) => x !== i);
+    next.splice(Math.max(0, Math.min(next.length, to)), 0, i);
+    setE({ ...e, order: next });
+  };
+  const at = sel !== null ? order.indexOf(sel) : -1;
   const changed = JSON.stringify(e) !== JSON.stringify(NO_EDITS);
+  const resetPart = (i: number) => {
+    const drop = <T,>(r: Record<number, T> | undefined) => Object.fromEntries(Object.entries(r ?? {}).filter(([k]) => Number(k) !== i)) as Record<number, T>;
+    setE({ ...e, sizes: drop(e.sizes), moves: drop(e.moves), partColors: drop(e.partColors), hidden: e.hidden.filter((h) => h !== i) });
+  };
+
   return (
-    <div className="ed-svg">
-      {drawing.colors.length > 0 && (
-        <Row label="Colours">
-          <span className="ed-svg-colors">
-            {drawing.colors.map((c) => (
-              <input key={c} type="color" title={c} aria-label={`Colour ${c}`} value={hexOf(e.colors[c] ?? c).hex} onChange={(ev) => edit({ ...e, colors: { ...e.colors, [c]: withAlpha(ev.target.value, hexOf(c).alpha) } })} />
-            ))}
-          </span>
-        </Row>
-      )}
-      {drawing.lines && (
-        <Row label="Lines">
-          <input type="range" min={0.5} max={3} step={0.25} value={e.stroke} aria-label="Line width" title={`${e.stroke}× as drawn`} onChange={(ev) => edit({ ...e, stroke: Number(ev.target.value) })} />
-        </Row>
-      )}
-      <Row label="Turn">
+    <div className="ed-svg-dialog" role="dialog" aria-modal="true" aria-label="Edit SVG image">
+      <header className="ed-svg-head">
+        <h2>Edit SVG image</h2>
         <span className="ed-inline">
-          <button className="ghost small-btn" title="Flip across" aria-label="Flip across" onClick={() => edit({ ...e, flipH: !e.flipH })}>⇋</button>
-          <button className="ghost small-btn" title="Flip up and down" aria-label="Flip up and down" onClick={() => edit({ ...e, flipV: !e.flipV })}>⇅</button>
-          <button className="ghost small-btn" title="Turn a quarter" aria-label="Turn a quarter" onClick={() => edit({ ...e, turns: (e.turns + 1) % 4 })}>↻</button>
-        </span>
-      </Row>
-      {drawing.parts.length > 1 && (
-        <details className="ed-svg-parts">
-          <summary>Parts ({drawing.parts.length})</summary>
-          {drawing.parts.map((p, i) => (
-            <label key={i} className="art-check">
-              <input type="checkbox" checked={!e.hidden.includes(i)} onChange={() => edit({ ...e, hidden: e.hidden.includes(i) ? e.hidden.filter((h) => h !== i) : [...e.hidden, i] })} />
-              <span>{p}</span>
-            </label>
-          ))}
-        </details>
-      )}
-      {changed && (
-        <p className="hint">
-          <button className="link-btn" onClick={() => edit(NO_EDITS)}>
-            Back to the drawing as made
+          <button className="ghost small-btn" onClick={onClose}>
+            Cancel
           </button>
-        </p>
+          <button className="primary small-btn" disabled={!changed || saving || !base} onClick={() => void save()}>
+            {saving ? 'Saving…' : 'Save SVG'}
+          </button>
+        </span>
+      </header>
+      {problem && <p className="hint ed-svg-problem" role="alert">{problem}</p>}
+      {!base || !drawing ? (
+        <p className="hint">Opening the picture…</p>
+      ) : (
+        <div className="ed-svg-body">
+          <div className="ed-svg-stage" ref={stage} onPointerDown={press} title="Click a part to select it, drag it to move it" style={{ background: CHECKED }} />
+          <p className="hint">{sel === null ? 'Click a part to select it; drag it to move it.' : `Selected: ${drawing.parts[sel]} · drag it to move it, or click outside it to select none.`}</p>
+
+          {sel !== null ? (
+            <section className="ed-group">
+              <h3>{drawing.parts[sel]}</h3>
+              <Row label="Size">
+                <input type="range" min={0.25} max={3} step={0.05} value={e.sizes?.[sel] ?? 1} aria-label={`Size of ${drawing.parts[sel]}`} onInput={(ev) => setE({ ...e, sizes: { ...e.sizes, [sel]: Number((ev.target as HTMLInputElement).value) } })} onChange={() => undefined} />
+                <span className="hint">{Math.round((e.sizes?.[sel] ?? 1) * 100)}%</span>
+              </Row>
+              <Row label="Place">
+                <span className="ed-inline">
+                  <button className="ghost small-btn" title="To the front" aria-label="To the front" disabled={at === order.length - 1} onClick={() => restack(sel, order.length)}>⤒</button>
+                  <button className="ghost small-btn" title="Forward one" aria-label="Forward one" disabled={at === order.length - 1} onClick={() => restack(sel, at + 1)}>↑</button>
+                  <button className="ghost small-btn" title="Back one" aria-label="Back one" disabled={at === 0} onClick={() => restack(sel, at - 1)}>↓</button>
+                  <button className="ghost small-btn" title="To the back" aria-label="To the back" disabled={at === 0} onClick={() => restack(sel, 0)}>⤓</button>
+                </span>
+              </Row>
+              <Row label="Colours">
+                <PaintSwatches key={`p${sel}`} colours={partColours} now={(c) => e.partColors?.[sel]?.[c] ?? e.colors[c] ?? c} set={(c, v) => setE({ ...e, partColors: { ...e.partColors, [sel]: { ...e.partColors?.[sel], [c]: v } } })} />
+              </Row>
+              <p className="hint">
+                <label className="art-check">
+                  <input type="checkbox" checked={e.hidden.includes(sel)} onChange={() => setE({ ...e, hidden: e.hidden.includes(sel) ? e.hidden.filter((h) => h !== sel) : [...e.hidden, sel] })} />
+                  <span>Hide it</span>
+                </label>{' '}
+                <button className="link-btn" onClick={() => resetPart(sel)}>
+                  This part as drawn
+                </button>
+              </p>
+            </section>
+          ) : (
+            <section className="ed-group">
+              <h3>The whole picture</h3>
+              <Row label="Colours">
+                <PaintSwatches key="all" colours={drawing.colors} now={(c) => e.colors[c] ?? c} set={(c, v) => setE({ ...e, colors: { ...e.colors, [c]: v } })} />
+              </Row>
+              {drawing.lines && (
+                <Row label="Lines">
+                  <input type="range" min={0.5} max={3} step={0.05} value={e.stroke} aria-label="Line width" onInput={(ev) => setE({ ...e, stroke: Number((ev.target as HTMLInputElement).value) })} onChange={() => undefined} />
+                  <span className="hint">{Math.round(e.stroke * 100)}%</span>
+                </Row>
+              )}
+              <Row label="Turn">
+                <span className="ed-inline">
+                  <button className="ghost small-btn" title="Flip across" aria-label="Flip across" onClick={() => setE({ ...e, flipH: !e.flipH })}>⇋</button>
+                  <button className="ghost small-btn" title="Flip up and down" aria-label="Flip up and down" onClick={() => setE({ ...e, flipV: !e.flipV })}>⇅</button>
+                  <button className="ghost small-btn" title="Turn a quarter" aria-label="Turn a quarter" onClick={() => setE({ ...e, turns: (e.turns + 1) % 4 })}>↻</button>
+                </span>
+              </Row>
+            </section>
+          )}
+
+          {drawing.parts.length > 1 && (
+            <section className="ed-group">
+              <h3>Parts · front first</h3>
+              {[...order].reverse().map((i) => (
+                <button key={i} type="button" className={sel === i ? 'ed-svg-part on' : 'ed-svg-part'} aria-pressed={sel === i} onClick={() => setSel(sel === i ? null : i)}>
+                  {drawing.parts[i]}
+                  {e.hidden.includes(i) && <span className="hint"> · hidden</span>}
+                </button>
+              ))}
+            </section>
+          )}
+          {changed && (
+            <p className="hint">
+              <button className="link-btn" onClick={() => setE(NO_EDITS)}>
+                Back to the drawing as made
+              </button>
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

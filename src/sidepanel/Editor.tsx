@@ -4,7 +4,7 @@ import { TREE_BATCH } from '../shared/treeRange';
 import { SLOTS, cleanKeyframes, newEditId, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type EditTarget, type ScopedRule, type Slot, type VisualEdit, type InsertKind, type InsertPosition, type MovePosition } from '../shared/edits';
 import { luminance, parseColor } from '../shared/contrast';
 import { hoverChanges, keepHover, noHoverPatch, ownRuleFor, ruleInState } from '../shared/hoverLook';
-import type { EditState, ElementView, Kind, FromPage, MoveMode, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
+import type { EditState, ElementView, Kind, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import { ICON_GROUPS, ICON_SET, canFill, iconInMask, iconMatches, iconUrl } from '../shared/iconSet';
 import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
 import { BEHAVIOR_FIELDS, BEHAVIOR_NAMES, LIVE_TYPES, cleanBehavior, fieldValue, withField, type Behavior, type BehaviorField } from '../shared/behaviors';
@@ -170,6 +170,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [barShown, setBarShown] = useState(readBarShown);
   /** Move mode for the selection is on (the Edit Bar's Move, or the Position card's button). */
   const [moveOn, setMoveOn] = useState(false);
+  /** A move asked for in the Position card that could not be made (said there, in red; out: moving it out helps). */
+  const [moveProblem, setMoveProblem] = useState<{ text: string; out?: boolean } | null>(null);
   /**
    * The pointer's mode on the page: Pick (clicks select elements) or Use page (the normal mouse; the page works as
    * usual). Edit Mode always opens on Pick, with what was selected before selected again (the page keeps it).
@@ -265,11 +267,13 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   // Move mode ends when the side panel is used (its own Move button toggles it)
   useEffect(() => {
     if (!moveOn) return;
-    const end = (e: PointerEvent) => {
+    // on the click itself, not the press: the panel's layout changes once Move ends (its instructions go), and a press
+    // ending it first moved the button being clicked out from under the pointer (Revert Position did nothing)
+    const end = (e: MouseEvent) => {
       if (!(e.target as Element | null)?.closest?.('.ed-move-btn')) send({ t: 'moveArm', on: false });
     };
-    document.addEventListener('pointerdown', end, true);
-    return () => document.removeEventListener('pointerdown', end, true);
+    document.addEventListener('click', end, true);
+    return () => document.removeEventListener('click', end, true);
   }, [moveOn, send]);
   const sendPreview = useCallback(
     (next: VisualEdit[]) => {
@@ -612,6 +616,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           case 'notice':
             showNotice({ text: m.text, select: m.select });
             return;
+          case 'moveProblem':
+            setMoveProblem({ text: m.text, ...(m.out ? { out: true } : {}) });
+            return;
           case 'picking':
             setPicking(m.on, false);
             return;
@@ -785,6 +792,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       return 'error' in r ? { text: r.error } : { text: '', image: r.image };
     },
     hold: (on) => send({ t: 'hold', on }),
+    cancelSnip: () => void chrome.tabs.sendMessage(tabId, { type: 'ww:snipCancel' }).catch(() => undefined),
   };
 
   /** The Claude box: more of the page around the selection (from the page), and what each ref in it changes. */
@@ -972,17 +980,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       return next;
     });
   const cardOpen = (id: string) => cards[id] ?? OPEN_FIRST.has(id);
-  /** The page's row (the tree's first): Page background selects it and opens Appearance on its Normal look. */
-  const pageRowId = tree.root?.nodes.find((n) => n.kind === 'page')?.id ?? null;
-  const pagePicked = () => {
-    if (!pageRowId) return;
-    send({ t: 'select', id: pageRowId });
-    if (!cardOpen('appearance')) toggleCard('appearance');
-    window.setTimeout(() => {
-      pickLookRef.current('normal');
-      if (optionsRef.current) scrollBelowBar(optionsRef.current, 'smooth');
-    }, 250);
-  };
   /**
    * The path shown in the pinned bar: what the selection sits in, the selection, and (after going up with Select
    * parent or a second click) the elements it came from, so one click goes back down.
@@ -1023,6 +1020,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     setShown({ hover: h, focus: false });
     setPeek(false);
     closePops(); // a picker or gradient popup was for the selection before
+    setMoveProblem(null);
   }, [selKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // it turned out to show only while pointed at (it just went away, or the page says so): Hover on, its tab open
   useEffect(() => {
@@ -1300,14 +1298,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     <div className="editor">
       {pinTo ? createPortal(pinned, pinTo) : pinned}
       <Card id="select" title="Select" hint={ready ? undefined : 'Connecting…'} open={cardOpen('select')} onToggle={toggleCard}>
-        <div className="ed-tip-row">
-          <p className="hint ed-tip">{ready ? 'Layers in the Edit Bar lists everything under the spot you clicked.' : 'Connecting to the page…'}</p>
-          {ready && pageRowId && (
-            <button className="ghost small-btn" onClick={pagePicked} title="Select the page itself, to change the background behind everything">
-              Page background
-            </button>
-          )}
-        </div>
             {info && !info.multi && (
               <div className="ed-path">
                 <button className="ghost small-btn" disabled={!info.crumbs?.length} onClick={() => info.crumbs?.length && send({ t: 'select', id: info.crumbs[info.crumbs.length - 1].id })} title={info.crumbs?.length ? `Select ${info.crumbs[info.crumbs.length - 1].label}` : 'Nothing above it to select'}>
@@ -1380,7 +1370,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           </Card>
           {(info.caps.move || info.caps.hide) && (
             <Card id="position" title={cardTitle(info, 'position')} hint={!info.multi && info.repeated ? `One of ${info.repeated} alike` : info.move.moved ? 'Moved' : undefined} open={cardOpen('position')} onToggle={toggleCard}>
-              <PositionPane info={info} val={val} change={change} send={send} moveOn={moveOn} />
+              <PositionPane info={info} val={val} change={change} send={send} moveOn={moveOn} problem={moveProblem} clearProblem={() => setMoveProblem(null)} />
             </Card>
           )}
         </div>
@@ -1461,7 +1451,9 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               <span className="ed-label">{n.label}</span>
               {n.detail && <span className="ed-detail">{n.detail}</span>}
               {n.layout && <span className="ed-layout">layout</span>}
-              {n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Whimsy Web" aria-label="(edited by Whimsy Web)">✦</span> : <span className="ed-dot" title="Edited by you" />)}
+              <span className="ed-row-end">
+              <span className="ed-mark-slot">{n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Whimsy Web" aria-label="(edited by Whimsy Web)">✦</span> : <span className="ed-dot" title="Edited by you" />)}</span>
+              <span className="ed-swatch-slot">
               {n.bg?.text ? (
                 // text: an "A" in its text colour, on its background colour if it has one
                 <span className={!n.bg.color ? 'ed-swatch text clear' : seeThrough(n.bg.color) ? 'ed-swatch text alpha' : 'ed-swatch text'} style={{ color: n.bg.text, ...(n.bg.color ? (seeThrough(n.bg.color) ? { '--c': markerColor(n.bg.color) } : { background: n.bg.color }) : {}) } as React.CSSProperties} title={`Text colour ${n.bg.text}${n.bg.color ? ` on ${n.bg.color}` : ''}`} aria-hidden="true">
@@ -1471,14 +1463,15 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
                 // its background at a glance, at the row's right end: the colour (or gradient), a picture / video, what
                 // it shows inside, or see-through
                 <span
-                  className={n.bg.color ? (seeThrough(n.bg.color) ? 'ed-swatch alpha' : 'ed-swatch') : n.bg.transparent ? (n.bg.through ? 'ed-swatch through' : 'ed-swatch clear') : n.bg.inner ? 'ed-swatch media inner' : 'ed-swatch media'}
+                  className={n.bg.color ? ((seeThrough(n.bg.color) ? 'ed-swatch alpha' : 'ed-swatch') + (n.bg.image ? ' pic' : '')) : n.bg.transparent ? (n.bg.through ? 'ed-swatch through' : 'ed-swatch clear') : n.bg.inner ? 'ed-swatch media inner' : 'ed-swatch media'}
                   style={n.bg.color ? (seeThrough(n.bg.color) ? ({ '--c': markerColor(n.bg.color) } as React.CSSProperties) : { background: n.bg.color }) : n.bg.through ? { background: n.bg.through } : undefined}
-                  title={n.bg.video ? 'Video' : n.bg.image ? 'Background picture' : n.bg.inner === 'video' ? 'No background; shows a video' : n.bg.inner ? 'No background; shows a picture' : n.bg.transparent ? `No background of its own: ${n.bg.through ?? 'see-through'} shows from behind` : `Background ${n.bg.color}`}
+                  title={n.bg.video ? 'Video' : n.bg.image ? (n.bg.color ? `A picture, on ${/gradient/.test(n.bg.color) ? 'a gradient' : n.bg.color}` : 'Background picture') : n.bg.inner === 'video' ? 'No background; shows a video' : n.bg.inner ? 'No background; shows a picture' : n.bg.transparent ? `No background of its own: ${n.bg.through ?? 'see-through'} shows from behind` : `Background ${n.bg.color}`}
                   aria-hidden="true"
                 >
-                  {n.bg.video || n.bg.inner === 'video' ? <KindIcon kind="video" size={11} /> : n.bg.image || n.bg.inner ? <KindIcon kind="image" size={11} /> : null}
+                  {n.bg.video || n.bg.inner === 'video' ? <KindIcon kind="video" size={18} /> : n.bg.image || n.bg.inner ? <KindIcon kind="image" size={18} /> : null}
                 </span>
               )}
+              </span>
               {/* like the browser's developer tools: hide it on the page, or show it again, without selecting it (not the page itself) */}
               {n.kind !== 'page' && <button
                 className={n.hidden ? 'ed-eye off' : 'ed-eye'}
@@ -1493,6 +1486,8 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               >
                 {n.hidden ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
               </button>}
+              {n.kind === 'page' && <span className="ed-eye-space" />}
+              </span>
             </div>
             {open && n.hasChildren && <TreeLevel id={n.id} depth={depth + 1} tree={tree} expanded={expanded} selectedId={selectedId} alsoSelected={alsoSelected} onToggle={onToggle} onMore={onMore} onSelect={onSelect} onHide={onHide} />}
           </div>
@@ -1510,7 +1505,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
 // ------------------------------------------------------------------------------------------- Options
 
 type Patch = Record<string, string | null>;
-type ChangeOpts = { text?: string | null; all?: string | null; slot?: Slot; behavior?: Behavior | null };
+type ChangeOpts = { text?: string | null; all?: string | null; slot?: Slot; behavior?: Behavior | null; move?: null };
 type Change = (patch: Patch, label: string, opts?: ChangeOpts) => void;
 type Preview = (patch: Patch, slot?: Slot) => void;
 /** rules (the selection's own changes only): Claude's rules for it, as they become (from what it has now). */
@@ -1628,6 +1623,9 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
                 label="Border colour"
                 colour={val('border-top-color')}
                 g={borderGrad}
+                // no border yet (no width, or no line): nothing to colour; it shows none
+                disabled={!bordered}
+                none={!bordered}
                 onPreview={(v) => preview({ 'border-color': v })}
                 onCommit={(v) => change({ 'border-color': v }, 'Border colour')}
                 grad={{
@@ -2402,7 +2400,7 @@ const SITS: Record<string, Patch> = {
 };
 const sitsOf = (css: Record<string, string>) => (css.float === 'left' ? 'left' : css.float === 'right' ? 'right' : css.display === 'block' ? 'line' : css.display === 'inline-block' ? 'inline' : '');
 
-function MoveGroup({ info, val, change, send }: { info: SelectionInfo; val: (p: string) => string; change: Change; send: (m: ToPage) => void }) {
+function MoveGroup({ info, val, change, send, moveOn, problem, clearProblem }: { info: SelectionInfo; val: (p: string) => string; change: Change; send: (m: ToPage) => void; moveOn: boolean; problem: { text: string; out?: boolean } | null; clearProblem: () => void }) {
   const m = info.move;
   const layout = m.mode === 'layout' && m.canLayout;
   const setMode = (mode: MoveMode) => {
@@ -2422,42 +2420,60 @@ function MoveGroup({ info, val, change, send }: { info: SelectionInfo; val: (p: 
     if (v !== 'right' && info.editCss['margin-left'] === '16px' && info.editCss.float === 'right') patch['margin-left'] = null;
     change(patch, 'How it sits');
   };
+  const step = (dir: MoveStep) => {
+    clearProblem();
+    send({ t: 'moveStep', dir });
+  };
+  // where it was put (moved in the layout, shifted, stacked): all taken back at once
+  const placed = m.moved || offset || !!info.editCss['z-index'] || info.editCss.position === 'relative';
+  const revert = () => {
+    clearProblem();
+    change({ translate: null, 'z-index': null, ...(info.editCss.position === 'relative' ? { position: null } : {}) }, 'Revert position', { move: null });
+  };
   return (
     <Group title="Move">
+      <button className={moveOn ? 'primary small-btn ed-move-btn' : 'ghost small-btn ed-move-btn'} aria-pressed={moveOn} onClick={() => send({ t: 'moveArm', on: !moveOn })} title={moveOn ? 'Stop moving it' : 'Drag the element itself on the page'}>
+        {moveOn ? 'Exit Move Mode' : 'Enter Move Mode'}
+      </button>
       {m.canLayout && (
         <Row label="Dragging">
           <Choice value={layout ? 'layout' : 'free'} options={[['layout', 'In the layout'], ['free', 'Free']]} onPick={(v) => setMode(v as MoveMode)} />
         </Row>
       )}
-      <p className="hint">
-        {layout
-          ? 'Drag the move handle on the page and drop it between other things: a green line shows where it lands. It stays a working part of the page. Alt+arrow keys move it a step.'
-          : 'Drag the move handle to shift how it looks; everything around it stays where it is. Arrow keys nudge it.'}
-      </p>
+      {moveOn && <p className="hint ed-move-how">{layout ? 'Drag it, and drop it where the green line shows.' : 'Drag it on the page to place it. Arrow keys nudge it.'}</p>}
+      {!info.multi && info.repeated && <p className="hint">One of {info.repeated} alike here: Earlier and Later move it among the others.</p>}
       {m.canLayout && (
-        <div className="ed-add" role="group" aria-label="Move it in the layout">
-          <button className="ghost small-btn" title="Before the element before it (Alt+↑)" onClick={() => send({ t: 'moveStep', dir: 'earlier' })}>
+        <div className="ed-move-steps" role="group" aria-label="Move it in the layout">
+          <button className="ed-chip" title="Before the element before it (Alt+↑)" onClick={() => step('earlier')}>
             ↑ Earlier
           </button>
-          <button className="ghost small-btn" title="After the element after it (Alt+↓)" onClick={() => send({ t: 'moveStep', dir: 'later' })}>
+          <button className="ed-chip" title="After the element after it (Alt+↓)" onClick={() => step('later')}>
             ↓ Later
           </button>
-          <button className="ghost small-btn" title="Out of the box it is in, just after it (Alt+Shift+←)" onClick={() => send({ t: 'moveStep', dir: 'out' })}>
+          <button className="ed-chip" title="Out of the box it is in, just after it (Alt+Shift+←)" onClick={() => step('out')}>
             Out of its box
           </button>
-          <button className="ghost small-btn" title="Into the box just before it, at its end (Alt+Shift+→)" onClick={() => send({ t: 'moveStep', dir: 'in' })}>
+          <button className="ed-chip" title="Into the box just before it, at its end (Alt+Shift+→)" onClick={() => step('in')}>
             Into the box before
           </button>
         </div>
       )}
-      {m.moved && (
-        <div className="ed-inline">
-          <span className="hint">{m.gaveUp ? 'Moved, but this page keeps putting it back, so here it stays in its old place.' : 'Moved in the layout.'}</span>
-          <button className="link-btn" onClick={() => send({ t: 'unmove' })}>
-            Put it back
-          </button>
+      {problem && (
+        <div className="ed-move-problem" role="alert">
+          <span>{problem.text}</span>
+          <span className="ed-move-problem-acts">
+            {problem.out && (
+              <button className="ed-chip" onClick={() => step('out')}>
+                Move out of its box
+              </button>
+            )}
+            <button className="ed-move-problem-x" aria-label="Dismiss" title="Dismiss" onClick={clearProblem}>
+              ✕
+            </button>
+          </span>
         </div>
       )}
+      {m.gaveUp && <p className="hint">This page keeps putting it back, so it shows in its old place here.</p>}
       {m.canLayout && (
         <Row label="Sits">
           <select aria-label="Sits" value={sits} onChange={(e) => pickSits(e.target.value)}>
@@ -2469,21 +2485,13 @@ function MoveGroup({ info, val, change, send }: { info: SelectionInfo; val: (p: 
           </select>
         </Row>
       )}
-      {m.canLayout && m.parent !== 'flow' && (
-        <p className="hint">
-          {m.parent === 'grid' ? 'The box it is in places its contents in a grid' : m.parent === 'row' ? 'The box it is in lines its contents up in a row' : 'The box it is in stacks its contents'}, so that decides where it sits; wrapping text around it does not apply here.
-        </p>
-      )}
+      {m.canLayout && m.parent !== 'flow' && <p className="hint">Its box lines up what is inside it {m.parent === 'grid' ? 'in a grid' : m.parent === 'row' ? 'in a row' : 'in a stack'}: that decides where it sits.</p>}
       {(!layout || offset) && <TranslateRow val={val} change={change} />}
-      <NumRow
-        label="Layer"
-        prop="z-index"
-        val={(p) => (val(p) === 'auto' ? '0' : val(p))}
-        change={(patch, l) => change({ ...patch, ...(val('position') === 'static' ? { position: 'relative' } : {}) }, l)}
-        min={-10}
-        max={9999}
-        unitless
-      />
+      {placed && (
+        <button className="ed-chip ed-revert-pos" title="Back where it was: its move, its offset and its stacking taken back" onClick={revert}>
+          Revert Position
+        </button>
+      )}
     </Group>
   );
 }
@@ -2545,17 +2553,12 @@ function Card({ id, title, hint, open, onToggle, children }: { id: string; title
 }
 
 /** Where it is: moving it (also among the ones alike), and hiding or deleting it. */
-function PositionPane({ info, val, change, send, moveOn }: { info: SelectionInfo; val: (p: string) => string; change: Change; send: (m: ToPage) => void; moveOn: boolean }) {
+function PositionPane({ info, val, change, send, moveOn, problem, clearProblem }: { info: SelectionInfo; val: (p: string) => string; change: Change; send: (m: ToPage) => void; moveOn: boolean; problem: { text: string; out?: boolean } | null; clearProblem: () => void }) {
   const hidden = info.editCss.visibility === 'hidden' || info.editCss.display === 'none';
   return (
-    <div className="ed-options">
-      {info.caps.move && (
-        <button className={moveOn ? 'primary small-btn ed-move-btn' : 'ghost small-btn ed-move-btn'} aria-pressed={moveOn} onClick={() => send({ t: 'moveArm', on: !moveOn })} title={moveOn ? 'Stop moving it' : 'Move it: drag the element itself on the page'}>
-          {moveOn ? 'Done moving' : 'Move it on the page'}
-        </button>
-      )}
-      {!info.multi && info.repeated && <p className="hint">One of {info.repeated} alike here. Earlier and Later move it among the others.</p>}
-      {info.caps.move && <MoveGroup info={info} val={val} change={change} send={send} />}
+    <div className="ed-options ed-position">
+      {info.caps.move && <MoveGroup info={info} val={val} change={change} send={send} moveOn={moveOn} problem={problem} clearProblem={clearProblem} />}
+      {info.caps.move && <StackGroup info={info} send={send} />}
       {info.caps.hide && (
         <Group title="Show or remove">
           <div className="ed-add">
@@ -2566,10 +2569,57 @@ function PositionPane({ info, val, change, send, moveOn }: { info: SelectionInfo
               Delete
             </button>
           </div>
-          <p className="hint">Hide keeps its space; Delete takes it away and what is around it closes up.</p>
+          <p className="hint">Hide keeps the element’s space.</p>
         </Group>
       )}
     </div>
+  );
+}
+
+/**
+ * Stacking: a step forward or back, to the front or back of what it overlaps, and each thing it overlaps by name,
+ * with it in front of or behind that one (as the page draws it now).
+ */
+function StackGroup({ info, send }: { info: SelectionInfo; send: (m: ToPage) => void }) {
+  const st = (dir: 'above' | 'behind' | 'forward' | 'backward' | 'front' | 'back', id?: string) => send({ t: 'stack', dir, ...(id ? { id } : {}) });
+  const over = info.overlaps ?? [];
+  return (
+    <Group title="Stacking">
+      <div className="ed-stack-steps" role="group" aria-label="Stacking">
+        <button className="ed-chip" disabled={!over.length} title="In front of everything it overlaps" onClick={() => st('front')}>
+          To front
+        </button>
+        <button className="ed-chip" title="One layer forward" onClick={() => st('forward')}>
+          Forward
+        </button>
+        <button className="ed-chip" title="One layer back" onClick={() => st('backward')}>
+          Backward
+        </button>
+        <button className="ed-chip" disabled={!over.length} title="Behind everything it overlaps" onClick={() => st('back')}>
+          To back
+        </button>
+      </div>
+      {over.length ? (
+        <div className="ed-overlaps">
+          <span className="ed-overlaps-head">Overlapping elements</span>
+          {over.map((o) => (
+            <div key={o.id} className="ed-overlap">
+              <span className="ed-overlap-name" title={o.label}>
+                {o.label}
+              </span>
+              <span className="seg-row ed-seg" role="radiogroup" aria-label={`In front of or behind ${o.label}`}>
+                <button role="radio" aria-checked={o.front === true} className={o.front === true ? 'seg active' : 'seg'} onClick={() => st('above', o.id)}>
+                  In front
+                </button>
+                <button role="radio" aria-checked={o.front === false} className={o.front === false ? 'seg active' : 'seg'} onClick={() => st('behind', o.id)}>
+                  Behind
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </Group>
   );
 }
 
@@ -2852,6 +2902,8 @@ interface PaintGradient {
   onChange: (g: Gradient, what: string) => void;
   disabled?: boolean;
   note?: string;
+  /** The gradient popup's title (else worked out from the label). */
+  title?: string;
 }
 
 /**
@@ -2860,7 +2912,7 @@ interface PaintGradient {
  * switch between the two ("Gradient" / "Solid colour"). A picked colour shows while it is picked and is kept once,
  * when the picker closes; a gradient's changes are kept as they are made.
  */
-function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad }: { label: string; colour: string; none?: boolean; g?: Gradient | null; disabled?: boolean; onPreview: (hex: string) => void; onCommit: (hex: string) => void; grad?: PaintGradient }) {
+function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad, allowNone }: { label: string; colour: string; none?: boolean; g?: Gradient | null; disabled?: boolean; onPreview: (hex: string) => void; onCommit: (hex: string) => void; grad?: PaintGradient; /** The picker offers see-through ("transparent") too. */ allowNone?: boolean }) {
   const swatch = useRef<HTMLButtonElement>(null);
   const pop = useRef<ColourPop | null>(null);
   const [picking, setPicking] = useState(false);
@@ -2891,6 +2943,7 @@ function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad }: 
       ignore: el,
       host: document.body,
       label,
+      ...(allowNone ? { transparent: true } : {}),
       onInput: (hex) => {
         setHeld(hex);
         onPreview(hex);
@@ -2911,7 +2964,7 @@ function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad }: 
   const name = g ? `${label}: gradient. Edit it` : none ? `${label}: none. Pick a colour` : `${label}: pick a colour`;
   return (
     <>
-      <button ref={swatch} type="button" className={picking || (g && gOpen) ? 'ed-swatch open' : 'ed-swatch'} style={{ background: held && !g ? swatchFill(held, false, null) : swatchFill(colour, none, g) }} disabled={disabled} aria-label={name} title={name} aria-expanded={picking || (!!g && gOpen)} onClick={(e) => (e.preventDefault(), click())} />
+      <button ref={swatch} type="button" className={picking || (g && gOpen) ? 'ed-paint-sw open' : 'ed-paint-sw'} style={{ background: held && !g ? swatchFill(held, false, null) : swatchFill(colour, none, g) }} disabled={disabled} aria-label={name} title={name} aria-expanded={picking || (!!g && gOpen)} onClick={(e) => (e.preventDefault(), click())} />
       {grad && (
         <GradientToggle
           on={!!g}
@@ -2930,7 +2983,7 @@ function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad }: 
           }}
         />
       )}
-      {g && gOpen && grad && swatch.current && <GradientPop anchor={swatch.current} g={g} label={label} note={grad.note} onPreview={grad.onPreview} onChange={grad.onChange} onClose={() => setGOpen(false)} />}
+      {g && gOpen && grad && swatch.current && <GradientPop anchor={swatch.current} g={g} label={label} title={grad.title} note={grad.note} onPreview={grad.onPreview} onChange={grad.onChange} onClose={() => setGOpen(false)} />}
     </>
   );
 }
@@ -2943,11 +2996,12 @@ const GPOP_MAX = 520;
  * layout (absolutely placed under its row), so it scrolls with the row it belongs to and nothing in the panel moves.
  * A press outside it, Esc, Done, or the swatch again closes it.
  */
-function GradientPop({ anchor, g, label, note, onPreview, onChange, onClose }: { anchor: HTMLElement; g: Gradient; label: string; note?: string; onPreview: (g: Gradient) => void; onChange: (g: Gradient, what: string) => void; onClose: () => void }) {
+function GradientPop({ anchor, g, label, title, note, onPreview, onChange, onClose }: { anchor: HTMLElement; g: Gradient; label: string; title?: string; note?: string; onPreview: (g: Gradient) => void; onChange: (g: Gradient, what: string) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  const host = (anchor.closest('.editor') as HTMLElement | null) ?? document.body;
+  // where it lives: the nearest place marked for it (the SVG dialog's scrolling body), else the editor
+  const host = (anchor.closest('[data-pop-host]') as HTMLElement | null) ?? (anchor.closest('.editor') as HTMLElement | null) ?? document.body;
   /** Under its row, as wide as the editor allows, its tip pointing at the swatch. */
   const place = () => {
     const el = box.current;
@@ -2958,8 +3012,8 @@ function GradientPop({ anchor, g, label, note, onPreview, onChange, onClose }: {
     const mid = a.left + a.width / 2 - h.left;
     const left = Math.min(Math.max(0, mid - 48), Math.max(0, h.width - w));
     el.style.width = `${Math.round(w)}px`;
-    el.style.left = `${Math.round(left)}px`;
-    el.style.top = `${Math.round(a.bottom - h.top + 10)}px`;
+    el.style.left = `${Math.round(left + host.scrollLeft)}px`;
+    el.style.top = `${Math.round(a.bottom - h.top + host.scrollTop + 10)}px`;
     el.style.setProperty('--tip', `${Math.round(Math.min(w - 16, Math.max(16, mid - left)))}px`);
   };
   // again after every render (a row above it may have come or gone)
@@ -2996,7 +3050,7 @@ function GradientPop({ anchor, g, label, note, onPreview, onChange, onClose }: {
   return createPortal(
     <div ref={box} className="ed-gpop" role="dialog" aria-label={`${label} gradient`}>
       <div className="ed-gpop-head">
-        <strong>{/gradient/i.test(label) ? label : `${label.replace(/ colour$/i, '')} gradient`}</strong>
+        <strong>{title ?? (/gradient/i.test(label) ? label : `${label.replace(/ colour$/i, '')} gradient`)}</strong>
         <button className="ed-chip" onClick={() => (closeRef.current(), anchor.focus())}>
           Done
         </button>
@@ -3087,11 +3141,6 @@ function TranslateRow({ val, change }: { val: (p: string) => string; change: Cha
       <span className="ed-inline">
         <SideInput side="Left / right (px)" value={String(Math.round(x ?? 0))} onCommit={(n) => change({ translate: `${n}px ${Math.round(y ?? 0)}px` }, 'Move')} />
         <SideInput side="Up / down (px)" value={String(Math.round(y ?? 0))} onCommit={(n) => change({ translate: `${Math.round(x ?? 0)}px ${n}px` }, 'Move')} />
-        {t && t !== 'none' && (
-          <button className="link-btn" onClick={(e) => (e.preventDefault(), change({ translate: null }, 'Back in place'))}>
-            Back in place
-          </button>
-        )}
       </span>
     </Row>
   );
@@ -3272,6 +3321,8 @@ export interface PageLook {
   /** The user drags over part of the page: that part, as base64 JPEG (null: cancelled), or why not. */
   snip: () => Promise<{ text: string; image?: string } | null>;
   hold: (on: boolean) => void;
+  /** Ends a snip in progress (Esc pressed in the panel). */
+  cancelSnip: () => void;
 }
 type ShotArea = { x: number; y: number; w: number; h: number; dpr: number; fine: boolean };
 
@@ -3341,6 +3392,15 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
     chrome.runtime.onMessage.addListener(onMsg);
     return () => chrome.runtime.onMessage.removeListener(onMsg);
   }, [busy]);
+  // Esc in the panel also cancels a snip in progress (the page only hears Esc once it has the focus), as in the chat
+  useEffect(() => {
+    if (taking !== 'snip') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') look.cancelSnip();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [taking]); // eslint-disable-line react-hooks/exhaustive-deps
   const take = async (how: 'shot' | 'snip') => {
     if (taking || shots.length >= MAX_BOX_SHOTS) return;
     setTaking(how);
@@ -3603,6 +3663,8 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       )}
       {error && <p className="hint ed-reply" role="alert">{error}</p>}
       <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
+      {/* as in the chat: Allow images first, then what goes with the message, then Screenshot | Snip */}
+      <PaintSwitch painting={painting} />
       {shots.length > 0 && (
         <div className="thumbs ed-shots">
           {shots.map((s) => (
@@ -3622,13 +3684,13 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
           <CameraIcon size={16} />
           Screenshot
         </button>
+        <span className="ed-shot-sep" aria-hidden="true" />
         <button className="ghost small-btn" disabled={!!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('snip')} title="Drag over just the part of the page you want to show (uses more tokens)">
           <ScissorsIcon size={16} />
           Snip
         </button>
       </div>
       <div className="composer ed-composer">
-        <PaintSwitch painting={painting} />
         {/* as in the chat: you can write your next message while Claude works (it is sent once Claude is done) */}
         <textarea
           rows={2}
@@ -3932,27 +3994,39 @@ function SvgEditButton({ host, source, place, setError }: { host: string; source
 }
 
 /** One colour of the drawing (or of a part): its swatch, and when picked, a colour, a gradient or none. */
-function PaintSwatches({ colours, now, set }: { colours: string[]; now: (c: string) => string; set: (c: string, v: string) => void }) {
-  const [active, setActive] = useState<string | null>(null);
-  const c = active && colours.includes(active) ? active : null;
-  const kind = c ? paintKind(now(c)) : 'Colour';
-  const grad = c ? parseGradient(now(c)) ?? { kind: 'linear' as const, angle: 90, stops: [hexOf(c).hex, partnerOf(hexOf(c).hex)] } : null;
+function PaintSwatches({ colours, now, set, name = (c) => c }: { colours: string[]; now: (c: string) => string; set: (c: string, v: string) => void; /** What a colour is called (its id may be a place in a list). */ name?: (c: string) => string }) {
   if (!colours.length) return <p className="hint">It has no colours of its own to change.</p>;
+  // each colour of the drawing: the panel's own control (a swatch with the picker, Gradient / Solid colour)
   return (
-    <>
-      <span className="ed-svg-colors">
-        {colours.map((x) => (
-          <button key={x} type="button" className={c === x ? 'ed-svg-sw on' : 'ed-svg-sw'} style={{ background: now(x) === 'transparent' ? CHECKED : now(x) }} title={`${x}: click for its options`} aria-label={`Colour ${x}`} aria-pressed={c === x} onClick={() => setActive(c === x ? null : x)} />
-        ))}
-      </span>
-      {c && (
-        <div className="ed-svg-paint">
-          <Seg value={kind} options={['Colour', 'Gradient', 'None']} onPick={(k) => set(c, k === 'None' ? 'transparent' : k === 'Gradient' ? gradientCss(grad!) : withAlpha(hexOf(c).hex, hexOf(c).alpha))} />
-          {kind === 'Colour' && <input type="color" aria-label={`Colour for ${c}`} value={hexOf(now(c)).hex} onInput={(ev) => set(c, withAlpha((ev.target as HTMLInputElement).value, hexOf(c).alpha))} onChange={() => undefined} />}
-          {kind === 'Gradient' && grad && <GradientEditor g={grad} label={`Colour ${c}`} onPreview={(n) => set(c, gradientCss(n))} onChange={(n) => set(c, gradientCss(n))} />}
-        </div>
-      )}
-    </>
+    <span className="ed-svg-paints">
+      {colours.map((c) => {
+        const v = now(c);
+        const g = parseGradient(v);
+        const none = v === 'transparent';
+        const label = `Colour ${name(c)}`;
+        return (
+          <span key={c} className="ed-svg-paint-item">
+            <Paint
+              label={label}
+              colour={g || none ? '' : v}
+              none={none}
+              g={g}
+              allowNone
+              onPreview={(hex) => set(c, hex)}
+              onCommit={(hex) => set(c, hex)}
+              grad={{
+                title: 'Gradient',
+                toGradient: () => set(c, gradientCss(startGradient(none ? '' : hexOf(v).hex))),
+                // back to one colour: the gradient's first
+                toSolid: () => set(c, firstColour(g) ?? hexOf(v).hex),
+                onPreview: (n) => set(c, gradientCss(n)),
+                onChange: (n) => set(c, gradientCss(n)),
+              }}
+            />
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -4051,7 +4125,8 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
         take(isArtRecord(rec) ? svgFromDataUrl(rec.data) : null, isArtRecord(rec) && rec.prompt ? rec.prompt : 'A picture Whimsy Web drew');
       });
     } else take(source.data ? svgFromDataUrl(source.data) : null, 'A picture Whimsy Web drew');
-    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
+    // Esc closes it, unless a colour picker or gradient popup is open in it (Esc closes that first)
+    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && !document.querySelector('.ed-gpop, .cp') && onClose();
     window.addEventListener('keydown', esc);
     // the panel behind it stays still (only the dialog scrolls)
     document.documentElement.classList.add('ww-modal-open');
@@ -4062,7 +4137,42 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const drawing = useMemo(() => (base ? { colors: colorsOf(base.svg).slice(0, 12), lines: hasLines(base.svg), parts: partsOf(base.svg) } : null), [base]);
+  const drawing = useMemo(() => (base ? { colors: colorsOf(base.svg), lines: hasLines(base.svg), parts: partsOf(base.svg) } : null), [base]);
+  /**
+   * The colours the whole picture uses now: each of its own as it is now (changed for the whole picture, or not), and
+   * the ones given to single shapes. One that shows in several places is one swatch: changing it changes it in each.
+   * Kept in the order they come in the drawing (a swatch stays put while its colour is picked).
+   */
+  /** The colours each shape uses (as drawn). */
+  const shapeColours = useMemo(() => (base && drawing ? drawing.parts.map((_, i) => partColorsOf(base.svg, i)) : []), [base, drawing]);
+  const wholePaints = useMemo(() => {
+    const list: { v: string; slots: { part?: number; c: string }[] }[] = [];
+    const add = (v: string, slot: { part?: number; c: string }) => {
+      const hit = list.find((x) => x.v.toLowerCase() === v.toLowerCase());
+      if (hit) hit.slots.push(slot);
+      else list.push({ v, slots: [slot] });
+    };
+    for (const c of drawing?.colors ?? []) {
+      // gone from the picture: every shape that used it has a colour of its own there now
+      const users = shapeColours.map((cs, i) => (cs.includes(c) ? i : -1)).filter((i) => i >= 0);
+      if (users.length && users.every((i) => e.partColors?.[i]?.[c] !== undefined)) continue;
+      add(e.colors[c] ?? c, { c });
+    }
+    for (const [i, own] of Object.entries(e.partColors ?? {})) for (const [c, v] of Object.entries(own)) add(v, { part: Number(i), c });
+    return list;
+  }, [drawing, shapeColours, e.colors, e.partColors]);
+  /** A whole-picture colour changed: everywhere it is used now (the picture's own, and each shape's). */
+  const setWhole = (n: number, v: string) => {
+    const paint = wholePaints[n];
+    if (!paint) return;
+    const colors = { ...e.colors };
+    const partColors = { ...e.partColors };
+    for (const sl of paint.slots) {
+      if (sl.part === undefined) colors[sl.c] = v;
+      else partColors[sl.part] = { ...partColors[sl.part], [sl.c]: v };
+    }
+    edit({ ...e, colors, partColors }, true);
+  };
   // each selected shape's colours, and all of them together (a colour changed reaches every selected shape using it)
   const selColours = useMemo(() => (base ? sels.map((i) => partColorsOf(base.svg, i)) : []), [base, selKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const partColours = useMemo(() => [...new Set(selColours.flat())].slice(0, 12), [selColours]);
@@ -4383,7 +4493,7 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
       {!base || !drawing ? (
         <p className="hint">Opening the picture…</p>
       ) : (
-        <div className="ed-svg-body">
+        <div className="ed-svg-body" data-pop-host="">
           <div className="ed-svg-stage-wrap">
             <div className="ed-svg-stage" ref={stage} onPointerDown={press} title="Click a shape to select it (Shift adds more), drag to move, drag a corner to resize; scroll to zoom" style={{ background: CHECKED }} />
             <div className="ed-svg-zoom" role="group" aria-label="Zoom">
@@ -4404,8 +4514,10 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
             <section className="ed-group">
               <h3>{sel !== null ? drawing.parts[sel] : `${sels.length} shapes`}</h3>
               <Row label="Size">
-                <input type="range" min={0.25} max={3} step={0.05} value={e.sizes?.[first] ?? 1} aria-label={sel !== null ? `Size of ${drawing.parts[sel]}` : 'Size of the selected shapes'} onInput={(ev) => edit({ ...e, sizes: each(e.sizes, Number((ev.target as HTMLInputElement).value)) }, true)} onChange={() => undefined} />
-                <span className="hint">{Math.round((e.sizes?.[first] ?? 1) * 100)}%</span>
+                <span className="ed-inline ed-slider">
+                  <input type="range" min={0.25} max={3} step={0.05} value={e.sizes?.[first] ?? 1} aria-label={sel !== null ? `Size of ${drawing.parts[sel]}` : 'Size of the selected shapes'} onInput={(ev) => edit({ ...e, sizes: each(e.sizes, Number((ev.target as HTMLInputElement).value)) }, true)} onChange={() => undefined} />
+                  <span className="hint ed-val">{Math.round((e.sizes?.[first] ?? 1) * 100)}%</span>
+                </span>
               </Row>
               <Row label="Place">
                 {sel !== null ? (
@@ -4451,13 +4563,30 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
           ) : (
             <section className="ed-group">
               <h3>The whole picture</h3>
-              <Row label="Colours">
-                <PaintSwatches key="all" colours={drawing.colors} now={(c) => e.colors[c] ?? c} set={(c, v) => edit({ ...e, colors: { ...e.colors, [c]: v } }, true)} />
+              {/* every colour it uses now, in a list that can be folded away when there are many */}
+              <details className="ed-svg-colours" open>
+                <summary>
+                  <span>Colours · {wholePaints.length}</span>
+                  <span className="ed-svg-dots" aria-hidden="true">
+                    {wholePaints.slice(0, 10).map((p, n) => (
+                      <i key={n} style={{ background: p.v === 'transparent' ? CHECKED : p.v }} />
+                    ))}
+                  </span>
+                </summary>
+                <PaintSwatches key="all" colours={wholePaints.map((_, n) => String(n))} now={(id) => wholePaints[Number(id)]?.v ?? 'transparent'} name={(id) => wholePaints[Number(id)]?.v ?? ''} set={(id, v) => setWhole(Number(id), v)} />
+              </details>
+              <Row label="Size">
+                <span className="ed-inline ed-slider">
+                  <input type="range" min={0.25} max={2} step={0.05} value={e.scale ?? 1} aria-label="Size of the whole picture" title="The whole picture, bigger or smaller inside its own frame" onInput={(ev) => edit({ ...e, scale: Number((ev.target as HTMLInputElement).value) }, true)} onChange={() => undefined} />
+                  <span className="hint ed-val">{Math.round((e.scale ?? 1) * 100)}%</span>
+                </span>
               </Row>
               {drawing.lines && (
                 <Row label="Lines">
-                  <input type="range" min={0.5} max={3} step={0.05} value={e.stroke} aria-label="Line width" onInput={(ev) => edit({ ...e, stroke: Number((ev.target as HTMLInputElement).value) }, true)} onChange={() => undefined} />
-                  <span className="hint">{Math.round(e.stroke * 100)}%</span>
+                  <span className="ed-inline ed-slider">
+                    <input type="range" min={0.5} max={3} step={0.05} value={e.stroke} aria-label="Line width" onInput={(ev) => edit({ ...e, stroke: Number((ev.target as HTMLInputElement).value) }, true)} onChange={() => undefined} />
+                    <span className="hint ed-val">{Math.round(e.stroke * 100)}%</span>
+                  </span>
                 </Row>
               )}
               <Row label="Turn">

@@ -359,6 +359,7 @@ function handlePanelMessage(m: ToPage): void {
       toggleHidden(m.id);
       return;
     case 'setEdits':
+      remeasureDecoration();
       cornersBefore();
       edits = m.edits;
       dragIds.clear();
@@ -371,6 +372,9 @@ function handlePanelMessage(m: ToPage): void {
         refreshRows(); // the tree's markers (a background just set) show what is on the page now
       });
       return;
+    case 'stack':
+      stackSelection(m.dir, m.id ? fromId(m.id)?.el : undefined);
+      return;
     case 'corners':
       // while the Corners option is in use: the selection's outline with its corners, following it as it changes
       ui?.liveCorners(m.on ? () => cornersNow() : null);
@@ -378,12 +382,16 @@ function handlePanelMessage(m: ToPage): void {
     case 'preview':
       ui?.hold(); // the outline is off while a change is being made, so the change itself can be seen
       cornersBefore();
-      void setWorkingEdits(designId, m.edits).then(cornersAfter);
+      void setWorkingEdits(designId, m.edits).then(() => {
+        remeasureDecoration();
+        cornersAfter();
+      });
       return;
     case 'previewChanged':
       ui?.hold();
       cornersBefore();
       previewChanged(designId, m.edits);
+      remeasureDecoration();
       cornersAfter();
       return;
     case 'state':
@@ -870,6 +878,70 @@ function lineRect(el: Element, before: boolean, hs: CSSStyleDeclaration, inner: 
   const y = items.length ? (start ? Math.min(...items.map((r) => r.top)) - h : Math.max(...items.map((r) => r.bottom))) : start ? inner.top : inner.bottom - h;
   const x = w >= inner.right - inner.left ? inner.left : inner.left + (inner.right - inner.left - w) / 2;
   return new DOMRect(x, y, w, h);
+}
+
+/** Marks the stand-in measured for a decoration, and the element whose own decoration is hidden meanwhile. */
+const PROBE_ATTR = 'data-ww-probe';
+const PROBING_ATTR = 'data-ww-probing';
+let probeStyle: HTMLStyleElement | null = null;
+
+/**
+ * Where a decoration really is: an invisible stand-in with all of its styles takes its place for a moment (the
+ * decoration itself is hidden meanwhile, so nothing else moves), is measured, and is taken away before anything is
+ * drawn. Null when it cannot be measured that way (an element whose children are not drawn, a picture as content).
+ */
+function probeDecoration(el: Element, pseudo: Pseudo): DOMRect | null {
+  const cs = getComputedStyle(el, pseudo);
+  if (cs.display === 'none' || !cs.content || cs.content === 'none' || (el as HTMLElement).shadowRoot || /^(IMG|INPUT|TEXTAREA|SELECT|VIDEO|IFRAME|CANVAS|BR|HR)$/.test(el.tagName)) return null;
+  if (!probeStyle?.isConnected) {
+    probeStyle = document.createElement('style');
+    probeStyle.id = 'ww-probe-style';
+    // stronger than any design's or site's rule for it (they name it by ids and mark it important too)
+    const lift = ':is(#ww-lift#ww-lift#ww-lift#ww-lift#ww-lift,*)';
+    probeStyle.textContent = `[${PROBING_ATTR}="before"][${PROBING_ATTR}][${PROBING_ATTR}]${lift}::before,[${PROBING_ATTR}="after"][${PROBING_ATTR}][${PROBING_ATTR}]${lift}::after{display:none !important}`;
+    document.documentElement.append(probeStyle);
+  }
+  const probe = document.createElement('span');
+  probe.setAttribute(PROBE_ATTR, '');
+  for (let i = 0; i < cs.length; i++) {
+    const p = cs[i];
+    if (p !== 'content') probe.style.setProperty(p, cs.getPropertyValue(p));
+  }
+  // as it is now (an animation would start again from its beginning), and never seen
+  probe.style.setProperty('animation', 'none');
+  probe.style.setProperty('transition', 'none');
+  probe.style.setProperty('visibility', 'hidden');
+  probe.style.setProperty('pointer-events', 'none');
+  const text = /^["'](.*)["']$/s.exec(cs.content)?.[1];
+  if (text) probe.textContent = text;
+  el.setAttribute(PROBING_ATTR, pseudo === '::before' ? 'before' : 'after');
+  if (pseudo === '::before') el.prepend(probe);
+  else el.append(probe);
+  try {
+    // the decoration itself must be out of the way, or the stand-in sits beside it (a whole width off): else the estimate
+    if (getComputedStyle(el, pseudo).display !== 'none') return null;
+    const r = probe.getBoundingClientRect();
+    return r.width >= 1 && r.height >= 1 ? r : null;
+  } finally {
+    probe.remove();
+    el.removeAttribute(PROBING_ATTR);
+  }
+}
+
+/** The selected decoration's measured box, kept as a place inside its element (so scrolling needs no new measure). */
+let decoMeasure: { el: Element; pseudo: Pseudo; dx: number; dy: number; w: number; h: number; at: number } | null = null;
+/** Something changed that may move or resize it (a change, a preview, the page): measured again when next asked. */
+function remeasureDecoration(): void {
+  decoMeasure = null;
+}
+/** Where the selected decoration is: measured (again at most every two seconds, or after a change), else estimated. */
+function selectedDecorationRect(el: Element, pseudo: Pseudo): DOMRect | null {
+  const host = el.getBoundingClientRect();
+  const m = decoMeasure;
+  if (m && m.el === el && m.pseudo === pseudo && Date.now() - m.at < 2000) return new DOMRect(host.left + m.dx, host.top + m.dy, m.w, m.h);
+  const r = probeDecoration(el, pseudo) ?? decorationRect(el, pseudo);
+  decoMeasure = r ? { el, pseudo, dx: r.left - host.left, dy: r.top - host.top, w: r.width, h: r.height, at: Date.now() } : null;
+  return r;
 }
 
 function decorationRect(el: Element, pseudo: Pseudo): DOMRect | null {
@@ -1852,19 +1924,20 @@ function cornersBefore(): void {
 }
 /** The selection's corners changed (a slider, the panel, Claude): they are shown for a moment. */
 function cornersAfter(): void {
+  remeasureDecoration(); // a change was just made: the selected decoration may have moved or changed size
   const was = roundingWas;
   if (!sel || !ui || !was || !same(was.sel, sel)) return;
   const r = roundingOf(sel);
   if (r === was.r) return;
   roundingWas = { sel, r };
-  const rect = sel.pseudo ? decorationRect(sel.el, sel.pseudo) : sel.el.getBoundingClientRect();
+  const rect = sel.pseudo ? selectedDecorationRect(sel.el, sel.pseudo) : sel.el.getBoundingClientRect();
   if (rect && rect.width >= 1 && rect.height >= 1) ui.showCorners(rect, getComputedStyle(sel.el, sel.pseudo));
 }
 
 /** Where the selection is and its rounding, for the corners outline (null: nothing to show). */
 function cornersNow(): { rect: DOMRect; cs: CSSStyleDeclaration } | null {
   if (!sel || !sel.el.isConnected) return null;
-  const rect = sel.pseudo ? decorationRect(sel.el, sel.pseudo) : sel.el.getBoundingClientRect();
+  const rect = sel.pseudo ? selectedDecorationRect(sel.el, sel.pseudo) : sel.el.getBoundingClientRect();
   return rect && rect.width >= 1 && rect.height >= 1 ? { rect, cs: getComputedStyle(sel.el, sel.pseudo) } : null;
 }
 
@@ -2384,6 +2457,10 @@ function infoFor(s: Sel): SelectionInfo {
     ...(edit?.rules?.length ? { editRules: edit.rules } : {}),
     states,
     ...(looks ? { looks } : {}),
+    ...(!page && many.length <= 1 ? (() => {
+      const o = overlapsOf(s);
+      return o.length ? { overlaps: o.map((x) => ({ id: idOf(x.el), label: labelOf(x.el).label.slice(0, 50), ...(x.front !== undefined ? { front: x.front } : {}) })) } : {};
+    })() : {}),
     parts,
     ...(words !== undefined ? { words } : {}),
     move: moveInfo(s, edit, many.length),
@@ -2950,11 +3027,11 @@ function shownSibling(el: Element, dir: 'previousElementSibling' | 'nextElementS
 function moveStep(dir: MoveStep): void {
   if (!sel || sel.pseudo) return;
   const el = sel.el;
-  const say = (text: string) => notify(text);
+  const say = (text: string, out = false) => (panelAsked ? post({ t: 'moveProblem', text, ...(out ? { out: true } : {}) }) : notify(text));
   if (allSelected().length > 1 || group) return say('Select one element to move it in the layout.');
   if (dir === 'earlier' || dir === 'later') {
     const n = shownSibling(el, dir === 'earlier' ? 'previousElementSibling' : 'nextElementSibling');
-    if (!n) return say(dir === 'earlier' ? 'It is already first in its box. Use “Out of this box” to move it further.' : 'It is already last in its box. Use “Out of this box” to move it further.');
+    if (!n) return say(dir === 'earlier' ? 'It is already first in its box. Move it out of its box to move it further.' : 'It is already last in its box. Move it out of its box to move it further.', true);
     return moveTo(n, dir === 'earlier' ? 'before' : 'after', dir === 'earlier' ? 'Move earlier' : 'Move later');
   }
   if (dir === 'out') {
@@ -3051,29 +3128,68 @@ function ownStacking(el: Element): boolean {
   );
 }
 
-/** In front of or behind what it overlaps most, or one step forward or back. */
-function stackSelection(dir: StackDir): void {
+/**
+ * What the selection overlaps on the page (up to four, most overlapped first), and whether it is drawn in front of
+ * each where they overlap (from what the browser draws there: absent when that cannot be told).
+ */
+function overlapsOf(s: Sel): { el: Element; front?: boolean }[] {
+  const r = s.pseudo ? selectedDecorationRect(s.el, s.pseudo) : s.el.getBoundingClientRect();
+  if (!r || r.width < 1 || r.height < 1) return [];
+  // what is part of it (a decoration's own element is where it is drawn; its contents are its neighbours)
+  const mine = (el: Element) => (s.pseudo ? el === s.el || el.contains(s.el) : el === s.el || el.contains(s.el) || s.el.contains(el));
+  const found = new Map<Element, { area: number; front?: boolean }>();
+  for (const [fx, fy] of [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]]) {
+    const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+    // where it is in what is drawn at this point (a decoration counts as its element)
+    const at = stack.findIndex((el) => (s.pseudo ? el === s.el : el === s.el || s.el.contains(el)));
+    stack.forEach((el, i) => {
+      if (mine(el) || !isEditable(el) || el === document.body || el === document.documentElement) return;
+      const o = el.getBoundingClientRect();
+      // a big box around much more than it (a page section) is what it sits in, not something it overlaps
+      if (o.width * o.height > r.width * r.height * 25) return;
+      const area = Math.max(0, Math.min(r.right, o.right) - Math.max(r.left, o.left)) * Math.max(0, Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top));
+      if (area < 4) return;
+      const was = found.get(el);
+      const front = at >= 0 ? at < i : was?.front;
+      found.set(el, { area: Math.max(area, was?.area ?? 0), ...(front !== undefined ? { front } : {}) });
+    });
+  }
+  // the outermost of nested ones (a button and its label are one thing to stack against)
+  const list = [...found.keys()].filter((el) => ![...found.keys()].some((o) => o !== el && o.contains(el)));
+  return list.sort((a, b) => found.get(b)!.area - found.get(a)!.area).slice(0, 4).map((el) => ({ el, ...(found.get(el)!.front !== undefined ? { front: found.get(el)!.front } : {}) }));
+}
+
+/**
+ * Stacking: one step forward or back; in front of or behind what it overlaps most (or the one named); or in front of
+ * or behind everything it overlaps.
+ */
+function stackSelection(dir: StackDir, only?: Element): void {
   if (!sel) return;
   const cs = getComputedStyle(sel.el, sel.pseudo);
   const own = parseInt(cs.zIndex) || 0;
   // z-index only works on a positioned element: a static one becomes relative (it stays where it is)
   const needPos: Record<string, string> = cs.position === 'static' ? { position: 'relative' } : {};
   let z = dir === 'forward' ? own + 1 : own - 1;
-  if (dir === 'above' || dir === 'behind') {
-    const other = overlapping(sel);
-    if (!other) return notify('It does not overlap anything else.');
-    let common: Element | null = other.parentElement;
-    while (common && !common.contains(sel.el)) common = common.parentElement;
-    // inside a box with its own stacking order, its z-index only counts within that box: say which box to move
-    for (let n = sel.el.parentElement; n && n !== common; n = n.parentElement) {
-      if (!ownStacking(n)) continue;
-      const box = kindName(n);
-      return notify(`It sits inside ${box}, which keeps its own stacking order, so it cannot go ${dir === 'above' ? 'in front of' : 'behind'} the ${kindName(other)} by itself. Select ${box} and try again.`, n);
+  if (dir !== 'forward' && dir !== 'backward') {
+    const ahead = dir === 'above' || dir === 'front';
+    const others = only ? [only] : dir === 'front' || dir === 'back' ? overlapsOf(sel).map((o) => o.el) : [overlapping(sel)].filter((x): x is Element => !!x);
+    if (!others.length) return notify('It does not overlap anything else.');
+    z = ahead ? own : own - 1;
+    for (const other of others) {
+      let common: Element | null = other.parentElement;
+      while (common && !common.contains(sel.el)) common = common.parentElement;
+      // inside a box with its own stacking order, its z-index only counts within that box: say which box to move
+      // (a decoration's own element is where it starts)
+      for (let n = sel.pseudo ? sel.el : sel.el.parentElement; n && n !== common; n = n.parentElement) {
+        if (!ownStacking(n)) continue;
+        const box = kindName(n);
+        return notify(`It sits inside ${box}, which keeps its own stacking order, so it cannot go ${ahead ? 'in front of' : 'behind'} the ${kindName(other)} by itself. Select ${box} and try again.`, n);
+      }
+      const theirs = branchZ(other, common);
+      z = ahead ? Math.max(z, theirs + 1) : Math.min(z, theirs - 1);
     }
-    const theirs = branchZ(other, common);
-    z = dir === 'above' ? Math.max(theirs + 1, own) : Math.min(theirs - 1, own - 1);
   }
-  commitPatch({ 'z-index': String(z), ...needPos }, { above: 'Bring in front', behind: 'Send behind', forward: 'Bring forward', backward: 'Send backward' }[dir]);
+  commitPatch({ 'z-index': String(z), ...needPos }, { above: 'Bring in front', behind: 'Send behind', forward: 'Bring forward', backward: 'Send backward', front: 'To the front', back: 'To the back' }[dir]);
 }
 
 /** Does a change made here hide it? */
@@ -3170,7 +3286,12 @@ function bgOf(el: Element, cs: CSSStyleDeclaration, deco = false): Pick<TreeNode
   if (!deco && (el.tagName === 'VIDEO' || (el.tagName === 'IFRAME' && /youtube|vimeo|player|video/i.test(el.getAttribute('src') ?? '')))) return { bg: { video: true } };
   const img = cs.backgroundImage;
   if (img && img !== 'none') {
-    if (/url\(/i.test(img)) return { bg: { image: true } };
+    if (/url\(/i.test(img)) {
+      // a picture, and what the box shows behind it: a gradient layer under the picture, or its colour
+      const under = /(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\([^()]*\))*\)/.exec(img)?.[0];
+      const color = under && under.length <= 400 ? under : alphaOf(cs.backgroundColor) > 0 ? cs.backgroundColor : '';
+      return { bg: { image: true, ...(color ? { color } : {}) } };
+    }
     // a gradient, as itself (only the gradient: nothing else of the page's value is passed on)
     const g = /^(?:repeating-)?(?:linear|radial|conic)-gradient\([^;{}]*\)$/.exec(img.trim())?.[0];
     if (g && g.length <= 400) return { bg: { color: g } };
@@ -3224,6 +3345,8 @@ function onMutations(records: MutationRecord[]): void {
   for (const r of records) {
     const t = r.target as Element;
     if (!(t instanceof Element) || t.tagName === 'WW-EDITOR' || (t as HTMLElement).id === 'ww-edits-style') continue;
+    const ours = (n: Node) => n instanceof Element && (n.hasAttribute(PROBE_ATTR) || n.id === 'ww-probe-style');
+    if (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].length && [...r.addedNodes, ...r.removedNodes].every(ours)) continue;
     if (isDesignStyle(t) || [...r.addedNodes, ...r.removedNodes].some(isDesignStyle)) designChanged = true;
     if (r.type === 'childList') changed.add(t);
     else if (visualMode) restyled.add(t);
@@ -3261,6 +3384,7 @@ function onMutations(records: MutationRecord[]): void {
     if (redesigned) for (const id of expanded) ids.add(id);
     if (ids.size) post({ t: 'treeChanged', ids: [...ids] });
     if (redesigned) refreshStateSheets();
+    remeasureDecoration();
     if (gone) reattach();
     else if (redesigned && sel) sendInfo();
   }, 400);
@@ -3761,7 +3885,8 @@ class Overlay {
     }
     this.placePeek();
     if (this.placeAway(s) || !s.el.isConnected) return;
-    const r = boxOf(s.el);
+    // a decoration: its own box (its element's would outline the whole thing it sits on)
+    const r = (s.pseudo ? selectedDecorationRect(s.el, s.pseudo) : null) ?? boxOf(s.el);
     Object.assign(this.box.style, { left: `${r.left - 2}px`, top: `${r.top - 2}px`, width: `${Math.max(4, r.width + 4)}px`, height: `${Math.max(4, r.height + 4)}px` });
     const pos: Record<string, [number, number]> = { nw: [r.left, r.top], n: [r.left + r.width / 2, r.top], ne: [r.right, r.top], e: [r.right, r.top + r.height / 2], se: [r.right, r.bottom], s: [r.left + r.width / 2, r.bottom], sw: [r.left, r.bottom], w: [r.left, r.top + r.height / 2] };
     for (const h of this.handles) {

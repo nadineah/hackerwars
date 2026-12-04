@@ -652,7 +652,7 @@ textarea { scrollbar-gutter: auto; }
 .ed-row.dim .ed-label { opacity: .55; }
 .ed-row.layout .ed-label { font-style: italic; color: var(--muted); }
 .ed-layout { flex: none; padding: 1px 6px; border: 1px dashed var(--muted); border-radius: 999px; font-size: 11px; color: var(--muted); }
-.ed-view { display: flex; justify-content: flex-start; }
+.ed-view { display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex-wrap: wrap; }
 .ed-row.muted { color: var(--muted); font-size: 13px; cursor: default; }
 /* "Show more" / "Show earlier" in a long list: quiet, like a row, but clearly clickable */
 .ed-more { all: unset; box-sizing: border-box; display: block; margin: 2px 0; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--plum); cursor: pointer; }
@@ -666,15 +666,21 @@ textarea { scrollbar-gutter: auto; }
 .ed-kind { display: inline-flex; color: var(--muted); flex: none; }
 /* a row's background at a glance: its colour, or a picture / video sign */
 /* the eye at a row's end: shown on the row pointed at or selected, and always on a hidden one */
-.ed-eye { display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; }
+.ed-eye { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; }
 .ed-swatch + .ed-eye { margin-left: 0; }
 .ed-row:hover .ed-eye, .ed-row.selected .ed-eye, .ed-row:focus-within .ed-eye, .ed-eye.off { opacity: 1; }
 .ed-eye:hover:not(:disabled) { background: var(--row-active); color: var(--ink); }
 .ed-eye:focus-visible { opacity: 1; outline: 2px solid var(--plum); outline-offset: -2px; }
 .ed-eye:disabled { cursor: default; opacity: .45; }
-.ed-swatch { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 13px; height: 13px; margin-left: auto; margin-right: 4px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+.ed-swatch { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 26px; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+/* a row's right end: the edited mark, its background, its eye; each in a slot of its own, so they line up in columns */
+.ed-row-end { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+.ed-mark-slot { display: grid; place-items: center; width: 12px; flex: none; }
+.ed-mark-slot .ed-dot, .ed-mark-slot .ed-by-claude { margin-left: 0; }
+.ed-swatch-slot { display: grid; place-items: center; width: 34px; flex: none; }
+.ed-eye-space { width: 22px; flex: none; }
 .ed-swatch.media { background: var(--accent-soft); color: var(--plum); box-shadow: none; }
-.ed-swatch.text { width: 15px; background: #fff; font: 800 11px/1 Georgia, serif; }
+.ed-swatch.text { background: #fff; font: 800 15px/1 Georgia, serif; }
 /* no background of its own: what it shows inside (faded), or see-through (a checkerboard) */
 .ed-swatch.media.inner { background: transparent; color: var(--muted); opacity: .8; }
 /* a colour that is only partly there (a 60% black): drawn over a checkerboard, so it does not read as solid */
@@ -921,11 +927,11 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 /* gradients: a toggle next to a colour, then the gradient's colours and direction under it */
 /* A colour control's row: the swatch (what is there: a colour, a gradient, or nothing on a checked ground) and its
    buttons (Gradient / Solid colour, Clear), all as tall as the swatch */
-.editor .ed-swatch { width: 34px; height: 30px; padding: 0; margin: 0; flex: none; border-radius: 9px; border: 1px solid var(--line); box-shadow: inset 0 0 0 2px var(--surface); cursor: pointer; transition: box-shadow .12s ease, border-color .12s ease; }
-.editor .ed-swatch:hover:not(:disabled) { border-color: var(--rose); }
-.editor .ed-swatch:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
-.editor .ed-swatch.open { border-color: var(--plum); box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--plum) 35%, transparent); }
-.editor .ed-swatch:disabled { opacity: .45; cursor: default; }
+.editor .ed-paint-sw { width: 34px; height: 30px; padding: 0; margin: 0; flex: none; border-radius: 9px; border: 1px solid var(--line); box-shadow: inset 0 0 0 2px var(--surface); cursor: pointer; transition: box-shadow .12s ease, border-color .12s ease; }
+.editor .ed-paint-sw:hover:not(:disabled) { border-color: var(--rose); }
+.editor .ed-paint-sw:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
+.editor .ed-paint-sw.open { border-color: var(--plum); box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--plum) 35%, transparent); }
+.editor .ed-paint-sw:disabled { opacity: .45; cursor: default; }
 .editor .ed-chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; flex: none; box-sizing: border-box; font: 600 12.5px/1 var(--font); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
 .editor .ed-chip:hover:not(:disabled) { border-color: var(--rose); color: var(--plum); }
 .editor .ed-chip:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
@@ -956,6 +962,8 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 /* Whimsy Web's colour picker (shared/colourPop.ts) in the panel's own colours */
 .cp { --cp-bg: var(--card); --cp-ink: var(--ink); --cp-edge: var(--plum); --cp-line: var(--line); --cp-field: var(--surface); --cp-hover: var(--accent-soft); }
 body .cp .cp-row button.cp-done { color: var(--on-accent); }
+/* room for the hex next to the eyedropper, see-through and Done */
+body .cp { width: 244px; }
 .ed-grad { display: flex; flex-direction: column; gap: 8px; margin: -2px 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .ed-grad-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ed-grad-row > select { width: auto; flex: 1 1 130px; min-width: 0; margin: 0; }
@@ -996,7 +1004,9 @@ body .cp .cp-row button.cp-done { color: var(--on-accent); }
 .ed-chat-spent { font-size: 11.5px; font-style: normal; }
 .composer.ed-composer { position: static; background: transparent; padding: 0; }
 /* the Claude box: screenshots and snips for the next message */
-.ed-shot-tools { display: flex; gap: 6px; margin: 6px 0; }
+.ed-shot-tools { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+/* a thin line between Screenshot and Snip */
+.ed-shot-sep { width: 1px; height: 18px; background: var(--line); flex: none; }
 .ed-shot-tools button { display: inline-flex; align-items: center; gap: 5px; }
 .thumbs.ed-shots { margin: 6px 0; }
 .ed-paint { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
@@ -1134,7 +1144,7 @@ body .cp .cp-row button.cp-done { color: var(--on-accent); }
 .ed-svg-dialog { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--cream); color: var(--ink); }
 .ed-svg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
 .ed-svg-head h2 { margin: 0; font-size: 16px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ed-svg-body { flex: 1; overflow-y: auto; padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+.ed-svg-body { position: relative; flex: 1; overflow-y: auto; padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
 .ed-svg-stage { position: relative; flex: none; height: min(52vh, 380px); border-radius: 14px; border: 1px solid var(--line); box-sizing: border-box; overflow: hidden; cursor: pointer; touch-action: none; user-select: none; }
 /* the whole drawing, centred (its frame is worked out to hold everything it draws) */
 .ed-svg-stage-art { position: absolute; inset: 12px; display: block; width: calc(100% - 24px); height: calc(100% - 24px); overflow: visible; }
@@ -1172,3 +1182,36 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .ed-svg-part:hover { background: var(--accent-soft); }
 .ed-svg-part.on { border-color: var(--plum); background: var(--accent-soft); }
 .ed-svg-problem { margin: 8px 16px 0; color: #b3261e; }
+
+/* the drawing's colours in the SVG editor: the panel's own colour control for each (swatch, Gradient / Solid colour) */
+.ed-svg-paints { display: flex; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
+.ed-svg-paint-item { display: inline-flex; align-items: center; gap: 6px; }
+/* the whole picture's colours: a list that folds away (its count and a few dots show while it is folded) */
+.ed-svg-colours { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; background: var(--surface); }
+.ed-svg-colours > summary { display: flex; align-items: center; gap: 10px; padding: 9px 0; cursor: pointer; font-size: 13px; font-weight: 600; list-style: none; }
+.ed-svg-colours > summary::-webkit-details-marker { display: none; }
+.ed-svg-colours > summary::before { content: "\203A"; display: inline-block; width: 10px; color: var(--muted); transition: transform .15s ease; }
+.ed-svg-colours[open] > summary::before { transform: rotate(90deg); }
+.ed-svg-colours[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.ed-svg-colours[open] .ed-svg-dots { display: none; }
+.ed-svg-colours > .ed-svg-paints { padding-bottom: 12px; }
+.ed-svg-dots { display: inline-flex; gap: 3px; }
+.ed-svg-dots i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+/* Position: everything about moving under its button, a problem said in red in the card, Revert Position, Stacking */
+.ed-position > .ed-group:last-child { padding-bottom: 0; }
+.ed-position .ed-move-btn { width: 100%; }
+.ed-move-how { margin: 0; }
+.ed-move-steps, .ed-stack-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-move-problem { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--ink); font-size: 13px; line-height: 1.4; }
+.ed-move-problem-acts { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.ed-move-problem-x { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.ed-move-problem-x:hover { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--ink); }
+.editor .ed-revert-pos { align-self: flex-start; margin-top: 2px; }
+.ed-overlaps { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.ed-overlaps-head { font-size: 12px; color: var(--muted); }
+.ed-overlap { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.ed-overlap-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.ed-overlap .seg-row { flex: none; }
+/* a picture on a background of its own (a colour or a gradient behind it): the background, the picture's mark on it */
+.ed-swatch.pic { color: #fff; }
+.ed-swatch.pic svg { filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .75)); }

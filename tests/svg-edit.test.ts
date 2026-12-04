@@ -71,5 +71,11 @@ ok('an order that leaves parts out keeps them, behind', (() => { const r = apply
   ok('the same both ways: one number, as before', same.includes('scale(1.5)'), same);
 }
 
+{
+  const big = applySvgEdits(panda, { ...NO_EDITS, scale: 2 });
+  ok('the whole picture sized about its middle, its frame kept', big.includes('matrix(2 0 0 2 -50 -25)') && big.includes('viewBox="0 0 100 50"'), big);
+  ok('size 1: nothing added', !applySvgEdits(panda, { ...NO_EDITS, scale: 1 }).includes('matrix('));
+}
+
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

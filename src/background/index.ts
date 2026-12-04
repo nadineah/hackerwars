@@ -152,6 +152,12 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
     void fetchSheetText(String((msg as { url?: unknown }).url ?? ''), sender.tab.url).then(sendResponse);
     return true;
   }
+  // The snip tool runs in the page script: it may photograph its own tab, and only that one (never a tab it names,
+  // never cropped elsewhere), and only while that tab is the one showing (capture checks it)
+  if ((msg as { type?: string })?.type === 'ww:capture' && sender.id === chrome.runtime.id && typeof sender.tab?.id === 'number' && !sender.url?.startsWith(chrome.runtime.getURL(''))) {
+    void capture({ type: 'ww:capture', tabId: sender.tab.id }).then(sendResponse);
+    return true;
+  }
   // Only our own extension pages (the side panel) may drive generation or writes.
   // Content scripts run alongside untrusted pages, so they get no write access.
   // (End-to-end test builds only: the panel opened as an ordinary tab of our own extension also counts.)

@@ -27,6 +27,8 @@ export interface SvgEdits {
   flipV: boolean;
   /** Quarter turns clockwise, 0-3. */
   turns: number;
+  /** The whole picture's size, about its middle, inside its own frame (absent or 1: as drawn). */
+  scale?: number;
 }
 
 export const NO_EDITS: SvgEdits = { colors: {}, stroke: 1, hidden: [], flipH: false, flipV: false, turns: 0 };
@@ -210,7 +212,8 @@ export function applySvgEdits(svg: string, e: SvgEdits, mark = false): string {
     for (const i of order) root.append(placed[i]);
   }
 
-  if (e.flipH || e.flipV || e.turns % 4) {
+  const whole = e.scale && e.scale > 0 && e.scale !== 1 ? e.scale : 1;
+  if (e.flipH || e.flipV || e.turns % 4 || whole !== 1) {
     let [x, y, w, h] = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
     if (![x, y, w, h].every(Number.isFinite) || !(w > 0 && h > 0)) {
       w = parseFloat(root.getAttribute('width') ?? '') || 300;
@@ -223,6 +226,11 @@ export function applySvgEdits(svg: string, e: SvgEdits, mark = false): string {
       for (const el of [...root.childNodes]) if (!(el instanceof Element && NOT_A_PART.has(el.localName))) g.append(el);
       root.append(g);
     };
+    // the whole picture's size, about its middle (its frame stays as it is)
+    if (whole !== 1) {
+      const k = round(whole);
+      wrap(`matrix(${k} 0 0 ${k} ${round((x + w / 2) * (1 - whole))} ${round((y + h / 2) * (1 - whole))})`);
+    }
     if (e.flipH) wrap(`matrix(-1 0 0 1 ${round(2 * x + w)} 0)`);
     if (e.flipV) wrap(`matrix(1 0 0 -1 0 ${round(2 * y + h)})`);
     for (let t = 0; t < ((e.turns % 4) + 4) % 4; t++) {

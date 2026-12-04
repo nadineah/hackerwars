@@ -14,7 +14,7 @@ import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradient
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 
 type Patch = Record<string, string | null>;
-export type StackDir = 'above' | 'behind' | 'forward' | 'backward';
+export type StackDir = 'above' | 'behind' | 'forward' | 'backward' | 'front' | 'back';
 
 /** What the toolbar's controls do (the editor's side). */
 export interface ToolbarActions {

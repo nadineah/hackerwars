@@ -104,6 +104,8 @@ export interface SelectionInfo {
   editSlots: Partial<Record<Slot, Record<string, string>>>;
   /** The CSS rules Claude wrote for it and what is inside it (`&` is the element), in any state. */
   editRules?: ScopedRule[];
+  /** What it overlaps on the page (up to four), and whether it is drawn in front of each (absent: not known). */
+  overlaps?: { id: string; label: string; front?: boolean }[];
   /** Its values normally and while pointed at, as measured on the page (only when it has a hover look to measure). */
   looks?: Looks;
   /** The looks it can have besides normal (hover for things people point at, focus for controls and fields). */
@@ -190,6 +192,8 @@ export type ToPage =
   | { t: 'fakeHover'; on: boolean }
   /** The looks the page shows for the selection, for as long as it is selected (the panel's Hover and Focus boxes). */
   | { t: 'looks'; hover: boolean; focus: boolean }
+  /** Stacking: a step, to the front or back of what it overlaps, or in front of / behind one element it overlaps (id). */
+  | { t: 'stack'; dir: 'above' | 'behind' | 'forward' | 'backward' | 'front' | 'back'; id?: string }
   /** The Corners option is in use (pointed at, focused or dragged): the selection's outline with its corners shows. */
   | { t: 'corners'; on: boolean }
   /** The Claude box: more of the page around the selection, described for the model, with what each ref changes. */
@@ -267,4 +271,6 @@ export type FromPage =
   | { t: 'picking'; on: boolean }
   /** Something the person should know (an element that cannot be edited reliably). */
   /** select: an element the note names (its last mention in the text): the panel makes that name select it. */
-  | { t: 'notice'; text: string; select?: { id: string; label: string } };
+  | { t: 'notice'; text: string; select?: { id: string; label: string } }
+  /** A move asked for in the panel could not be made: said in its Position card (out: moving it out of its box helps). */
+  | { t: 'moveProblem'; text: string; out?: boolean };

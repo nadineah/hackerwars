@@ -31,5 +31,11 @@ export async function loadArtFor(text: string): Promise<void> {
   await loadArt([{ css: text, ops: [] } as unknown as Design]);
 }
 
+/** The stored picture a shown image is (its data address), when it is one. */
+export function artTokenOf(dataUrl: string): string | undefined {
+  for (const [t, d] of cache) if (d === dataUrl) return t;
+  return undefined;
+}
+
 /** Swaps stored-picture tokens in already-sanitized text for the real images (unknown ones become a blank pixel). */
 export const withArt = (text: string): string => resolveArtTokens(text, cache);

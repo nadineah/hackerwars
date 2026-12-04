@@ -407,7 +407,8 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       return true; // async response
     }
     case 'ww:snip':
-      void snip().then(sendResponse);
+      // Edit Mode's marks are taken off the page while it is photographed
+      void snip({ hide: () => pageLookup('screenshot', { view: true }), show: () => void pageLookup('shotDone', {}) }).then(sendResponse);
       return true; // async response
     case 'ww:snipCancel':
       cancelSnip();

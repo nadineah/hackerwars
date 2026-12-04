@@ -1094,3 +1094,9 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 
 /* the colour picker by a gradient's circle (shared/colourPop.ts), in the panel's colours */
 .gt { --cp-bg: var(--card); --cp-ink: var(--ink); --cp-edge: var(--plum); --cp-line: var(--line); --cp-field: var(--surface); --cp-hover: var(--accent-soft); }
+/* SVG image: its colours as small swatches, its parts folded away */
+.ed-svg-colors { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-svg-colors input[type='color'] { width: 28px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.ed-svg-parts { margin: 4px 0 6px; font-size: 13.5px; }
+.ed-svg-parts summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.ed-svg-parts .art-check { display: flex; margin: 2px 0; }

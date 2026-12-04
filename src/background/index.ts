@@ -183,7 +183,8 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
     return true;
   }
   if (msg?.type === 'ww:capture') {
-    capture(msg).then(sendResponse);
+    // the snip tool asks from the page itself: its own tab
+    capture({ ...msg, tabId: typeof msg.tabId === 'number' ? msg.tabId : (sender.tab?.id ?? -1) }).then(sendResponse);
     return true;
   }
   if (msg?.type === 'ww:mutate') {
@@ -1214,7 +1215,11 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
  * as this turn's version, never over something that changed meanwhile), and ends with a short sentence.
  */
 async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
-  agent.run.pending.push({ id: agent.submitId, text: 'Saved and applied: the page shows it now. Check it if it needs checking, submit_design again to change it, or end with one short sentence for the user.' });
+  agent.run.pending.push({ id: agent.submitId, text: 'Saved and applied: the page shows it now. Check it if it needs checking, submit_design again to change it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.' });
+  // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
+  // first reply (what could not be done, pictures that failed) stay with it.
+  const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
+  const withNotes = (text: string) => (notes ? `${text}\n\n${notes}` : text).slice(0, 1600);
   let reply = firstReply;
   let counted = agent.run.usage;
   const sinceLast = () => {
@@ -1233,13 +1238,13 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const ops = scope === 'global' ? [] : sanitizeOps(out.ops);
     const edits = editChanges(design.edits ?? [], routed.edits).length ? routed.edits : undefined;
     if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
-    if (out.reply) reply = `${firstReply}\n\n${out.reply}`.slice(0, 1600);
+    if (out.reply) reply = withNotes(out.reply);
     const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, design.css, new Map(), out.usage, reply);
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     await waitForVersion(ctx, stamp).catch(() => false);
     return { id: call.id, text: 'Saved and applied.' };
   });
-  if (end.text && end.text.length > 3) await setReply(ctx, `${reply}\n\n${end.text}`.slice(0, 1600));
+  if (end.text && end.text.length > 3) await setReply(ctx, withNotes(end.text));
 }
 
 // ---- attaching to tabs opened before an install or update ------------------------------------------------------------

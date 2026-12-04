@@ -608,16 +608,25 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   (globalThis as any).__antQueue = [['submit_design', { name: 'Plain Claude', plan: 'p', reply: 'No pictures needed.', css: 'a{color:#123}', checklist: [] }]];
   const skip = await send({ type: 'ww:generate', tabId: 1, prompt: 'just darker', scope: 'site', requestId: 'a6', illustrations: true });
   ok('Claude may skip pictures: no image request', skip.ok && !log().some((c) => c.u.includes('/images/')), skip);
-  // after its design is saved Claude may look again and refine it: the fix is this turn's version, and its last words join the reply
+  // after its design is saved Claude may look again and refine it: the fix is this turn's version, and the user reads
+  // one message: its closing summary (not every reply it submitted on the way)
   (globalThis as any).__antQueue = [
     ['submit_design', { name: 'Checked', plan: 'p', reply: 'Made the links ink blue.', css: 'a{color:#123456}', checklist: [] }],
     ['submit_design', { name: 'Checked', change: 'edit', plan: 'p', reply: 'Then made them readable on the dark cards.', css: '.card a{color:#fefefe}', checklist: [] }],
-    ['__end', 'Both look right now.'],
+    ['__end', 'Made the links ink blue, and light on the dark cards so they stay readable.'],
   ];
   const fx = await send({ type: 'ww:generate', tabId: 1, prompt: 'ink blue links', scope: 'site', requestId: 'a6b', conversationId: skip.conversation?.id });
   const fxDesign = sites().find((d) => d.id === fx.design?.id);
   const fxReply = fx.conversation?.messages.at(-1);
-  ok('Claude refines its saved design in the same turn: one version, both changes, the reply tells all', fx.ok && /#123456/.test(fxDesign?.css ?? '') && /#fefefe/.test(fxDesign?.css ?? '') && /ink blue/.test(fxReply?.text ?? '') && /readable on the dark cards/.test(fxReply?.text ?? '') && /Both look right now/.test(fxReply?.text ?? '') && /#fefefe/.test(fxReply?.snapshot?.css ?? ''), { css: fxDesign?.css, reply: fxReply });
+  ok('Claude refines its saved design in the same turn: one version, both changes, one summary as the reply', fx.ok && /#123456/.test(fxDesign?.css ?? '') && /#fefefe/.test(fxDesign?.css ?? '') && fxReply?.text === 'Made the links ink blue, and light on the dark cards so they stay readable.' && /#fefefe/.test(fxReply?.snapshot?.css ?? ''), { css: fxDesign?.css, reply: fxReply });
+  // no closing words: the latest reply it submitted is the message, not the replies joined
+  (globalThis as any).__antQueue = [
+    ['submit_design', { name: 'Checked', plan: 'p', reply: 'Made the links red.', css: 'a{color:#aa0000}', checklist: [] }],
+    ['submit_design', { name: 'Checked', change: 'edit', plan: 'p', reply: 'Made the links red, darker on the cards.', css: '.card a{color:#550000}', checklist: [] }],
+    ['__end', ''],
+  ];
+  const fy = await send({ type: 'ww:generate', tabId: 1, prompt: 'red links', scope: 'site', requestId: 'a6c', conversationId: skip.conversation?.id });
+  ok('…without closing words, the latest submitted reply is the one message', fy.ok && fy.conversation?.messages.at(-1)?.text === 'Made the links red, darker on the cards.', fy.conversation?.messages.at(-1)?.text);
   (globalThis as any).__antQueue = undefined;
   // Intensity (three levels, all explained, the chosen one said last) and Allow images are separate
   const sysFor = async (level: number, images: boolean, id: string) => {

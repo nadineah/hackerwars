@@ -9,6 +9,9 @@ export interface SnipRect {
   vh: number;
 }
 
+/** A finished snip: the area as base64 JPEG, and whether the user drew on it; or why it could not be taken. */
+export type SnipResult = { image: string; marked: boolean } | { error: string };
+
 /** Smaller than this (in CSS pixels) counts as a stray click, not a selection. */
 export const MIN_SNIP_PX = 12;
 

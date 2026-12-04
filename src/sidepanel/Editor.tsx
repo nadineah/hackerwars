@@ -13,7 +13,10 @@ import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost, getSettings } from '../shared/storage';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
+import { applySvgEdits, colorsOf, hasLines, NO_EDITS, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
+import { artKey, isArtRecord } from '../shared/art';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, MutateMessage, PaintResponse } from '../shared/types';
+import type { SnipResult } from '../shared/snip';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
 import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, UndoIcon } from './Icons';
 
@@ -763,22 +766,15 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       }
     },
     snip: async () => {
-      let rect: { x: number; y: number; w: number; h: number } | null = null;
+      // the page freezes (the editor's marks hidden), you drag out an area and may draw on it: the finished picture
+      let r: SnipResult | null;
       try {
-        rect = await chrome.tabs.sendMessage(tabId, { type: 'ww:snip' });
+        r = await chrome.tabs.sendMessage(tabId, { type: 'ww:snip' });
       } catch {
         return { text: 'Could not reach this page. Reload the tab and try again.' };
       }
-      if (!rect) return null;
-      // the window as the user sees it (the editor's marks hidden), cut to the dragged area at full size
-      const r = await pageLook.lookup('screenshot', { view: true });
-      if (!r.shot) return { text: r.text };
-      try {
-        const cap = await ask<CaptureResponse>({ type: 'ww:capture', tabId, crop: { ...r.shot, ...rect, fine: true } });
-        return cap?.ok ? { text: '', image: cap.data } : { text: `It could not be taken: ${cap?.error ?? 'no answer'}` };
-      } finally {
-        send({ t: 'shotDone' });
-      }
+      if (!r) return null;
+      return 'error' in r ? { text: r.error } : { text: '', image: r.image };
     },
     hold: (on) => send({ t: 'hold', on }),
   };
@@ -1529,6 +1525,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   // a background picture: its icon sits in the Background row (the kinds that can show one behind their content)
   const canBgImage = ['box', 'section', 'list', 'page', 'decoration', 'text', 'heading', 'button', 'link'].includes(k);
   const bgImage = useBackgroundImage(host, info, change, setError);
+  const pictureFirst = canBgImage && bgImage.picture && wordless(info);
   const typography = (textish || (k === 'field' && info.words !== false)) && !deco && (
     <Group title="Typography">
       <Row label="Font">
@@ -1589,8 +1586,11 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
       </Row>
     </Group>
   );
+  const placeImage = (token: string, label: string) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, label);
   const replaceImage = info.caps.image ? (
-    <ReplaceImage host={host} onToken={(token) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError} />
+    <ReplaceImage host={host} title={info.art?.svg ? 'SVG image' : 'Image'} onToken={(token) => placeImage(token, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError}>
+      {info.art?.svg && <SvgImageEdit host={host} token={info.art.token} place={(token) => placeImage(token, 'Edit SVG image')} setError={setError} />}
+    </ReplaceImage>
   ) : info.tag === 'svg' && !info.pseudo && !info.parts.icon ? (
     // an SVG graphic (a logo drawn as SVG; icons have their own group): the picture is shown on it, its shapes hidden
     <ReplaceImage host={host} onToken={(token) => changeSets(svgPicture(token), 'Replace image')} hasReplacement={/url\(/.test(info.editCss['background-image'] ?? '')} onRestore={() => changeSets(svgPicture(null), 'Original image')} setError={setError} />
@@ -1601,9 +1601,9 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
           {currentGradient('text', val) ? (
             <p className="hint">The background shows through the text gradient. Make the text one colour to give it a background.</p>
           ) : (
-            <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" extra={canBgImage ? bgImage.button : undefined} />
+            <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" extra={canBgImage && !pictureFirst ? bgImage.button : undefined} />
           )}
-          {canBgImage && bgImage.details}
+          {canBgImage && !pictureFirst && bgImage.details}
           <SliderRow label="Opacity" prop="opacity" val={val} change={change} preview={preview} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
           <SliderRow label="Corners" prop="border-radius" val={(p) => (p === 'border-radius' ? val('border-top-left-radius') : val(p))} change={change} preview={preview} min={0} max={80} toCss={(v) => `${v}px`} fromCss={(s) => parseFloat(s) || 0} suffix="px" />
           <Row label="Border">
@@ -1653,7 +1653,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
     <div className="ed-options">
       {did && <BehaviorGroup b={did} added={!!info.added} change={change} setError={setError} />}
       {/* a picture: replacing it first; text: how it reads (Typography, then its words); then the rest */}
-      {replaceImage}
+      {replaceImage ?? (pictureFirst && bgImage.group)}
       {typography}
       {typography && textGroup}
       {/* Normal edits only what shows normally: an overlay over it all the time (a tint). One that shows on hover is edited in Hover only */}
@@ -3248,7 +3248,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
           ))}
         </div>
       )}
-      {taking === 'snip' && <p className="hint shot-note">Drag over the part of the page you want to show. Press Esc to cancel.</p>}
+      {taking === 'snip' && <p className="hint shot-note">On the page: drag over what you want to show, draw on it if you like, then Done. Esc cancels.</p>}
       <div className="ed-shot-tools">
         <button className="ghost small-btn" disabled={!!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('shot')} title="Capture what the page shows now and send it with your next message (uses more tokens)">
           <CameraIcon size={16} />
@@ -3344,7 +3344,7 @@ const BG_POSITIONS: [string, string][] = [
  * its fit, position and a way to take it away below that row. A picture the site or design draws there can be taken
  * away, and brought back.
  */
-function useBackgroundImage(host: string, info: SelectionInfo, change: Change, setError: (s: string) => void): { button: JSX.Element; details: JSX.Element } {
+function useBackgroundImage(host: string, info: SelectionInfo, change: Change, setError: (s: string) => void): { button: JSX.Element; details: JSX.Element; group: JSX.Element; picture: boolean } {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const mine = /ww-asset-art:/.test(info.editCss['background-image'] ?? '');
@@ -3353,11 +3353,13 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
   const theirs = !mine && !removed && /url\(/.test(info.computed['background-image'] ?? '');
   const fit = info.editCss['background-repeat'] === 'repeat' ? 'tile' : info.editCss['background-size'] === 'contain' ? 'contain' : 'cover';
   const pos = info.editCss['background-position'] ?? 'center';
+  // a picture of its own keeps its fit and position; one from the site or design keeps theirs, only the picture changes
+  const place = (token: string, label: string) => change(mine ? { 'background-image': `url("${token}")`, 'background-position': pos, ...(BG_FITS.find(([k]) => k === fit)![2]) } : { 'background-image': `url("${token}")` }, label);
   const pick = async (file: File) => {
     setBusy(true);
     try {
       const token = await storePicture(host, file);
-      if (token) change({ 'background-image': `url("${token}")`, 'background-position': pos, ...(BG_FITS.find(([k]) => k === fit)![2]) }, 'Background image');
+      if (token) place(token, 'Replace image');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That image could not be used.');
     } finally {
@@ -3365,12 +3367,13 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
     }
   };
   const title = busy ? 'Adding the image…' : mine ? 'Change the background image' : 'Add a background image (check the text on top stays readable)';
+  const field = <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f); }} />;
   const button = (
     <>
       <button type="button" className={mine ? 'ed-img-btn on' : 'ed-img-btn'} aria-pressed={mine} onClick={(e) => (e.preventDefault(), input.current?.click())} disabled={busy} title={title} aria-label={title}>
         <ImageIcon size={16} />
       </button>
-      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f); }} />
+      {field}
     </>
   );
   const details = (
@@ -3404,7 +3407,7 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
       )}
       {theirs && (
         <p className="hint">
-          It has a picture or pattern behind it (from the site or the design).{' '}
+          {wordless(info) ? 'The picture comes from the site or the design.' : 'It has a picture or pattern behind it (from the site or the design).'}{' '}
           <button className="link-btn" onClick={() => change({ 'background-image': 'none' }, 'Remove the background picture')}>
             Remove it
           </button>
@@ -3419,8 +3422,24 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
       )}
     </>
   );
-  return { button, details };
+  // a picture with no words of its own (one the design added, a decoration): its own Image group, before Appearance
+  const group = (
+    <Group title={info.art?.svg ? 'SVG image' : 'Image'}>
+      <span className="ed-inline">
+        <button className="ghost small-btn" onClick={() => input.current?.click()} disabled={busy}>
+          {busy ? 'Adding the image…' : 'Replace image…'}
+        </button>
+      </span>
+      {field}
+      {info.art?.svg && <SvgImageEdit host={host} token={info.art.token} place={(token) => place(token, 'Edit SVG image')} setError={setError} />}
+      {details}
+    </Group>
+  );
+  return { button, details, group, picture: mine || theirs || removed };
 }
+
+/** Shows no words of its own: a decoration, or an element with none (its picture is what it is). */
+const wordless = (info: SelectionInfo) => info.words === false || !!info.pseudo || info.kind === 'decoration';
 
 /** A picture shown on an SVG graphic in place of its own shapes (null: its own shapes again). */
 const svgPicture = (token: string | null): PartPatch[] => [
@@ -3428,7 +3447,7 @@ const svgPicture = (token: string | null): PartPatch[] => [
   { patch: { visibility: token ? 'hidden' : null }, slot: 'shapes' },
 ];
 
-function ReplaceImage({ host, onToken, hasReplacement, onRestore, setError }: { host: string; onToken: (t: string) => void; hasReplacement: boolean; onRestore: () => void; setError: (s: string) => void }) {
+function ReplaceImage({ host, title = 'Image', onToken, hasReplacement, onRestore, setError, children }: { host: string; title?: string; onToken: (t: string) => void; hasReplacement: boolean; onRestore: () => void; setError: (s: string) => void; children?: React.ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const pick = async (file: File) => {
     try {
@@ -3439,7 +3458,7 @@ function ReplaceImage({ host, onToken, hasReplacement, onRestore, setError }: { 
     }
   };
   return (
-    <Group title="Image">
+    <Group title={title}>
       <span className="ed-inline">
         <button className="ghost small-btn" onClick={() => input.current?.click()}>
           Replace image…
@@ -3451,7 +3470,118 @@ function ReplaceImage({ host, onToken, hasReplacement, onRestore, setError }: { 
         )}
       </span>
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
+      {children}
     </Group>
+  );
+}
+
+/** A colour as the colour field takes it (#rrggbb), and its see-through part. */
+function hexOf(c: string): { hex: string; alpha: number } {
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return { hex: '#000000', alpha: 1 };
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = c;
+  const v = String(ctx.fillStyle);
+  if (v.startsWith('#')) return { hex: v, alpha: 1 };
+  const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(v);
+  if (!m) return { hex: '#000000', alpha: 1 };
+  const hex = '#' + [m[1], m[2], m[3]].map((n) => Math.round(Number(n)).toString(16).padStart(2, '0')).join('');
+  return { hex, alpha: m[4] === undefined ? 1 : Number(m[4]) };
+}
+/** A picked colour, keeping how see-through the original was. */
+function withAlpha(hex: string, alpha: number): string {
+  if (alpha >= 1) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/**
+ * Basic editing of an SVG picture Whimsy Web drew: its colours, line width, parts, flipping and turning. Each change is
+ * stored as a new picture and put in place of the old one (one undo step), worked out from the drawing as it was made.
+ */
+function SvgImageEdit({ host, token, place, setError }: { host: string; token: string; place: (token: string) => void; setError: (s: string) => void }) {
+  const [base, setBase] = useState<{ svg: string; prompt: string } | null>(null);
+  const [e, setE] = useState<SvgEdits>(NO_EDITS);
+  /** Pictures these options made: when the selection shows one, it is still the same drawing being edited. */
+  const made = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    if (made.current.has(token)) return;
+    let live = true;
+    setE(NO_EDITS);
+    setBase(null);
+    void chrome.storage.local.get(artKey(token)).then((got) => {
+      const rec = got[artKey(token)];
+      const svg = isArtRecord(rec) ? svgFromDataUrl(rec.data) : null;
+      if (live && svg) setBase({ svg, prompt: rec.prompt || 'A picture Whimsy Web drew' });
+    });
+    return () => {
+      live = false;
+    };
+  }, [token]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const drawing = useMemo(() => (base ? { colors: colorsOf(base.svg).slice(0, 12), lines: hasLines(base.svg), parts: partsOf(base.svg) } : null), [base]);
+  if (!base || !drawing) return null;
+  const edit = (next: SvgEdits) => {
+    setE(next);
+    clearTimeout(timer.current);
+    // one stored picture per pause, not one per step of a colour being dragged
+    timer.current = setTimeout(async () => {
+      const clean = cleanSvg(applySvgEdits(base.svg, next));
+      if (!clean) return setError('That change could not be made to the picture.');
+      try {
+        const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: base.prompt });
+        if (!saved.token) return;
+        made.current.add(saved.token);
+        place(saved.token);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'The picture could not be changed.');
+      }
+    }, 350);
+  };
+  const changed = JSON.stringify(e) !== JSON.stringify(NO_EDITS);
+  return (
+    <div className="ed-svg">
+      {drawing.colors.length > 0 && (
+        <Row label="Colours">
+          <span className="ed-svg-colors">
+            {drawing.colors.map((c) => (
+              <input key={c} type="color" title={c} aria-label={`Colour ${c}`} value={hexOf(e.colors[c] ?? c).hex} onChange={(ev) => edit({ ...e, colors: { ...e.colors, [c]: withAlpha(ev.target.value, hexOf(c).alpha) } })} />
+            ))}
+          </span>
+        </Row>
+      )}
+      {drawing.lines && (
+        <Row label="Lines">
+          <input type="range" min={0.5} max={3} step={0.25} value={e.stroke} aria-label="Line width" title={`${e.stroke}× as drawn`} onChange={(ev) => edit({ ...e, stroke: Number(ev.target.value) })} />
+        </Row>
+      )}
+      <Row label="Turn">
+        <span className="ed-inline">
+          <button className="ghost small-btn" title="Flip across" aria-label="Flip across" onClick={() => edit({ ...e, flipH: !e.flipH })}>⇋</button>
+          <button className="ghost small-btn" title="Flip up and down" aria-label="Flip up and down" onClick={() => edit({ ...e, flipV: !e.flipV })}>⇅</button>
+          <button className="ghost small-btn" title="Turn a quarter" aria-label="Turn a quarter" onClick={() => edit({ ...e, turns: (e.turns + 1) % 4 })}>↻</button>
+        </span>
+      </Row>
+      {drawing.parts.length > 1 && (
+        <details className="ed-svg-parts">
+          <summary>Parts ({drawing.parts.length})</summary>
+          {drawing.parts.map((p, i) => (
+            <label key={i} className="art-check">
+              <input type="checkbox" checked={!e.hidden.includes(i)} onChange={() => edit({ ...e, hidden: e.hidden.includes(i) ? e.hidden.filter((h) => h !== i) : [...e.hidden, i] })} />
+              <span>{p}</span>
+            </label>
+          ))}
+        </details>
+      )}
+      {changed && (
+        <p className="hint">
+          <button className="link-btn" onClick={() => edit(NO_EDITS)}>
+            Back to the drawing as made
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
 

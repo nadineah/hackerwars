@@ -1533,7 +1533,7 @@ export function App() {
               ))}
             </div>
           )}
-          {snipping && <p className="hint shot-note">Drag over the part of the page you want to show. Press Esc to cancel.</p>}
+          {snipping && <p className="hint shot-note">On the page: drag over what you want to show, draw on it if you like, then Done. Esc cancels.</p>}
           <div className="toolbar">
             {showOriginal ? (
               // left over from the old "Show original" (the page is still hiding its themes): let it be undone

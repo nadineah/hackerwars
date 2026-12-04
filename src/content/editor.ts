@@ -11,6 +11,7 @@ import { pageLookFor } from './lookalike';
 import { BOX_TYPES, cleanBehavior } from '../shared/behaviors';
 import { MAX_ADD_ELEMENTS } from '../shared/claudePlan';
 import { TOOLBAR_STYLE, Toolbar, type History, type StackDir } from './toolbar';
+import { artTokenOf } from './art';
 
 /**
  * Edit Mode on the page. Runs only while the side panel holds a `ww-editor` port to this tab; closing the port (Done,
@@ -2201,6 +2202,13 @@ function moveInfo(s: Sel, edit: VisualEdit | undefined, many: number): Selection
   };
 }
 
+/** The stored picture an element shows: an image element's own, else the first in its background. */
+function artShown(el: Element, cs: CSSStyleDeclaration, tag: string, pseudo: boolean): { art?: SelectionInfo['art'] } {
+  const src = !pseudo && tag === 'img' ? (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src : /url\(\s*["']?(data:image\/[^"')]+)/.exec(cs.backgroundImage)?.[1] ?? '';
+  const token = src.startsWith('data:') ? artTokenOf(src) : undefined;
+  return token ? { art: { token, svg: src.startsWith('data:image/svg+xml') } } : {};
+}
+
 function infoFor(s: Sel): SelectionInfo {
   const { el, pseudo } = s;
   const cs = getComputedStyle(el, pseudo);
@@ -2289,6 +2297,7 @@ function infoFor(s: Sel): SelectionInfo {
     html,
     themeRules: themeRulesFor(el, pseudo),
     text: leaf ? leaf.data : null,
+    ...artShown(el, cs, tag, !!pseudo),
     caps: {
       resize: !page && !pseudo && cs.display !== 'inline' && cs.display !== 'contents',
       move: !page,

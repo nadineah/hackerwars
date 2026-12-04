@@ -70,6 +70,8 @@ export function cleanSvg(text: string): CleanSvg | null {
   root.setAttribute('width', String(w));
   root.setAttribute('height', String(h));
   root.setAttribute('xmlns', SVG_NS);
+  // cleaned again after an edit: its reduced-motion rule is added once
+  for (const st of root.querySelectorAll('style')) if (st.textContent === STILL_FOR_REDUCED_MOTION) st.remove();
   const reduced = doc.createElementNS(SVG_NS, 'style');
   reduced.textContent = STILL_FOR_REDUCED_MOTION;
   root.append(reduced);

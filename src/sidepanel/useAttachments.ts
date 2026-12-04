@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { cropBox, type SnipRect } from '../shared/snip';
+import type { SnipResult } from '../shared/snip';
 import { MAX_ATTACHMENTS, type CaptureResponse, type ImageAttachment } from '../shared/types';
 import type { TabInfo } from './useActiveTab';
 
@@ -45,22 +45,6 @@ async function unreachable(tabId: number): Promise<string> {
   if (info?.incognito) return 'Chrome does not run extensions in private windows unless you allow it: chrome://extensions, Whimsy Web, Details, Allow in Incognito. Then reload the page.';
   if (info && !/^https?:/i.test(info.url ?? '')) return 'Snipping only works on regular websites, not browser pages.';
   return 'Could not reach this page. Reload the tab and try again.';
-}
-
-/** Crops a capture to the snipped area (null: the area was too small). */
-async function crop(blob: Blob, rect: SnipRect): Promise<Blob | null> {
-  const bmp = await createImageBitmap(blob);
-  const box = cropBox(rect, bmp.width, bmp.height);
-  if (!box) {
-    bmp.close();
-    return null;
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = box.sw;
-  canvas.height = box.sh;
-  canvas.getContext('2d')!.drawImage(bmp, box.sx, box.sy, box.sw, box.sh, 0, 0, box.sw, box.sh);
-  bmp.close();
-  return new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('no blob'))), 'image/jpeg', 0.88));
 }
 
 export function useAttachments(opts: {
@@ -109,25 +93,28 @@ export function useAttachments(opts: {
     const stillHere = () => tabIdRef.current === shotTab && hostRef.current === shotHost;
     try {
       setError(null);
-      let rect: SnipRect | null = null;
+      let blob: Blob;
       if (snipRegion) {
+        // the page freezes, you drag out an area (and may draw on it): it answers with the finished picture
         setSnipping(true);
+        let r: SnipResult | null;
         try {
-          rect = await chrome.tabs.sendMessage(shotTab, { type: 'ww:snip' });
+          r = await chrome.tabs.sendMessage(shotTab, { type: 'ww:snip' });
         } catch {
           setError(await unreachable(shotTab));
           return;
         } finally {
           setSnipping(false);
         }
-        if (!rect || !stillHere()) return; // cancelled, or you went elsewhere
+        if (!r || !stillHere()) return; // cancelled, or you went elsewhere
+        if ('error' in r) return setError(r.error);
+        blob = await (await fetch(`data:image/jpeg;base64,${r.image}`)).blob();
+      } else {
+        const res: CaptureResponse = await chrome.runtime.sendMessage({ type: 'ww:capture', tabId: shotTab });
+        if (!res.ok) return setError(res.error);
+        // Full-resolution captures can be several MB on large/retina displays: shrink like any other image.
+        blob = await (await fetch(`data:image/jpeg;base64,${res.data}`)).blob();
       }
-      const res: CaptureResponse = await chrome.runtime.sendMessage({ type: 'ww:capture', tabId: shotTab });
-      if (!res.ok) return setError(res.error);
-      // Full-resolution captures can be several MB on large/retina displays: shrink like any other image.
-      let blob: Blob | null = await (await fetch(`data:image/jpeg;base64,${res.data}`)).blob();
-      if (rect) blob = await crop(blob, rect);
-      if (!blob) return setError('That selection was too small. Drag a bigger area.');
       const shot = await toAttachment(blob);
       // Decoding takes a moment: if you switched tabs meanwhile, this screenshot is of the wrong page.
       if (!stillHere()) return;

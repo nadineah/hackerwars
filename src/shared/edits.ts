@@ -5,6 +5,7 @@ import walk from 'css-tree/walker';
 import { isSafeSelector, sanitizeDeclarations } from './validate';
 import { GOOGLE_FONTS, fontImportUrl } from './fonts';
 import { cleanBehavior, type Behavior } from './behaviors';
+import { ownRuleFor, withoutRuleProps } from './hoverLook';
 
 /**
  * Visual-editor edits: the manual layer that sits above a design's AI-written CSS.
@@ -550,7 +551,9 @@ export function roundGradientBorder(css: Record<string, string>): Record<string,
   const fill = css['background-color'];
   const solid = !!fill && !/^(transparent|rgba\(\s*0,\s*0,\s*0,\s*0\s*\)|#0000(0000)?)$/i.test(fill.trim()) && !/,\s*0\s*\)$/.test(fill);
   if (!grad || (!own && !solid)) return css;
-  const inner = own ? topLevelParts(own) : [`linear-gradient(${fill}, ${fill})`];
+  // its own pictures and gradients on top, then its fill (so a picture's see-through parts show the fill, not the
+  // border's gradient behind it)
+  const inner = [...(own ? topLevelParts(own) : []), ...(solid ? [`linear-gradient(${fill}, ${fill})`] : [])];
   const boxes = [...inner.map(() => 'padding-box'), 'border-box'].join(', ');
   return { ...css, 'border-image': 'none', 'border-color': 'transparent', 'background-image': [...inner, grad].join(', '), 'background-origin': boxes, 'background-clip': boxes };
 }
@@ -570,6 +573,10 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
     // a group's edit (all like this, a shared style) is one attribute weaker than one element's own: that one wins
     const m = e.target.all ? `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}]${EDIT_LIFT}` : `[${EDIT_ATTR}~="${e.id}"][${EDIT_ATTR}][${EDIT_ATTR}]${EDIT_LIFT}`;
     const p = e.target.pseudo ?? '';
+    // Claude's rules for the element itself in a look (&, &:hover, &:focus-visible) come first: a change made in the
+    // panel since then wins over them (a change Claude makes later takes the panel's value for it out)
+    const own = !p ? (e.rules ?? []).filter((r) => ownRuleFor(r.selector)) : [];
+    for (const r of own) rule(withStateMarks(r.selector.split('&').join(m)), withAnimationNames(r.css, e));
     // the page's own edit (not an element added inside the page, which names the body only as where it goes)
     const pageBg = e.target.tag === 'body' && !p && !e.target.all && !e.insert ? pageBackground(e.css) : null;
     if (pageBg) {
@@ -603,7 +610,7 @@ export function editRules(edits: VisualEdit[]): { rules: EditRule[]; fonts: Set<
       if (stroke) rule([`${shapes}:not([stroke="none"])`], { stroke });
     }
     // Claude's rules: `&` is the element (checked when they were made: they reach only it and what is inside it)
-    if (!p) for (const r of e.rules ?? []) rule(withStateMarks(r.selector.split('&').join(m)), withAnimationNames(r.css, e));
+    if (!p) for (const r of e.rules ?? []) if (!own.includes(r)) rule(withStateMarks(r.selector.split('&').join(m)), withAnimationNames(r.css, e));
     rule([`${m}::placeholder`], e.placeholder);
     rule([`${m}::marker`, `${m} > li::marker`], e.marker);
   }
@@ -745,6 +752,13 @@ export function upsertEdit(
   let rules = old?.rules;
   if (opts.rules === null) rules = undefined;
   else if (opts.rules) rules = cleanScopedRules(opts.rules);
+  // the latest change wins: what is set now in a look is taken out of Claude's rule for the element in that look
+  else if (!opts.slot || opts.slot === 'hover' || opts.slot === 'focus')
+    rules = withoutRuleProps(
+      rules,
+      opts.slot ?? 'normal',
+      Object.entries(patch).filter(([, v]) => v !== null && v !== '').map(([p]) => p.toLowerCase()),
+    );
   if (!rules?.length) rules = undefined;
   let keyframes = old?.keyframes;
   if (opts.keyframes === null) keyframes = undefined;

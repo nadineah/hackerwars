@@ -15,6 +15,8 @@ export interface SvgEdits {
   hidden: number[];
   /** Top-level parts' sizes (by their place in the drawing), as a multiple of their own, about their middle. */
   sizes?: Record<number, number>;
+  /** Top-level parts stretched (by their place in the drawing): width and height multiples, about their middle, with the size. */
+  stretch?: Record<number, { x: number; y: number }>;
   /** The parts back to front (by their place in the drawing); absent: as drawn. The last is in front. */
   order?: number[];
   /** Top-level parts moved (by their place in the drawing), in the drawing's own units. */
@@ -177,10 +179,14 @@ export function applySvgEdits(svg: string, e: SvgEdits, mark = false): string {
   for (const i of e.hidden) parts[i]?.setAttribute('display', 'none');
   const placed = parts.map((el, i) => {
     let outer: Element = el;
-    const k = e.sizes?.[i];
-    if (k && k !== 1 && k > 0) {
+    // its size (the same both ways) times its stretch (width and height apart), about its middle
+    const k = e.sizes?.[i] && e.sizes[i] > 0 ? e.sizes[i] : 1;
+    const st = e.stretch?.[i];
+    const sx = round(k * (st && st.x > 0 ? st.x : 1));
+    const sy = round(k * (st && st.y > 0 ? st.y : 1));
+    if (sx !== 1 || sy !== 1) {
       const g = doc.createElementNS(SVG_NS, 'g');
-      g.setAttribute('style', `transform-box:fill-box;transform-origin:center;transform:scale(${round(k)})`);
+      g.setAttribute('style', `transform-box:fill-box;transform-origin:center;transform:scale(${sx === sy ? sx : `${sx}, ${sy}`})`);
       root.replaceChild(g, outer);
       g.append(outer);
       outer = g;

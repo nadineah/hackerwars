@@ -44,6 +44,8 @@ export interface ToolbarActions {
   togglePicking(): void;
   /** The Move pop-out opened or closed: while open, the selected element itself can be dragged. */
   moveArmed(on: boolean): void;
+  /** The Border and corners pop-out opened or closed: while open, the selection's shape shows as a dashed outline. */
+  cornersShown(on: boolean): void;
   startBarDrag(e: PointerEvent): void;
   resetBarPlace(): void;
 }
@@ -250,6 +252,7 @@ export class Toolbar {
   closeFly(): void {
     if (!this.openFly) return;
     if (this.openFly === 'move') this.act.moveArmed(false);
+    if (this.openFly === 'border') this.act.cornersShown(false);
     this.openFly = null;
     this.fly.classList.remove('open');
     this.fly.textContent = '';
@@ -512,6 +515,7 @@ export class Toolbar {
     if (this.openFly === f && !open) return this.closeFly();
     this.act.closeLayers();
     if ((this.openFly === 'move') !== (f === 'move')) this.act.moveArmed(f === 'move');
+    if ((this.openFly === 'border') !== (f === 'border')) this.act.cornersShown(f === 'border');
     this.openFly = f;
     for (const b of this.el.querySelectorAll<HTMLElement>('[data-fly]')) b.setAttribute('aria-expanded', String(b.dataset.fly === f));
     this.renderFly();

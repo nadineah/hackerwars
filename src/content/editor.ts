@@ -12,6 +12,7 @@ import { BOX_TYPES, cleanBehavior } from '../shared/behaviors';
 import { MAX_ADD_ELEMENTS } from '../shared/claudePlan';
 import { TOOLBAR_STYLE, Toolbar, type History, type StackDir } from './toolbar';
 import { artTokenOf } from './art';
+import { LOOK_PROPS, type Looks } from '../shared/hoverLook';
 
 /**
  * Edit Mode on the page. Runs only while the side panel holds a `ww-editor` port to this tab; closing the port (Done,
@@ -176,7 +177,7 @@ export function stopEditor(): void {
   previewRaf = 0;
   pendingPreview = null;
   dropScheduledPreview();
-  clearFakeHover();
+  clearFakeHover(true);
   for (const t of BLOCKED) window.removeEventListener(t, guard, { capture: true } as EventListenerOptions);
   window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('keyup', onKeyUp, true);
@@ -370,6 +371,10 @@ function handlePanelMessage(m: ToPage): void {
         refreshRows(); // the tree's markers (a background just set) show what is on the page now
       });
       return;
+    case 'corners':
+      // while the Corners option is in use: the selection's outline with its corners, following it as it changes
+      ui?.liveCorners(m.on ? () => cornersNow() : null);
+      return;
     case 'preview':
       ui?.hold(); // the outline is off while a change is being made, so the change itself can be seen
       cornersBefore();
@@ -462,7 +467,8 @@ function pageRulesFor(has: string, rewrite: (selector: string) => string): strin
   return out.join('\n');
 }
 
-function clearFakeHover(): void {
+/** drop: Edit Mode is closing, the copy of the page's hover rules goes too (otherwise it stays: it takes a while to make). */
+function clearFakeHover(drop = false): void {
   // the page was told the pointer came in (pointAt): it is told the pointer left, so a hover look its own script
   // keeps (YouTube's buttons) goes too, unless the pointer really is on it
   if (fakeFor?.isConnected && !fakeFor.matches(':hover')) {
@@ -476,8 +482,10 @@ function clearFakeHover(): void {
     }
   }
   for (const el of document.querySelectorAll(`[${HOVER_ATTR}]`)) el.removeAttribute(HOVER_ATTR);
-  hoverSheet?.remove();
-  hoverSheet = null;
+  if (drop) {
+    hoverSheet?.remove();
+    hoverSheet = null;
+  }
   fakeFor = null;
 }
 
@@ -548,13 +556,78 @@ function setLooks(hover: boolean, focus: boolean): void {
   ui?.place();
 }
 
-/** The page's :hover rules, ready to apply to marked elements (made once while faking is in use). */
+/** Marks the element being measured (measureLooks): no transition, so a look reads as it ends. */
+const MEASURE_ATTR = 'data-ww-measure';
+const MEASURE_CSS = `[${MEASURE_ATTR}][${MEASURE_ATTR}]:is(#ww-lift#ww-lift#ww-lift,*){transition:none !important}`;
+/** How many style sheets the page has (ours left out): the hover copy is made again when it changes. */
+function pageSheetCount(): number {
+  let n = 0;
+  for (const sh of document.styleSheets) {
+    const node = sh.ownerNode as Element | null;
+    if (node && (node === hoverSheet || node === focusSheet || node.id === 'ww-edits-style')) continue;
+    n++;
+  }
+  return n;
+}
+let hoverSheetCount = -1;
+
+/** The page's :hover rules, ready to apply to marked elements (made again when the page's sheets change). */
 function ensureHoverSheet(): void {
-  if (hoverSheet) return;
-  hoverSheet = document.createElement('style');
-  hoverSheet.id = 'ww-fake-hover';
-  hoverSheet.textContent = hoverRulesCss();
-  document.documentElement.append(hoverSheet);
+  const count = pageSheetCount();
+  if (hoverSheet && count === hoverSheetCount) return;
+  hoverSheetCount = count;
+  if (!hoverSheet) {
+    hoverSheet = document.createElement('style');
+    hoverSheet.id = 'ww-fake-hover';
+    document.documentElement.append(hoverSheet);
+  }
+  hoverSheet.textContent = `${MEASURE_CSS}\n${hoverRulesCss()}`;
+}
+
+/** A design changed (the chat restyled the page): the copies of its hover and focus rules are made again. */
+function refreshStateSheets(): void {
+  if (hoverSheet) {
+    hoverSheetCount = -1;
+    ensureHoverSheet();
+  }
+  if (focusSheet) focusSheet.textContent = focusRulesCss();
+}
+
+/**
+ * The element's look while nothing points at it and while it is pointed at (the site's hover rules, the design's,
+ * and the changes made here), read without transitions; the page is put back as it was before anything is drawn.
+ */
+function measureLooks(el: Element): Looks | undefined {
+  if (!(el instanceof HTMLElement || el instanceof SVGElement)) return undefined;
+  ensureHoverSheet();
+  const chain: Element[] = [];
+  for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) chain.push(n);
+  const hovered = chain.map((n) => n.hasAttribute(HOVER_ATTR));
+  const stated = chain.map((n) => n.getAttribute(STATE_ATTR));
+  const without = (v: string | null) => (v ?? '').split(' ').filter((x) => x && x !== 'hover');
+  const setState = (n: Element, list: string[]) => (list.length ? n.setAttribute(STATE_ATTR, list.join(' ')) : n.removeAttribute(STATE_ATTR));
+  const read = () => {
+    const cs = getComputedStyle(el);
+    return Object.fromEntries(LOOK_PROPS.map((p) => [p, cs.getPropertyValue(p)]));
+  };
+  el.setAttribute(MEASURE_ATTR, '');
+  try {
+    for (const n of chain) n.removeAttribute(HOVER_ATTR);
+    chain.forEach((n, i) => stated[i] !== null && setState(n, without(stated[i])));
+    const normal = read();
+    for (const n of chain) n.setAttribute(HOVER_ATTR, '');
+    setState(el, [...without(stated[0]), 'hover']);
+    const hover = read();
+    return { normal, hover };
+  } catch {
+    return undefined;
+  } finally {
+    chain.forEach((n, i) => (hovered[i] ? n.setAttribute(HOVER_ATTR, '') : n.removeAttribute(HOVER_ATTR)));
+    chain.forEach((n, i) => (stated[i] === null ? n.removeAttribute(STATE_ATTR) : n.setAttribute(STATE_ATTR, stated[i]!)));
+    // settled as it was, still without transitions: taking the mark off then animates nothing
+    void getComputedStyle(el).opacity;
+    el.removeAttribute(MEASURE_ATTR);
+  }
 }
 
 /**
@@ -1788,6 +1861,13 @@ function cornersAfter(): void {
   if (rect && rect.width >= 1 && rect.height >= 1) ui.showCorners(rect, getComputedStyle(sel.el, sel.pseudo));
 }
 
+/** Where the selection is and its rounding, for the corners outline (null: nothing to show). */
+function cornersNow(): { rect: DOMRect; cs: CSSStyleDeclaration } | null {
+  if (!sel || !sel.el.isConnected) return null;
+  const rect = sel.pseudo ? decorationRect(sel.el, sel.pseudo) : sel.el.getBoundingClientRect();
+  return rect && rect.width >= 1 && rect.height >= 1 ? { rect, cs: getComputedStyle(sel.el, sel.pseudo) } : null;
+}
+
 /** What was selected when picking was switched off: selected again when it is switched back on. */
 let pickedBefore: ReturnType<typeof lostNow> = null;
 
@@ -2263,6 +2343,9 @@ function infoFor(s: Sel): SelectionInfo {
   const effects = !page && !pseudo ? stateEffectsOf(el) : { hover: false, focus: false };
   if (!page && (pseudo || isPointable(el) || effects.hover || ['button', 'link', 'image', 'field'].includes(base.kind))) states.push('hover');
   if (!page && !pseudo && (isControl(el) || effects.focus || (!!el.querySelector('input:not([type=hidden]),textarea,select') && r.height <= 160))) states.push('focus');
+  // how it looks normally and while pointed at (what keeps or takes away a hover effect); not for one that only
+  // shows while pointed at (normally it is not there to measure)
+  const looks = states.includes('hover') && !pseudo && !showsOnHover && !hoverOnly ? measureLooks(el) : undefined;
   const parts: SelectionInfo['parts'] = {};
   let words: boolean | undefined;
   if (!pseudo && !page && (many.length <= 1 || group)) {
@@ -2298,7 +2381,9 @@ function infoFor(s: Sel): SelectionInfo {
     ...(edit ? { editId: edit.id, editCss: edit.css, editText: edit.text, editAll: edit.target.all, ...(edit.behavior ? { editBehavior: edit.behavior } : {}) } : { editCss: {} }),
     ...byClaude(el),
     editSlots: slotsOf(edit),
+    ...(edit?.rules?.length ? { editRules: edit.rules } : {}),
     states,
+    ...(looks ? { looks } : {}),
     parts,
     ...(words !== undefined ? { words } : {}),
     move: moveInfo(s, edit, many.length),
@@ -3175,6 +3260,7 @@ function onMutations(records: MutationRecord[]): void {
     // a new design (a chat's change, another one switched on): every open list, and the selection's values
     if (redesigned) for (const id of expanded) ids.add(id);
     if (ids.size) post({ t: 'treeChanged', ids: [...ids] });
+    if (redesigned) refreshStateSheets();
     if (gone) reattach();
     else if (redesigned && sel) sendInfo();
   }, 400);
@@ -3235,7 +3321,9 @@ ${TOOLBAR_STYLE}
 .hint span { position: absolute; left: -1.5px; bottom: 100%; margin-bottom: 2px; max-width: 220px; padding: 1px 6px; border-radius: 6px; background: rgba(255,250,246,.92); color: #7a5ea8; font: 600 10.5px/1.5 'Figtree', system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint.below span { bottom: auto; top: 100%; margin: 2px 0 0; }
 .hint.again span { left: auto; right: -1.5px; } /* the selection's own name sits top left */
-.corners { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #7a5ea8; box-shadow: 0 0 0 1px rgba(255,255,255,.9), inset 0 0 0 1px rgba(255,255,255,.9); opacity: 0; transition: opacity .35s ease; display: none; }
+.corners { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #8d6fc4; box-shadow: 0 0 0 1px rgba(255,255,255,.85), inset 0 0 0 1px rgba(255,255,255,.85); opacity: 0; transition: opacity .35s ease; display: none; z-index: 1; }
+/* the Corners option in use: only the shape's dashed outline shows (the selection's square outline and handles sat on it) */
+:host(.cornering) .box, :host(.cornering) .chip, :host(.cornering) .h { visibility: hidden; }
 .corners.on { opacity: 1; transition: opacity .12s ease; }
 .peek { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #2b2631; border-radius: 3px; background: rgba(122,94,168,.10); box-shadow: 0 0 0 1px rgba(255,255,255,.85); display: none; }
 /* a drag on the page: over everything, it has the pointer until the drag ends (the page sees none of it) */
@@ -3394,7 +3482,36 @@ class Overlay {
    * it is clear where the corners are (and why a rounding may not show: something inside covers it, or there is no
    * background or border to round).
    */
+  /** Shown while live (each frame, so it follows the corners and the element); null: it fades out. */
+  private cornersLive: (() => { rect: DOMRect; cs: CSSStyleDeclaration } | null) | null = null;
+  private cornersRaf = 0;
+  liveCorners(get: (() => { rect: DOMRect; cs: CSSStyleDeclaration } | null) | null): void {
+    this.cornersLive = get;
+    this.host.classList.toggle('cornering', !!get);
+    cancelAnimationFrame(this.cornersRaf);
+    window.clearTimeout(this.cornersTimer);
+    const c = this.cornersEl;
+    if (!get) {
+      c.classList.remove('on');
+      this.cornersTimer = window.setTimeout(() => (c.style.display = 'none'), 400);
+      return;
+    }
+    const step = () => {
+      if (this.cornersLive !== get) return;
+      const now = get();
+      if (now) this.drawCorners(now.rect, now.cs);
+      else c.classList.remove('on');
+      this.cornersRaf = requestAnimationFrame(step);
+    };
+    step();
+  }
+  private drawCorners(rect: DOMRect, cs: CSSStyleDeclaration): void {
+    Object.assign(this.cornersEl.style, { display: 'block', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, borderTopLeftRadius: cs.borderTopLeftRadius, borderTopRightRadius: cs.borderTopRightRadius, borderBottomRightRadius: cs.borderBottomRightRadius, borderBottomLeftRadius: cs.borderBottomLeftRadius });
+    this.cornersEl.classList.add('on');
+  }
+
   showCorners(rect: DOMRect, cs: CSSStyleDeclaration): void {
+    if (this.cornersLive) return; // shown already, and kept while the Corners option is in use
     const c = this.cornersEl;
     Object.assign(c.style, { display: 'block', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, borderTopLeftRadius: cs.borderTopLeftRadius, borderTopRightRadius: cs.borderTopRightRadius, borderBottomRightRadius: cs.borderBottomRightRadius, borderBottomLeftRadius: cs.borderBottomLeftRadius });
     c.classList.add('on');
@@ -3450,6 +3567,9 @@ class Overlay {
   }
 
   destroy(): void {
+    this.cornersLive = null;
+    this.host.classList.remove('cornering');
+    cancelAnimationFrame(this.cornersRaf);
     this.cancelDrag();
     window.clearTimeout(this.sayTimer);
     document.documentElement.classList.remove('ww-move-here');
@@ -3825,6 +3945,7 @@ class Overlay {
       openOptions: () => post({ t: 'openOptions' }),
       togglePicking: () => setPicking(!picking, false),
       moveArmed: (on) => this.armMove(on),
+      cornersShown: (on) => this.liveCorners(on ? () => cornersNow() : null),
       startBarDrag: (e) => this.startBarDrag(e),
       resetBarPlace: () => {
         this.barAt = null;

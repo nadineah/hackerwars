@@ -1,6 +1,6 @@
 // Gradients in Edit Mode: reading and writing them, and that every use survives edit validation and the sanitizer.
-import { compileEdits, validateEdits } from '../src/shared/edits';
-import { addStop, currentGradient, gradientCss, gradientPatch, moveStop, parseGradient, partnerOf, positionsOf, removeStop, reverseGradient, type Gradient } from '../src/shared/gradient';
+import { compileEdits, roundGradientBorder, validateEdits } from '../src/shared/edits';
+import { addStop, currentGradient, gradientCss, gradientLayers, gradientPatch, layersOf, moveStop, pictureLayers, parseGradient, partnerOf, positionsOf, removeStop, reverseGradient, type Gradient } from '../src/shared/gradient';
 import { sanitizeCss } from '../src/shared/validate';
 
 let fails = 0;
@@ -63,6 +63,27 @@ ok('the compiled gradients survive the sanitizer', out.includes('linear-gradient
 const placedEdit = validateEdits([{ id: 'ea000004', target: { selectors: ['#d'], tag: 'div' }, label: 'd', origin: 'site', css: gradientPatch('background', { ...g, at: [15, 60] }) as Record<string, string>, updatedAt: 1 }]);
 const placedOut = sanitizeCss(compileEdits(placedEdit));
 ok('positions survive validation and the sanitizer', JSON.stringify(parseGradient(placedEdit[0]?.css['background-image'])?.at) === '[15,60]' && placedOut.includes('15%') && placedOut.includes('60%'), [placedEdit[0]?.css, placedOut]);
+
+// a gradient behind a picture: the picture stays on top, the gradient is the box's background
+{
+  const pic = 'url("ww-asset-art:0123456789ab")';
+  const g: Gradient = { kind: 'linear', angle: 90, stops: ['#ff0000', '#0000ff'] };
+  const on = gradientPatch('background', g, undefined, pic)['background-image']!;
+  ok('a gradient keeps the picture, on top', on === `${pic}, ${gradientCss(g)}`, on);
+  ok('the gradient is read back from behind the picture', JSON.stringify(currentGradient('background', (p) => (p === 'background-image' ? on : ''))?.stops) === '["#ff0000","#0000ff"]');
+  ok('taking the gradient away keeps the picture', gradientPatch('background', null, undefined, on)['background-image'] === pic);
+  ok('no picture and no gradient: none', gradientPatch('background', null, undefined, gradientCss(g))['background-image'] === 'none');
+  ok('layers split at top-level commas only', JSON.stringify(layersOf('url("a,b"), linear-gradient(90deg, red, blue)')) === JSON.stringify(['url("a,b")', 'linear-gradient(90deg, red, blue)']));
+  ok('a value cut short gives no pictures (they would be broken)', pictureLayers('url("data:image/svg+xml,abc…').length === 0 && gradientLayers(on).length === 1);
+}
+
+// a gradient border under a picture: the picture on top, then the fill, then the border's gradient
+{
+  const pic = 'url("ww-asset-art:0123456789ab")';
+  const out = roundGradientBorder({ 'border-image': 'linear-gradient(90deg, red, blue) 1', 'background-color': '#222222', 'background-image': pic });
+  const layers = layersOf(out['background-image']);
+  ok('a gradient border keeps the picture on top, with the fill under it', layers[0] === pic && /#222222/.test(layers[1]) && /red/.test(layers[2]) && layers.length === 3, out);
+}
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

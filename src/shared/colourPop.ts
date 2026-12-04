@@ -255,6 +255,8 @@ export function colourPop(o: ColourPopOptions): ColourPop {
     if (a) placeBy(pop, a);
   };
   window.addEventListener('resize', place);
+  // it stays with what it is for while anything around it scrolls
+  window.addEventListener('scroll', place, true);
 
   let open = true;
   function close(keep: boolean): void {
@@ -262,6 +264,7 @@ export function colourPop(o: ColourPopOptions): ColourPop {
     open = false;
     for (const p of places) p.removeEventListener('pointerdown', outside, true);
     window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', place, true);
     pop.remove();
     if (!keep) o.onInput(start);
     o.onClose(keep && hex !== start ? hex : null);
@@ -274,7 +277,7 @@ export function colourPop(o: ColourPopOptions): ColourPop {
 }
 
 /** Under the anchor, its tip pointing at it (above it when there is no room below), inside the window. */
-function placeBy(pop: HTMLElement, anchor: Element): void {
+export function placeBy(pop: HTMLElement, anchor: Element): void {
   const a = anchor.getBoundingClientRect();
   const w = pop.offsetWidth || 216;
   const h = pop.offsetHeight || 220;

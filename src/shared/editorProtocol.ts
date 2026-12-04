@@ -1,4 +1,5 @@
-import type { EditBase, EditTarget, GroupScope, InsertKind, InsertPosition, Origin, Slot, VisualEdit } from './edits';
+import type { EditBase, EditTarget, GroupScope, InsertKind, InsertPosition, Origin, ScopedRule, Slot, VisualEdit } from './edits';
+import type { Looks } from './hoverLook';
 import type { Behavior } from './behaviors';
 import type { AiContextKind } from './types';
 
@@ -101,6 +102,10 @@ export interface SelectionInfo {
   editCss: Record<string, string>;
   /** Its hover / focus looks and the other style sets of its edit. */
   editSlots: Partial<Record<Slot, Record<string, string>>>;
+  /** The CSS rules Claude wrote for it and what is inside it (`&` is the element), in any state. */
+  editRules?: ScopedRule[];
+  /** Its values normally and while pointed at, as measured on the page (only when it has a hover look to measure). */
+  looks?: Looks;
   /** The looks it can have besides normal (hover for things people point at, focus for controls and fields). */
   states: Exclude<EditState, 'normal'>[];
   /** Its icon and hover overlay, when it has them (single selection only). */
@@ -185,6 +190,8 @@ export type ToPage =
   | { t: 'fakeHover'; on: boolean }
   /** The looks the page shows for the selection, for as long as it is selected (the panel's Hover and Focus boxes). */
   | { t: 'looks'; hover: boolean; focus: boolean }
+  /** The Corners option is in use (pointed at, focused or dragged): the selection's outline with its corners shows. */
+  | { t: 'corners'; on: boolean }
   /** The Claude box: more of the page around the selection, described for the model, with what each ref changes. */
   /** ids: elements (tree ids) changed earlier in the conversation, described as they look now. */
   | { t: 'aiContext'; want: AiContextKind[]; ids?: string[] }

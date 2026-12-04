@@ -1,14 +1,17 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
-import { SLOTS, cleanKeyframes, newEditId, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type EditTarget, type Slot, type VisualEdit, type InsertKind, type InsertPosition, type MovePosition } from '../shared/edits';
-import type { EditState, ElementView, FromPage, MoveMode, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
+import { SLOTS, cleanKeyframes, newEditId, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type EditTarget, type ScopedRule, type Slot, type VisualEdit, type InsertKind, type InsertPosition, type MovePosition } from '../shared/edits';
+import { luminance, parseColor } from '../shared/contrast';
+import { hoverChanges, keepHover, noHoverPatch, ownRuleFor, ruleInState } from '../shared/hoverLook';
+import type { EditState, ElementView, Kind, FromPage, MoveMode, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
 import { ICON_GROUPS, ICON_SET, canFill, iconInMask, iconMatches, iconUrl } from '../shared/iconSet';
 import { ALIGNS, alignOf, alignPatch, type Align } from '../shared/align';
 import { BEHAVIOR_FIELDS, BEHAVIOR_NAMES, LIVE_TYPES, cleanBehavior, fieldValue, withField, type Behavior, type BehaviorField } from '../shared/behaviors';
 import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontStack, matchFont } from '../shared/fonts';
-import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradientPatch, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
+import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradientLayers, gradientPatch, pictureLayers, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
+import { POP_STYLE, colourPop, type ColourPop } from '../shared/colourPop';
 import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
 import { getDesignsForHost } from '../shared/storage';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
@@ -689,6 +692,10 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   };
   const change: Change = (patch, label, opts = {}) => {
     if (!targets.length) return;
+    // a change to the normal look reaches its hover look too (it is set above the site's rules): a hover effect the
+    // site or a design gave that property is kept, worked out for the new value
+    const keep = Object.keys(opts).length === 0 ? keepHover(patch, info?.looks, info?.editSlots.hover) : {};
+    if (Object.keys(keep).length) return changeSets([{ patch }, { patch: keep, slot: 'hover' }], label);
     apply(applyAll(patch, opts), info?.multi ? `${label} (${info.multi.count})` : label);
   };
   const preview: Preview = (patch, slot) => {
@@ -715,7 +722,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     for (const t of targets) {
       let b: EditBase = t;
       for (const s of sets) {
-        const r = upsertEdit(next, b, s.patch, { slot: s.slot });
+        const own = s.rules ? (next.find((e) => e.id === b.editId)?.rules ?? []) : [];
+        const r = upsertEdit(next, b, s.patch, { slot: s.slot, ...(s.rules ? { rules: s.rules(own) } : {}) });
         next = r.edits;
         b = { ...b, editId: r.editId };
       }
@@ -1014,6 +1022,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     setLook(h ? 'hover' : 'normal');
     setShown({ hover: h, focus: false });
     setPeek(false);
+    closePops(); // a picker or gradient popup was for the selection before
   }, [selKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // it turned out to show only while pointed at (it just went away, or the page says so): Hover on, its tab open
   useEffect(() => {
@@ -1349,14 +1358,14 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       {info ? (
         <div className="ed-panel" ref={optionsRef}>
           {info.multi && <p className="hint ed-multi-note">{info.multi.group ? `Changes below go to all ${info.multi.count} like this, also ones that load later${info.multi.left ? `; the ${info.multi.left} left out stay as they are` : ''}. Shift-click one to leave it out or take it back.` : `Changes below go to each of the ${info.multi.count} selected.`}</p>}
-          <Card id="appearance" title="Appearance" hint={look !== 'normal' ? (look === 'hover' ? 'Hover look' : 'Focus look') : undefined} open={cardOpen('appearance')} onToggle={toggleCard}>
+          <Card id="appearance" title={cardTitle(info, 'appearance')} hint={look !== 'normal' ? (look === 'hover' ? 'Hover look' : 'Focus look') : undefined} open={cardOpen('appearance')} onToggle={toggleCard}>
             {info.states.length > 0 && (
               <div className="ed-looks">
                 <div className="seg-row ed-seg" role="radiogroup" aria-label="Which look to edit">
                   {(['normal', ...info.states] as EditState[]).map((st) => (
                     <button key={st} role="radio" aria-checked={look === st} className={look === st ? 'seg active' : 'seg'} onClick={() => pickLook(st)}>
                       {st === 'normal' ? 'Normal' : st === 'hover' ? 'Hover' : 'Focus'}
-                      {st !== 'normal' && (Object.keys(info.editSlots[st] ?? {}).length > 0 || (st === 'hover' && [info.parts.icon, info.parts.overlay].some((p) => Object.keys(p?.editSlots.hover ?? {}).length))) && <span className="ed-dot" aria-label="(changed)" />}
+                      {st !== 'normal' && (Object.keys(info.editSlots[st] ?? {}).length > 0 || (info.editRules ?? []).some((r) => ruleInState(r.selector, st)) || (st === 'hover' && [info.parts.icon, info.parts.overlay].some((p) => Object.keys(p?.editSlots.hover ?? {}).length))) && <span className="ed-dot" aria-label="(changed)" />}
                     </button>
                   ))}
                 </div>
@@ -1366,11 +1375,11 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             {look === 'normal' ? (
               <OptionsPane info={info} val={val} change={change} changeSets={changeSets} preview={preview} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} showLook={showLook} look={look} onHoverTab={() => pickLook('hover')} />
             ) : (
-              <StatePane info={info} state={look} val={val} change={change} preview={preview} changePart={changePart} previewPart={previewPart} showLook={showLook} send={send} host={host} setError={setError} />
+              <StatePane info={info} state={look} val={val} change={change} changeSets={changeSets} preview={preview} changePart={changePart} previewPart={previewPart} showLook={showLook} send={send} host={host} setError={setError} />
             )}
           </Card>
           {(info.caps.move || info.caps.hide) && (
-            <Card id="position" title="Position" hint={!info.multi && info.repeated ? `One of ${info.repeated} alike` : info.move.moved ? 'Moved' : undefined} open={cardOpen('position')} onToggle={toggleCard}>
+            <Card id="position" title={cardTitle(info, 'position')} hint={!info.multi && info.repeated ? `One of ${info.repeated} alike` : info.move.moved ? 'Moved' : undefined} open={cardOpen('position')} onToggle={toggleCard}>
               <PositionPane info={info} val={val} change={change} send={send} moveOn={moveOn} />
             </Card>
           )}
@@ -1504,7 +1513,8 @@ type Patch = Record<string, string | null>;
 type ChangeOpts = { text?: string | null; all?: string | null; slot?: Slot; behavior?: Behavior | null };
 type Change = (patch: Patch, label: string, opts?: ChangeOpts) => void;
 type Preview = (patch: Patch, slot?: Slot) => void;
-type PartPatch = { patch: Patch; slot?: Slot };
+/** rules (the selection's own changes only): Claude's rules for it, as they become (from what it has now). */
+type PartPatch = { patch: Patch; slot?: Slot; rules?: (own: ScopedRule[]) => ScopedRule[] };
 type ChangePart = (part: PartInfo, sets: PartPatch[], label: string) => void;
 type ChangeSets = (sets: PartPatch[], label: string) => void;
 type PreviewPart = (part: PartInfo, sets: PartPatch[]) => void;
@@ -1588,24 +1598,22 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   );
   const placeImage = (token: string, label: string) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, label);
   const replaceImage = info.caps.image ? (
-    <ReplaceImage host={host} title={info.art?.svg ? 'SVG image' : 'Image'} onToken={(token) => placeImage(token, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError}>
-      {info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => placeImage(token, 'Edit SVG image')} setError={setError} />}
-    </ReplaceImage>
+    <ReplaceImage host={host} title={info.art?.svg ? 'SVG image' : 'Image'} lead={info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => placeImage(token, 'Edit SVG image')} setError={setError} />} onToken={(token) => placeImage(token, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError} />
   ) : info.tag === 'svg' && !info.pseudo && !info.parts.icon ? (
     // an SVG graphic (a logo drawn as SVG; icons have their own group): the picture is shown on it, its shapes hidden
     <ReplaceImage host={host} onToken={(token) => changeSets(svgPicture(token), 'Replace image')} hasReplacement={/url\(/.test(info.editCss['background-image'] ?? '')} onRestore={() => changeSets(svgPicture(null), 'Original image')} setError={setError} />
   ) : null;
   const appearance = (
     <>
-        <Group title="Appearance">
+        <Group title={pictureFirst ? 'Box around the image' : 'Background and border'}>
           {currentGradient('text', val) ? (
             <p className="hint">The background shows through the text gradient. Make the text one colour to give it a background.</p>
           ) : (
-            <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" extra={canBgImage && !pictureFirst ? bgImage.button : undefined} />
+            <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" keepPicture={() => pictureToKeep(host, info)} extra={canBgImage && !pictureFirst ? bgImage.button : undefined} />
           )}
           {canBgImage && !pictureFirst && bgImage.details}
           <SliderRow label="Opacity" prop="opacity" val={val} change={change} preview={preview} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
-          <SliderRow label="Corners" prop="border-radius" val={(p) => (p === 'border-radius' ? val('border-top-left-radius') : val(p))} change={change} preview={preview} min={0} max={80} toCss={(v) => `${v}px`} fromCss={(s) => parseFloat(s) || 0} suffix="px" />
+          <SliderRow label="Corners" prop="border-radius" val={(p) => (p === 'border-radius' ? val('border-top-left-radius') : val(p))} change={change} preview={preview} min={0} max={80} toCss={(v) => `${v}px`} fromCss={(s) => parseFloat(s) || 0} suffix="px" onActive={(on) => send({ t: 'corners', on })} />
           <Row label="Border">
             <span className="ed-inline">
               <input className="ed-num" type="number" min={0} max={40} value={px(info.editCss['border-width'] ?? val('border-top-width'))} aria-label="Border width" onChange={(e) => change({ 'border-width': `${e.target.value || 0}px`, 'border-style': val('border-top-style') === 'none' ? 'solid' : val('border-top-style') }, 'Border width')} />
@@ -1616,11 +1624,27 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
                   </option>
                 ))}
               </select>
-              {!borderGrad && <ColorInput aria-label="Border colour" value={toHex(val('border-top-color'))} onPreview={(v) => preview({ 'border-color': v })} onCommit={(v) => change({ 'border-color': v }, 'Border colour')} />}
-              <GradientToggle on={!!borderGrad} label="Border" disabled={!bordered} onToggle={() => change(gradientPatch('border', borderGrad ? null : startGradient(toHex(val('border-top-color'))), borderFill(val)), borderGrad ? 'Border: solid' : 'Border gradient')} />
+              <Paint
+                label="Border colour"
+                colour={val('border-top-color')}
+                g={borderGrad}
+                onPreview={(v) => preview({ 'border-color': v })}
+                onCommit={(v) => change({ 'border-color': v }, 'Border colour')}
+                grad={{
+                  disabled: !bordered,
+                  // a gradient border is drawn under the background: a picture the design shows there is carried into
+                  // the change, so it stays on top
+                  toGradient: () =>
+                    void pictureToKeep(host, info).then((under) =>
+                      change({ ...gradientPatch('border', startGradient(toHex(val('border-top-color'))), borderFill(val)), ...(under && !info.editCss['background-image'] ? { 'background-image': under } : {}) }, 'Border gradient'),
+                    ),
+                  toSolid: () => change({ ...gradientPatch('border', null, borderFill(val)), 'border-color': firstColour(borderGrad) ?? val('border-top-color') }, 'Border: solid colour'),
+                  onPreview: (n) => preview(gradientPatch('border', n, borderFill(val))),
+                  onChange: (n, what) => change(gradientPatch('border', n, borderFill(val)), `Border gradient ${what}`),
+                }}
+              />
             </span>
           </Row>
-          {borderGrad && <GradientEditor g={borderGrad} label="Border" onPreview={(n) => preview(gradientPatch('border', n, borderFill(val)))} onChange={(n, what) => change(gradientPatch('border', n, borderFill(val)), `Border gradient ${what}`)} />}
           <Row label="Shadow">
             <select aria-label="Shadow" value={SHADOWS.find(([v]) => v === info.editCss['box-shadow'])?.[0] ?? ''} onChange={(e) => change({ 'box-shadow': e.target.value || null }, 'Shadow')}>
               <option value="">As the theme has it</option>
@@ -1781,7 +1805,26 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
 
 // ------------------------------------------------------------------------------------------- hover / focus looks
 
-function StatePane({ info, state, val, change, preview, changePart, previewPart, showLook, send }: { info: SelectionInfo; state: EditState; val: (p: string) => string; change: Change; preview: Preview; changePart: ChangePart; previewPart: PreviewPart; showLook: (s: EditState) => void; send: (m: ToPage) => void; host: string; setError: (s: string) => void }) {
+/** What the Hover and Focus options show themselves; anything else a look sets is listed under "Also changes". */
+const STATE_SHOWN = /^(color|background(-.*)?|border(-.*)?|outline(-.*)?|-webkit-.*|text-decoration(-.*)?|box-shadow|opacity|scale)$/;
+/** What Smoothness eases (the things hover and focus looks are made of), and how fast. */
+const EASED = ['background-color', 'color', 'border-color', 'box-shadow', 'opacity', 'scale', 'translate', 'transform', 'filter', 'outline-color', 'text-decoration-color'];
+const transitionFor = (d: string) => (d === 'none' ? 'none' : EASED.map((p) => `${p} ${d} ease`).join(', '));
+const SMOOTH: [string, string, string][] = [
+  ['none', 'Instant', 'none'],
+  ['quick', 'Quick', '0.15s'],
+  ['gentle', 'Gentle', '0.35s'],
+];
+const smoothOf = (v: string | undefined) => (!v ? '' : v === 'none' ? 'none' : /(^|\s)0?\.15s/.test(v) ? 'quick' : /(^|\s)0?\.35s/.test(v) ? 'gentle' : 'custom');
+/** A colour as rgba with another alpha (computed colours are rgb() or rgba()). */
+const rgbaOf = (c: string, a: number) => {
+  const p = /rgba?\(([^)]+)\)/.exec(c)?.[1].split(/[\s,/]+/).filter(Boolean);
+  return p && p.length >= 3 ? `rgba(${p[0]}, ${p[1]}, ${p[2]}, ${a})` : `rgba(0, 0, 0, ${a})`;
+};
+/** A Claude rule's selector for people: "&" is the element. */
+const ruleName = (selector: string) => (ownRuleFor(selector) ? 'It' : selector.replace(/&/g, 'it').trim());
+
+function StatePane({ info, state, val, change, changeSets, preview, changePart, previewPart, showLook, send }: { info: SelectionInfo; state: EditState; val: (p: string) => string; change: Change; changeSets: ChangeSets; preview: Preview; changePart: ChangePart; previewPart: PreviewPart; showLook: (s: EditState) => void; send: (m: ToPage) => void; host: string; setError: (s: string) => void }) {
   const slot = state as Slot;
   const mine = info.editSlots[slot] ?? {};
   const sv = (p: string) => mine[p] ?? val(p);
@@ -1790,6 +1833,26 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
   const k = info.kind;
   const textish = ['text', 'heading', 'link', 'button', 'field', 'box'].includes(k) && info.words !== false; // no words (or only an icon, whose hover colour is in the Icon group): no text colour
   const bordered = parseFloat(val('border-top-width')) > 0 && val('border-top-style') !== 'none';
+  const hover = state === 'hover';
+  // Claude's rules for this look (the element's own, and for what is inside it), and what else the look sets
+  const aiRules = (info.editRules ?? []).filter((r) => ruleInState(r.selector, slot as 'hover' | 'focus'));
+  const extra = Object.entries(mine).filter(([p]) => !STATE_SHOWN.test(p));
+  const dropRuleProp = (selector: string, prop: string) =>
+    changeSets([{ patch: {}, rules: (own) => own.map((r) => (r.selector === selector ? { ...r, css: Object.fromEntries(Object.entries(r.css).filter(([p]) => p !== prop)) } : r)).filter((r) => Object.keys(r.css).length) }], `Take out ${prop} (${state})`);
+  const clearAll = (label: string, pin: Record<string, string> = {}) =>
+    changeSets([{ patch: { ...Object.fromEntries(Object.keys(mine).map((p) => [p, null])), ...pin }, slot, rules: (own) => own.filter((r) => !ruleInState(r.selector, slot as 'hover' | 'focus')) }], label);
+  // the look eases in when nothing sets how yet (a preset on an element with no transition would snap)
+  const smooth = smoothOf(info.editCss.transition);
+  const eased = (): PartPatch[] => (info.editCss.transition ? [] : [{ patch: { transition: transitionFor('0.15s') } }]);
+  const preset = (name: string, patch: Patch) => changeSets([{ patch, slot }, ...eased()], `Hover: ${name}`);
+  // Shade: darker on a light background, lighter on a dark one (by the background, else by the text colour)
+  const bg = parseColor(val('background-color'));
+  const fg = parseColor(val('color'));
+  const darkGround = bg && bg.a > 0.1 ? luminance(bg) < 0.3 : fg ? luminance(fg) > 0.5 : false;
+  const accent = bordered ? val('border-top-color') : val('color');
+  const changesOnHover = hover && hoverChanges(info.looks).length > 0;
+  const shadowNow = mine['box-shadow'] ?? '';
+  const underlineNow = mine['text-decoration-line'] ?? '';
   return (
     <div className="ed-options">
       {state === 'hover' && info.parts.overlay && (
@@ -1801,6 +1864,29 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
       {state === 'hover' && info.parts.overlay && <OverlayGroup part={info.parts.overlay} changePart={changePart} previewPart={previewPart} showLook={showLook} look={state} send={send} />}
       {/* with an overlay, two cards change the hover look: the overlay (a layer on top) and the element itself (under it) */}
       <Group title={state === 'hover' ? (info.parts.overlay ? `${itselfName(k)}, while pointed at` : 'While pointed at') : 'While focused'}>
+        {hover && (
+          <Row label="Quick looks">
+            <span className="ed-inline ed-presets">
+              <button className="ghost small-btn" title="Rises a little, with a soft shadow" onClick={() => preset('Lift', { translate: '0 -2px', 'box-shadow': '0 6px 18px rgba(0,0,0,.18)' })}>
+                Lift
+              </button>
+              <button className="ghost small-btn" title="A glow in its own colour" onClick={() => preset('Glow', { 'box-shadow': `0 0 0 3px ${rgbaOf(accent, 0.25)}, 0 0 16px ${rgbaOf(accent, 0.45)}` })}>
+                Glow
+              </button>
+              <button className="ghost small-btn" title={darkGround ? 'A little lighter' : 'A little darker'} onClick={() => preset('Shade', { filter: darkGround ? 'brightness(1.15)' : 'brightness(0.92)' })}>
+                Shade
+              </button>
+              <button className="ghost small-btn" title="A little bigger" onClick={() => preset('Grow', { scale: '1.05' })}>
+                Grow
+              </button>
+              {textish && (
+                <button className="ghost small-btn" title="Its words underlined" onClick={() => preset('Underline', { 'text-decoration-line': 'underline' })}>
+                  Underline
+                </button>
+              )}
+            </span>
+          </Row>
+        )}
         {textish && <ColorRow label="Text colour" prop="color" val={sv} change={ch} preview={pv} gradient="text" fit={textFit(info, sv)} />}
         {currentGradient('text', sv) ? (
           <p className="hint">The background shows through the text gradient.</p>
@@ -1810,20 +1896,26 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
         {bordered ? (
           <ColorRow label="Border colour" prop="border-color" val={(p) => mine[p] ?? (p === 'border-color' ? val('border-top-color') : val(p))} change={ch} preview={pv} gradient="border" />
         ) : (
-          <ColorRow label={state === 'focus' ? 'Focus ring' : 'Outline'} prop="outline-color" val={(p) => mine[p] ?? ''} change={(patch, l) => ch({ ...patch, 'outline-style': 'solid', 'outline-width': state === 'focus' ? '3px' : '2px', 'outline-offset': '2px' }, l)} preview={(patch) => pv({ ...patch, 'outline-style': 'solid', 'outline-width': '2px', 'outline-offset': '2px' })} />
+          <ColorRow label={state === 'focus' ? 'Focus ring' : 'Outline'} prop="outline-color" val={(p) => mine[p] ?? ''} change={(patch, l) => ch({ ...patch, 'outline-style': 'solid', 'outline-width': state === 'focus' ? '3px' : '2px', 'outline-offset': '2px' }, l)} preview={(patch) => pv({ ...patch, 'outline-style': 'solid', 'outline-width': state === 'focus' ? '3px' : '2px', 'outline-offset': '2px' })} />
         )}
         {(k === 'link' || k === 'text' || k === 'heading' || k === 'button') && (
           <Row label="Underline">
-            <select aria-label="Underline" value={mine['text-decoration-line'] ?? ''} onChange={(e) => ch({ 'text-decoration-line': e.target.value || null }, 'Underline')}>
+            <select aria-label="Underline" value={underlineNow} onChange={(e) => ch({ 'text-decoration-line': e.target.value || null }, 'Underline')}>
               <option value="">As normal</option>
+              {underlineNow && !['underline', 'none'].includes(underlineNow) && <option value={underlineNow}>Custom ({underlineNow})</option>}
               <option value="underline">Underline</option>
               <option value="none">No underline</option>
             </select>
           </Row>
         )}
         <Row label="Shadow">
-          <select aria-label="Shadow" value={SHADOWS.find(([v]) => v === mine['box-shadow'])?.[0] ?? ''} onChange={(e) => ch({ 'box-shadow': e.target.value || null }, 'Shadow')}>
+          <select aria-label="Shadow" value={shadowNow} onChange={(e) => ch({ 'box-shadow': e.target.value || null }, 'Shadow')}>
             <option value="">As normal</option>
+            {shadowNow && !SHADOWS.some(([v]) => v === shadowNow) && (
+              <option value={shadowNow} title={shadowNow}>
+                Custom
+              </option>
+            )}
             {SHADOWS.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
@@ -1833,59 +1925,61 @@ function StatePane({ info, state, val, change, preview, changePart, previewPart,
         </Row>
         <SliderRow label="Opacity" prop="opacity" val={sv} change={ch} preview={pv} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
         <SliderRow label="Grow" prop="scale" val={sv} change={ch} preview={pv} min={80} max={130} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((s === 'none' || !s ? 1 : parseFloat(s)) * 100)} suffix="%" />
-        {Object.keys(mine).length > 0 && (
-          <button className="link-btn" onClick={() => change(Object.fromEntries(Object.keys(mine).map((p) => [p, null])), `Clear the ${state} look`, { slot })}>
-            Clear the {state} look
-          </button>
-        )}
+        <Row label="Smoothness">
+          <select aria-label="Smoothness" title="How quickly it changes into this look and back" value={smooth} onChange={(e) => change({ transition: e.target.value ? transitionFor(SMOOTH.find(([v]) => v === e.target.value)?.[2] ?? 'none') : null }, 'Smoothness')}>
+            <option value="">As the site has it</option>
+            {smooth === 'custom' && <option value="custom">Custom</option>}
+            {SMOOTH.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Row>
+        <p className="hint ed-state-actions">
+          {(Object.keys(mine).length > 0 || aiRules.length > 0) && (
+            <button className="link-btn" onClick={() => clearAll(`Clear the ${state} look`)}>
+              Clear the {state} look
+            </button>
+          )}
+          {hover && (changesOnHover || aiRules.length > 0) && (
+            <button className="link-btn" title="Nothing about it changes while pointed at: the site’s hover effect, Whimsy Web’s and yours are switched off" onClick={() => clearAll('No hover effect', noHoverPatch(info.looks))}>
+              No hover effect
+            </button>
+          )}
+        </p>
       </Group>
+      {(extra.length > 0 || aiRules.length > 0) && (
+        <Group title="Also changes">
+          {extra.map(([p, v]) => (
+            <div key={p} className="ed-also">
+              <code title={v}>
+                {p}: {v}
+              </code>
+              <button className="link-btn" aria-label={`Take out ${p}`} title="Take it out" onClick={() => ch({ [p]: null }, `No ${p}`)}>
+                ✕
+              </button>
+            </div>
+          ))}
+          {aiRules.map((r) => (
+            <div key={r.selector} className="ed-also-rule">
+              <span className="hint">{ruleName(r.selector)} · by Whimsy Web</span>
+              {Object.entries(r.css).map(([p, v]) => (
+                <div key={p} className="ed-also">
+                  <code title={v}>
+                    {p}: {v}
+                  </code>
+                  <button className="link-btn" aria-label={`Take out ${p}`} title="Take it out" onClick={() => dropRuleProp(r.selector, p)}>
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </Group>
+      )}
       {state === 'hover' && info.parts.icon && <IconColour part={info.parts.icon} slot="hover" changePart={changePart} previewPart={previewPart} />}
     </div>
-  );
-}
-
-/**
- * A colour picker that saves once. React's onChange on a colour input fires on every step of a drag, which saved
- * each passing colour as its own change (the page then played them all back). Dragging only previews; the browser's
- * own "change" event (the picker closed or the colour settled) saves. The colour being picked is held here until the
- * saved one comes back, so the swatch cannot jump back to an older value in between.
- */
-function ColorInput({ value, onPreview, onCommit, disabled, ...aria }: { value: string; onPreview?: (v: string) => void; onCommit: (v: string) => void; disabled?: boolean; 'aria-label'?: string }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = useRef(onCommit);
-  commit.current = onCommit;
-  const saved = useRef(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const done = () => {
-      saved.current = true;
-      commit.current(el.value);
-    };
-    el.addEventListener('change', done);
-    return () => el.removeEventListener('change', done);
-  }, []);
-  // the saved colour came back: show what the page has again
-  useEffect(() => {
-    if (saved.current) {
-      saved.current = false;
-      setDraft(null);
-    }
-  }, [value]);
-  return (
-    <input
-      ref={ref}
-      type="color"
-      className="ed-color"
-      {...aria}
-      disabled={disabled}
-      value={draft ?? value}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        onPreview?.(e.target.value);
-      }}
-    />
   );
 }
 
@@ -1947,17 +2041,31 @@ function IconColour({ part, slot, changePart, previewPart }: { part: PartInfo; s
     <>
     <Row label={label}>
       <span className="ed-inline">
-        {!g && <ColorInput aria-label={slot ? 'Icon colour on hover' : 'Icon colour'} value={toHex(cur ?? part.computed.color)} disabled={!keepable(part)} onPreview={(v) => previewPart(part, colourSets(part, v, slot))} onCommit={(v) => changePart(part, colourSets(part, v, slot), slot ? 'Icon colour on hover' : 'Icon colour')} />}
-        <span className="hint ed-val">{g ? 'Gradient' : cur ? toHex(cur) : 'as is'}</span>
-        {canGrad && <GradientToggle on={!!g} label="Icon" disabled={!keepable(part)} onToggle={() => changePart(part, gradSets(g ? null : startGradient(toHex(cur ?? part.computed.color))), g ? 'Icon: solid' : 'Icon gradient')} />}
+        <Paint
+          label={slot ? 'Icon colour on hover' : 'Icon colour'}
+          colour={cur ?? part.computed.color}
+          g={g}
+          disabled={!keepable(part)}
+          onPreview={(v) => previewPart(part, colourSets(part, v, slot))}
+          onCommit={(v) => changePart(part, colourSets(part, v, slot), slot ? 'Icon colour on hover' : 'Icon colour')}
+          grad={
+            canGrad
+              ? {
+                  toGradient: () => changePart(part, gradSets(startGradient(toHex(cur ?? part.computed.color))), 'Icon gradient'),
+                  toSolid: () => changePart(part, gradSets(null), 'Icon: solid colour'),
+                  onPreview: (n) => previewPart(part, gradSets(n)),
+                  onChange: (n, what) => changePart(part, gradSets(n), `Icon gradient ${what}`),
+                }
+              : undefined
+          }
+        />
         {cur && !g && (
-          <button className="link-btn" onClick={(e) => (e.preventDefault(), changePart(part, [{ patch: { color: null }, slot }], slot ? 'Icon hover colour off' : 'Original icon colour'))}>
+          <button className="ed-chip" onClick={(e) => (e.preventDefault(), changePart(part, [{ patch: { color: null }, slot }], slot ? 'Icon hover colour off' : 'Original icon colour'))} title={slot ? 'No hover colour of its own' : 'Its original colour'}>
             Clear
           </button>
         )}
       </span>
     </Row>
-    {g && <GradientEditor g={g} label="Icon" onPreview={(n) => previewPart(part, gradSets(n))} onChange={(n, what) => changePart(part, gradSets(n), `Icon gradient ${what}`)} />}
     {!canGrad && !slot && <p className="hint">This icon is drawn from elsewhere on the page, so it cannot take a gradient. Pick one of the icons below for a gradient.</p>}
     </>
   );
@@ -2084,6 +2192,15 @@ const alphaOf = (css: string) => {
 const OVERLAY_SHAPES: [string, string][] = [['', 'As is'], ['0px', 'Square'], ['10px', 'Rounded'], ['999px', 'Pill'], ['50%', 'Circle']];
 
 /** "The button itself": the card for the element's own hover look, told apart from its overlay's. */
+/** What the selection is, in a word (the cards are named after what they change: "Decoration appearance"). */
+const KIND_NAMES: Record<Kind, string> = { image: 'Image', video: 'Video', link: 'Link', button: 'Button', field: 'Field', heading: 'Heading', text: 'Text', list: 'List', section: 'Section', decoration: 'Decoration', box: 'Box', page: 'Page' };
+/** A card's title: the kind of thing it changes ("Button appearance"); several selected: how many. */
+const cardTitle = (info: SelectionInfo, what: 'appearance' | 'position') => {
+  const name = what === 'appearance' ? 'Appearance' : 'Position';
+  if (info.multi) return `${name} (${info.multi.count} selected)`;
+  return `${KIND_NAMES[info.pseudo ? 'decoration' : info.kind] ?? 'Element'} ${name}`;
+};
+
 const itselfName = (k: string) => (k === 'button' ? 'The button itself' : k === 'link' ? 'The link itself' : 'The element itself');
 
 /** An overlay over it all the time (edited in the Normal look), measured by the page with nothing pointed at. */
@@ -2140,12 +2257,26 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
       {!keep && <p className="hint">This overlay cannot be found again after a reload, so changes to it cannot be kept.</p>}
       <Row label="Colour">
         <span className="ed-inline">
-          {!grad && <ColorInput aria-label="Overlay colour" value={hex} disabled={!keep} onPreview={(v) => { setHex(v); previewPart(part, sets(v, alpha)); }} onCommit={(v) => changePart(part, sets(v, alpha), 'Overlay colour')} />}
-          <span className="hint ed-val">{grad ? 'Gradient' : cur ? hex : 'as the site has it'}</span>
-          <GradientToggle on={!!grad} label="Overlay" disabled={!keep} onToggle={() => changePart(part, gradSets(grad ? null : startGradient(hex === '#000000' ? '' : hex)), grad ? 'Overlay: solid' : 'Overlay gradient')} />
+          <Paint
+            label="Overlay colour"
+            colour={cur ? hex : ''}
+            none={!cur}
+            g={grad ? { ...grad, stops: grad.stops.map((c) => (/^transparent$|^rgba\([^)]*,\s*0\)$/.test(c) ? 'transparent' : toHex(c))) } : null}
+            disabled={!keep}
+            onPreview={(v) => {
+              setHex(v);
+              previewPart(part, sets(v, alpha));
+            }}
+            onCommit={(v) => changePart(part, sets(v, alpha), 'Overlay colour')}
+            grad={{
+              toGradient: () => changePart(part, gradSets(startGradient(hex === '#000000' ? '' : hex)), 'Overlay gradient'),
+              toSolid: () => changePart(part, gradSets(null), 'Overlay: solid colour'),
+              onPreview: (n) => previewPart(part, gradSets(n)),
+              onChange: (n, what) => changePart(part, gradSets(n), `Overlay gradient ${what}`),
+            }}
+          />
         </span>
       </Row>
-      {grad && <GradientEditor g={{ ...grad, stops: grad.stops.map((c) => (/^transparent$|^rgba\([^)]*,\s*0\)$/.test(c) ? 'transparent' : toHex(c))) }} label="Overlay" onPreview={(n) => previewPart(part, gradSets(n))} onChange={(n, what) => changePart(part, gradSets(n), `Overlay gradient ${what}`)} />}
       <Row label="Opacity">
         <span className="ed-inline ed-slider">
           <input type="range" min={0} max={100} value={Math.round(alpha * 100)} aria-label="Overlay opacity" disabled={!keep} onChange={(e) => { const a = Number(e.target.value) / 100; setAlpha(a); previewPart(part, sets(hex, a)); }} onPointerUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} onKeyUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} />
@@ -2557,13 +2688,34 @@ function NumRow({ label, prop, val, change, preview, unit = '', min, max, step =
     </Row>
   );
 }
-function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss, suffix }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; min: number; max: number; toCss: (v: number) => string; fromCss: (s: string) => number; suffix: string }) {
+/** onActive: told while the slider is in use (pointed at, focused or dragged), and when that ends. */
+function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss, suffix, onActive }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; min: number; max: number; toCss: (v: number) => string; fromCss: (s: string) => number; suffix: string; onActive?: (on: boolean) => void }) {
   const cur = fromCss(val(prop));
   const [v, setV] = useState(cur);
   useEffect(() => setV(cur), [cur]);
+  // in use: the pointer over it, the focus on it, or a drag going on (which may leave it)
+  const use = useRef({ over: false, focus: false, drag: false, on: false });
+  const tell = () => {
+    const u = use.current;
+    const on = u.over || u.focus || u.drag;
+    if (on !== u.on) {
+      u.on = on;
+      onActive?.(on);
+    }
+  };
+  const set = (k: 'over' | 'focus' | 'drag', on: boolean) => {
+    use.current[k] = on;
+    tell();
+  };
+  useEffect(
+    () => () => {
+      if (use.current.on) onActive?.(false);
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   return (
     <Row label={label}>
-      <span className="ed-inline ed-slider">
+      <span className="ed-inline ed-slider" {...(onActive ? { onPointerEnter: () => set('over', true), onPointerLeave: () => set('over', false), onFocus: () => set('focus', true), onBlur: () => set('focus', false), onPointerDown: () => set('drag', true) } : {})}>
         <input
           type="range"
           min={min}
@@ -2574,7 +2726,11 @@ function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss
             setV(Number(e.target.value));
             preview({ [prop]: toCss(Number(e.target.value)) });
           }}
-          onPointerUp={() => change({ [prop]: toCss(v) }, label)}
+          onPointerUp={() => {
+            change({ [prop]: toCss(v) }, label);
+            if (use.current.drag) set('drag', false);
+          }}
+          onLostPointerCapture={() => use.current.drag && set('drag', false)}
           onKeyUp={() => change({ [prop]: toCss(v) }, label)}
         />
         <span className="hint ed-val">
@@ -2589,52 +2745,68 @@ function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss
  * A colour, or (with `gradient`: where CSS can paint one there) a gradient of two or three colours. Picking a solid
  * colour again takes the gradient away.
  */
-function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fit, extra }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; clear?: boolean; gradient?: GradientUse; note?: string; fit?: Patch; extra?: JSX.Element }) {
+function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fit, extra, keepPicture }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; clear?: boolean; gradient?: GradientUse; note?: string; fit?: Patch; extra?: JSX.Element; /** A background: its picture, as the layer kept on top of a new gradient (stored first when it has to be). */ keepPicture?: () => Promise<string | undefined> }) {
   const hex = toHex(val(prop));
   const none = transparent(val(prop));
   // how strong the colour is (a 60% black over a green button reads as dark green, not black)
-  const strength = none ? 1 : alphaOf(val(prop));
+  const g = gradient ? currentGradient(gradient, val) : null;
+  // a gradient's strength: its strongest colour (the opacity slider fades all its colours together)
+  const gStrength = g ? Math.max(0, ...g.stops.map((c) => (transparent(c) ? 0 : hexOf(c).alpha))) || 1 : 1;
+  const strength = g ? gStrength : none ? 1 : alphaOf(val(prop));
   const [a, setA] = useState(strength);
   useEffect(() => setA(strength), [strength]);
-  const g = gradient ? currentGradient(gradient, val) : null;
   // a text gradient spans the words, not a box far wider than them (fit: sized to the words)
-  const gp = (n: Gradient | null): Patch => ({ ...gradientPatch(gradient!, n, gradient === 'border' ? borderFill(val) : undefined),...(gradient === 'text' ? (n && fit ? fit : NO_FIT) : {}) });
+  const gp = (n: Gradient | null, under?: string): Patch => ({ ...gradientPatch(gradient!, n, gradient === 'border' ? borderFill(val) : undefined, gradient === 'background' ? (under ?? val('background-image')) : undefined),...(gradient === 'text' ? (n && fit ? fit : NO_FIT) : {}) });
   // a colour picked keeps the strength it had (a fresh colour where there was none is solid)
   const solid = (v: string): Patch => ({ [prop]: strength < 1 ? rgba(v, strength) : v, ...(g && gradient ? gp(null) : {}) });
-  const withStrength = (s: number): Patch => ({ [prop]: s >= 0.995 ? hex : rgba(hex, s) });
+  // a gradient: each colour faded in proportion (the ones that differ in strength keep differing; see-through stays so)
+  const withStrength = (s: number): Patch =>
+    g
+      ? gp({ ...g, stops: g.stops.map((c) => (transparent(c) ? c : withAlpha(hexOf(c).hex, Math.round(Math.min(1, (hexOf(c).alpha / gStrength) * s) * 1000) / 1000))) })
+      : { [prop]: s >= 0.995 ? hex : rgba(hex, s) };
   return (
     <>
       <Row label={label}>
         <span className="ed-inline">
-          {!g && (
-            // none: a see-through checkerboard (a colour picker on its own would show white); it still opens the picker
-            <span className={none ? 'ed-color-wrap none' : 'ed-color-wrap'} title={none ? `No ${label.toLowerCase()}: pick a colour` : undefined}>
-              <ColorInput value={hex} aria-label={none ? `${label}: none. Pick a colour` : label} onPreview={(v) => preview(solid(v))} onCommit={(v) => change(solid(v), label)} />
-            </span>
-          )}
-          <span className="hint ed-val">{g ? 'Gradient' : none ? 'none' : strength < 0.995 ? `${hex} · ${Math.round(strength * 100)}%` : hex}</span>
-          {gradient && (
-            <GradientToggle on={!!g} label={label} onToggle={() => (g ? change(gp(null), `${label}: solid`) : change(gp(startGradient(transparent(val(prop)) ? '' : hex)), `${label} gradient`))} />
-          )}
+          <Paint
+            label={label}
+            colour={val(prop)}
+            none={none}
+            g={g}
+            onPreview={(v) => preview(solid(v))}
+            onCommit={(v) => change(solid(v), label)}
+            grad={
+              gradient
+                ? {
+                    note,
+                    // a picture there stays on top: the gradient is only the box's background behind it
+                    toGradient: () => void (keepPicture ? keepPicture() : Promise.resolve(undefined)).then((under) => change(gp(startGradient(none ? '' : hex), under), `${label} gradient`)),
+                    // back to one colour: the gradient's first
+                    toSolid: () => change({ ...gp(null), [prop]: firstColour(g) ?? hex }, `${label}: solid colour`),
+                    onPreview: (n) => preview(gp(n)),
+                    onChange: (n, what) => change(gp(n), `${label} gradient ${what}`),
+                  }
+                : undefined
+            }
+          />
           {extra}
           {clear && (g || !none) && (
             // a gradient goes too (Clear: nothing drawn there at all)
-            <button className="link-btn" onClick={(e) => (e.preventDefault(), change({ [prop]: 'transparent', ...(g && gradient ? gp(null) : {}) }, `No ${label.toLowerCase()}`))}>
+            <button className="ed-chip" onClick={(e) => (e.preventDefault(), change({ [prop]: 'transparent', ...(g && gradient ? gp(null) : {}) }, `No ${label.toLowerCase()}`))} title={`No ${label.toLowerCase()}`}>
               Clear
             </button>
           )}
         </span>
       </Row>
       {/* a background's strength: shown (and changed) so a see-through colour is not mistaken for a solid one */}
-      {clear && !g && !none && (
-        <Row label="Colour opacity">
+      {clear && (g || !none) && (
+        <Row label={g ? 'Gradient opacity' : 'Colour opacity'}>
           <span className="ed-inline ed-slider">
             <input type="range" min={0} max={100} value={Math.round(a * 100)} aria-label={`${label} opacity`} onChange={(e) => { const s = Number(e.target.value) / 100; setA(s); preview(withStrength(s)); }} onPointerUp={() => change(withStrength(a), `${label} opacity`)} onKeyUp={() => change(withStrength(a), `${label} opacity`)} />
             <span className="hint ed-val">{Math.round(a * 100)}%</span>
           </span>
         </Row>
       )}
-      {g && gradient && <GradientEditor g={g} label={label} note={note} onPreview={(n) => preview(gp(n))} onChange={(n, what) => change(gp(n), `${label} gradient ${what}`)} />}
     </>
   );
 }
@@ -2653,11 +2825,194 @@ const startGradient = (hex: string): Gradient => {
   return { kind: 'linear', angle: 135, stops: [a, partnerOf(a)] };
 };
 
-function GradientToggle({ on, label, onToggle, disabled }: { on: boolean; label: string; onToggle: () => void; disabled?: boolean }) {
+/** A gradient's first colour that draws something (going back to one colour starts from it). */
+const firstColour = (g: Gradient | null | undefined): string | undefined => g?.stops.find((c) => !transparent(c)) ?? undefined;
+
+/** Says "close any picker or gradient popup" (a new selection: what was open was for the one before). */
+const CLOSE_POPS = 'ww-close-pops';
+const closePops = () => window.dispatchEvent(new Event(CLOSE_POPS));
+
+/** The colour picker's look in the side panel: once, in the panel's own document (themed by styles.css). */
+let popStyled = false;
+const stylePops = () => {
+  if (popStyled) return;
+  popStyled = true;
+  const st = document.createElement('style');
+  st.textContent = POP_STYLE;
+  document.head.append(st);
+};
+
+/** What the swatch shows: the colour or the gradient over a checked ground (a see-through part shows as such). */
+const swatchFill = (colour: string, none: boolean | undefined, g: Gradient | null | undefined) => (g ? `${gradientCss(g)}, ${CHECKED}` : none || !colour ? CHECKED : `linear-gradient(${colour}, ${colour}), ${CHECKED}`);
+
+interface PaintGradient {
+  toGradient: () => void;
+  toSolid: () => void;
+  onPreview: (g: Gradient) => void;
+  onChange: (g: Gradient, what: string) => void;
+  disabled?: boolean;
+  note?: string;
+}
+
+/**
+ * One colour control: a swatch showing what is there (a colour, a gradient, or nothing), which opens Whimsy Web's own
+ * colour picker right under it (its hex on the line under the picker), or for a gradient the gradient popup; and the
+ * switch between the two ("Gradient" / "Solid colour"). A picked colour shows while it is picked and is kept once,
+ * when the picker closes; a gradient's changes are kept as they are made.
+ */
+function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad }: { label: string; colour: string; none?: boolean; g?: Gradient | null; disabled?: boolean; onPreview: (hex: string) => void; onCommit: (hex: string) => void; grad?: PaintGradient }) {
+  const swatch = useRef<HTMLButtonElement>(null);
+  const pop = useRef<ColourPop | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [gOpen, setGOpen] = useState(false);
+  /** The colour being picked, then the one picked until the page's own value comes back (no jump to the old one). */
+  const [held, setHeld] = useState<string | null>(null);
+  useEffect(() => setHeld(null), [colour, g ? gradientCss(g) : '']); // eslint-disable-line react-hooks/exhaustive-deps
+  // a new selection, or this row going away: an open picker keeps its colour (for the element it was opened for)
+  useEffect(() => {
+    const close = () => {
+      pop.current?.close(true);
+      setGOpen(false);
+    };
+    window.addEventListener(CLOSE_POPS, close);
+    return () => {
+      window.removeEventListener(CLOSE_POPS, close);
+      pop.current?.close(true);
+    };
+  }, []);
+  const openPicker = () => {
+    const el = swatch.current;
+    if (!el) return;
+    stylePops();
+    setPicking(true);
+    pop.current = colourPop({
+      start: toHex(none ? '#ffffff' : colour),
+      anchor: () => swatch.current,
+      ignore: el,
+      host: document.body,
+      label,
+      onInput: (hex) => {
+        setHeld(hex);
+        onPreview(hex);
+      },
+      onClose: (hex) => {
+        pop.current = null;
+        setPicking(false);
+        if (hex) onCommit(hex);
+        else setHeld(null);
+      },
+    });
+  };
+  const click = () => {
+    if (g) return setGOpen((o) => !o);
+    if (pop.current) return pop.current.close(true);
+    openPicker();
+  };
+  const name = g ? `${label}: gradient. Edit it` : none ? `${label}: none. Pick a colour` : `${label}: pick a colour`;
   return (
-    <button className={on ? 'ed-grad-toggle on' : 'ed-grad-toggle'} aria-pressed={on} disabled={disabled} title={on ? `Make the ${label.toLowerCase()} one colour again` : `Use a gradient for the ${label.toLowerCase()}`} onClick={(e) => (e.preventDefault(), onToggle())}>
-      <span className="ed-grad-swatch" aria-hidden="true" />
-      {on ? 'Solid' : 'Gradient'}
+    <>
+      <button ref={swatch} type="button" className={picking || (g && gOpen) ? 'ed-swatch open' : 'ed-swatch'} style={{ background: held && !g ? swatchFill(held, false, null) : swatchFill(colour, none, g) }} disabled={disabled} aria-label={name} title={name} aria-expanded={picking || (!!g && gOpen)} onClick={(e) => (e.preventDefault(), click())} />
+      {grad && (
+        <GradientToggle
+          on={!!g}
+          label={label}
+          dot={firstColour(g)}
+          disabled={disabled || grad.disabled}
+          onToggle={() => {
+            pop.current?.close(false);
+            if (g) {
+              setGOpen(false);
+              grad.toSolid();
+            } else {
+              setGOpen(true); // the gradient popup opens as soon as the gradient is there
+              grad.toGradient();
+            }
+          }}
+        />
+      )}
+      {g && gOpen && grad && swatch.current && <GradientPop anchor={swatch.current} g={g} label={label} note={grad.note} onPreview={grad.onPreview} onChange={grad.onChange} onClose={() => setGOpen(false)} />}
+    </>
+  );
+}
+
+/** How wide the gradient popup gets at most (it spans the editor in a narrow panel). */
+const GPOP_MAX = 520;
+
+/**
+ * The gradient editor in a popup under its swatch: the colour bar, reverse and direction. It sits in the editor's own
+ * layout (absolutely placed under its row), so it scrolls with the row it belongs to and nothing in the panel moves.
+ * A press outside it, Esc, Done, or the swatch again closes it.
+ */
+function GradientPop({ anchor, g, label, note, onPreview, onChange, onClose }: { anchor: HTMLElement; g: Gradient; label: string; note?: string; onPreview: (g: Gradient) => void; onChange: (g: Gradient, what: string) => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const host = (anchor.closest('.editor') as HTMLElement | null) ?? document.body;
+  /** Under its row, as wide as the editor allows, its tip pointing at the swatch. */
+  const place = () => {
+    const el = box.current;
+    if (!el) return;
+    const h = host.getBoundingClientRect();
+    const a = anchor.getBoundingClientRect();
+    const w = Math.min(h.width, GPOP_MAX);
+    const mid = a.left + a.width / 2 - h.left;
+    const left = Math.min(Math.max(0, mid - 48), Math.max(0, h.width - w));
+    el.style.width = `${Math.round(w)}px`;
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(a.bottom - h.top + 10)}px`;
+    el.style.setProperty('--tip', `${Math.round(Math.min(w - 16, Math.max(16, mid - left)))}px`);
+  };
+  // again after every render (a row above it may have come or gone)
+  useLayoutEffect(place);
+  useLayoutEffect(() => {
+    // the editor changing size (the panel resized, a card opened above) moves its row
+    const seen = new ResizeObserver(() => place());
+    seen.observe(host);
+    window.addEventListener('resize', place);
+    const outside = (e: Event) => {
+      const path = e.composedPath();
+      if (!box.current || path.includes(box.current) || path.includes(anchor)) return;
+      // a press on a scrollbar scrolls; it does not close it
+      const t = e.target as HTMLElement;
+      if (t instanceof HTMLElement && (e as PointerEvent).offsetX > t.clientWidth && t.scrollHeight > t.clientHeight) return;
+      closeRef.current();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      closeRef.current();
+      anchor.focus();
+    };
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', esc);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener('resize', place);
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [anchor]); // eslint-disable-line react-hooks/exhaustive-deps
+  // in the editor (its styles reach the popup's controls, and it scrolls with it)
+  return createPortal(
+    <div ref={box} className="ed-gpop" role="dialog" aria-label={`${label} gradient`}>
+      <div className="ed-gpop-head">
+        <strong>{/gradient/i.test(label) ? label : `${label.replace(/ colour$/i, '')} gradient`}</strong>
+        <button className="ed-chip" onClick={() => (closeRef.current(), anchor.focus())}>
+          Done
+        </button>
+      </div>
+      <GradientEditor g={g} label={label} note={note} onPreview={onPreview} onChange={onChange} />
+    </div>,
+    host,
+  );
+}
+
+function GradientToggle({ on, label, onToggle, disabled, dot }: { on: boolean; label: string; onToggle: () => void; disabled?: boolean; dot?: string }) {
+  return (
+    <button className={on ? 'ed-chip ed-grad-toggle on' : 'ed-chip ed-grad-toggle'} aria-pressed={on} disabled={disabled} title={on ? `Make the ${label.toLowerCase()} one colour again` : `Use a gradient for the ${label.toLowerCase()}`} onClick={(e) => (e.preventDefault(), onToggle())}>
+      {/* Gradient: a little gradient; Solid colour: the colour it would become */}
+      <span className="ed-grad-swatch" aria-hidden="true" style={on && dot ? { background: dot } : undefined} />
+      {on ? 'Solid colour' : 'Gradient'}
     </button>
   );
 }
@@ -2882,7 +3237,21 @@ function withRules(list: VisualEdit[], plan: ClaudePlan, tokens: Record<string, 
     }
     const u = upsertEdit(next, b, {}, { rules: rules.length ? rules : null, keyframes: frames.length ? frames : null, by: 'claude' });
     next = u.edits;
-    return { ...b, editId: u.editId };
+    // the latest change wins: what Claude's rule for the element in a look sets is taken out of the panel's changes
+    // for that look (a shorthand takes its parts: background takes background-color)
+    let id = u.editId;
+    const made = next.find((e) => e.id === id);
+    for (const r of planRules((plan.rules ?? []).filter((x) => x.target === target), tokens)) {
+      const look = r.drop ? null : ownRuleFor(r.selector);
+      if (!look || !made) continue;
+      const set = (look === 'normal' ? made.css : made[look]) ?? {};
+      const covered = Object.keys(set).filter((k) => Object.keys(r.css).some((q) => k === q || k.startsWith(`${q}-`) || q.startsWith(`${k}-`)));
+      if (!covered.length) continue;
+      const v = upsertEdit(next, { ...b, editId: id }, Object.fromEntries(covered.map((k) => [k, null])), { ...(look === 'normal' ? {} : { slot: look }), by: 'claude' });
+      next = v.edits;
+      id = v.editId;
+    }
+    return { ...b, editId: id };
   };
   let sel = selBases;
   for (const t of targets) {
@@ -3333,9 +3702,35 @@ const BG_FITS: [string, string, Record<string, string>][] = [
   ['contain', 'Show it all', { 'background-size': 'contain', 'background-repeat': 'no-repeat' }],
   ['tile', 'Tile', { 'background-size': 'auto', 'background-repeat': 'repeat' }],
 ];
-const BG_POSITIONS: [string, string][] = [
-  ['center', 'Centre'], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'],
-];
+
+/**
+ * The picture an element's background shows, as a layer a new gradient goes under: its own (a stored one, short), a
+ * stored one the design shows, or a drawing written into the design's CSS, stored now (the page only sends the start
+ * of a long value, and a whole drawing is too long for a change). None: nothing to keep.
+ */
+async function pictureToKeep(host: string, info: SelectionInfo): Promise<string | undefined> {
+  const own = pictureLayers(info.editCss['background-image']);
+  if (own.length) return own.join(', ');
+  if (info.editCss['background-image'] === 'none') return undefined; // taken away here
+  if (info.art?.token) return `url("${info.art.token}")`;
+  if (info.art?.data) {
+    const svg = svgFromDataUrl(info.art.data);
+    const clean = svg ? cleanSvg(svg) : null;
+    if (clean) {
+      try {
+        const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Whimsy Web drew' });
+        if (saved.token) return `url("${saved.token}")`;
+      } catch {
+        /* too large to keep: the gradient goes on without it */
+      }
+    }
+  }
+  const page = pictureLayers(info.computed['background-image']);
+  return page.length ? page.join(', ') : undefined;
+}
+
+/** The stored picture taken away by Remove (its token's id, as a CSS string), so Bring Image Back can restore it. */
+const IMAGE_WAS = '--ww-image-was';
 
 /** A picture of your own as the element's background (stored on this device; the site is not changed). */
 /**
@@ -3344,16 +3739,28 @@ const BG_POSITIONS: [string, string][] = [
  * away, and brought back.
  */
 function useBackgroundImage(host: string, info: SelectionInfo, change: Change, setError: (s: string) => void): { button: JSX.Element; details: JSX.Element; group: JSX.Element; picture: boolean } {
+  // Remove takes the picture away (`none`): clearing the edit's own would show the design's picture under it again. Its
+  // own picture is remembered (by its stored token, with its fit and position kept), so Bring Image Back restores it
+  // (its id only: a whole token in the page's CSS would be swapped for the picture itself)
+  // a gradient behind the picture (the box's background) stays whatever happens to the picture
+  const bgNow = info.editCss['background-image'] ?? info.computed['background-image'] ?? '';
+  const grads = gradientLayers(bgNow.endsWith('…') ? '' : bgNow);
+  const withGrads = (picture: string | null): string => [...(picture ? [picture] : []), ...grads].join(', ') || 'none';
+  const ownId = /ww-asset-art:([0-9a-f]+)/.exec(info.editCss['background-image'] ?? '')?.[1];
+  const rememberedId = /^"([0-9a-f]+)"$/.exec(info.editCss[IMAGE_WAS] ?? '')?.[1];
+  const remove = () => change({ 'background-image': withGrads(null), [IMAGE_WAS]: ownId ? `"${ownId}"` : '"site"' }, 'Remove image');
+  // (the site's or design's own picture comes back by taking the edit's away: a gradient set here goes with it)
+  const bringBack = () => change({ 'background-image': rememberedId ? withGrads(`url("ww-asset-art:${rememberedId}")`) : null, [IMAGE_WAS]: null }, 'Bring image back');
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const mine = /ww-asset-art:/.test(info.editCss['background-image'] ?? '');
   // a picture the site or design draws there (not a gradient: the Background row edits those), and one taken away here
-  const removed = info.editCss['background-image'] === 'none';
+  const removed = info.editCss['background-image'] === 'none' || (!!info.editCss[IMAGE_WAS] && !/url\(/.test(info.editCss['background-image'] ?? ''));
   const theirs = !mine && !removed && /url\(/.test(info.computed['background-image'] ?? '');
   const fit = info.editCss['background-repeat'] === 'repeat' ? 'tile' : info.editCss['background-size'] === 'contain' ? 'contain' : 'cover';
   const pos = info.editCss['background-position'] ?? 'center';
   // a picture of its own keeps its fit and position; one from the site or design keeps theirs, only the picture changes
-  const place = (token: string, label: string) => change(mine ? { 'background-image': `url("${token}")`, 'background-position': pos, ...(BG_FITS.find(([k]) => k === fit)![2]) } : { 'background-image': `url("${token}")` }, label);
+  const place = (token: string, label: string) => change(mine ? { 'background-image': withGrads(`url("${token}")`), 'background-position': pos, ...(BG_FITS.find(([k]) => k === fit)![2]), [IMAGE_WAS]: null } : { 'background-image': withGrads(`url("${token}")`), [IMAGE_WAS]: null }, label);
   const pick = async (file: File) => {
     setBusy(true);
     try {
@@ -3375,63 +3782,64 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
       {field}
     </>
   );
-  const details = (
+  /** inRow: the Image group, whose row of buttons has Remove (the links below are left out). */
+  const detailsFor = (inRow: boolean) => (
     <>
       {mine && (
         <>
-          <Row label="Image fit">
-            <select aria-label="Background fit" value={fit} onChange={(e) => change(BG_FITS.find(([k]) => k === e.target.value)![2], 'Background fit')}>
-              {BG_FITS.map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </Row>
-          <Row label="Image position">
-            <select aria-label="Background position" value={pos} onChange={(e) => change({ 'background-position': e.target.value }, 'Background position')}>
-              {BG_POSITIONS.map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </Row>
-          <p className="hint">
-            <button className="link-btn" onClick={() => change({ 'background-image': null, 'background-size': null, 'background-repeat': null, 'background-position': null }, 'Remove background image')}>
-              Remove the image
-            </button>
-          </p>
+          {!inRow && (
+            <p className="hint">
+              <button className="ghost small-btn" onClick={remove}>
+                Remove
+              </button>
+            </p>
+          )}
         </>
       )}
-      {theirs && (
+      {theirs && !inRow && (
         <p className="hint">
           {wordless(info) ? 'The picture comes from the site or the design.' : 'It has a picture or pattern behind it (from the site or the design).'}{' '}
-          <button className="link-btn" onClick={() => change({ 'background-image': 'none' }, 'Remove the background picture')}>
+          <button className="link-btn" onClick={remove}>
             Remove it
           </button>
         </p>
       )}
-      {removed && (
+      {removed && !inRow && (
         <p className="hint">
-          <button className="link-btn" onClick={() => change({ 'background-image': null }, 'Background picture back')}>
-            Bring the picture back
+          <button className="ghost small-btn" onClick={bringBack}>
+            Bring Image Back
           </button>
         </p>
       )}
     </>
   );
-  // a picture with no words of its own (one the design added, a decoration): its own Image group, before Appearance
+  const details = detailsFor(false);
+  // a picture with no words of its own (one the design added, a decoration): its own Image group, before Appearance;
+  // its actions in one row: Edit SVG image, Replace image, Remove
   const group = (
     <Group title={info.art?.svg ? 'SVG image' : 'Image'}>
       <span className="ed-inline">
-        <button className="ghost small-btn" onClick={() => input.current?.click()} disabled={busy}>
-          {busy ? 'Adding the image…' : 'Replace image…'}
-        </button>
+        {/* taken away: the only thing to do is bring it back */}
+        {removed ? (
+          <button className="ghost small-btn" onClick={bringBack}>
+            Bring Image Back
+          </button>
+        ) : (
+          <>
+            {info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => place(token, 'Edit SVG image')} setError={setError} />}
+            <button className="ghost small-btn" onClick={() => input.current?.click()} disabled={busy}>
+              {busy ? 'Adding the image…' : 'Replace image'}
+            </button>
+            {(mine || theirs) && (
+              <button className="ghost small-btn" onClick={remove} title="Take the image away">
+                Remove
+              </button>
+            )}
+          </>
+        )}
       </span>
       {field}
-      {info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => place(token, 'Edit SVG image')} setError={setError} />}
-      {details}
+      {detailsFor(true)}
     </Group>
   );
   return { button, details, group, picture: mine || theirs || removed };
@@ -3446,7 +3854,7 @@ const svgPicture = (token: string | null): PartPatch[] => [
   { patch: { visibility: token ? 'hidden' : null }, slot: 'shapes' },
 ];
 
-function ReplaceImage({ host, title = 'Image', onToken, hasReplacement, onRestore, setError, children }: { host: string; title?: string; onToken: (t: string) => void; hasReplacement: boolean; onRestore: () => void; setError: (s: string) => void; children?: React.ReactNode }) {
+function ReplaceImage({ host, title = 'Image', lead, onToken, hasReplacement, onRestore, setError, children }: { host: string; title?: string; lead?: React.ReactNode; onToken: (t: string) => void; hasReplacement: boolean; onRestore: () => void; setError: (s: string) => void; children?: React.ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const pick = async (file: File) => {
     try {
@@ -3459,11 +3867,12 @@ function ReplaceImage({ host, title = 'Image', onToken, hasReplacement, onRestor
   return (
     <Group title={title}>
       <span className="ed-inline">
+        {lead}
         <button className="ghost small-btn" onClick={() => input.current?.click()}>
-          Replace image…
+          Replace image
         </button>
         {hasReplacement && (
-          <button className="link-btn" onClick={onRestore}>
+          <button className="ghost small-btn" onClick={onRestore}>
             Use the original
           </button>
         )}
@@ -3503,11 +3912,9 @@ function SvgEditButton({ host, source, place, setError }: { host: string; source
   const [open, setOpen] = useState(false);
   return (
     <>
-      <span className="ed-inline">
-        <button className="ghost small-btn" onClick={() => setOpen(true)}>
-          Edit SVG image…
-        </button>
-      </span>
+      <button className="ghost small-btn" onClick={() => setOpen(true)}>
+        Edit SVG image
+      </button>
       {open && (
         <SvgDialog
           host={host}
@@ -3555,6 +3962,9 @@ function PaintSwatches({ colours, now, set }: { colours: string[]; now: (c: stri
  * the whole drawing's. Everything is worked out from the drawing as it was made. Save SVG stores the new drawing and
  * puts it where the old one was (one undo step); Cancel (or Esc) leaves it as it was.
  */
+/** A rectangle in a drawing's own units. */
+type Box = { x: number; y: number; w: number; h: number };
+
 function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { host: string; source: { token?: string; data?: string }; setError: (s: string) => void; onClose: () => void; onSave: (token: string) => void }) {
   // a problem shows in the dialog too (the panel's own message sits behind it)
   const [problem, setProblem] = useState('');
@@ -3564,9 +3974,68 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
   };
   const [base, setBase] = useState<{ svg: string; prompt: string } | null>(null);
   const [e, setE] = useState<SvgEdits>(NO_EDITS);
-  const [sel, setSel] = useState<number | null>(null);
+  /** The selected shapes (Shift adds or takes away one); the options and the handles reach them all. */
+  const [sels, setSels] = useState<number[]>([]);
+  const sel = sels.length === 1 ? sels[0] : null;
+  const setSel = (i: number | null) => setSels(i === null ? [] : [i]);
+  const toggleSel = (i: number) => setSels((s) => (s.includes(i) ? s.filter((x) => x !== i) : [...s, i]));
+  const selKey = sels.join(',');
   const [saving, setSaving] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  /** Undo and redo in the dialog: the edits before each step. A run of quick steps (a slider, a colour) is one. */
+  const past = useRef<SvgEdits[]>([]);
+  const future = useRef<SvgEdits[]>([]);
+  const lastStep = useRef(0);
+  const eNow = useRef(e);
+  eNow.current = e;
+  const [, setSteps] = useState(0); // redraws the Revert button's state
+  const remember = (run = false) => {
+    const now = Date.now();
+    const joins = run && now - lastStep.current < 600;
+    lastStep.current = run ? now : 0;
+    if (joins) return;
+    past.current.push(eNow.current);
+    if (past.current.length > 100) past.current.shift();
+    future.current = [];
+    setSteps((n) => n + 1);
+  };
+  /** A change made here: one step to undo (run: part of a run of quick steps). */
+  const edit = (next: SvgEdits, run = false) => {
+    remember(run);
+    setE(next);
+  };
+  const undo = () => {
+    const prev = past.current.pop();
+    if (!prev) return;
+    future.current.push(eNow.current);
+    lastStep.current = 0;
+    setE(prev);
+  };
+  const redo = () => {
+    const next = future.current.pop();
+    if (!next) return;
+    past.current.push(eNow.current);
+    lastStep.current = 0;
+    setE(next);
+  };
+  const undoRef = useRef({ undo, redo });
+  undoRef.current = { undo, redo };
+  useEffect(() => {
+    // before the editor's own Ctrl+Z (that one undoes the page's changes), and not while typing in a field
+    const key = (ev: KeyboardEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey)) return;
+      const k = ev.key.toLowerCase();
+      if (k !== 'z' && k !== 'y') return;
+      const t = ev.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'text' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (k === 'y' || ev.shiftKey) undoRef.current.redo();
+      else undoRef.current.undo();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, []);
   useEffect(() => {
     let live = true;
     // cleaned first: only shapes, paint and animation are ever drawn here
@@ -3584,17 +4053,38 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
     } else take(source.data ? svgFromDataUrl(source.data) : null, 'A picture Whimsy Web drew');
     const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
     window.addEventListener('keydown', esc);
+    // the panel behind it stays still (only the dialog scrolls)
+    document.documentElement.classList.add('ww-modal-open');
     return () => {
       live = false;
       window.removeEventListener('keydown', esc);
+      document.documentElement.classList.remove('ww-modal-open');
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const drawing = useMemo(() => (base ? { colors: colorsOf(base.svg).slice(0, 12), lines: hasLines(base.svg), parts: partsOf(base.svg) } : null), [base]);
-  const partColours = useMemo(() => (base && sel !== null ? partColorsOf(base.svg, sel).slice(0, 12) : []), [base, sel]);
+  // each selected shape's colours, and all of them together (a colour changed reaches every selected shape using it)
+  const selColours = useMemo(() => (base ? sels.map((i) => partColorsOf(base.svg, i)) : []), [base, selKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const partColours = useMemo(() => [...new Set(selColours.flat())].slice(0, 12), [selColours]);
   const shown = useMemo(() => (base ? applySvgEdits(base.svg, e, true) : ''), [base, e]);
+  /**
+   * What the stage shows of the drawing: its own frame and everything drawn outside it, a little room around, so the
+   * whole picture sits in the middle. Worked out again only when the picture is turned or flipped (not while a part is
+   * dragged: the drawing would move under the pointer).
+   */
+  const frame = useRef<{ key: string; box: Box } | null>(null);
+  /** Zoomed in or out: the part of the drawing the stage shows (null: the whole frame, 100%). */
+  const [view, setView] = useState<Box | null>(null);
+  const viewNow = useRef<Box | null>(null);
+  viewNow.current = view;
+  // turned or flipped: the frame is new, the zoom starts again
+  const frameKey = `${base?.svg.length ?? 0}|${e.turns}|${e.flipH}|${e.flipV}`;
+  useEffect(() => setView(null), [frameKey]);
+  /** The box around all the selected shapes, and each one's own, in the drawing's units as shown (for resizing). */
+  const pickedBox = useRef<Box | null>(null);
+  const pickedBoxes = useRef<Map<number, Box>>(new Map());
 
-  // the drawing, large, as it is now; the selected part outlined
+  // the drawing, large, as it is now; the selected part outlined, with a handle at each corner
   useEffect(() => {
     const box = stage.current;
     if (!box || !shown) return;
@@ -3604,45 +4094,231 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
     svg.removeAttribute('height');
     svg.classList.add('ed-svg-stage-art');
     box.replaceChildren(svg);
-    const picked = sel !== null ? (svg.querySelector(`[${PART_MARK}="${sel}"]`) as SVGGraphicsElement | null) : null;
-    if (picked) {
+    if (frame.current?.key !== frameKey) {
+      try {
+        const vb = svg.viewBox.baseVal;
+        const c = svg.getBBox();
+        const own = vb && vb.width > 0 && vb.height > 0 ? vb : c;
+        const x0 = Math.min(own.x, c.x);
+        const y0 = Math.min(own.y, c.y);
+        const x1 = Math.max(own.x + own.width, c.x + c.width);
+        const y1 = Math.max(own.y + own.height, c.y + c.height);
+        const pad = Math.max(x1 - x0, y1 - y0) * 0.03;
+        frame.current = { key: frameKey, box: { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad } };
+      } catch {
+        frame.current = null; // not measurable yet: its own frame
+      }
+    }
+    const shownBox = view ?? frame.current?.box;
+    if (shownBox) svg.setAttribute('viewBox', `${shownBox.x} ${shownBox.y} ${shownBox.w} ${shownBox.h}`);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    pickedBox.current = null;
+    pickedBoxes.current = new Map();
+    const root = svg.getCTM();
+    const rect = (b: Box, cls: string) => {
+      const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      r.setAttribute('x', String(b.x));
+      r.setAttribute('y', String(b.y));
+      r.setAttribute('width', String(b.w));
+      r.setAttribute('height', String(b.h));
+      r.setAttribute('class', cls);
+      svg.append(r);
+    };
+    // each selected shape outlined, in the drawing's units (it may be moved or sized by its own wrappers)
+    for (const i of sels) {
+      const picked = e.hidden.includes(i) ? null : (svg.querySelector(`[${PART_MARK}="${i}"]`) as SVGGraphicsElement | null);
+      if (!picked) continue;
       try {
         const b = picked.getBBox();
         const m = picked.getCTM();
-        const root = svg.getCTM();
-        // its box in the drawing's units (it may be moved or sized by its own wrappers)
         const k = m && root ? root.inverse().multiply(m) : null;
         const pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => (k ? new DOMPoint(x, y).matrixTransform(k) : new DOMPoint(x, y)));
         const xs = pts.map((p) => p.x);
         const ys = pts.map((p) => p.y);
-        const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        r.setAttribute('x', String(Math.min(...xs)));
-        r.setAttribute('y', String(Math.min(...ys)));
-        r.setAttribute('width', String(Math.max(...xs) - Math.min(...xs)));
-        r.setAttribute('height', String(Math.max(...ys) - Math.min(...ys)));
-        r.setAttribute('class', 'ed-svg-picked');
-        svg.append(r);
+        const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+        pickedBoxes.current.set(i, box);
+        rect(box, 'ed-svg-picked');
       } catch {
         /* not drawn yet: no outline */
       }
     }
-  }, [shown, sel]);
+    const boxes = [...pickedBoxes.current.values()];
+    if (boxes.length) {
+      try {
+        // all of them together: one box, with a handle at each corner
+        const x = Math.min(...boxes.map((b) => b.x));
+        const y = Math.min(...boxes.map((b) => b.y));
+        const w = Math.max(...boxes.map((b) => b.x + b.w)) - x;
+        const h = Math.max(...boxes.map((b) => b.y + b.h)) - y;
+        pickedBox.current = { x, y, w, h };
+        if (boxes.length > 1) rect(pickedBox.current, 'ed-svg-picked all');
+        // a handle at each corner, the same size on screen whatever the drawing's units
+        const unit = 10 / (svg.getScreenCTM()?.a || 1);
+        for (const [name, hx, hy] of [['nw', x, y], ['ne', x + w, y], ['sw', x, y + h], ['se', x + w, y + h]] as const) {
+          const hd = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          hd.setAttribute('x', String(hx - unit / 2));
+          hd.setAttribute('y', String(hy - unit / 2));
+          hd.setAttribute('width', String(unit));
+          hd.setAttribute('height', String(unit));
+          hd.setAttribute('rx', String(unit / 4));
+          hd.setAttribute('class', `ed-svg-handle ${name}`);
+          hd.setAttribute('data-handle', name);
+          svg.append(hd);
+        }
+      } catch {
+        /* not drawn yet: no handles */
+      }
+    }
+  }, [shown, selKey, frameKey, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // click a part to select it; drag it to move it (in the drawing's own units)
-  const press = (ev: React.PointerEvent<HTMLDivElement>) => {
-    const hit = (ev.target as Element).closest?.(`[${PART_MARK}]`);
+  /**
+   * Zoom by a factor (more than 1: in), about a point on screen (the pointer) or the middle; from 25% to 800% of the
+   * whole frame. The point under the pointer stays where it is.
+   */
+  const zoomBy = (factor: number, at?: { x: number; y: number }) => {
     const svg = stage.current?.querySelector('svg');
-    if (!hit || !svg) return setSel(null);
+    const whole = frame.current?.box;
+    if (!svg || !whole) return;
+    const now = viewNow.current ?? whole;
+    const w = Math.min(whole.w * 4, Math.max(whole.w / 8, now.w / factor));
+    const h = (now.h * w) / now.w;
+    let px = now.x + now.w / 2;
+    let py = now.y + now.h / 2;
+    const ctm = svg.getScreenCTM();
+    if (at && ctm) {
+      const p = new DOMPoint(at.x, at.y).matrixTransform(ctm.inverse());
+      px = p.x;
+      py = p.y;
+    }
+    const k = w / now.w;
+    setView({ x: px - (px - now.x) * k, y: py - (py - now.y) * k, w, h });
+  };
+  const zoomRef = useRef(zoomBy);
+  zoomRef.current = zoomBy;
+  const zoomPct = view && frame.current ? Math.round((frame.current.box.w / view.w) * 100) : 100;
+  // the mouse wheel zooms (a listener that can stop the dialog scrolling instead)
+  useEffect(() => {
+    const box = stage.current;
+    if (!box) return;
+    const wheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      zoomRef.current(Math.exp(-ev.deltaY * 0.0015), { x: ev.clientX, y: ev.clientY });
+    };
+    box.addEventListener('wheel', wheel, { passive: false });
+    return () => box.removeEventListener('wheel', wheel);
+  }, [base]);
+
+  /**
+   * Dragging a corner resizes the selected shapes freely, together (width and height apart; Shift keeps their shape):
+   * the corner across from it stays where it is, and each shape keeps its place in the group.
+   */
+  const resize = (ev: React.PointerEvent<HTMLDivElement>, handle: string, svg: SVGSVGElement) => {
+    const b = pickedBox.current;
+    const ctm = svg.getScreenCTM();
+    const own = new Map(pickedBoxes.current);
+    if (!b || !ctm || !(b.w > 0) || !(b.h > 0) || !own.size) return;
+    ev.preventDefault();
+    const target = ev.currentTarget;
+    target.setPointerCapture(ev.pointerId);
+    const x0 = ev.clientX;
+    const y0 = ev.clientY;
+    const east = handle.includes('e');
+    const south = handle.includes('s');
+    // the corner that stays, and each shape as it was
+    const ax = east ? b.x : b.x + b.w;
+    const ay = south ? b.y : b.y + b.h;
+    const was = [...own].map(([i, box]) => ({ i, cx: box.x + box.w / 2, cy: box.y + box.h / 2, st: e.stretch?.[i] ?? { x: 1, y: 1 }, m: e.moves?.[i] ?? { x: 0, y: 0 } }));
+    remember();
+    const move = (m: PointerEvent) => {
+      const dx = (m.clientX - x0) / ctm.a;
+      const dy = (m.clientY - y0) / ctm.d;
+      let fx = Math.max(0.05, (b.w + (east ? dx : -dx)) / b.w);
+      let fy = Math.max(0.05, (b.h + (south ? dy : -dy)) / b.h);
+      if (m.shiftKey) fx = fy = Math.max(fx, fy);
+      // each grows about its own middle: its middle moves to where the group's growth puts it
+      setE((now) => {
+        const stretch = { ...now.stretch };
+        const moves = { ...now.moves };
+        for (const p of was) {
+          stretch[p.i] = { x: p.st.x * fx, y: p.st.y * fy };
+          moves[p.i] = { x: p.m.x + (ax + (p.cx - ax) * fx - p.cx), y: p.m.y + (ay + (p.cy - ay) * fy - p.cy) };
+        }
+        return { ...now, stretch, moves };
+      });
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  };
+
+  /** A press on empty space: a click selects nothing; a drag moves what the stage shows (zoomed in). */
+  const pan = (ev: React.PointerEvent<HTMLDivElement>) => {
+    const svg = stage.current?.querySelector('svg');
+    const ctm = svg?.getScreenCTM();
+    const from = viewNow.current ?? frame.current?.box;
+    if (!ctm || !from) return setSel(null);
+    const target = ev.currentTarget;
+    target.setPointerCapture(ev.pointerId);
+    const x0 = ev.clientX;
+    const y0 = ev.clientY;
+    let moved = false;
+    const move = (m: PointerEvent) => {
+      if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 3) return;
+      moved = true;
+      target.style.cursor = 'grabbing';
+      setView({ ...from, x: from.x - (m.clientX - x0) / ctm.a, y: from.y - (m.clientY - y0) / ctm.d });
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      target.style.cursor = '';
+      if (!moved) setSel(null);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  };
+
+  // click a part to select it; drag it to move it (in the drawing's own units); drag a corner handle to resize it
+  const press = (ev: React.PointerEvent<HTMLDivElement>) => {
+    const svg = stage.current?.querySelector('svg');
+    const handle = (ev.target as Element).closest?.('[data-handle]')?.getAttribute('data-handle');
+    if (handle && svg && sels.length) return resize(ev, handle, svg);
+    const hit = (ev.target as Element).closest?.(`[${PART_MARK}]`);
+    if (!hit || !svg) return pan(ev);
     const i = Number(hit.getAttribute(PART_MARK));
-    setSel(i);
+    // Shift: adds it to the selection, or takes it out
+    if (ev.shiftKey) return toggleSel(i);
+    // one of the selected: they all move together; another: it alone is selected and moves
+    const group = sels.includes(i) ? sels : [i];
+    if (!sels.includes(i)) setSel(i);
     const ctm = svg.getScreenCTM();
     if (!ctm) return;
     ev.currentTarget.setPointerCapture(ev.pointerId);
     const x0 = ev.clientX;
     const y0 = ev.clientY;
-    const from = e.moves?.[i] ?? { x: 0, y: 0 };
+    const starts = group.map((g) => ({ g, from: e.moves?.[g] ?? { x: 0, y: 0 } }));
     const target = ev.currentTarget;
-    const move = (m: PointerEvent) => setE((now) => ({ ...now, moves: { ...now.moves, [i]: { x: from.x + (m.clientX - x0) / ctm.a, y: from.y + (m.clientY - y0) / ctm.d } } }));
+    // one step to undo, only once it really moves (a click that selects is not a change)
+    let moved = false;
+    const move = (m: PointerEvent) => {
+      if (!moved) {
+        if (Math.hypot(m.clientX - x0, m.clientY - y0) < 3) return;
+        moved = true;
+        remember();
+      }
+      setE((now) => {
+        const moves = { ...now.moves };
+        for (const { g, from } of starts) moves[g] = { x: from.x + (m.clientX - x0) / ctm.a, y: from.y + (m.clientY - y0) / ctm.d };
+        return { ...now, moves };
+      });
+    };
     const up = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
@@ -3672,20 +4348,29 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
   const restack = (i: number, to: number) => {
     const next = order.filter((x) => x !== i);
     next.splice(Math.max(0, Math.min(next.length, to)), 0, i);
-    setE({ ...e, order: next });
+    edit({ ...e, order: next });
   };
   const at = sel !== null ? order.indexOf(sel) : -1;
-  const changed = JSON.stringify(e) !== JSON.stringify(NO_EDITS);
-  const resetPart = (i: number) => {
-    const drop = <T,>(r: Record<number, T> | undefined) => Object.fromEntries(Object.entries(r ?? {}).filter(([k]) => Number(k) !== i)) as Record<number, T>;
-    setE({ ...e, sizes: drop(e.sizes), moves: drop(e.moves), partColors: drop(e.partColors), hidden: e.hidden.filter((h) => h !== i) });
+  /** Several selected to the front or the back, keeping their order among themselves. */
+  const restackAll = (front: boolean) => {
+    const picked = order.filter((x) => sels.includes(x));
+    const rest = order.filter((x) => !sels.includes(x));
+    edit({ ...e, order: front ? [...rest, ...picked] : [...picked, ...rest] });
   };
+  const changed = JSON.stringify(e) !== JSON.stringify(NO_EDITS);
+  // one setting for every selected shape
+  const each = <T,>(rec: Record<number, T> | undefined, v: T): Record<number, T> => ({ ...rec, ...Object.fromEntries(sels.map((i) => [i, v])) });
+  const allHidden = sels.length > 0 && sels.every((i) => e.hidden.includes(i));
+  const first = sels[0];
 
   return (
     <div className="ed-svg-dialog" role="dialog" aria-modal="true" aria-label="Edit SVG image">
       <header className="ed-svg-head">
         <h2>Edit SVG image</h2>
-        <span className="ed-inline">
+        <span className="ed-svg-actions">
+          <button className="ghost small-btn" disabled={!changed || saving} title="Back to the drawing as it was made (Ctrl+Z undoes this too)" onClick={() => edit(NO_EDITS)}>
+            Revert
+          </button>
           <button className="ghost small-btn" onClick={onClose}>
             Cancel
           </button>
@@ -3699,54 +4384,87 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
         <p className="hint">Opening the picture…</p>
       ) : (
         <div className="ed-svg-body">
-          <div className="ed-svg-stage" ref={stage} onPointerDown={press} title="Click a part to select it, drag it to move it" style={{ background: CHECKED }} />
-          <p className="hint">{sel === null ? 'Click a part to select it; drag it to move it.' : `Selected: ${drawing.parts[sel]} · drag it to move it, or click outside it to select none.`}</p>
+          <div className="ed-svg-stage-wrap">
+            <div className="ed-svg-stage" ref={stage} onPointerDown={press} title="Click a shape to select it (Shift adds more), drag to move, drag a corner to resize; scroll to zoom" style={{ background: CHECKED }} />
+            <div className="ed-svg-zoom" role="group" aria-label="Zoom">
+              <button type="button" title="Zoom out" aria-label="Zoom out" disabled={zoomPct <= 25} onClick={() => zoomBy(1 / 1.25)}>
+                −
+              </button>
+              <button type="button" className="ed-svg-zoom-pct" title="Back to 100%" aria-label={`Zoom ${zoomPct}%: back to 100%`} disabled={!view} onClick={() => setView(null)}>
+                {zoomPct}%
+              </button>
+              <button type="button" title="Zoom in" aria-label="Zoom in" disabled={zoomPct >= 800} onClick={() => zoomBy(1.25)}>
+                +
+              </button>
+            </div>
+          </div>
+          {!sels.length && <p className="hint">Click a part to select it; drag it to move it.</p>}
 
-          {sel !== null ? (
+          {sels.length ? (
             <section className="ed-group">
-              <h3>{drawing.parts[sel]}</h3>
+              <h3>{sel !== null ? drawing.parts[sel] : `${sels.length} shapes`}</h3>
               <Row label="Size">
-                <input type="range" min={0.25} max={3} step={0.05} value={e.sizes?.[sel] ?? 1} aria-label={`Size of ${drawing.parts[sel]}`} onInput={(ev) => setE({ ...e, sizes: { ...e.sizes, [sel]: Number((ev.target as HTMLInputElement).value) } })} onChange={() => undefined} />
-                <span className="hint">{Math.round((e.sizes?.[sel] ?? 1) * 100)}%</span>
+                <input type="range" min={0.25} max={3} step={0.05} value={e.sizes?.[first] ?? 1} aria-label={sel !== null ? `Size of ${drawing.parts[sel]}` : 'Size of the selected shapes'} onInput={(ev) => edit({ ...e, sizes: each(e.sizes, Number((ev.target as HTMLInputElement).value)) }, true)} onChange={() => undefined} />
+                <span className="hint">{Math.round((e.sizes?.[first] ?? 1) * 100)}%</span>
               </Row>
               <Row label="Place">
-                <span className="ed-inline">
-                  <button className="ghost small-btn" title="To the front" aria-label="To the front" disabled={at === order.length - 1} onClick={() => restack(sel, order.length)}>⤒</button>
-                  <button className="ghost small-btn" title="Forward one" aria-label="Forward one" disabled={at === order.length - 1} onClick={() => restack(sel, at + 1)}>↑</button>
-                  <button className="ghost small-btn" title="Back one" aria-label="Back one" disabled={at === 0} onClick={() => restack(sel, at - 1)}>↓</button>
-                  <button className="ghost small-btn" title="To the back" aria-label="To the back" disabled={at === 0} onClick={() => restack(sel, 0)}>⤓</button>
-                </span>
+                {sel !== null ? (
+                  <span className="ed-inline">
+                    <button className="ghost small-btn" title="To the front" aria-label="To the front" disabled={at === order.length - 1} onClick={() => restack(sel, order.length)}>⤒</button>
+                    <button className="ghost small-btn" title="Forward one" aria-label="Forward one" disabled={at === order.length - 1} onClick={() => restack(sel, at + 1)}>↑</button>
+                    <button className="ghost small-btn" title="Back one" aria-label="Back one" disabled={at === 0} onClick={() => restack(sel, at - 1)}>↓</button>
+                    <button className="ghost small-btn" title="To the back" aria-label="To the back" disabled={at === 0} onClick={() => restack(sel, 0)}>⤓</button>
+                  </span>
+                ) : (
+                  <span className="ed-inline">
+                    <button className="ghost small-btn" title="All to the front" aria-label="All to the front" onClick={() => restackAll(true)}>⤒</button>
+                    <button className="ghost small-btn" title="All to the back" aria-label="All to the back" onClick={() => restackAll(false)}>⤓</button>
+                  </span>
+                )}
               </Row>
               <Row label="Colours">
-                <PaintSwatches key={`p${sel}`} colours={partColours} now={(c) => e.partColors?.[sel]?.[c] ?? e.colors[c] ?? c} set={(c, v) => setE({ ...e, partColors: { ...e.partColors, [sel]: { ...e.partColors?.[sel], [c]: v } } })} />
+                <PaintSwatches
+                  key={`p${selKey}`}
+                  colours={partColours}
+                  // a colour as the first selected shape that uses it shows it now
+                  now={(c) => {
+                    const j = sels.findIndex((_, n) => selColours[n]?.includes(c));
+                    const i = j >= 0 ? sels[j] : first;
+                    return e.partColors?.[i]?.[c] ?? e.colors[c] ?? c;
+                  }}
+                  set={(c, v) => {
+                    const partColors = { ...e.partColors };
+                    sels.forEach((i, n) => {
+                      if (selColours[n]?.includes(c)) partColors[i] = { ...partColors[i], [c]: v };
+                    });
+                    edit({ ...e, partColors }, true);
+                  }}
+                />
               </Row>
               <p className="hint">
                 <label className="art-check">
-                  <input type="checkbox" checked={e.hidden.includes(sel)} onChange={() => setE({ ...e, hidden: e.hidden.includes(sel) ? e.hidden.filter((h) => h !== sel) : [...e.hidden, sel] })} />
-                  <span>Hide it</span>
-                </label>{' '}
-                <button className="link-btn" onClick={() => resetPart(sel)}>
-                  This part as drawn
-                </button>
+                  <input type="checkbox" checked={allHidden} onChange={() => edit({ ...e, hidden: allHidden ? e.hidden.filter((h) => !sels.includes(h)) : [...new Set([...e.hidden, ...sels])] })} />
+                  <span>{sel !== null ? 'Hide it' : 'Hide them'}</span>
+                </label>
               </p>
             </section>
           ) : (
             <section className="ed-group">
               <h3>The whole picture</h3>
               <Row label="Colours">
-                <PaintSwatches key="all" colours={drawing.colors} now={(c) => e.colors[c] ?? c} set={(c, v) => setE({ ...e, colors: { ...e.colors, [c]: v } })} />
+                <PaintSwatches key="all" colours={drawing.colors} now={(c) => e.colors[c] ?? c} set={(c, v) => edit({ ...e, colors: { ...e.colors, [c]: v } }, true)} />
               </Row>
               {drawing.lines && (
                 <Row label="Lines">
-                  <input type="range" min={0.5} max={3} step={0.05} value={e.stroke} aria-label="Line width" onInput={(ev) => setE({ ...e, stroke: Number((ev.target as HTMLInputElement).value) })} onChange={() => undefined} />
+                  <input type="range" min={0.5} max={3} step={0.05} value={e.stroke} aria-label="Line width" onInput={(ev) => edit({ ...e, stroke: Number((ev.target as HTMLInputElement).value) }, true)} onChange={() => undefined} />
                   <span className="hint">{Math.round(e.stroke * 100)}%</span>
                 </Row>
               )}
               <Row label="Turn">
                 <span className="ed-inline">
-                  <button className="ghost small-btn" title="Flip across" aria-label="Flip across" onClick={() => setE({ ...e, flipH: !e.flipH })}>⇋</button>
-                  <button className="ghost small-btn" title="Flip up and down" aria-label="Flip up and down" onClick={() => setE({ ...e, flipV: !e.flipV })}>⇅</button>
-                  <button className="ghost small-btn" title="Turn a quarter" aria-label="Turn a quarter" onClick={() => setE({ ...e, turns: (e.turns + 1) % 4 })}>↻</button>
+                  <button className="ghost small-btn" title="Flip across" aria-label="Flip across" onClick={() => edit({ ...e, flipH: !e.flipH })}>⇋</button>
+                  <button className="ghost small-btn" title="Flip up and down" aria-label="Flip up and down" onClick={() => edit({ ...e, flipV: !e.flipV })}>⇅</button>
+                  <button className="ghost small-btn" title="Turn a quarter" aria-label="Turn a quarter" onClick={() => edit({ ...e, turns: (e.turns + 1) % 4 })}>↻</button>
                 </span>
               </Row>
             </section>
@@ -3754,21 +4472,14 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
 
           {drawing.parts.length > 1 && (
             <section className="ed-group">
-              <h3>Parts · front first</h3>
+              <h3>Shapes · front first</h3>
               {[...order].reverse().map((i) => (
-                <button key={i} type="button" className={sel === i ? 'ed-svg-part on' : 'ed-svg-part'} aria-pressed={sel === i} onClick={() => setSel(sel === i ? null : i)}>
+                <button key={i} type="button" className={sels.includes(i) ? 'ed-svg-part on' : 'ed-svg-part'} aria-pressed={sels.includes(i)} title="Click to select it; Shift-click to add it or take it out" onClick={(ev) => (ev.shiftKey ? toggleSel(i) : setSel(sel === i ? null : i))}>
                   {drawing.parts[i]}
                   {e.hidden.includes(i) && <span className="hint"> · hidden</span>}
                 </button>
               ))}
             </section>
-          )}
-          {changed && (
-            <p className="hint">
-              <button className="link-btn" onClick={() => setE(NO_EDITS)}>
-                Back to the drawing as made
-              </button>
-            </p>
           )}
         </div>
       )}

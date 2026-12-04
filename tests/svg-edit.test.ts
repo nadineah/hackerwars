@@ -62,5 +62,14 @@ const at = (re: RegExp) => reordered.search(re);
 ok('parts stacked in a new order: the face now in front (last)', at(/class="ear"/) < at(/<rect/) && at(/<rect/) < at(/id="face"/), reordered);
 ok('an order that leaves parts out keeps them, behind', (() => { const r = applySvgEdits(panda, { ...NO_EDITS, order: [0] }); return r.search(/id="face"/) > r.search(/<rect/); })());
 
+{
+  const wide = applySvgEdits(panda, { ...NO_EDITS, stretch: { 0: { x: 2, y: 0.5 } } });
+  ok('a shape stretched: width and height apart, about its middle', wide.includes('scale(2, 0.5)') && /transform-box:fill-box/.test(wide), wide);
+  const both = applySvgEdits(panda, { ...NO_EDITS, sizes: { 0: 2 }, stretch: { 0: { x: 1.5, y: 1 } } });
+  ok('the size slider multiplies the stretch', both.includes('scale(3, 2)'), both);
+  const same = applySvgEdits(panda, { ...NO_EDITS, sizes: { 0: 1.5 } });
+  ok('the same both ways: one number, as before', same.includes('scale(1.5)'), same);
+}
+
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

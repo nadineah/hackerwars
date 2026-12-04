@@ -194,14 +194,46 @@ export type GradientUse = 'background' | 'text' | 'border';
 
 const TEXT_KEYS = ['background-image', '-webkit-background-clip', 'background-clip', '-webkit-text-fill-color'];
 
+/** A background-image's layers: its top-level comma-separated parts (commas inside brackets or quotes stay). */
+export function layersOf(v: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (c === ',' && !depth) {
+      out.push(v.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  out.push(v.slice(start).trim());
+  return out.filter((p) => p && p !== 'none');
+}
+
+/** The picture layers of a background-image (url()s), whole; none from a value cut short (the page's long ones). */
+export const pictureLayers = (v: string | undefined): string[] => (!v || v.endsWith('…') ? [] : layersOf(v).filter((p) => /^url\(/i.test(p)));
+/** The gradient layers of a background-image. */
+export const gradientLayers = (v: string | undefined): string[] => (!v ? [] : layersOf(v).filter((p) => /gradient\(/i.test(p)));
+
 /**
  * The declarations that paint `g` as that use (null: take the gradient away). A border gradient takes the element's
  * fill (`fill`, its background colour now) into the edit: with it, the gradient is drawn round the corners (see
- * roundGradientBorder in edits.ts).
+ * roundGradientBorder in edits.ts). A background's pictures (`under`: its background-image now) stay on top: the
+ * gradient is the box's background behind them, like its colour.
  */
-export function gradientPatch(use: GradientUse, g: Gradient | null, fill?: string): Record<string, string | null> {
+export function gradientPatch(use: GradientUse, g: Gradient | null, fill?: string, under?: string): Record<string, string | null> {
   // no gradient: none, not just the edit's own taken out (the site or a design may draw one there: a fade's gradient)
-  if (use === 'background') return { 'background-image': g ? gradientCss(g) : 'none' };
+  if (use === 'background') {
+    const layers = [...pictureLayers(under), ...(g ? [gradientCss(g)] : [])];
+    return { 'background-image': layers.length ? layers.join(', ') : 'none' };
+  }
   if (use === 'border') return g ? { 'border-image': `${gradientCss(g)} 1`, ...(fill && !clear(fill) ? { 'background-color': fill } : {}) } : { 'border-image': null };
   if (!g) return Object.fromEntries(TEXT_KEYS.map((k) => [k, null]));
   // the text shows the background through itself; its colour stays as the first stop (selection, copied text)
@@ -221,7 +253,13 @@ export function currentGradient(use: GradientUse, val: (p: string) => string): G
   const textFill = clear(val('-webkit-text-fill-color') || '');
   if (use === 'border') return parseGradient(val('border-image') || val('border-image-source'));
   if (use === 'text') return textFill ? parseGradient(val('background-image')) : null;
-  return textFill ? null : parseGradient(val('background-image'));
+  // a gradient behind a picture: its own layer
+  if (textFill) return null;
+  for (const layer of gradientLayers(val('background-image'))) {
+    const g = parseGradient(layer);
+    if (g) return g;
+  }
+  return null;
 }
 
 /** A second colour to start a gradient from one colour: lighter for a dark one, darker for a light one. */

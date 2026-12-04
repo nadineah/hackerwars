@@ -657,7 +657,7 @@ export async function designAgentStart(input: GenerateInput, answer: (c: ToolCal
   const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations), signal: input.signal, onUsage: input.onUsage, progress };
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
   const r = await runAgent(setup, run, 'submit_design', answer);
-  if (!r.submitted) throw new Error(r.text ? `Claude answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
+  if (!r.submitted) throw new Error(r.text ? `Whimsy Web answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
   const out = readDesign({ toolInput: r.submitted.input, truncated: false, usage: run.usage }, input, assets, false);
   return { out, run, setup, assets, submitId: r.submitted.id };
 }

@@ -358,7 +358,7 @@ export async function claudeStep(a: {
   if (a.provider === 'openai') {
     const raw = await sendOpenAI({ apiKey: a.apiKey, model: a.model, system: SYSTEM, tool: EDIT_TOOL, messages: [{ role: 'user', content: firstContent(a) as Block[] }], signal: a.signal });
     a.onUsage?.(raw.usage);
-    if (!raw.toolInput) throw new Error(raw.truncated ? 'The answer was cut off. Try a shorter request.' : 'Claude did not answer with a change. Try again.');
+    if (!raw.toolInput) throw new Error(raw.truncated ? 'The answer was cut off. Try a shorter request.' : 'Whimsy Web did not answer with a change. Try again.');
     return { transcript: [], calls: [], plan: { id: 'only', plan: readPlan(raw.toolInput, scope) }, text: '', more: false };
   }
   const messages: unknown[] = Array.isArray(a.transcript) && a.transcript.length ? [...a.transcript] : [{ role: 'user', content: firstContent(a) }];
@@ -366,7 +366,7 @@ export async function claudeStep(a: {
   const res = await sendAnthropicTurn({ apiKey: a.apiKey, model: a.model, system: SYSTEM, tools: [...LOOKUPS, ...(a.painting === 'on' ? [PAINT_TOOL] : []), EDIT_TOOL], messages, signal: a.signal, ...(a.onDoing ? { onDoing: a.onDoing } : {}) });
   a.onUsage?.(res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was cut off. Try a shorter request, or fewer things at once.');
-  if (res.stop === 'refusal') throw new Error('Claude declined this request.');
+  if (res.stop === 'refusal') throw new Error('Whimsy Web declined this request.');
   const blocks = res.content as { type: string; id?: string; name?: string; input?: Record<string, unknown>; text?: string }[];
   const transcript = [...messages, { role: 'assistant', content: res.content }];
   const uses = blocks.filter((b) => b.type === 'tool_use' && b.id && b.name);

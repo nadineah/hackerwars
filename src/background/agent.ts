@@ -62,7 +62,7 @@ async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; 
   s.onUsage?.(res.usage);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');
-  if (res.stop === 'refusal') throw new Error('Claude declined this request.');
+  if (res.stop === 'refusal') throw new Error('Whimsy Web declined this request.');
   run.messages.push({ role: 'assistant', content: res.content });
   const blocks = res.content as { type: string; id?: string; name?: string; input?: unknown; text?: string }[];
   const calls = blocks.filter((b) => b.type === 'tool_use' && b.id && b.name).map((b) => ({ id: b.id!, name: b.name!, input: b.input && typeof b.input === 'object' ? (b.input as Record<string, unknown>) : {} }));

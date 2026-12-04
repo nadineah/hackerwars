@@ -253,8 +253,6 @@ export type BackgroundMessage = {
   illustrations?: boolean;
   /** How far the redesign goes, 1-3 (see INTENSITY_LEVELS): the first message of a chat only. */
   level?: number;
-  /** Ignore the current design, the open chat and anything applied: build a brand new design from the ORIGINAL page. */
-  fresh?: boolean;
   /** Images for THIS message only: reference uploads and/or a screenshot. Requires an image-capable model. */
   images?: ImageAttachment[];
 };

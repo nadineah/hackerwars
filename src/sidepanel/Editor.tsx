@@ -403,7 +403,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const handPending = !!chat && editsSinceVersion(chat, edits);
   const versionBack = !!chat && !!target?.designId && (at > 0 || handPending);
   const versionForward = !!chat && !!target?.designId && !handPending && at >= 0 && at < versions.length - 1;
-  const whatVersion = (m: (typeof versions)[number]) => (m.kind === 'edits' ? 'hand edits' : m.kind === 'restore' ? 'a version brought back' : `Claude’s change: “${requestOf(chat!, m).slice(0, 60)}”`);
+  const whatVersion = (m: (typeof versions)[number]) => (m.kind === 'edits' ? 'hand edits' : m.kind === 'restore' ? 'a version brought back' : `Whimsy Web’s change: “${requestOf(chat!, m).slice(0, 60)}”`);
   const undoTitle = past.length ? `Undo: ${past[past.length - 1].label}` : !versionBack ? 'Nothing to undo' : handPending ? `Undo your hand edits (back to ${versionName(chat!, at)})` : `Undo ${whatVersion(versions[at])} (v${versionNumber(chat!, at)})`;
   const redoTitle = future.length ? `Redo: ${future[future.length - 1].label}` : versionForward ? `Redo ${whatVersion(versions[at + 1])} (v${versionNumber(chat!, at + 1)})` : 'Nothing to redo';
   /** What undo and redo can do now, for callers that outlive a render (the page's Ctrl+Z, kept since the start). */
@@ -1062,7 +1062,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const workDone = !!start && (versionMoved || !sameEdits(edits, start.edits));
   const resetWork = async () => {
     if (!start || !workDone) return;
-    if (!window.confirm('Undo everything since you opened Edit Mode? This includes changes Claude made in the chat meanwhile. You can undo this.')) return;
+    if (!window.confirm('Undo everything since you opened Edit Mode? This includes changes Whimsy Web made in the chat meanwhile. You can undo this.')) return;
     if (versionMoved && !(await goToVersion({ messageId: start.versionId! }))) return;
     if (!sameEdits(editsRef.current, start.edits)) apply(start.edits, 'Revert');
   };
@@ -1244,7 +1244,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
               </span>
             )}
           </div>
-          {info.claudeAt && <div className="hint ed-by">Changed by Claude · {ago(info.claudeAt)}</div>}
+          {info.claudeAt && <div className="hint ed-by">Changed by Whimsy Web · {ago(info.claudeAt)}</div>}
           <div className="ed-selbar-actions">
             {info.multi?.group || (info.similar && !info.multi) ? (
               <button
@@ -1386,7 +1386,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         </div>
       )}
       {ready && (
-        <Card id="claude" title="Add or modify with Claude" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
+        <Card id="claude" title="Add or modify with Whimsy Web" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
           <ClaudeBox info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
         </Card>
       )}
@@ -1456,7 +1456,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               <span className="ed-label">{n.label}</span>
               {n.detail && <span className="ed-detail">{n.detail}</span>}
               {n.layout && <span className="ed-layout">layout</span>}
-              {n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Claude" aria-label="(edited by Claude)">✦</span> : <span className="ed-dot" title="Edited by you" />)}
+              {n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Whimsy Web" aria-label="(edited by Whimsy Web)">✦</span> : <span className="ed-dot" title="Edited by you" />)}
               {n.bg?.text ? (
                 // text: an "A" in its text colour, on its background colour if it has one
                 <span className={!n.bg.color ? 'ed-swatch text clear' : seeThrough(n.bg.color) ? 'ed-swatch text alpha' : 'ed-swatch text'} style={{ color: n.bg.text, ...(n.bg.color ? (seeThrough(n.bg.color) ? { '--c': markerColor(n.bg.color) } : { background: n.bg.color }) : {}) } as React.CSSProperties} title={`Text colour ${n.bg.text}${n.bg.color ? ` on ${n.bg.color}` : ''}`} aria-hidden="true">
@@ -2809,7 +2809,7 @@ function usePaintPictures(): { can: boolean; on: boolean; set: (on: boolean) => 
 function PaintSwitch({ painting }: { painting: ReturnType<typeof usePaintPictures> }) {
   if (!painting.can) return null;
   return (
-    <label className="art-check ed-paint" title="Pictures are painted by the image model instead of drawn by Claude">
+    <label className="art-check ed-paint" title="Pictures are painted by the image model instead of drawn by Whimsy Web">
       <input type="checkbox" checked={painting.checked} onChange={(e) => painting.set(e.target.checked)} />
       <span>Paint pictures</span>
       <span className="hint">Uses more tokens.</span>
@@ -3073,7 +3073,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       setDoing('Thinking');
       let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
       for (;;) {
-        if (!res?.ok) throw new Error(res?.error ?? 'Claude could not do it.');
+        if (!res?.ok) throw new Error(res?.error ?? 'Whimsy Web could not do it.');
         tokens.in += res.tokens.in;
         tokens.out += res.tokens.out;
         setSpent(tokens.in + tokens.out);
@@ -3085,7 +3085,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
           const { plan } = res.plan;
           const found = [plan.limits];
           const drawn = { ...painted, ...(await storeDrawn(host, plan.pictures, found)) };
-          const label = `Claude: ${prompt.slice(0, 40)}${applied ? ' (fix)' : ''}`;
+          const label = `Whimsy Web: ${prompt.slice(0, 40)}${applied ? ' (fix)' : ''}`;
           const done: ClaudeDone = acts(plan) ? planRef.current(plan, { refs, places, names: conversation?.names ?? {}, tokens: drawn, label }) : { refused: [], added: [], changed: '', touched: [] };
           applied++;
           all.refused.push(...done.refused);
@@ -3198,7 +3198,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   return (
     <section className="ed-ask ed-claude" ref={box}>
       {(mine.length > 0 || asking) && (
-        <div className="thread ed-thread" ref={log} role="log" aria-label="Conversation with Claude">
+        <div className="thread ed-thread" ref={log} role="log" aria-label="Conversation with Whimsy Web">
           {mine.map((t, i) => (
             <Fragment key={i}>
               <div className="bubble user">
@@ -3274,7 +3274,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
               if (!busy) void go();
             }
           }}
-          aria-label="What Claude should change or add"
+          aria-label="What Whimsy Web should change or add"
         />
         {busy ? (
           <button className="primary stop" disabled={stopRef.current} onClick={stop} title="Stop after this step (Esc; what was applied stays, Undo takes it back)">
@@ -3316,14 +3316,14 @@ async function storeDrawn(host: string, pictures: Picture[], notes: string[]): P
     if (!('svg' in p)) continue;
     const clean = cleanSvg(p.svg);
     if (!clean) {
-      notes.push('A picture Claude drew could not be used.');
+      notes.push('A picture Whimsy Web drew could not be used.');
       continue;
     }
     try {
-      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Claude drew' });
+      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Whimsy Web drew' });
       if (saved.token) tokens[p.id] = saved.token;
     } catch {
-      notes.push('A picture Claude drew was too large to keep.');
+      notes.push('A picture Whimsy Web drew was too large to keep.');
     }
   }
   return tokens;
@@ -3522,7 +3522,7 @@ function CodePane({ info, change, preview }: { info: SelectionInfo; change: Chan
           </pre>
         </>
       )}
-      <h3>From the theme (written by Claude, read-only)</h3>
+      <h3>From the theme (written by Whimsy Web, read-only)</h3>
       {info.themeRules.length ? <pre className="ed-pre">{info.themeRules.join('\n\n')}</pre> : <p className="hint">The theme has no rules for this element.</p>}
       <h3>HTML (read-only)</h3>
       <pre className="ed-pre">{info.html}</pre>

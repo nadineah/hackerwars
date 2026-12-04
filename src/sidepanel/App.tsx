@@ -394,8 +394,6 @@ export function App() {
   const illustrations = allowImages && imageKeyOn;
   const [dragOver, setDragOver] = useState(false);
   const [newScope, setNewScope] = useState<DesignScope>('site');
-  // "Start fresh": ignore whatever design is on the page or in this chat and build a new one from the original site.
-  const [startFresh, setStartFresh] = useState(false);
   const [contrastFix, setContrastFix] = useState(true);
   const [themeFix, setThemeFix] = useState(true);
   useEffect(() => {
@@ -461,7 +459,6 @@ export function App() {
   const drafts = useRef<Record<string, { input: string; attachments: Attachment[] }>>({});
   const prevViewKey = useRef(viewKey);
   /** Set right before a view change that should START a design from the original site (New chat). */
-  const freshNext = useRef(false);
   /** Set right before a view change that should take the draft along (New theme for this site instead). */
   const carryDraft = useRef(false);
   const [globalAsk, setGlobalAsk] = useState(false);
@@ -472,9 +469,6 @@ export function App() {
   // All-sites designs apply everywhere, so they show up in every site's "This site" list.
   const globalDesigns = allDesigns.filter((d) => d.host === GLOBAL_HOST);
   const pageDesigns = [...designs, ...globalDesigns];
-  const themeHere = !!tab && !!host && allDesigns.some((d) => d.enabled && (d.host === host || (scopeOf(d) === 'global' && !(d.excludedHosts ?? []).includes(host))) && appliesTo(d, tab.path));
-  const freshAvailable = !!current || themeHere;
-  const fresh = startFresh && freshAvailable;
   const visionOk = supportsImages(settings.model);
   const currentDesign = current?.designId ? allDesigns.find((d) => d.id === current.designId) : undefined;
   // ---- the File: the one design this page is working on, the same in the chat and in Edit Mode: the open chat's
@@ -607,23 +601,22 @@ export function App() {
     if (scopeOf(file) === 'global') await run(GLOBAL_HOST, { action: 'excludeHost', id: file.id, siteHost: host, excluded: fileOn });
     else await run(file.host, { action: 'activate', id: file.id, enabled: !fileOn });
   };
-  /** A new design session: no chat yet (or Start fresh). Only then is Intensity offered (Allow images is per message). */
+  /** A new design session: no chat yet. Only then is Intensity offered (Allow images is per message). */
   // a chat with nothing asked in it yet (a new design from the File menu or Edit Mode) still starts its session
-  const newSession = !current || fresh || (!current.session && !current.messages.some((m) => m.role === 'user'));
+  const newSession = !current || (!current.session && !current.messages.some((m) => m.role === 'user'));
   // ---- linear design history of this chat (Back / Forward)
   const revisions = current ? revisionsOf(current) : [];
   const activeRev = current ? activeIndex(current) : -1;
   const revIds = new Map(revisions.map((m, i) => [m.id, i]));
   // Once a chat exists, where it applies is fixed by where it was SENT: it comes from the chat itself, not from the tab you are on now.
   // (a new design nothing has happened to yet can still be moved: this page, the whole site or all sites)
-  const chatLocked = !!current && !fresh && !blankNew;
+  const chatLocked = !!current && !blankNew;
   const chatScope: DesignScope = current ? ((blankNew && currentDesign ? scopeOf(currentDesign) : current.scope ?? (currentDesign ? scopeOf(currentDesign) : 'site')) as DesignScope) : newScope;
   // while a new chat's first design is being made, the note stays on where it was sent from
   const sentFrom = viewJob && !current ? { host: viewJob.host, scope: viewJob.scope, path: viewJob.path } : null;
   const scopeValue: DesignScope = chatLocked || blankNew ? chatScope : sentFrom ? sentFrom.scope : newScope;
   // A page-scoped design can only be edited from its own page (the model needs to see that page).
   const wrongPage =
-    !fresh &&
     !!currentDesign &&
     scopeOf(currentDesign) === 'page' &&
     !!tab &&
@@ -654,9 +647,6 @@ export function App() {
     const d = drafts.current[viewKey];
     setInput(d?.input ?? '');
     setAttachments(d?.attachments ?? []);
-    // opening a chat continues it; only New chat starts from the original site
-    setStartFresh(freshNext.current);
-    freshNext.current = false;
     setGlobalAsk(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
@@ -671,7 +661,7 @@ export function App() {
 
   const chooseScope = (s: DesignScope) => {
     if (!tab || !host) return;
-    if (currentDesign && !fresh) {
+    if (currentDesign) {
       if (s !== scopeOf(currentDesign) || (s === 'page' && wrongPage)) {
         // Moving an existing design to all sites changes live pages right away: always confirm.
         if (s === 'global' && !window.confirm(GLOBAL_WARNING)) return;
@@ -1051,7 +1041,7 @@ export function App() {
     }
     const requestId = crypto.randomUUID();
     const startTab: TabInfo = tab;
-    const continuing = fresh ? null : current?.id ?? null;
+    const continuing = current?.id ?? null;
     const job: Job = {
       requestId,
       tabId: tab.id,
@@ -1092,7 +1082,6 @@ export function App() {
         prompt: text,
         conversationId: continuing ?? undefined,
         scope: newScope,
-        fresh: fresh || undefined,
         requestId,
         // the session settings go with the first design only; later messages are refinements
         ...(newSession ? { level } : {}),
@@ -1170,7 +1159,6 @@ export function App() {
   const showHere = (convoId: string) => {
     if (!tab) return;
     pinTab(tab.id, convoId, tab);
-    setStartFresh(false);
     setView('chat');
     setError(null);
   };
@@ -1181,7 +1169,6 @@ export function App() {
    * switched on; the chat says so if it is off.
    */
   const openConvo = async (c: Conversation) => {
-    setStartFresh(false);
     setView('chat');
     setError(null);
     const target = chatTarget(c, c.designId ? allDesigns.find((d) => d.id === c.designId) : undefined);
@@ -1212,7 +1199,6 @@ export function App() {
   /** New design: the same as File → New design (an empty design with its own chat), shown in the chat. */
   const newChat = () => {
     setIdeas((prev) => pickIdeas(3, prev));
-    setStartFresh(false); // the new design starts from the site itself already
     setView('chat');
     setError(null);
     void newFile();
@@ -1286,7 +1272,7 @@ export function App() {
   /** The chat's design is switched on here (it may have been turned off, or another design took its place). */
   const designOnHere = !!currentDesign && !!host && !!tab && currentDesign.enabled && appliesOn(currentDesign, host, tab.path);
   /** The open chat's theme is not on this page (switched off, skipped here, or replaced); sending turns it back on. */
-  const themeOff = !!current && !!currentDesign && canSend && !busy && !fresh && !designOnHere;
+  const themeOff = !!current && !!currentDesign && canSend && !busy && !designOnHere;
   const canNavigate = !!current && !!currentDesign && onThisSite && !busy && !navBusy;
   /** Hand edits since the applied version: undo first saves them as a version, and takes them back. */
   const editsPending = !!current && !!currentDesign && editsSinceVersion(current, currentDesign.edits);
@@ -1480,7 +1466,7 @@ export function App() {
             <Dots />
           </div>
         )}
-        {busy && <p className="level-note">Claude may look at the page to check its work: stay on this tab until it’s done.</p>}
+        {busy && <p className="level-note">Whimsy Web may look at the page to check its work: stay on this tab until it’s done.</p>}
         <div ref={threadEnd} />
       </div>
 
@@ -1529,14 +1515,8 @@ export function App() {
               <>Every page on <strong>{noteHost}</strong></>
             )}
           </p>
-          {freshAvailable && (
-            <label className="art-check" title="Off: your message changes the current design. On: ignore the current design and anything applied on this page, and build a brand new design from the original site.">
-              <input type="checkbox" checked={fresh} disabled={busy} onChange={(e) => setStartFresh(e.target.checked)} />
-              <span>Start fresh <span className="muted-inline">(write over the current design)</span></span>
-            </label>
-          )}
           {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={level} onChange={chooseLevel} disabled={busy} />}
-          <label className="art-check" title={imageKeyOn ? 'Claude may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
+          <label className="art-check" title={imageKeyOn ? 'Whimsy Web may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
             <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
             <span>Allow images{!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
           </label>
@@ -1669,10 +1649,8 @@ export function App() {
                     setNewScope('site');
                     if (tab && current) {
                       carryDraft.current = true; // the message goes along to the new chat
-                      freshNext.current = true;
                       pinTab(tab.id, null, tab);
                     }
-                    setStartFresh(true);
                   }}
                 >
                   New theme for this site instead
@@ -1723,7 +1701,7 @@ export function App() {
             </button>
           ) : (
             <button className="primary" disabled={!canSend || navBusy || globalAsk || (!input.trim() && !attachments.length)} onClick={() => void send()} title={checking ? 'Connecting to this page…' : undefined}>
-              {current && !fresh ? 'Send ✦' : 'Transform ✦'}
+              {current ? 'Send ✦' : 'Transform ✦'}
             </button>
           )}
           <button className="new-chat" onClick={newChat} disabled={busy || !host || unreachable} title="An empty design for this site with its own chat. The one that is on now stays in the Library.">

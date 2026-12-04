@@ -1136,7 +1136,7 @@ async function interact(action: string, el: Element, what: string): Promise<stri
     el.setAttribute(STATE_ATTR, action);
     el.setAttribute('data-ww-tried', '');
   }
-  showTrying(el, action === 'hover' ? '✦ Claude is pointing here' : '✦ Claude focused this');
+  showTrying(el, action === 'hover' ? '✦ Whimsy Web is pointing here' : '✦ Whimsy Web focused this');
   await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 120))));
   return `${action === 'hover' ? 'Pointing at' : 'Focused'} ${what} (${compoundOf(el, false)}). Take a screenshot to see its look now; "leave" ends it.`;
 }
@@ -1521,7 +1521,7 @@ function heldBack(): boolean {
   if (!held) return false;
   if (Date.now() - heldSaid > 4000) {
     heldSaid = Date.now();
-    notify('Claude is still working on this selection. It can be changed once Claude is done.');
+    notify('Whimsy Web is still working on this selection. It can be changed once it is done.');
   }
   return true;
 }

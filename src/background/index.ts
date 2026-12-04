@@ -792,11 +792,8 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
   const requestId = typeof msg.requestId === 'string' ? msg.requestId : undefined;
   if (requestId) inflight.set(requestId, controller);
   generationStarted();
-  let succeeded = false;
   try {
-    const result = await generateTurn(msg, controller.signal);
-    succeeded = result.ok === true;
-    return result;
+    return await generateTurn(msg, controller.signal);
   } catch (e) {
     if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) {
       return { ok: false, error: 'Stopped.', cancelled: true };
@@ -807,13 +804,6 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
       inflight.delete(requestId);
     }
     generationFinished();
-    // A fresh start briefly showed the ORIGINAL page so the model could read it. Put the page back: on success the
-    // new design shows; if it failed or was stopped, the page returns to how you had it (including your own Show original).
-    if (msg.fresh === true && typeof msg.tabId === 'number') {
-      const was = originalBefore.get(msg.tabId) === true;
-      originalBefore.delete(msg.tabId);
-      chrome.tabs.sendMessage(msg.tabId, { type: 'ww:setOriginal', original: succeeded ? false : was }).catch(() => undefined);
-    }
   }
 }
 
@@ -838,25 +828,6 @@ async function editClaims(tabId: number, designId: string, css: string): Promise
   const late = new Promise<unknown>((r) => setTimeout(() => r([]), 2000));
   const got = await Promise.race([ask, late]);
   return Array.isArray(got) ? got.filter(isClaim).slice(0, 200) : [];
-}
-
-/**
- * The page as it looked BEFORE any Whimsy Web design: the designs are switched off for a moment (the same as the
- * Show original button), the outline is read, and the caller puts them back.
- */
-/** Whether each tab was already showing the original (Show original) before a fresh start toggled it. */
-const originalBefore = new Map<number, boolean>();
-
-async function readOriginalPage(tabId: number): Promise<PageContext> {
-  const before = (await chrome.tabs.sendMessage(tabId, { type: 'ww:getState' }).catch(() => undefined)) as { original?: boolean } | undefined;
-  originalBefore.set(tabId, before?.original === true);
-  await chrome.tabs.sendMessage(tabId, { type: 'ww:setOriginal', original: true }).catch(() => undefined);
-  for (let i = 0; i < 12; i++) {
-    const st = (await chrome.tabs.sendMessage(tabId, { type: 'ww:getState' }).catch(() => undefined)) as { applied?: boolean } | undefined;
-    if (!st || !st.applied) break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return readPage(tabId);
 }
 
 /** Says what is actually wrong, instead of always telling people to reload. */
@@ -898,25 +869,23 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     return { ok: false, error: 'The selected model can’t read images. Pick an image-capable model in Settings.' };
   }
 
-  const fresh = msg.fresh === true;
   let page: PageContext;
   try {
-    page = fresh ? await readOriginalPage(msg.tabId) : await readPage(msg.tabId);
+    page = await readPage(msg.tabId);
   } catch (e) {
     return { ok: false, error: await unreadableMessage(msg.tabId, e) };
   }
 
   // Hand edits made since the last version become one first, so undoing this reply goes back to them.
-  if (!fresh && msg.conversationId) {
+  if (msg.conversationId) {
     const id = String(msg.conversationId);
     await enqueue(async () => {
       const c = await getConversation(id);
       if (c) await captureHandEdits(c);
     });
   }
-  // Fresh: no earlier chat, no current design, nothing applied: only the original site and the request.
-  const existing = !fresh && msg.conversationId ? await getConversation(msg.conversationId) : undefined;
-  if (!fresh && msg.conversationId && !existing) return { ok: false, error: 'That conversation no longer exists.' };
+  const existing = msg.conversationId ? await getConversation(msg.conversationId) : undefined;
+  if (msg.conversationId && !existing) return { ok: false, error: 'That conversation no longer exists.' };
   // A conversation about an ALL-SITES design can be continued from any site; others only from their own.
   if (existing && existing.scope !== 'global' && existing.host !== page.host) {
     return { ok: false, error: `This conversation is for ${existing.host}. Open that site to continue it.` };
@@ -940,7 +909,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 
   // Designs already on this page that the model should know about: everything applied here except
   // the one being edited (that one is sent as the current design). For a NEW chat that is all of them.
-  const applied = (fresh ? [] : designs)
+  const applied = designs
     .filter((d) => d.enabled && d.id !== base?.id && appliesOn(d, page.host, page.path))
     .sort((a, b) => layerOf(a) - layerOf(b))
     .map((d) => ({ label: `${scopeLabel(d)}: “${d.name}”`, css: d.css, ops: d.ops }));
@@ -1182,14 +1151,6 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       art,
     });
     if (!committed) return { ok: false as const, error: 'Stopped.', cancelled: true };
-    // A fresh start means the original site plus only the new design: whatever else was showing here is switched off
-    // (kept in the Library; an all-sites design is only skipped on this site).
-    if (fresh) {
-      for (const d of designs.filter((x) => x.enabled && x.id !== design.id && appliesOn(x, page.host, page.path))) {
-        if (scopeOf(d) === 'global') await setHostExclusion(d.id, page.host, true);
-        else await patchDesign(d.host, d.id, { enabled: false });
-      }
-    }
     // A design that was replaced may have left pictures nobody uses any more.
     await gcArt().catch(() => undefined);
     return { ok: true as const, conversation: convo, design: { ...design, updatedAt: now }, botMessageId: botMsg.id };

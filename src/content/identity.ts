@@ -191,6 +191,24 @@ function fits(el: Element, t: EditTarget, strong: boolean): boolean {
   return true;
 }
 
+/**
+ * What each selector finds, as Edit Mode would keep it: the first match's target, its name, and how many there are
+ * (null: none that can be edited, or not a selector). For the chat's behaviours.
+ */
+export function targetsFor(selectors: string[]): Record<string, { target: EditTarget; label: string; origin: Origin; count: number } | null> {
+  const out: Record<string, { target: EditTarget; label: string; origin: Origin; count: number } | null> = {};
+  for (const sel of selectors.slice(0, 40)) {
+    let els: Element[] = [];
+    try {
+      els = [...document.querySelectorAll(sel)].filter(isEditable);
+    } catch {
+      /* not a selector */
+    }
+    out[sel] = els.length ? { target: buildTarget(els[0]), label: labelOf(els[0]).label, origin: originOf(els[0]), count: els.length } : null;
+  }
+  return out;
+}
+
 /** Is an element found earlier still the one this target means (the site may reuse a node for other content)? */
 export function stillMatches(el: Element, t: EditTarget): boolean {
   return el.isConnected && fits(el, t, t.selectors.length > 0 && isStrongSelector(t.selectors[0]));

@@ -21,7 +21,7 @@ const PAGE = { host: 'b.com', path: '/p', url: 'https://b.com/p', title: 't', co
     remove: async (k: any) => { delete mem[k]; },
   } },
   tabs: {
-    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); return PAGE; },
+    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); return m?.type === 'ww:targets' ? ((globalThis as any).__targets ?? {}) : PAGE; },
     get: async () => ({ id: 1, windowId: 1, active: true, url: 'https://b.com/p' }),
   },
 };
@@ -627,6 +627,18 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ];
   const fy = await send({ type: 'ww:generate', tabId: 1, prompt: 'red links', scope: 'site', requestId: 'a6c', conversationId: skip.conversation?.id });
   ok('…without closing words, the latest submitted reply is the one message', fy.ok && fy.conversation?.messages.at(-1)?.text === 'Made the links red, darker on the cards.', fy.conversation?.messages.at(-1)?.text);
+  // the chat gives elements built-in behaviours: they become element edits of the design, and what it could not do is said
+  (globalThis as any).__targets = { '#banner': { target: { selectors: ['#banner'], tag: 'div' }, label: 'Banner', origin: 'site', count: 1 } };
+  (globalThis as any).__antQueue = [
+    ['submit_design', { name: 'Closable', plan: 'p', reply: 'The banner can be closed now.', css: 'a{color:#123}', checklist: [], behaviors: [{ selector: '#banner', behavior: { type: 'dismiss', remember: true } }, { selector: '#nothing', behavior: { type: 'copy', text: 'x' } }] }],
+    ['__end', ''],
+  ];
+  const bh = await send({ type: 'ww:generate', tabId: 1, prompt: 'let me close the banner', scope: 'site', requestId: 'a6d' });
+  const bhDesign = sites().find((d) => d.id === bh.design?.id);
+  const bhEdit = bhDesign?.edits?.find((e: any) => e.behavior?.type === 'dismiss');
+  ok('the chat gives an element a behaviour: an element edit of its new design, made by the AI, the page was asked where it is', bh.ok && bhEdit?.target.selectors[0] === '#banner' && bhEdit?.by === 'claude' && ((globalThis as any).__sent as any[]).some((m) => m.type === 'ww:targets' && m.selectors.includes('#banner')), bhDesign?.edits);
+  ok('…and what it could not do is said in the reply', /Not done: Copy: nothing on the page matches #nothing/.test(bh.conversation?.messages.at(-1)?.text ?? ''), bh.conversation?.messages.at(-1)?.text);
+  delete (globalThis as any).__targets;
   (globalThis as any).__antQueue = undefined;
   // Intensity (three levels, all explained, the chosen one said last) and Allow images are separate
   const sysFor = async (level: number, images: boolean, id: string) => {

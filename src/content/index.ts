@@ -11,6 +11,7 @@ import { loadArt } from './art';
 import { hasEdits, render as renderEdits, setAppliedEdits } from './editLayer';
 import { editClaims } from './claims';
 import { pageLookup, startEditor, stopEditor } from './editor';
+import { targetsFor } from './identity';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
 
 /**
@@ -420,6 +421,9 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       return;
     case 'ww:contrastReview':
       sendResponse(!original && !document.hidden && normalizePath(location.pathname) === msg.path && activeVersions()[msg.designId] === msg.version ? getContrastReviewTargets() : []);
+      return;
+    case 'ww:targets':
+      sendResponse(targetsFor(Array.isArray(msg.selectors) ? msg.selectors.filter((s): s is string => typeof s === 'string') : []));
       return;
     case 'ww:editClaims':
       sendResponse(original ? [] : editClaims(msg.designId, msg.css));

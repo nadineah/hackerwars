@@ -208,6 +208,7 @@ export type ContentMessage =
   | { type: 'ww:snipCancel' }
   /** Which element-edit values this new stylesheet for design `designId` changes on the page (answers EditClaim[]). */
   | { type: 'ww:editClaims'; designId: string; css: string }
+  | { type: 'ww:targets'; selectors: string[] }
   /** The chat's Claude looks at or tries the page (docs/spec-claude-agent.md); shotDone after a screenshot. */
   | { type: 'ww:look'; name: string; input?: Record<string, unknown> };
 

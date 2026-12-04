@@ -1,5 +1,6 @@
 import { neutralize } from './anthropic';
 import type { ToolDef } from './providers';
+import { BEHAVIOR_TYPES } from '../shared/behaviors';
 
 /**
  * What Claude can do on the page besides changing it, the same in the chat and in the Add or modify box
@@ -45,6 +46,53 @@ export const LOOKUPS: ToolDef[] = [
     input_schema: { type: 'object', properties: { kinds: { type: 'array', items: { type: 'string', enum: ['parents', 'siblings', 'similar', 'page'] } }, doing: DOING }, required: ['kinds'] },
   },
 ];
+/** A built-in behaviour and its settings (the Claude box names parts by ref; the chat by selector). */
+export const BEHAVIOR_PROP = {
+  type: 'object',
+  description: 'Only when the user asks for something to happen. One of the built-in behaviours with its settings.',
+  properties: {
+    type: { type: 'string', enum: [...BEHAVIOR_TYPES] },
+    url: { type: 'string', description: 'link: the full https address' },
+    newTab: { type: 'boolean', description: 'link: open in a new tab (default true)' },
+    to: { type: 'string', description: 'scroll_to: a ref from the page outline, or "top"' },
+    text: { type: 'string', description: 'copy: the text to copy; note: what it starts with' },
+    done: { type: 'string', description: 'copy: what it says once copied' },
+    target: { type: 'string', description: 'toggle: the ref of the part it shows and hides' },
+    startHidden: { type: 'boolean', description: 'toggle: that part starts hidden' },
+    show: { type: 'string', description: 'toggle: its words while the part is hidden' },
+    hide: { type: 'string', description: 'toggle: its words while the part shows' },
+    remember: { type: 'boolean', description: 'dismiss: stays closed on this device' },
+    at: { type: 'string', description: 'countdown: the moment, ISO 8601 with the offset, e.g. 2027-05-03T09:00:00+02:00' },
+    ended: { type: 'string', description: 'countdown, timer: its words once the time is up' },
+    minutes: { type: 'number', description: 'timer: minutes it counts down from' },
+    countUp: { type: 'boolean', description: 'timer: a stopwatch counting up instead' },
+    timeZone: { type: 'string', description: 'clock: an IANA time zone like Asia/Tokyo; empty for the viewer\'s own' },
+    format: { type: 'string', enum: ['time', 'date', 'both'], description: 'clock: what it shows' },
+    morning: { type: 'string', description: 'greeting: words from 5:00' },
+    afternoon: { type: 'string', description: 'greeting: words from 12:00' },
+    evening: { type: 'string', description: 'greeting: words from 17:00' },
+    night: { type: 'string', description: 'greeting: words from 22:00' },
+    from: { type: 'string', description: 'progress: the start moment (ISO 8601 with the offset)' },
+    until: { type: 'string', description: 'progress: the end moment (ISO 8601 with the offset)' },
+    value: { type: 'number', description: 'progress: a fixed value 0–100, when there are no moments' },
+    items: { type: 'array', items: { type: 'string' }, description: 'rotator: its short texts; checklist: its items (at most 20)' },
+    every: { type: 'number', description: 'rotator: seconds between texts (at least 3); 0 for a new one each visit' },
+    label: { type: 'string', description: 'counter: what it counts' },
+    step: { type: 'number', description: 'counter: how much one click adds (default 1)' },
+  },
+  required: ['type'],
+};
+
+/** The same for the chat: the parts a behaviour names are selectors. */
+export const CHAT_BEHAVIOR_PROP = {
+  ...BEHAVIOR_PROP,
+  properties: {
+    ...BEHAVIOR_PROP.properties,
+    to: { type: 'string', description: 'scroll_to: a selector of the part it scrolls to (one element), or "top"' },
+    target: { type: 'string', description: 'toggle: a selector of the part it shows and hides (one element)' },
+  },
+};
+
 /** The chat's lookups: the same, worded for a page with nothing selected (no &; a screenshot is the view unless a part is named). */
 const CHAT_SELECTOR = { type: 'string', description: 'Any selector on the page (".header .logo").' };
 const CHAT_REF = { type: 'string', description: 'A ref from the page outline (r3).' };

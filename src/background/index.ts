@@ -55,6 +55,7 @@ import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
 import { applyClaims, takeEditRules, type EditClaim } from '../shared/claudeEdits';
+import { behaviorEdits, selectorsOf, type Found } from '../shared/chatBehaviors';
 import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
@@ -824,6 +825,13 @@ const isClaim = (c: unknown): c is EditClaim => !!c && typeof c === 'object' && 
  * Asks the page which element-edit values a new stylesheet for design `designId` changes (the safety net for a reply
  * that styled a hand-edited element its own way). None when the page cannot tell in time.
  */
+/** What the page finds for each selector (the elements behaviours go on), as Edit Mode would keep them. */
+async function pageTargets(tabId: number, selectors: string[]): Promise<Map<string, Found | null>> {
+  if (!selectors.length) return new Map();
+  const got = (await chrome.tabs.sendMessage(tabId, { type: 'ww:targets', selectors } satisfies ContentMessage).catch(() => null)) as Record<string, Found | null> | null;
+  return new Map(selectors.map((s) => [s, got?.[s] ?? null]));
+}
+
 async function editClaims(tabId: number, designId: string, css: string): Promise<EditClaim[]> {
   const ask = chrome.tabs.sendMessage(tabId, { type: 'ww:editClaims', designId, css } satisfies ContentMessage).catch(() => []);
   const late = new Promise<unknown>((r) => setTimeout(() => r([]), 2000));
@@ -1039,6 +1047,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   if (!css.trim() && !ops.length && !forEdits.touched.size) return { ok: false, error: 'The model returned an empty design. Try rephrasing.' };
   // the safety net: element-edit values the new stylesheet changes, seen on the page itself
   const claims = base?.edits?.length ? await editClaims(msg.tabId, base.id, css) : [];
+  // the elements its behaviours go on, as the page finds them
+  const found = await pageTargets(msg.tabId, selectorsOf(out.behaviors));
 
   const saved = await enqueue(async () => {
     const now = Date.now();
@@ -1074,7 +1084,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     // Claude's changes to the element edits, on the edits as saved now (Edit Mode may have changed them meanwhile)
     const editsBefore = latestBase?.edits ?? [];
     const routed = takeEditRules(rawCss, editsBefore);
-    const edits = applyClaims(routed.edits, claims, routed.touched);
+    const behaved = behaviorEdits(out.behaviors, found, applyClaims(routed.edits, claims, routed.touched));
+    const edits = behaved.edits;
+    if (behaved.problems.length) reply = `${reply}\n\n(Not done: ${behaved.problems.join('; ')}.)`.slice(0, 1600);
     const editsChanged = editChanges(editsBefore, edits);
     const withEdits = latestBase && editsChanged.length ? { edits: edits.length ? edits : undefined, editsUpdatedAt: Math.max(now, (latestBase.editsUpdatedAt ?? 0) + 1) } : {};
 
@@ -1098,6 +1110,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
           createdAt: now,
           updatedAt: now,
           usage: out.usage,
+          // a new design's first answer may already give elements behaviours (element edits)
+          ...(edits.length ? { edits, editsUpdatedAt: now } : {}),
         };
 
     const userMsg: ChatMessage = {
@@ -1234,9 +1248,10 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const out = readSubmitted(call, { ...input, base: design, refinement: true }, agent.assets, sinceLast());
     // its rules for element edits change those edits (as in the first answer), they are not dropped
     const routed = takeEditRules(out.css, design.edits);
+    const behaved = behaviorEdits(out.behaviors, await pageTargets(ctx.tabId, selectorsOf(out.behaviors)), routed.edits);
     const css = sanitizeCss(routed.css);
     const ops = scope === 'global' ? [] : sanitizeOps(out.ops);
-    const edits = editChanges(design.edits ?? [], routed.edits).length ? routed.edits : undefined;
+    const edits = editChanges(design.edits ?? [], behaved.edits).length ? behaved.edits : undefined;
     if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: 'That is the design as it is now: nothing changed.' };
     if (out.reply) reply = withNotes(out.reply);
     const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, design.css, new Map(), out.usage, reply);

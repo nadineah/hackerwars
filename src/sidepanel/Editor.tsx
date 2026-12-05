@@ -21,7 +21,7 @@ import { artKey, isArtRecord } from '../shared/art';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, MutateMessage, PaintResponse } from '../shared/types';
 import type { SnipResult } from '../shared/snip';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
-import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, EditBarIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, UndoIcon } from './Icons';
+import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, UndoIcon } from './Icons';
 
 /**
  * Edit Mode in the side panel: the element tree, Options and Code for the selected element, "ask Claude about this
@@ -67,16 +67,6 @@ async function pickTarget(host: string, path: string, prefer?: string): Promise<
   if (own) return { target: { designId: own.id, bucket: own.host, name: own.name, version: own.editsUpdatedAt ?? 0 }, edits: validateEdits(own.edits) };
   return { target: { designId: null, bucket: host, name: 'My edits', create: { scope: 'site', path } }, edits: [] };
 }
-
-/** Whether the Edit Bar shows on the page (remembered for this browser; shown unless hidden). */
-const BAR_KEY = 'ww-editor-bar';
-const readBarShown = (): boolean => {
-  try {
-    return localStorage.getItem(BAR_KEY) !== 'hidden';
-  } catch {
-    return true;
-  }
-};
 
 /** Which elements the tree lists and page clicks pick (remembered for this browser). */
 const VIEW_KEY = 'ww-editor-view';
@@ -167,8 +157,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   /** The selected element is hidden or gone for now (shown only on hover); the selection and its changes are kept. */
   const [hoverOnly, setHoverOnly] = useState(false);
   const [view, setView] = useState(readView);
-  const [barShown, setBarShown] = useState(readBarShown);
-  /** Move mode for the selection is on (the Edit Bar's Move, or the Position card's button). */
+  /** Move mode for the selection is on (the Position card's button). */
   const [moveOn, setMoveOn] = useState(false);
   /** A move asked for in the Position card that could not be made (said there, in red; out: moving it out helps). */
   const [moveProblem, setMoveProblem] = useState<{ text: string; out?: boolean } | null>(null);
@@ -183,8 +172,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     setPickingState(on);
     if (tellPage) send({ t: 'picking', on });
   };
-  const barShownRef = useRef(barShown);
-  barShownRef.current = barShown;
   // one button showing what a click switches to: the mouse (use the page as usual), or the target (pick again)
   const pickTitle = picking ? 'Use your normal mouse: the page works as usual (a selection stays)' : 'Pick elements on the page again';
   const pickMode = (
@@ -192,25 +179,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       {picking ? <PointerIcon size={19} /> : <CrosshairIcon size={19} />}
     </button>
   );
-  const toggleBar = () => {
-    const show = !barShown;
-    setBarShown(show);
-    try {
-      localStorage.setItem(BAR_KEY, show ? 'shown' : 'hidden');
-    } catch {
-      /* not remembered */
-    }
-    send({ t: 'editBar', show });
-    // said once: where it went, and how it comes back
-    try {
-      if (!show && !localStorage.getItem(`${BAR_KEY}-told`)) {
-        localStorage.setItem(`${BAR_KEY}-told`, '1');
-        flash('Edit Bar hidden. Show it again with the bar button at the top.');
-      }
-    } catch {
-      /* not remembered */
-    }
-  };
   const viewRef = useRef(view);
   const [mode, setMode] = useState<'options' | 'code'>('options');
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -419,14 +387,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   /** What undo and redo can do now, for callers that outlive a render (the page's Ctrl+Z, kept since the start). */
   const steps = useRef({ past: 0, future: 0, back: false, forward: false });
   steps.current = { past: past.length, future: future.length, back: versionBack, forward: versionForward };
-  // the toolbar on the page has the same undo and redo: it is told what they would do (titles, or null: nothing)
-  const undoOnPage = past.length || versionBack ? undoTitle : null;
-  const redoOnPage = future.length || versionForward ? redoTitle : null;
-  const historyRef = useRef<ToPage>({ t: 'history', undo: null, redo: null });
-  historyRef.current = { t: 'history', undo: undoOnPage, redo: redoOnPage };
-  useEffect(() => {
-    if (ready) send(historyRef.current);
-  }, [ready, undoOnPage, redoOnPage, send]);
   /** Moves through the design's versions (one step, or back to one of them). Returns whether it moved. */
   const goToVersion = useCallback(
     async (to: { dir: -1 | 1 } | { messageId: string }): Promise<boolean> => {
@@ -544,8 +504,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             readyRef.current = true;
             setReady(true);
             port.postMessage({ t: 'moveMode', mode: readMoveMode() } satisfies ToPage);
-            port.postMessage(historyRef.current); // a reloaded page has a new toolbar
-            port.postMessage({ t: 'editBar', show: barShownRef.current } satisfies ToPage);
             port.postMessage({ t: 'picking', on: pickingRef.current } satisfies ToPage);
             rootOpenedRef.current = false; // a page (re)loaded: its rows are new, open the page's row again
             fetchChildren('root');
@@ -714,6 +672,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     let next = editsRef.current;
     let b: EditBase = part.base;
     for (const s of sets) {
+      if (s.drop?.length) next = next.filter((e) => !s.drop!.includes(e.id));
       const r = upsertEdit(next, b, s.patch, { slot: s.slot });
       next = r.edits;
       b = { ...b, editId: r.editId };
@@ -1014,20 +973,37 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const [peek, setPeek] = useState(false);
   // the same selection keeps its look when the page rebuilds the element (a hover card made again)
   const selKey = info ? `${info.target.selectors.join('|')}${info.pseudo ?? ''}` || info.id : null;
+  /** The selection before was something that appears on hover; "Select what's underneath" asked for Normal next. */
+  const wasHoverOnly = useRef(false);
+  const toNormal = useRef(false);
+  /** It only appears while something is pointed at (or sits in such a thing): one look, kept shown on the page. */
+  const hoverOnlyEl = !!info?.appearsOnHover || !!info?.showsOnHover || hoverOnly;
   useEffect(() => {
-    const h = !!info?.showsOnHover;
-    setLook(h ? 'hover' : 'normal');
-    setShown({ hover: h, focus: false });
+    if (hoverOnlyEl) {
+      setLook('normal');
+      setShown({ hover: true, focus: false });
+    } else {
+      // Hover (or Focus) mode stays on from one selection to the next, when the new one has that look. Coming from
+      // something that appears on hover, the next one opens in Hover too (hover effects are being worked on); only
+      // "Select what's underneath" goes back to Normal
+      const want: EditState = wasHoverOnly.current && !toNormal.current ? 'hover' : look;
+      const keep = want !== 'normal' && !!info?.states.includes(want);
+      setLook(keep ? want : 'normal');
+      setShown({ hover: keep && want === 'hover', focus: keep && want === 'focus' });
+    }
+    wasHoverOnly.current = hoverOnlyEl;
+    toNormal.current = false;
     setPeek(false);
     closePops(); // a picker or gradient popup was for the selection before
     setMoveProblem(null);
   }, [selKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // it turned out to show only while pointed at (it just went away, or the page says so): Hover on, its tab open
+  // it turned out to appear only on hover (it just went away, or the page says so): its one look, kept shown
   useEffect(() => {
-    if (!info?.showsOnHover && !hoverOnly) return;
+    if (!hoverOnlyEl) return;
+    wasHoverOnly.current = true; // the next selection opens in Hover
     setShown({ hover: true, focus: false });
-    if (info?.states.includes('hover')) setLook((l) => (l === 'normal' ? 'hover' : l));
-  }, [info?.showsOnHover, hoverOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+    setLook('normal');
+  }, [hoverOnlyEl]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (info) send({ t: 'looks', hover: shown.hover || peek, focus: shown.focus });
     // again when more are selected with it (all like this, ctrl-click): they show the look too
@@ -1040,20 +1016,21 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     // the tabs and the Show boxes go together: the page shows the look being edited. Normal shows neither, except for
     // something that only exists while pointed at (a tooltip): it stays shown, or it would vanish
     if (s === 'hover' || s === 'focus') setShown({ hover: s === 'hover', focus: s === 'focus' });
-    else setShown({ hover: !!info?.showsOnHover || hoverOnly, focus: false });
+    else setShown({ hover: hoverOnlyEl, focus: false });
   };
   pickLookRef.current = pickLook;
   const tickLook = (s: 'hover' | 'focus', on: boolean) => {
-    // ticking one unticks the other
+    // the box and its tab go together: ticking one unticks the other; unticking goes back to Normal
     setShown(on ? { hover: s === 'hover', focus: s === 'focus' } : (v) => ({ ...v, [s]: false }));
     setPeek(false);
-    if (on) setLook(s);
-    else if (look === s) setLook('normal');
+    setLook(on ? s : 'normal');
   };
+  /** Hover (or Focus) is on: only the Select and Appearance cards show, the look being edited is what they change. */
+  const lookMode = !!info && !hoverOnlyEl && look !== 'normal';
 
   const resetElement = () => {
     const ids = new Set(targets.map((b) => b.editId).filter(Boolean));
-    if (!info?.multi) for (const p of [info?.parts.icon, info?.parts.overlay]) if (p?.base.editId) ids.add(p.base.editId);
+    if (!info?.multi) for (const p of [info?.parts.icon, info?.parts.overlay, ...(info?.parts.overlays ?? [])]) if (p?.base.editId) ids.add(p.base.editId);
     if (ids.size) apply(editsRef.current.filter((e) => !ids.has(e.id)), info?.multi ? 'Reset selection' : 'Reset element');
   };
   /**
@@ -1181,9 +1158,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             <RedoIcon size={19} />
           </button>
           {pickMode}
-          <button className="icon-btn" onClick={toggleBar} aria-pressed={barShown} aria-label={barShown ? 'Hide the Edit Bar on the page' : 'Show the Edit Bar on the page'} title={barShown ? 'Hide the Edit Bar on the page (the outline and keys stay)' : 'Show the Edit Bar on the page'}>
-            <EditBarIcon size={19} off={!barShown} />
-          </button>
           <button className="ghost small-btn" onClick={() => void resetWork()} disabled={!workDone} title={workDone ? 'Undo everything since you opened Edit Mode' : 'Nothing changed since you opened Edit Mode'}>
             Revert
           </button>
@@ -1271,11 +1245,20 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
               </button>
             )}
             {/* also for several selected (all like this): each shows the look */}
-            {(info.states.length > 0 || info.showsOnHover || hoverOnly) && (
+            {hoverOnlyEl && (
               <span className="ed-look-checks" role="group" aria-label="Show on the page">
                 <span className="ed-look-checks-label">Show</span>
-                {(info.states.includes('hover') || info.showsOnHover || hoverOnly) && (
-                  <label className="ed-hover-check" title={info.showsOnHover ? 'It only shows while pointed at: ticked, it stays on the page while you edit it' : 'Show it on the page as if pointed at: the site’s own hover effects and yours'}>
+                <label className="ed-hover-check fixed" title="It only exists while something is pointed at, so it is always shown as on hover">
+                  <input type="checkbox" checked disabled />
+                  <span>Hover</span>
+                </label>
+              </span>
+            )}
+            {!hoverOnlyEl && info.states.length > 0 && (
+              <span className="ed-look-checks" role="group" aria-label="Show on the page">
+                <span className="ed-look-checks-label">Show</span>
+                {info.states.includes('hover') && (
+                  <label className="ed-hover-check" title="Edit its hover look: the page shows it as if pointed at (the site’s own hover effects and yours)">
                     <input type="checkbox" checked={shown.hover} onChange={(e) => tickLook('hover', e.target.checked)} />
                     <span>Hover</span>
                   </label>
@@ -1348,27 +1331,49 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       {info ? (
         <div className="ed-panel" ref={optionsRef}>
           {info.multi && <p className="hint ed-multi-note">{info.multi.group ? `Changes below go to all ${info.multi.count} like this, also ones that load later${info.multi.left ? `; the ${info.multi.left} left out stay as they are` : ''}. Shift-click one to leave it out or take it back.` : `Changes below go to each of the ${info.multi.count} selected.`}</p>}
-          <Card id="appearance" title={cardTitle(info, 'appearance')} hint={look !== 'normal' ? (look === 'hover' ? 'Hover look' : 'Focus look') : undefined} open={cardOpen('appearance')} onToggle={toggleCard}>
-            {info.states.length > 0 && (
+          <Card id="appearance" title={`${cardTitle(info, 'appearance')}${lookMode ? (look === 'hover' ? ' · Hover' : ' · Focus') : ''}`} hint={hoverOnlyEl ? 'Appears on hover' : undefined} open={cardOpen('appearance')} onToggle={toggleCard}>
+            {info.coveredBy && !hoverOnlyEl && !info.invisible && <p className="hint ed-covered">Something is drawn over it on the page ({info.coveredBy}), so your changes may be hidden under it.</p>}
+            {info.invisible && !hoverOnlyEl && (
+              <div className="ed-looks ed-appears">
+                <p className="hint">It’s an invisible layer: nothing of it shows on the page.</p>
+                <button className="ed-chip" title="Select what it lies over" onClick={() => send({ t: 'selectBeneath' })}>
+                  Select what’s underneath
+                </button>
+              </div>
+            )}
+            {hoverOnlyEl && (
+              <div className="ed-looks ed-appears">
+                <p className="hint">{hoverOnly ? 'Bringing it back… If it stays gone, point at it on the page.' : 'It appears on hover, and stays shown while selected.'}</p>
+                <button className="ed-chip" title="Select what it covers (the hover lets go)" onClick={() => {
+                    toNormal.current = true;
+                    send({ t: 'selectBeneath' });
+                  }}>
+                  Select what’s underneath
+                </button>
+              </div>
+            )}
+            {!hoverOnlyEl && info.states.length > 0 && (
               <div className="ed-looks">
                 <div className="seg-row ed-seg" role="radiogroup" aria-label="Which look to edit">
                   {(['normal', ...info.states] as EditState[]).map((st) => (
                     <button key={st} role="radio" aria-checked={look === st} className={look === st ? 'seg active' : 'seg'} onClick={() => pickLook(st)}>
                       {st === 'normal' ? 'Normal' : st === 'hover' ? 'Hover' : 'Focus'}
-                      {st !== 'normal' && (Object.keys(info.editSlots[st] ?? {}).length > 0 || (info.editRules ?? []).some((r) => ruleInState(r.selector, st)) || (st === 'hover' && [info.parts.icon, info.parts.overlay].some((p) => Object.keys(p?.editSlots.hover ?? {}).length))) && <span className="ed-dot" aria-label="(changed)" />}
+                      {st !== 'normal' && (Object.keys(info.editSlots[st] ?? {}).length > 0 || (info.editRules ?? []).some((r) => ruleInState(r.selector, st)) || (st === 'hover' && [info.parts.icon, info.parts.overlay, ...(info.parts.overlays ?? [])].some((p) => Object.keys(p?.editSlots.hover ?? {}).length))) && <span className="ed-dot" aria-label="(changed)" />}
                     </button>
                   ))}
                 </div>
-                {look !== 'normal' && <p className="hint">{look === 'hover' ? 'Shown on the page now. These changes apply while the pointer is over it (or over the button or link it is part of).' : 'Shown on the page now. These changes apply while it is focused: clicked into, or reached with the Tab key.'}</p>}
+                {look !== 'normal' && <p className="hint">{look === 'hover' ? 'Editing its hover look.' : 'Editing its focus look.'}</p>}
+
               </div>
             )}
             {look === 'normal' ? (
-              <OptionsPane info={info} val={val} change={change} changeSets={changeSets} preview={preview} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} showLook={showLook} look={look} onHoverTab={() => pickLook('hover')} />
+              <OptionsPane info={info} val={val} change={change} changeSets={changeSets} preview={preview} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} showLook={showLook} look={look} onHoverTab={() => pickLook('hover')} appears={hoverOnlyEl} />
             ) : (
               <StatePane info={info} state={look} val={val} change={change} changeSets={changeSets} preview={preview} changePart={changePart} previewPart={previewPart} showLook={showLook} send={send} host={host} setError={setError} />
             )}
           </Card>
-          {(info.caps.move || info.caps.hide) && (
+          {/* not for something that only appears on hover: it is not moved (the site places it each time it shows) */}
+          {!lookMode && !hoverOnlyEl && (info.caps.move || info.caps.hide) && (
             <Card id="position" title={cardTitle(info, 'position')} hint={!info.multi && info.repeated ? `One of ${info.repeated} alike` : info.move.moved ? 'Moved' : undefined} open={cardOpen('position')} onToggle={toggleCard}>
               <PositionPane info={info} val={val} change={change} send={send} moveOn={moveOn} problem={moveProblem} clearProblem={() => setMoveProblem(null)} />
             </Card>
@@ -1380,7 +1385,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           <span>Click an element on the page, or pick one in the list above.</span>
         </div>
       )}
-      {ready && (
+      {ready && !lookMode && (
         <Card id="claude" title="Add or modify with Whimsy Web" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
           <ClaudeBox info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
         </Card>
@@ -1420,7 +1425,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               aria-selected={selectedId === n.id || alsoSelected.has(n.id)}
               aria-expanded={n.hasChildren ? open : undefined}
               data-node={n.id}
-              className={['ed-row', selectedId === n.id ? 'selected' : alsoSelected.has(n.id) ? 'also' : '', n.hidden ? 'dim' : '', n.layout ? 'layout' : '', n.origin === 'webloom' ? 'ww' : ''].filter(Boolean).join(' ')}
+              className={['ed-row', selectedId === n.id ? 'selected' : alsoSelected.has(n.id) ? 'also' : '', n.hidden ? 'dim' : '', n.gone ? 'gone' : '', n.layout ? 'layout' : '', n.origin === 'webloom' ? 'ww' : ''].filter(Boolean).join(' ')}
               title={n.layout ? 'A layout element: it draws nothing itself. Shown here while it is selected.' : undefined}
               style={{ paddingLeft: 6 + depth * 14 }}
               tabIndex={selectedId === n.id ? 0 : -1}
@@ -1449,7 +1454,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               )}
               <span className="ed-kind">{n.origin === 'webloom' ? <SparkleIcon size={14} /> : <KindIcon kind={n.kind} />}</span>
               <span className="ed-label">{n.label}</span>
-              {n.detail && <span className="ed-detail">{n.detail}</span>}
+              {n.gone ? <span className="ed-gone" title="The site takes it off the page while nothing points at it; it comes back here when it shows again">Shows on hover</span> : n.detail && <span className="ed-detail">{n.detail}</span>}
               {n.layout && <span className="ed-layout">layout</span>}
               <span className="ed-row-end">
               <span className="ed-mark-slot">{n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Whimsy Web" aria-label="(edited by Whimsy Web)">✦</span> : <span className="ed-dot" title="Edited by you" />)}</span>
@@ -1509,19 +1514,19 @@ type ChangeOpts = { text?: string | null; all?: string | null; slot?: Slot; beha
 type Change = (patch: Patch, label: string, opts?: ChangeOpts) => void;
 type Preview = (patch: Patch, slot?: Slot) => void;
 /** rules (the selection's own changes only): Claude's rules for it, as they become (from what it has now). */
-type PartPatch = { patch: Patch; slot?: Slot; rules?: (own: ScopedRule[]) => ScopedRule[] };
+type PartPatch = { patch: Patch; slot?: Slot; rules?: (own: ScopedRule[]) => ScopedRule[]; /** Edits taken away whole (by id). */ drop?: string[] };
 type ChangePart = (part: PartInfo, sets: PartPatch[], label: string) => void;
 type ChangeSets = (sets: PartPatch[], label: string) => void;
 type PreviewPart = (part: PartInfo, sets: PartPatch[]) => void;
 
-function OptionsPane({ info, val, change, changeSets, preview, changePart, previewPart, host, setError, send, showLook, look, onHoverTab }: { info: SelectionInfo; val: (p: string) => string; change: Change; changeSets: ChangeSets; preview: Preview; changePart: ChangePart; previewPart: PreviewPart; host: string; setError: (s: string) => void; send: (m: ToPage) => void; showLook: (s: EditState) => void; look: EditState; onHoverTab?: () => void }) {
+function OptionsPane({ info, val, change, changeSets, preview, changePart, previewPart, host, setError, send, showLook, look, onHoverTab, appears }: { info: SelectionInfo; val: (p: string) => string; change: Change; changeSets: ChangeSets; preview: Preview; changePart: ChangePart; previewPart: PreviewPart; host: string; setError: (s: string) => void; send: (m: ToPage) => void; showLook: (s: EditState) => void; look: EditState; onHoverTab?: () => void; /** It only appears on hover: its one look has everything, its hover overlay too. */ appears?: boolean }) {
   const borderGrad = currentGradient('border', val);
   const bordered = parseFloat(val('border-top-width')) > 0 && val('border-top-style') !== 'none';
   const k = info.kind;
   // only an icon (by itself, or a button or link with no words): its colour is in the Icon card, not Typography
   const iconOnly = !!info.parts.icon && info.words === false;
   // text options only once there are words (an empty button gets them when its text is added)
-  const textish = (k === 'text' || k === 'heading' || k === 'link' || k === 'button') && info.words !== false;
+  const textish = (k === 'text' || k === 'heading' || k === 'link' || k === 'button') && info.words !== false && info.colorReaches !== false;
   // what it does (one element): its settings come first; a live one or a show/hide button writes its own words
   const did = !info.multi ? info.editBehavior : undefined;
   const ownWords = !!did && !!info.added && (LIVE_TYPES.includes(did.type) || did.type === 'toggle');
@@ -1607,7 +1612,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
             <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" keepPicture={() => pictureToKeep(host, info)} extra={canBgImage && !pictureFirst ? bgImage.button : undefined} />
           )}
           {canBgImage && !pictureFirst && bgImage.details}
-          <SliderRow label="Opacity" prop="opacity" val={val} change={change} preview={preview} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
+          <SliderRow label="Opacity" prop="opacity" val={val} change={change} preview={preview} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" revert={{ can: info.editCss.opacity !== undefined, onClick: () => change({ opacity: null }, 'Opacity as the site has it') }} />
           <SliderRow label="Corners" prop="border-radius" val={(p) => (p === 'border-radius' ? val('border-top-left-radius') : val(p))} change={change} preview={preview} min={0} max={80} toCss={(v) => `${v}px`} fromCss={(s) => parseFloat(s) || 0} suffix="px" onActive={(on) => send({ t: 'corners', on })} />
           <Row label="Border">
             <span className="ed-inline">
@@ -1663,7 +1668,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
           <Group title="Text">
             <TextField value={info.editText ?? info.text ?? ''} onCommit={(t) => change({}, 'Edit text', { text: t === (info.text ?? '') && info.editText === undefined ? undefined : t })} />
             {info.editText !== undefined && !info.added && (
-              <button className="link-btn" onClick={() => change({}, 'Original text', { text: null })}>
+              <button className="ed-chip ed-act" onClick={() => change({}, 'Original text', { text: null })}>
                 Use the site’s original text
               </button>
             )}
@@ -1680,13 +1685,15 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
       {typography && textGroup}
       {/* Normal edits only what shows normally: an overlay over it all the time (a tint). One that shows on hover is edited in Hover only */}
       {info.parts.overlay && alwaysOn(info.parts.overlay) && <OverlayGroup part={info.parts.overlay} changePart={changePart} previewPart={previewPart} showLook={showLook} look={look} send={send} slot={null} />}
-      {info.parts.overlay && !alwaysOn(info.parts.overlay) && info.states.includes('hover') && onHoverTab && (
-        <p className="hint ed-hover-note">
-          It has a hover overlay.{' '}
-          <button className="link-btn" onClick={onHoverTab}>
+      {/* something that appears on hover is always pointed at while it shows: its hover overlay is edited right here */}
+      {info.parts.overlay && !alwaysOn(info.parts.overlay) && appears && (info.parts.overlays ?? [info.parts.overlay]).map((p, i, all) => <OverlayGroup key={p.id} part={p} changePart={changePart} previewPart={previewPart} showLook={showLook} look={look} send={send} n={all.length > 1 ? i + 1 : undefined} />)}
+      {info.parts.overlay && !alwaysOn(info.parts.overlay) && !appears && info.states.includes('hover') && onHoverTab && (
+        <div className="ed-note-row">
+          <span className="hint">It has a hover overlay.</span>
+          <button className="ed-chip" onClick={onHoverTab}>
             Edit it in Hover
           </button>
-        </p>
+        </div>
       )}
       {appearance}
       {!typography && textGroup}
@@ -1721,7 +1728,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
             </>
           )}
           {(info.editCss.width || info.editCss.height) && (
-            <button className="link-btn" onClick={() => change({ width: null, height: null, 'max-width': null }, 'Original size')}>
+            <button className="ed-chip ed-act" onClick={() => change({ width: null, height: null, 'max-width': null }, 'Original size')}>
               Original size
             </button>
           )}
@@ -1829,7 +1836,8 @@ function StatePane({ info, state, val, change, changeSets, preview, changePart, 
   const ch: Change = (patch, label) => change(patch, `${label} (${state})`, { slot });
   const pv: Preview = (patch) => preview(patch, slot);
   const k = info.kind;
-  const textish = ['text', 'heading', 'link', 'button', 'field', 'box'].includes(k) && info.words !== false; // no words (or only an icon, whose hover colour is in the Icon group): no text colour
+  // (and none when a colour on it would reach none of its words: each sets its own, a video's title and channel lines)
+  const textish = ['text', 'heading', 'link', 'button', 'field', 'box'].includes(k) && info.words !== false && info.colorReaches !== false; // no words (or only an icon, whose hover colour is in the Icon group): no text colour
   const bordered = parseFloat(val('border-top-width')) > 0 && val('border-top-style') !== 'none';
   const hover = state === 'hover';
   // Claude's rules for this look (the element's own, and for what is inside it), and what else the look sets
@@ -1842,46 +1850,45 @@ function StatePane({ info, state, val, change, changeSets, preview, changePart, 
   // the look eases in when nothing sets how yet (a preset on an element with no transition would snap)
   const smooth = smoothOf(info.editCss.transition);
   const eased = (): PartPatch[] => (info.editCss.transition ? [] : [{ patch: { transition: transitionFor('0.15s') } }]);
-  const preset = (name: string, patch: Patch) => changeSets([{ patch, slot }, ...eased()], `Hover: ${name}`);
   // Shade: darker on a light background, lighter on a dark one (by the background, else by the text colour)
   const bg = parseColor(val('background-color'));
   const fg = parseColor(val('color'));
   const darkGround = bg && bg.a > 0.1 ? luminance(bg) < 0.3 : fg ? luminance(fg) > 0.5 : false;
   const accent = bordered ? val('border-top-color') : val('color');
+  /** The quick effects, each what it sets in the hover look. */
+  const effects: { name: string; title: string; css: Record<string, string> }[] = [
+    { name: 'Lift', title: 'Rises a little, with a soft shadow', css: { translate: '0 -2px', 'box-shadow': '0 6px 18px rgba(0,0,0,.18)' } },
+    { name: 'Glow', title: 'A glow in its own colour', css: { 'box-shadow': `0 0 0 3px ${rgbaOf(accent, 0.25)}, 0 0 16px ${rgbaOf(accent, 0.45)}` } },
+    { name: 'Shade', title: darkGround ? 'A little lighter' : 'A little darker', css: { filter: darkGround ? 'brightness(1.15)' : 'brightness(0.92)' } },
+    { name: 'Grow', title: 'A little bigger', css: { scale: '1.05' } },
+    ...(textish ? [{ name: 'Underline', title: 'Its words underlined', css: { 'text-decoration-line': 'underline' } }] : []),
+  ];
+  // the one on now: all it sets is set so in the hover look (by name; a colour written another way still counts)
+  const norm = (v: string) => v.replace(/\s+/g, '').toLowerCase();
+  const effectOn = effects.find((fx) => Object.entries(fx.css).every(([p, v]) => mine[p] !== undefined && (p === 'box-shadow' && fx.name === 'Glow' ? /0px?0px?0px?3px/.test(norm(mine[p])) : norm(mine[p]) === norm(v))))?.name ?? null;
+  /** Picking one takes the one before off (what any of them set goes), then sets it; the one on again: taken off. */
+  const pickEffect = (name: string) => {
+    const off = Object.fromEntries([...new Set(effects.flatMap((fx) => Object.keys(fx.css)))].filter((p) => mine[p] !== undefined).map((p) => [p, null]));
+    const fx = effects.find((x) => x.name === name);
+    if (!fx || effectOn === name) return changeSets([{ patch: off, slot }], `Hover: no ${name.toLowerCase()}`);
+    changeSets([{ patch: { ...off, ...fx.css }, slot }, ...eased()], `Hover: ${name}`);
+  };
   const changesOnHover = hover && hoverChanges(info.looks).length > 0;
   const shadowNow = mine['box-shadow'] ?? '';
   const underlineNow = mine['text-decoration-line'] ?? '';
   return (
     <div className="ed-options">
-      {state === 'hover' && info.parts.overlay && (
-        <p className="hint ed-hover-note">
-          Heads up: it has a hover overlay, a layer drawn over it while pointed at. The overlay and its own hover look below
-          both show at once, so they can clash: the overlay covers its hover background, and tints its text and border.
-        </p>
-      )}
-      {state === 'hover' && info.parts.overlay && <OverlayGroup part={info.parts.overlay} changePart={changePart} previewPart={previewPart} showLook={showLook} look={state} send={send} />}
+      {state === 'hover' && info.parts.overlay && (info.parts.overlays ?? [info.parts.overlay]).map((p, i, all) => <OverlayGroup key={p.id} part={p} changePart={changePart} previewPart={previewPart} showLook={showLook} look={state} send={send} n={all.length > 1 ? i + 1 : undefined} />)}
       {/* with an overlay, two cards change the hover look: the overlay (a layer on top) and the element itself (under it) */}
       <Group title={state === 'hover' ? (info.parts.overlay ? `${itselfName(k)}, while pointed at` : 'While pointed at') : 'While focused'}>
         {hover && (
-          <Row label="Quick looks">
-            <span className="ed-inline ed-presets">
-              <button className="ghost small-btn" title="Rises a little, with a soft shadow" onClick={() => preset('Lift', { translate: '0 -2px', 'box-shadow': '0 6px 18px rgba(0,0,0,.18)' })}>
-                Lift
-              </button>
-              <button className="ghost small-btn" title="A glow in its own colour" onClick={() => preset('Glow', { 'box-shadow': `0 0 0 3px ${rgbaOf(accent, 0.25)}, 0 0 16px ${rgbaOf(accent, 0.45)}` })}>
-                Glow
-              </button>
-              <button className="ghost small-btn" title={darkGround ? 'A little lighter' : 'A little darker'} onClick={() => preset('Shade', { filter: darkGround ? 'brightness(1.15)' : 'brightness(0.92)' })}>
-                Shade
-              </button>
-              <button className="ghost small-btn" title="A little bigger" onClick={() => preset('Grow', { scale: '1.05' })}>
-                Grow
-              </button>
-              {textish && (
-                <button className="ghost small-btn" title="Its words underlined" onClick={() => preset('Underline', { 'text-decoration-line': 'underline' })}>
-                  Underline
+          <Row label="Quick effects">
+            <span className="seg-row ed-seg ed-effects" role="radiogroup" aria-label="Quick effects">
+              {effects.map((fx) => (
+                <button key={fx.name} type="button" role="radio" aria-checked={effectOn === fx.name} className={effectOn === fx.name ? 'seg active' : 'seg'} title={effectOn === fx.name ? `${fx.title}. Click again to take it off` : fx.title} onClick={() => pickEffect(fx.name)}>
+                  {fx.name}
                 </button>
-              )}
+              ))}
             </span>
           </Row>
         )}
@@ -1921,7 +1928,7 @@ function StatePane({ info, state, val, change, changeSets, preview, changePart, 
             ))}
           </select>
         </Row>
-        <SliderRow label="Opacity" prop="opacity" val={sv} change={ch} preview={pv} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" />
+        <SliderRow label="Opacity" prop="opacity" val={sv} change={ch} preview={pv} min={0} max={100} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((parseFloat(s) || (s === '0' ? 0 : 1)) * 100)} suffix="%" revert={{ can: mine.opacity !== undefined, onClick: () => ch({ opacity: null }, 'Opacity as the site has it') }} />
         <SliderRow label="Grow" prop="scale" val={sv} change={ch} preview={pv} min={80} max={130} toCss={(v) => String(v / 100)} fromCss={(s) => Math.round((s === 'none' || !s ? 1 : parseFloat(s)) * 100)} suffix="%" />
         <Row label="Smoothness">
           <select aria-label="Smoothness" title="How quickly it changes into this look and back" value={smooth} onChange={(e) => change({ transition: e.target.value ? transitionFor(SMOOTH.find(([v]) => v === e.target.value)?.[2] ?? 'none') : null }, 'Smoothness')}>
@@ -1934,48 +1941,19 @@ function StatePane({ info, state, val, change, changeSets, preview, changePart, 
             ))}
           </select>
         </Row>
-        <p className="hint ed-state-actions">
-          {(Object.keys(mine).length > 0 || aiRules.length > 0) && (
-            <button className="link-btn" onClick={() => clearAll(`Clear the ${state} look`)}>
-              Clear the {state} look
-            </button>
-          )}
+        <div className="ed-state-actions">
           {hover && (changesOnHover || aiRules.length > 0) && (
-            <button className="link-btn" title="Nothing about it changes while pointed at: the site’s hover effect, Whimsy Web’s and yours are switched off" onClick={() => clearAll('No hover effect', noHoverPatch(info.looks))}>
-              No hover effect
+            <button className="ed-chip" title="Nothing about it changes while pointed at: the site’s hover effect, Whimsy Web’s and yours are switched off" onClick={() => clearAll('Remove hover effect', noHoverPatch(info.looks))}>
+              Remove Hover Effect
             </button>
           )}
-        </p>
+          {(Object.keys(mine).length > 0 || aiRules.length > 0) && (
+            <button className="ed-chip" title={`Its ${state} look as the site has it: the changes made to it are taken away`} onClick={() => clearAll(`Revert ${state} look`)}>
+              Revert to Site’s
+            </button>
+          )}
+        </div>
       </Group>
-      {(extra.length > 0 || aiRules.length > 0) && (
-        <Group title="Also changes">
-          {extra.map(([p, v]) => (
-            <div key={p} className="ed-also">
-              <code title={v}>
-                {p}: {v}
-              </code>
-              <button className="link-btn" aria-label={`Take out ${p}`} title="Take it out" onClick={() => ch({ [p]: null }, `No ${p}`)}>
-                ✕
-              </button>
-            </div>
-          ))}
-          {aiRules.map((r) => (
-            <div key={r.selector} className="ed-also-rule">
-              <span className="hint">{ruleName(r.selector)} · by Whimsy Web</span>
-              {Object.entries(r.css).map(([p, v]) => (
-                <div key={p} className="ed-also">
-                  <code title={v}>
-                    {p}: {v}
-                  </code>
-                  <button className="link-btn" aria-label={`Take out ${p}`} title="Take it out" onClick={() => dropRuleProp(r.selector, p)}>
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
-        </Group>
-      )}
       {state === 'hover' && info.parts.icon && <IconColour part={info.parts.icon} slot="hover" changePart={changePart} previewPart={previewPart} />}
     </div>
   );
@@ -2124,7 +2102,7 @@ function IconGroup({ part, isSelf, changePart, previewPart, host, setError, send
           {busy ? 'Adding…' : 'Your picture…'}
         </button>
         {replaced && (
-          <button className="link-btn" onClick={original}>
+          <button className="ed-chip" onClick={original}>
             Use the original
           </button>
         )}
@@ -2156,11 +2134,6 @@ function IconGroup({ part, isSelf, changePart, previewPart, host, setError, send
           })()}
           <p className="hint">The new icon takes the icon’s colour, also on hover.</p>
         </div>
-      )}
-      {!isSelf && (
-        <button className="link-btn" onClick={() => send({ t: 'select', id: part.id })}>
-          Select the icon itself
-        </button>
       )}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void usePicture(f); }} />
     </Group>
@@ -2201,6 +2174,16 @@ const cardTitle = (info: SelectionInfo, what: 'appearance' | 'position') => {
 
 const itselfName = (k: string) => (k === 'button' ? 'The button itself' : k === 'link' ? 'The link itself' : 'The element itself');
 
+/** Does the layer draw anything as the page shows it now (a colour, a gradient or picture, a border, a shadow)? */
+const paintsNow = (part: PartInfo): boolean => {
+  const c = part.computed;
+  if ((parseFloat(c.opacity || '1') || 0) <= 0.02) return false;
+  const bg = alphaOf(c['background-color'] || 'transparent') > 0.02 || /gradient\(|url\(/.test(c['background-image'] || '');
+  const border = (parseFloat(c['border-top-width'] || '0') || 0) > 0 && c['border-top-style'] !== 'none' && alphaOf(c['border-top-color'] || 'transparent') > 0.02;
+  const shadow = !!c['box-shadow'] && c['box-shadow'] !== 'none';
+  return bg || border || shadow;
+};
+
 /** An overlay over it all the time (edited in the Normal look), measured by the page with nothing pointed at. */
 const alwaysOn = (part: PartInfo) => part.showsNormally === true;
 
@@ -2211,7 +2194,7 @@ const overlayShowsNow = (part: PartInfo) => (parseFloat(part.computed.opacity ||
  * The layer a button draws over itself. slot "hover": the Hover overlay (the Hover tab). No slot: an overlay that shows
  * all the time (the Normal tab), with its colour and strength as the page has them now.
  */
-function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slot = 'hover' }: { part: PartInfo; changePart: ChangePart; previewPart: PreviewPart; showLook: (s: EditState) => void; look: EditState; send: (m: ToPage) => void; slot?: Slot | null }) {
+function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slot = 'hover', n }: { part: PartInfo; changePart: ChangePart; previewPart: PreviewPart; showLook: (s: EditState) => void; look: EditState; send: (m: ToPage) => void; slot?: Slot | null; /** Its number, when the control has several hover layers. */ n?: number }) {
   const hoverOnly = slot === 'hover';
   const hov = (hoverOnly ? part.editSlots.hover : part.editCss) ?? {};
   // the always-shown overlay starts from what the page shows (its colour and how strong it is)
@@ -2250,9 +2233,21 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
   const peek = {};
   return (
     <section className="ed-group" {...peek}>
-      <h3>{hoverOnly ? 'Hover overlay' : 'Overlay'}</h3>
-      <p className="hint">{hoverOnly ? 'A see-through layer on top of it that appears when it is pointed at. Everything about the layer is here: its colour, how see-through it is, its shape and size.' : 'A see-through layer on top of it all the time (it tints what is under it).'}</p>
+      <h3>
+        {hoverOnly ? 'Hover overlay' : 'Overlay'}
+        {n ? ` ${n}` : ''}
+      </h3>
+      <p className="hint">{hoverOnly ? 'A layer over it while pointed at.' : 'A layer over it all the time.'}</p>
       {!keep && <p className="hint">This overlay cannot be found again after a reload, so changes to it cannot be kept.</p>}
+      {/* the Hover look: a layer the site does not show on hover (only when pressed or focused) cannot be seen while edited */}
+      {hoverOnly && !paintsNow(part) && (
+        <div className="ed-warn" role="status">
+          <span>{part.stateLook ? 'Not shown on hover: the site only shows it when pressed or focused.' : 'Not shown on hover right now.'}</span>
+          <button className="ed-chip" disabled={!keep} title="Show it while pointed at, so your changes to it can be seen" onClick={() => changePart(part, sets(hex, alpha > 0.02 ? alpha : 0.15), 'Show overlay on hover')}>
+            Show it on hover
+          </button>
+        </div>
+      )}
       <Row label="Colour">
         <span className="ed-inline">
           <Paint
@@ -2279,6 +2274,14 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
         <span className="ed-inline ed-slider">
           <input type="range" min={0} max={100} value={Math.round(alpha * 100)} aria-label="Overlay opacity" disabled={!keep} onChange={(e) => { const a = Number(e.target.value) / 100; setAlpha(a); previewPart(part, sets(hex, a)); }} onPointerUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} onKeyUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} />
           <span className="hint ed-val">{Math.round(alpha * 100)}%</span>
+          <RevertBtn
+            disabled={!keep || !(siteNow || siteShown) || Math.abs(alpha - alphaOf(siteNow || siteShown || 'transparent')) < 0.01}
+            onClick={() => {
+              const a = alphaOf(siteNow || siteShown);
+              setAlpha(a);
+              changePart(part, sets(hex, a), 'Overlay opacity as the site has it');
+            }}
+          />
         </span>
       </Row>
       <Row label="Shape">
@@ -2290,18 +2293,15 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
           <span className="hint ed-val">{sp > 0 ? `+${sp}` : sp}px</span>
         </span>
       </Row>}
-      <div className="ed-inline">
-        <button className="link-btn" disabled={!keep} onClick={() => changePart(part, [{ patch: part.around ? { 'background-color': 'transparent', 'background-image': 'none' } : { 'background-color': 'transparent', opacity: '0' }, slot: into }], hoverOnly ? 'No hover overlay' : 'No overlay')}>
-          No overlay
+      <div className="ed-state-actions">
+        <button className="ed-chip" disabled={!keep} title="No layer over it" onClick={() => changePart(part, [{ patch: part.around ? { 'background-color': 'transparent', 'background-image': 'none' } : { 'background-color': 'transparent', opacity: '0' }, slot: into }], hoverOnly ? 'Remove hover overlay' : 'Remove overlay')}>
+          Remove Overlay
         </button>
         {changed && (
-          <button className="link-btn" onClick={() => changePart(part, [{ patch: Object.fromEntries(Object.keys(hov).map((p) => [p, null])), slot: into }, { patch: { 'border-radius': null, inset: null } }], hoverOnly ? 'Site’s hover overlay' : 'Site’s overlay')}>
-            Use the site’s
+          <button className="ed-chip" title="The overlay as the site has it: the changes made to it are taken away" onClick={() => changePart(part, [{ patch: Object.fromEntries(Object.keys(hov).map((p) => [p, null])), slot: into }, { patch: { 'border-radius': null, inset: null } }], hoverOnly ? 'Revert hover overlay' : 'Revert overlay')}>
+            Revert to Site’s
           </button>
         )}
-        <button className="link-btn" onClick={() => send({ t: 'select', id: part.id })}>
-          Select it
-        </button>
       </div>
     </section>
   );
@@ -2638,7 +2638,7 @@ function BehaviorGroup({ b, added, change, setError }: { b: Behavior; added: boo
         <BehaviorInput key={`${b.type}-${f.key}`} f={f} value={fieldValue(b, f)} save={(v) => save(f, v)} />
       ))}
       {!fields.length && <p className="hint">Nothing to set; how it looks is in its styles.</p>}
-      <button className="link-btn" title="It stops doing this; the element stays" onClick={() => change({}, `${name} off`, { behavior: null })}>
+      <button className="ed-chip ed-act" title="It stops doing this; the element stays" onClick={() => change({}, `${name} off`, { behavior: null })}>
         Take it off
       </button>
     </Group>
@@ -2738,8 +2738,20 @@ function NumRow({ label, prop, val, change, preview, unit = '', min, max, step =
     </Row>
   );
 }
+/** A slider row's revert: back to the site's own value (greyed out when it already is). */
+function RevertBtn({ onClick, disabled, title = 'Back to the site’s' }: { onClick: () => void; disabled?: boolean; title?: string }) {
+  return (
+    <button type="button" className="ed-revert" disabled={disabled} title={title} aria-label={title} onClick={(e) => (e.preventDefault(), onClick())}>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+        <path d="M4 4v4.5h4.5" />
+      </svg>
+    </button>
+  );
+}
+
 /** onActive: told while the slider is in use (pointed at, focused or dragged), and when that ends. */
-function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss, suffix, onActive }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; min: number; max: number; toCss: (v: number) => string; fromCss: (s: string) => number; suffix: string; onActive?: (on: boolean) => void }) {
+function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss, suffix, onActive, revert }: { label: string; prop: string; val: (p: string) => string; change: Change; preview: Preview; min: number; max: number; toCss: (v: number) => string; fromCss: (s: string) => number; suffix: string; onActive?: (on: boolean) => void; /** A revert button: what it does, and whether there is anything to revert. */ revert?: { onClick: () => void; can: boolean } }) {
   const cur = fromCss(val(prop));
   const [v, setV] = useState(cur);
   useEffect(() => setV(cur), [cur]);
@@ -2787,6 +2799,7 @@ function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss
           {v}
           {suffix}
         </span>
+        {revert && <RevertBtn onClick={revert.onClick} disabled={!revert.can} />}
       </span>
     </Row>
   );
@@ -2854,6 +2867,14 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
           <span className="ed-inline ed-slider">
             <input type="range" min={0} max={100} value={Math.round(a * 100)} aria-label={`${label} opacity`} onChange={(e) => { const s = Number(e.target.value) / 100; setA(s); preview(withStrength(s)); }} onPointerUp={() => change(withStrength(a), `${label} opacity`)} onKeyUp={() => change(withStrength(a), `${label} opacity`)} />
             <span className="hint ed-val">{Math.round(a * 100)}%</span>
+            <RevertBtn
+              title="Back to 100%"
+              disabled={a >= 0.995}
+              onClick={() => {
+                setA(1);
+                change(withStrength(1), `${label} opacity 100%`);
+              }}
+            />
           </span>
         </Row>
       )}
@@ -3115,14 +3136,46 @@ function GradientEditor({ g, label, note, onPreview, onChange }: { g: Gradient; 
     </div>
   );
 }
+/** Padding or margin: a box for each side; connected (the chain), a value typed in any one sets all four. */
 function BoxRow({ label, prop, val, change }: { label: string; prop: 'padding' | 'margin'; val: (p: string) => string; change: Change }) {
-  const sides = ['top', 'right', 'bottom', 'left'];
+  // in the order people read them, each with its small label
+  const sides = ['left', 'right', 'top', 'bottom'];
+  const key = `ww.box-link.${prop}`;
+  const [linked, setLinked] = useState(() => {
+    try {
+      return localStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () => {
+    const on = !linked;
+    setLinked(on);
+    try {
+      localStorage.setItem(key, on ? '1' : '0');
+    } catch {
+      /* not remembered */
+    }
+  };
+  const set = (side: string, n: number) =>
+    linked ? change(Object.fromEntries(sides.map((x) => [`${prop}-${x}`, `${n}px`])), `${label} (all sides)`) : change({ [`${prop}-${side}`]: `${n}px` }, `${label} ${side}`);
   return (
     <Row label={label}>
       <span className="ed-inline ed-box4">
-        {sides.map((s) => (
-          <SideInput key={s} side={s} value={px(val(`${prop}-${s}`))} onCommit={(n) => change({ [`${prop}-${s}`]: `${n}px` }, `${label} ${s}`)} />
+        {sides.map((x) => (
+          <label key={x} className="ed-side">
+            <span className="ed-side-label">{x[0].toUpperCase() + x.slice(1)}</span>
+            <SideInput side={linked ? `${label} ${x} (all sides together)` : `${label} ${x}`} value={px(val(`${prop}-${x}`))} onCommit={(n) => set(x, n)} />
+          </label>
         ))}
+        <button type="button" className={linked ? 'ed-link-btn on' : 'ed-link-btn'} aria-pressed={linked} aria-label={`${label}: all sides together`} title={linked ? 'Connected: a value typed in any side sets all four. Click to set each side on its own' : 'Connect the sides: a value typed in any one sets all four'} onClick={toggle}>
+          {/* a sideways chain: its two links joined (connected), or apart (each side on its own) */}
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={linked ? 'M9 17H7A5 5 0 0 1 7 7h2' : 'M8 17H7A5 5 0 0 1 7 7h1'} />
+            <path d={linked ? 'M15 7h2a5 5 0 1 1 0 10h-2' : 'M16 7h1a5 5 0 1 1 0 10h-1'} />
+            {linked && <path d="M8 12h8" />}
+          </svg>
+        </button>
       </span>
     </Row>
   );
@@ -3382,6 +3435,8 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
     stopRef.current = true;
     setBusy('Stopping');
     setDoing('Stopping after this step');
+    // the page stops at once: what was tried goes back, and a permission box still open closes as "Don't allow"
+    void look.lookup('interactDone', {}).catch(() => undefined);
   };
   // Claude's own words as it writes them (the background streams its answer)
   useEffect(() => {
@@ -3582,6 +3637,8 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       setError(e instanceof Error ? e.message : String(e));
       setText((t) => t || prompt); // the request comes back to try again
     } finally {
+      // done: what Claude tried on the page goes back, and its "pointing here" box goes
+      await look.lookup('interactDone', {}).catch(() => undefined);
       look.hold(false);
       setBusy('');
       setDoing('');
@@ -3609,7 +3666,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   /** paint_picture: the image model paints it; Claude sees it, and uses it by its id. */
   const paintCall = async (c: { id: string; input: Record<string, unknown> }, painted: Record<string, string>) => {
     const id = String(c.input.id ?? '');
-    const r = await ask<PaintResponse>({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: c.input.shape, transparent: c.input.transparent });
+    const r = await ask<PaintResponse>({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: c.input.shape, transparent: c.input.transparent, quality: c.input.quality });
     if (!r?.ok) return { id: c.id, text: `It could not be painted: ${r?.error ?? 'no answer'}`, error: true };
     painted[id] = r.token;
     return { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("picture:${id}") in rules, or by id for selection.picture or a picture element.`, image: r.image };
@@ -3859,12 +3916,12 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
         </>
       )}
       {theirs && !inRow && (
-        <p className="hint">
-          {wordless(info) ? 'The picture comes from the site or the design.' : 'It has a picture or pattern behind it (from the site or the design).'}{' '}
-          <button className="link-btn" onClick={remove}>
+        <div className="ed-note-row">
+          <span className="hint">{wordless(info) ? 'The picture comes from the site or the design.' : 'It has a picture or pattern behind it (from the site or the design).'}</span>
+          <button className="ed-chip" onClick={remove}>
             Remove it
           </button>
-        </p>
+        </div>
       )}
       {removed && !inRow && (
         <p className="hint">
@@ -4719,12 +4776,12 @@ function SessionLine({ count, onClear }: { count: number; onClear: () => void })
   if (!count) return null;
   return (
     <>
-      <p className="hint ed-session">
-        Message {count + 1} ·
-        <button className="link-btn" title="Clear the conversation (what was done stays)" onClick={onClear}>
+      <div className="ed-note-row ed-session">
+        <span className="hint">Message {count + 1}</span>
+        <button className="ed-chip" title="Clear the conversation (what was done stays)" onClick={onClear}>
           Start over
         </button>
-      </p>
+      </div>
       {count >= LONG_SESSION && <p className="hint ed-limits">Each request now sends a lot of earlier context (more tokens). Start over to clear it.</p>}
     </>
   );

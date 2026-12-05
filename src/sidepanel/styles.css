@@ -715,7 +715,7 @@ textarea { scrollbar-gutter: auto; }
 .ed-inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 /* Hover / Focus: quick looks, its actions, and what else the look sets (removable one by one) */
 .ed-presets { gap: 4px; }
-.ed-state-actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 0; }
+.ed-state-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
 .ed-also { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 2px 0; }
 .ed-also code { font-size: 11.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ed-also .link-btn { flex: none; padding: 0 4px; }
@@ -723,7 +723,10 @@ textarea { scrollbar-gutter: auto; }
 .ed-also-rule:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 .ed-num { width: 72px; padding: 6px 8px; font-size: 14px; border-radius: 10px; }
 .ed-num.small { width: 54px; }
-.ed-box4 { gap: 4px; }
+.ed-box4 { gap: 4px; align-items: flex-end; }
+/* each side's box with its small label above it */
+.ed-side { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; }
+.ed-side-label { font-size: 10.5px; font-weight: 600; color: var(--muted); line-height: 1; }
 .ed-color { width: 34px; height: 30px; padding: 2px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
 .ed-slider input[type='range'] { flex: 1; min-width: 90px; accent-color: var(--plum); }
 .ed-val { min-width: 42px; font-variant-numeric: tabular-nums; font-size: 13px; }
@@ -1215,3 +1218,27 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 /* a picture on a background of its own (a colour or a gradient behind it): the background, the picture's mark on it */
 .ed-swatch.pic { color: #fff; }
 .ed-swatch.pic svg { filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .75)); }
+/* a hover-only element the site took off the page while it is being worked on: kept in its place, greyed */
+.ed-row.gone .ed-label { opacity: .55; font-style: italic; }
+.ed-gone { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--plum); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+/* Padding / Margin: the chain that connects the four sides (a value in one sets all) */
+.editor .ed-link-btn { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+.editor .ed-link-btn:hover { border-color: var(--rose); color: var(--plum); }
+.editor .ed-link-btn:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
+.editor .ed-link-btn.on { background: var(--accent-soft); border-color: var(--plum); color: var(--plum); }
+/* a slider row's revert (back to the site's own value) */
+.editor .ed-revert { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+.editor .ed-revert:hover:not(:disabled) { border-color: var(--rose); color: var(--plum); }
+.editor .ed-revert:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
+.editor .ed-revert:disabled { opacity: .35; cursor: default; }
+/* every button in the editor looks like a button (bordered, like the rest), none is an underlined link */
+.editor .ghost.small-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.editor .ghost.small-btn:hover:not(:disabled) { border-color: var(--rose); color: var(--plum); }
+.editor .ghost.small-btn:disabled { opacity: .45; }
+/* a single button under its options (Original size, Take it off): at the start, its own width */
+.editor .ed-act { align-self: flex-start; }
+/* a short note with its button beside it */
+.ed-note-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.ed-note-row .hint { margin: 0; min-width: 0; }
+/* a hover overlay the site does not show in the look being edited: said in red, with a way to show it */
+.ed-warn { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--ink); font-size: 13px; line-height: 1.4; }

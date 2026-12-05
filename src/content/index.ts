@@ -2,7 +2,7 @@ import { GLOBAL_HOST, appliesOn, layerOf, normalizePath } from '../shared/scope'
 import { getDesignsForHost, normalizePrefs, PREFS_KEY, siteKey } from '../shared/storage';
 import type { ContentMessage, ContentState, Design } from '../shared/types';
 import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance } from './apply';
-import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureContrast, runContrast } from './contrast';
+import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureContrast, restoreRememberedFixes, runContrast } from './contrast';
 import { dedupeBorders, getThemeStats, noteAddedNodes, pauseThemeRepairs, resumeThemeRepairs, startTheme, stopTheme } from './theme';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
@@ -252,6 +252,8 @@ function queueChangedText(records: MutationRecord[]): void {
       }
       removedNodes ||= r.removedNodes.length > 0;
       if ([...r.removedNodes].some((node) => node.nodeType === Node.TEXT_NODE) && r.target.nodeType === Node.ELEMENT_NODE) rememberChangedRoot(r.target as Element);
+      // a part taken out of an icon (it may have been the only other colour): the icon is checked again
+      else if (r.removedNodes.length && r.target instanceof SVGElement) rememberChangedRoot(r.target);
     } else if (r.type === 'characterData' && r.target.parentElement) {
       rememberChangedRoot(r.target.parentElement);
     } else if (r.attributeName === 'open' || r.attributeName === 'hidden' || r.attributeName === 'aria-hidden') {
@@ -336,6 +338,8 @@ const schedule = (records: MutationRecord[] = []) => {
     ? [r.target as Element]
     : [...r.addedNodes].filter((node): node is Element => node.nodeType === Node.ELEMENT_NODE));
   if (added.length && hasActive()) refreshMediaInheritance(added);
+  // text fixed before that the site built again (a dropdown opened again): its fix now, before it is drawn
+  if (added.length && contrastOn && !original && hasActive()) restoreRememberedFixes(added);
   queueChangedText(changes);
   if (scheduled) return;
   scheduled = true;

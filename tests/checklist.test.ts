@@ -22,7 +22,7 @@ const note = unfulfilledNote(list);
 ok('the user-facing note lists only what was not (fully) done, with the reasons', /^Not fully done: /.test(note) && note.includes('Animated rain on the header (partly)') && note.includes('A moving robot mascot: needs JavaScript') && !note.includes('Cyberpunk colours'), note);
 ok('when everything was done there is no note', unfulfilledNote(cleanChecklist([{ requirement: 'a', status: 'done' }])) === '' && unfulfilledNote([]) === '');
 const tool = toolFor(false) as any;
-ok('the design tool asks for the checklist (last, and required) and tells the model to be honest in its reply', tool.input_schema.required.includes('checklist') && Object.keys(tool.input_schema.properties).at(-1) === 'checklist' && /could not do part of what was asked/.test(tool.input_schema.properties.reply.description));
+ok('the design tool asks for the checklist (last, and required) and keeps its reply short and says what could not be done', tool.input_schema.required.includes('checklist') && Object.keys(tool.input_schema.properties).at(-1) === 'checklist' && /could not be done/.test(tool.input_schema.properties.reply.description));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

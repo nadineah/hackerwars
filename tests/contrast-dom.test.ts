@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { clearContrast, getContrastReviewTargets, remeasureContrast, runContrast } from '../src/content/contrast';
+import { clearContrast, getContrastReviewTargets, remeasureContrast, restoreRememberedFixes, runContrast } from '../src/content/contrast';
 
 const { window } = new JSDOM(`<!doctype html><body style="background-color:white">
   <div id="faded" style="opacity:.4"><span id="faint" style="color:black">Muted label</span></div>
@@ -24,6 +24,7 @@ globalThis.getComputedStyle = (el, kind) => {
 };
 window.Element.prototype.getBoundingClientRect = function () {
   const top = this.id === 'below' ? window.innerHeight + 10 : 10;
+  if (this.tagName.toLowerCase() === 'svg') return new window.DOMRect(10, top, this.id === 'bigart' ? 300 : 24, this.id === 'bigart' ? 300 : 24);
   return new window.DOMRect(10, top, 100, 20);
 };
 const el = (id: string) => document.getElementById(id)!;
@@ -86,6 +87,31 @@ void (async () => {
   ok('a different card background is outside the learned selector', !!group && !differentCard.matches(group.selectorText));
   remeasureContrast();
   ok('a design or stylesheet change clears learned text rules', !document.getElementById('ww-shared-contrast'));
+  clearContrast();
+  // a dropdown: its fix stays while it is closed (hidden), and the same item built again gets it at once
+  const menu = document.createElement('div');
+  menu.innerHTML = '<p class="item" id="item1" style="color:#bbb">Menu choice</p>';
+  document.body.append(menu);
+  await runContrast({ apply: true, roots: [menu] });
+  const fixed = mark('item1');
+  menu.style.display = 'none';
+  await runContrast({ apply: true, roots: [menu] });
+  ok('a closed dropdown keeps its fix while hidden', !!fixed && mark('item1') === fixed);
+  menu.style.display = '';
+  menu.innerHTML = '<p class="item" id="item2" style="color:#bbb">Menu choice</p>';
+  restoreRememberedFixes([menu.firstElementChild!]);
+  ok('the same item built again gets its fix straight away (before any check)', mark('item2') === fixed);
+  menu.remove();
+  // icons: a faint single-colour icon is nudged to 3:1 (its drawn parts); a dark one, a multicolour logo and a big picture are left
+  const box = document.createElement('div');
+  box.innerHTML = '<svg id="faintIcon"><path id="fp" style="fill:#dddddd"></path><path id="none" style="fill:none"></path></svg><svg id="darkIcon"><path id="dp" style="fill:#222222"></path></svg><svg id="logo"><path id="l1" style="fill:#dddddd"></path><path id="l2" style="fill:#ff0000"></path></svg><svg id="bigart"><path id="bp" style="fill:#dddddd"></path></svg><svg id="paleIcon"><path id="pp" style="fill:#666666;opacity:0.5"></path></svg><svg id="groupIcon"><g style="opacity:0.5"><path id="gp" style="fill:#666666"></path></g></svg><svg id="lineIcon"><path id="sp" style="fill:none;stroke:#e0e0e0;stroke-width:2px"></path></svg>';
+  document.body.append(box);
+  const iconRun = await runContrast({ apply: true, roots: [box] });
+  ok('a faint icon is reported and its drawn part gets a fill fix (its empty part is left)', iconRun.failures.some((x) => x.text === '(icon)' && x.selector.includes('faintIcon')) && /^if-/.test(mark('fp') ?? '') && !mark('none'));
+  ok('a grey icon drawn at 50% opacity is judged as the paler grey it shows (and fixed)', /^if-/.test(mark('pp') ?? ''));
+  ok('opacity on a group inside the icon counts too', /^if-/.test(mark('gp') ?? ''));
+  ok('an outline icon gets a stroke fix', /^is-/.test(mark('sp') ?? '') && rules().some((r) => r.cssText.includes('stroke:')));
+  ok('a readable icon, a multicolour logo and a big picture are left as they are', !mark('dp') && !mark('l1') && !mark('l2') && !mark('bp'));
   clearContrast();
   window.close();
   process.exit(fails ? 1 : 0);

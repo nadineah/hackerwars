@@ -5,14 +5,14 @@ import { currentEdits, moveGaveUp, movedHome, previewChanged, setWorkingEdits } 
 import { buildTarget, decorationsOf, isDesignDecoration, groupMembers, isEditable, labelOf, leafText, openingTag, originOf, resolveTarget, similarOf, themeRulesFor } from './identity';
 import { canHold, findIcon, findOverlay, inRow, isControl, isPointable, layoutOf, svgAsMask, sameBox, stateEffectsOf, stateLookOf, svgPaint, wrapsControl, type IconType } from './parts';
 import { childRange } from '../shared/treeRange';
-import { alphaOf, elementsAt, hasOwnText, forcedElement, hasVisualChild, inVisualTree, invalidateVisual, isVisual, setForced, setView, visualChildren, visualParent, visualStateChanged } from './visual';
+import { alphaOf, elementsAt, hasOwnText, isShown, paintsBox, forcedElement, hasVisualChild, inVisualTree, invalidateVisual, isVisual, setForced, setView, visualChildren, visualParent, visualStateChanged } from './visual';
 import { repeatCount } from './units';
 import { pageLookFor } from './lookalike';
 import { BOX_TYPES, cleanBehavior } from '../shared/behaviors';
 import { MAX_ADD_ELEMENTS } from '../shared/claudePlan';
-import { TOOLBAR_STYLE, Toolbar, type History, type StackDir } from './toolbar';
 import { artTokenOf } from './art';
 import { LOOK_PROPS, type Looks } from '../shared/hoverLook';
+import { endActing, mayAct, showActing } from './acting';
 
 /**
  * Edit Mode on the page. Runs only while the side panel holds a `ww-editor` port to this tab; closing the port (Done,
@@ -102,6 +102,13 @@ const idOf = (el: Element): string => {
   }
   return String(n);
 };
+/** The element that replaced another (a site made it again) takes its id: its row and selection stay the same. */
+const giveId = (el: Element, id: string): void => {
+  const n = Number(id);
+  if (!Number.isInteger(n) || n < 1) return;
+  nodeIds.set(el, n);
+  byId.set(n, new WeakRef(el));
+};
 const fromId = (id: string): Sel | null => {
   const m = /^(\d+)(::before|::after)?$/.exec(id);
   if (!m) return null;
@@ -156,6 +163,8 @@ function begin(id: string, list: VisualEdit[]): void {
     window.addEventListener('keyup', onKeyUp, true);
     for (const t of LEAVES) window.addEventListener(t, holdHover, true);
     window.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
+    // after the editor's own pointer listener: it sees the pointer first, the page then does not
+    for (const t of MOVES) window.addEventListener(t, freezeHover, true);
     window.addEventListener('scroll', hideHint, { capture: true, passive: true });
     document.documentElement.classList.add('ww-editing');
     observer = new MutationObserver(onMutations);
@@ -176,12 +185,12 @@ export function stopEditor(): void {
   cancelAnimationFrame(previewRaf);
   previewRaf = 0;
   pendingPreview = null;
-  dropScheduledPreview();
   clearFakeHover(true);
   for (const t of BLOCKED) window.removeEventListener(t, guard, { capture: true } as EventListenerOptions);
   window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('keyup', onKeyUp, true);
   for (const t of LEAVES) window.removeEventListener(t, holdHover, true);
+  for (const t of MOVES) window.removeEventListener(t, freezeHover, true);
   window.removeEventListener('pointermove', onPointerMove, true);
   window.removeEventListener('scroll', hideHint, true);
   cancelAnimationFrame(hintRaf);
@@ -197,6 +206,9 @@ export function stopEditor(): void {
   lostSel = null;
   lastSeen = null;
   hoverOnly = false;
+  holdRoot = null; // nothing selected: no hover-only element is being worked in
+  holdTrigger = null;
+  dropPlace();
   layers = null;
   setForced(null);
   expanded = new Set();
@@ -270,7 +282,7 @@ function handlePanelMessage(m: ToPage): void {
     case 'mode':
       useView(m.view);
       layers = null;
-      ui?.closeLayers();
+      
       invalidateVisual();
       syncForced(false);
       if (sel && sel.el.isConnected) {
@@ -302,6 +314,9 @@ function handlePanelMessage(m: ToPage): void {
       return;
     case 'selectUnder':
       selectUnder();
+      return;
+    case 'selectBeneath':
+      selectBeneath();
       return;
     case 'fakeHover':
       fakeHoverOn = m.on;
@@ -407,12 +422,6 @@ function handlePanelMessage(m: ToPage): void {
     case 'unmove':
       unmove();
       return;
-    case 'history':
-      ui?.setHistory({ undo: m.undo, redo: m.redo });
-      return;
-    case 'editBar':
-      ui?.setBarShown(m.show);
-      return;
     case 'picking':
       setPicking(m.on, true);
       return;
@@ -424,7 +433,7 @@ function handlePanelMessage(m: ToPage): void {
 /** Everything that could make the page act on a click; while editing, the page never sees them. */
 const BLOCKED = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'submit', 'touchstart', 'touchend', 'dragstart'];
 
-const isOurs = (e: Event) => !!ui && e.composedPath().some((n) => n === ui!.host || (n instanceof Element && n.hasAttribute('data-ww-snip')));
+const isOurs = (e: Event) => !!ui && e.composedPath().some((n) => n === ui!.host || (n instanceof Element && (n.hasAttribute('data-ww-snip') || n.getAttribute('data-ww') === 'act')));
 
 // ------------------------------------------------------------------------------------------- faking the hover
 
@@ -524,6 +533,234 @@ function clearFakeFocus(): void {
 }
 
 /**
+ * A hover-only element (a menu, a tooltip, a preview) being worked in: while the selection is it or anything inside it,
+ * the hover that shows it stays held (a new selection inside it does not let it go), and what is inside counts as
+ * appearing on hover too.
+ */
+let holdRoot: Element | null = null;
+/**
+ * What shows the hover-only element being worked in, when that is another element (a button whose tooltip it is): its
+ * hover is what is held (pointing at the tooltip itself would close it).
+ */
+let holdTrigger: Element | null = null;
+/** When the faked hover began on what it is on now (fakeFor). */
+let hoverBegan = 0;
+
+/**
+ * Is el shown because the trigger is pointed at (a tooltip of a button in Hover mode)? Its outermost such element, or
+ * null. Shown by the site's CSS: with the trigger's hover marks off it is not shown, with them on it is. Shown by its
+ * script: it (or what it sits in) was added or made visible after the hover on the trigger began.
+ */
+function shownByHoverOf(el: Element, trigger: Element): Element | null {
+  // by script: added or shown since the hover began
+  let byScript: Element | null = null;
+  for (let n: Element | null = el, i = 0; n && n !== document.body && i < 10; n = n.parentElement, i++) {
+    if (n.contains(trigger)) break;
+    const t = addedAt.get(n);
+    if (t !== undefined && t >= hoverBegan - 50) byScript = n;
+  }
+  if (byScript) return byScript;
+  // by CSS: the trigger's marks off and on
+  if (typeof (el as HTMLElement).checkVisibility !== 'function') return null;
+  const tChain: Element[] = [];
+  for (let n: Element | null = trigger; n && n !== document.documentElement; n = n.parentElement) tChain.push(n);
+  const eChain: Element[] = [];
+  for (let n: Element | null = el; n && n !== document.body && !n.contains(trigger); n = n.parentElement) eChain.push(n);
+  const had = tChain.map((n) => n.hasAttribute(HOVER_ATTR));
+  const seen = (n: Element) => (n as HTMLElement).checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  for (const n of eChain) n.setAttribute(MEASURE_ATTR, '');
+  try {
+    for (const n of tChain) n.removeAttribute(HOVER_ATTR);
+    const off = eChain.map(seen);
+    for (const n of tChain) n.setAttribute(HOVER_ATTR, '');
+    const on = eChain.map(seen);
+    let root: Element | null = null;
+    eChain.forEach((n, i) => {
+      if (!off[i] && on[i]) root = n;
+    });
+    return root;
+  } catch {
+    return null;
+  } finally {
+    tChain.forEach((n, i) => (had[i] ? n.setAttribute(HOVER_ATTR, '') : n.removeAttribute(HOVER_ATTR)));
+    void getComputedStyle(el).opacity;
+    for (const n of eChain) n.removeAttribute(MEASURE_ATTR);
+  }
+}
+const inHold = (el: Element) => !!holdRoot && holdRoot.isConnected && holdRoot.contains(el);
+
+/**
+ * The outermost element around (or of) el that is not shown normally but is while pointed at, as the page's own hover
+ * rules have it: measured with the hover marks off and on (no transitions), the page put back as it was before it is
+ * drawn. Null: shown normally (or the pointer is really over it, so it cannot be told).
+ */
+function hoverOnlyRoot(el: Element): Element | null {
+  const chain: Element[] = [];
+  for (let n: Element | null = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) chain.push(n);
+  if (!chain.length || chain.some((n) => n.matches(':hover')) || typeof (el as HTMLElement).checkVisibility !== 'function') return null;
+  ensureHoverSheet();
+  const marked = chain.map((n) => n.hasAttribute(HOVER_ATTR));
+  const seen = (n: Element) => (n as HTMLElement).checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  for (const n of chain) n.setAttribute(MEASURE_ATTR, '');
+  try {
+    for (const n of chain) n.removeAttribute(HOVER_ATTR);
+    const normally = chain.map(seen);
+    for (const n of chain) n.setAttribute(HOVER_ATTR, '');
+    const hovered = chain.map(seen);
+    let root: Element | null = null;
+    chain.forEach((n, i) => {
+      if (!normally[i] && hovered[i]) root = n; // the outermost one that the hover shows
+    });
+    return root;
+  } catch {
+    return null;
+  } finally {
+    chain.forEach((n, i) => (marked[i] ? n.setAttribute(HOVER_ATTR, '') : n.removeAttribute(HOVER_ATTR)));
+    void getComputedStyle(el).opacity; // settled as it was, still without transitions
+    for (const n of chain) n.removeAttribute(MEASURE_ATTR);
+  }
+}
+
+/**
+ * Where the hover-only element being worked in sits in the tree: its element (holdRoot, or the selection), the element
+ * it is listed under, its place there, its row, and how far down in it the selection is. When the site takes it off
+ * the page (to make it again later), its row stays in that place, greyed, until it is back (see childrenOf, reattach).
+ */
+let holdPlace: { root: Element; parent: Element; index: number; node: TreeNode; depth: number } | null = null;
+/** The kept row is showing (its element is off the page). */
+let ghostShown = false;
+function notePlace(selEl: Element): void {
+  const root = holdRoot && holdRoot.contains(selEl) ? holdRoot : selEl;
+  if (holdPlace && holdPlace.root !== root) dropPlace(); // another one now: the kept row of the one before goes
+  const parent = visualMode ? visualParent(root) : root.parentElement;
+  if (!parent || !root.isConnected) return;
+  const kids = visualMode ? visualChildren(parent, isEditable) : [...parent.children].filter(isEditable);
+  let depth = 0;
+  for (let n: Element | null = selEl; n && n !== root; n = n.parentElement) depth++;
+  holdPlace = { root, parent, index: Math.max(0, kids.indexOf(root)), node: nodeFor(root), depth };
+}
+
+/** Something else drawn over the element's middle on the page (not part of it, nor what it sits in): its name. */
+function coverOf(el: Element): { coveredBy?: string } {
+  const r = el.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  if (r.width < 4 || r.height < 4 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return {};
+  const top = document.elementsFromPoint(x, y).find((n) => !(ui && (n === ui.host || ui.host.contains(n))) && !n.hasAttribute(PROBE_ATTR));
+  if (!top || top === el || el.contains(top) || top.contains(el) || !isEditable(top)) return {};
+  return { coveredBy: labelOf(top).label.slice(0, 50) };
+}
+
+/**
+ * An invisible layer: placed over the page (absolute or fixed) or fully see-through, and nothing of it shows: no
+ * colour, border, shadow, words, pictures or decorations, in it or anything inside it (a clear link over a thumbnail).
+ */
+function invisibleLayer(el: Element): boolean {
+  if (el === document.body || el === document.documentElement || el instanceof SVGElement) return false;
+  const cs = getComputedStyle(el);
+  const r = el.getBoundingClientRect();
+  if (r.width < 4 || r.height < 4) return false;
+  const seeThrough = (parseFloat(cs.opacity) || 0) <= 0.05 || cs.visibility !== 'visible';
+  if (!seeThrough && cs.position !== 'absolute' && cs.position !== 'fixed') return false;
+  if (seeThrough) return true;
+  if ((el.textContent ?? '').trim() || el.matches('img,video,canvas,picture,input,textarea,select,iframe,object,embed') || el.querySelector('img,svg,video,canvas,picture,input,textarea,select,iframe,object,embed')) return false;
+  const all = [el, ...el.querySelectorAll('*')].slice(0, 60);
+  if (all.length >= 60) return false; // a lot inside it: not just a layer
+  for (const n of all) {
+    const ns = n === el ? cs : getComputedStyle(n);
+    if (n !== el && !isShown(ns, n.getBoundingClientRect())) continue;
+    if (paintsBox(ns) || decorationsOf(n).length) return false;
+  }
+  return true;
+}
+
+const REACH_ATTR = 'data-ww-colour-probe';
+let reachStyle: HTMLStyleElement | null = null;
+/**
+ * Would a text colour on it reach any of its words? A test colour is put on it for a moment (by a marker and a rule
+ * stronger than any design's; no paint happens in between) and its words are read: where each part with words sets a
+ * colour of its own (a video's title and channel lines), none changes, so a text colour on it would do nothing.
+ */
+function colourReaches(el: Element): boolean {
+  if (!reachStyle?.isConnected) {
+    reachStyle = document.createElement('style');
+    reachStyle.id = 'ww-colour-probe-style';
+    reachStyle.textContent = `[${REACH_ATTR}][${REACH_ATTR}]:is(#ww-lift#ww-lift#ww-lift#ww-lift#ww-lift,*){color:rgb(1, 2, 3) !important;-webkit-text-fill-color:rgb(1, 2, 3) !important}`;
+    document.documentElement.append(reachStyle);
+  }
+  const TEST = 'rgb(1, 2, 3)';
+  el.setAttribute(REACH_ATTR, '');
+  try {
+    let checked = 0;
+    for (const n of [el, ...el.querySelectorAll('*')]) {
+      if (++checked > 400) return true; // a lot inside it: assume it reaches (not worth reading all)
+      if (!hasOwnText(n) && !/^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)) continue;
+      const cs = getComputedStyle(n);
+      if (cs.color === TEST) return true;
+    }
+    return false;
+  } finally {
+    el.removeAttribute(REACH_ATTR);
+  }
+}
+
+/** Done with the hover-only element: its kept row (if showing) leaves the tree. */
+function dropPlace(): void {
+  const g = holdPlace;
+  holdPlace = null;
+  if (g && ghostShown && g.parent.isConnected) post({ t: 'treeChanged', ids: [idOf(g.parent)] });
+  ghostShown = false;
+}
+
+/** The panel: select what the hover-only selection covers; the hover that showed it is let go. */
+function selectBeneath(): void {
+  if (!sel) return;
+  if (hoverOnly) return selectUnder(); // it went away: what is where it was
+  const root = holdRoot && holdRoot.contains(sel.el) ? holdRoot : sel.el;
+  const r = root.getBoundingClientRect();
+  // what it covers most, over a few points across it (a menu hanging below a bar covers what is below the bar); not
+  // what it sits in (that is around it, not under it), nor the page itself
+  const hits = new Map<Element, number>();
+  for (const fx of [0.2, 0.5, 0.8])
+    for (const fy of [0.2, 0.5, 0.8]) {
+      const x = r.left + r.width * fx;
+      const y = r.top + r.height * fy;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+      const under = stackAt(x, y).find((el) => el !== root && !root.contains(el) && !el.contains(root) && el !== document.body && el !== document.documentElement);
+      if (under) hits.set(under, (hits.get(under) ?? 0) + 1);
+    }
+  let under = [...hits].sort((p, q) => q[1] - p[1])[0]?.[0] ?? null;
+  // nothing under it: the element it opens from (the nearest around it that shows normally)
+  let from = false;
+  if (!under) {
+    for (let p = root.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (!hoverOnlyRoot(p)) {
+        under = p;
+        from = true;
+        break;
+      }
+    }
+  }
+  if (!under) return notify('Nothing else is under it. Point at the page and click what you want instead.');
+  holdRoot = null;
+  clearFakeHover();
+  // the page is told the pointer left what showed it (the thumbnail under a preview), so it closes and does not hide
+  // the element selected now; told to the page itself, so it gets past the editor's own hold on the hover
+  for (const el of new Set([...hoverTrail, under])) {
+    if (!el.isConnected) continue;
+    const at = { view: window, relatedTarget: document.documentElement };
+    el.dispatchEvent(new PointerEvent('pointerout', { ...at, bubbles: true }));
+    el.dispatchEvent(new MouseEvent('mouseout', { ...at, bubbles: true }));
+    for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
+      n.dispatchEvent(new PointerEvent('pointerleave', at));
+      n.dispatchEvent(new MouseEvent('mouseleave', at));
+    }
+  }
+  select({ el: under }, true);
+  if (from) notify(`Nothing is under it there, so ${kindName(under)} it opens from is selected.`);
+}
+
+/**
  * What the page shows for the selection (the panel's Hover and Focus boxes): its hover and/or focus look, the site's
  * own (faked) and the ones made here (the state attribute), for as long as it is selected.
  */
@@ -551,9 +788,15 @@ function setLooks(hover: boolean, focus: boolean): void {
   if (!hover) clearFakeHover();
   if (!focus) clearFakeFocus();
   if (hover && el) {
-    // marks left from what was selected before go (the sheet itself stays: it takes a while to make)
-    for (const n of document.querySelectorAll(`[${HOVER_ATTR}]`)) n.removeAttribute(HOVER_ATTR);
-    pointAt(el);
+    // marks left from what was selected before go (the sheet itself stays: it takes a while to make); inside a held
+    // hover-only element they stay (they are what shows it)
+    if (!inHold(el)) for (const n of document.querySelectorAll(`[${HOVER_ATTR}]`)) n.removeAttribute(HOVER_ATTR);
+    // a tooltip shown by its button: the button stays pointed at (pointing at the tooltip would close it); the
+    // tooltip itself is marked too, for its own hover look
+    if (inHold(el) && holdTrigger?.isConnected) {
+      pointAt(holdTrigger);
+      for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) n.setAttribute(HOVER_ATTR, '');
+    } else pointAt(el);
     for (const o of others) for (let n: Element | null = o; n && n !== document.documentElement && !n.hasAttribute(HOVER_ATTR); n = n.parentElement) n.setAttribute(HOVER_ATTR, '');
   }
   if (focus && el) {
@@ -561,6 +804,8 @@ function setLooks(hover: boolean, focus: boolean): void {
     focusAt(el);
     for (const o of others) o.setAttribute(FOCUS_ATTR, '');
   }
+  // Hover or Focus being edited: the page's resize, corner and move handles step aside
+  ui?.setLooking(hover || focus);
   ui?.place();
 }
 
@@ -647,6 +892,7 @@ function pointAt(el: Element): void {
   const chain: Element[] = [];
   for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) chain.unshift(n);
   for (const n of chain) n.setAttribute(HOVER_ATTR, '');
+  if (fakeFor !== el) hoverBegan = Date.now();
   fakeFor = el;
   const r = el.getBoundingClientRect();
   const at = { clientX: r.left + r.width / 2, clientY: r.top + Math.min(r.height / 2, 20), view: window };
@@ -670,35 +916,55 @@ function tryFakeHover(): void {
   const y = lastSeen.y + Math.min(lastSeen.h / 2, 40) - scrollY;
   if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return;
   ensureHoverSheet();
-  // the element itself when it is still on the page (hidden by CSS), else what is now where it was
-  const start = sel.el.isConnected ? sel.el : document.elementFromPoint(x, y);
+  // what shows it (its button), else the element itself when it is still on the page (hidden by CSS), else what is
+  // now where it was
+  const start = holdTrigger?.isConnected ? holdTrigger : sel.el.isConnected ? sel.el : document.elementFromPoint(x, y);
   const chain: Element[] = [];
   for (let n: Element | null = start; n && n !== document.documentElement; n = n.parentElement) chain.unshift(n);
   fakeFor = sel.el;
   for (const n of chain) n.setAttribute(HOVER_ATTR, '');
-  const at = { clientX: x, clientY: y, view: window };
-  for (const n of chain) {
-    n.dispatchEvent(new PointerEvent('pointerenter', at));
-    n.dispatchEvent(new MouseEvent('mouseenter', at));
-  }
-  // (nothing but the page where it was: only the pointer's path below can bring it back)
-  const target = chain[chain.length - 1];
-  if (target) {
+  // the pointer, as a person moves it: off what showed it and back on, then a few small moves over it (a site that
+  // opens a preview once the pointer has rested there, or that only opens it again after the pointer came back)
+  // (only while it is gone: an open menu is not disturbed). Off to the page itself, so holding the hover lets it through
+  const gone = hoverOnly || !sel.el.isConnected;
+  const point = (target: Element, chainOf: Element[], cx: number, cy: number) => {
+    const at = { clientX: cx, clientY: cy, view: window, relatedTarget: document.documentElement };
+    if (gone) {
+      target.dispatchEvent(new PointerEvent('pointerout', { ...at, bubbles: true }));
+      target.dispatchEvent(new MouseEvent('mouseout', { ...at, bubbles: true }));
+      for (const n of [...chainOf].reverse()) {
+        n.dispatchEvent(new PointerEvent('pointerleave', at));
+        n.dispatchEvent(new MouseEvent('mouseleave', at));
+      }
+    }
+    for (const n of chainOf) {
+      n.dispatchEvent(new PointerEvent('pointerenter', at));
+      n.dispatchEvent(new MouseEvent('mouseenter', at));
+    }
     target.dispatchEvent(new PointerEvent('pointerover', { ...at, bubbles: true }));
     target.dispatchEvent(new MouseEvent('mouseover', { ...at, bubbles: true }));
-    target.dispatchEvent(new PointerEvent('pointermove', { ...at, bubbles: true }));
-    target.dispatchEvent(new MouseEvent('mousemove', { ...at, bubbles: true }));
-  }
+    for (const [dx, dy] of [[0, 0], [2, 1], [-1, 2], [1, -1]]) {
+      const m = { clientX: cx + dx, clientY: cy + dy, view: window, bubbles: true };
+      target.dispatchEvent(new PointerEvent('pointermove', m));
+      target.dispatchEvent(new MouseEvent('mousemove', m));
+    }
+  };
+  // (nothing but the page where it was: only the pointer's path below can bring it back)
+  const target = chain[chain.length - 1];
+  if (target && gone) point(target, chain, x, y);
+  else
+    for (const n of chain) {
+      n.dispatchEvent(new PointerEvent('pointerenter', { clientX: x, clientY: y, view: window }));
+      n.dispatchEvent(new MouseEvent('mouseenter', { clientX: x, clientY: y, view: window }));
+    }
   // what opened it may be beside it (a menu under its button): the pointer passed over that just before it was picked
   for (const el of hoverTrail) {
     if (!el.isConnected || chain.includes(el)) continue;
     const r = el.getBoundingClientRect();
-    const p = { clientX: r.left + r.width / 2, clientY: r.top + Math.min(r.height / 2, 20), view: window };
     el.setAttribute(HOVER_ATTR, '');
-    el.dispatchEvent(new PointerEvent('pointerenter', p));
-    el.dispatchEvent(new MouseEvent('mouseenter', p));
-    el.dispatchEvent(new PointerEvent('pointerover', { ...p, bubbles: true }));
-    el.dispatchEvent(new MouseEvent('mouseover', { ...p, bubbles: true }));
+    const trail: Element[] = [];
+    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) trail.unshift(n);
+    point(el, trail.filter((n) => !chain.includes(n) || n === el), r.left + r.width / 2, r.top + Math.min(r.height / 2, 20));
   }
 }
 
@@ -707,6 +973,29 @@ let recentHover: { el: Element; at: number }[] = [];
 /** How far back the pointer's path counts (someone may read a hover card a while before picking it). */
 const HOVER_TRAIL_MS = 10_000;
 let hoverTrail: Element[] = [];
+/** When elements were put on the page while Edit Mode is on (the outermost of what was added). */
+const addedAt = new WeakMap<Element, number>();
+/**
+ * Clicked on the page: was it (or what it sits in) put there just after the pointer came over something underneath it
+ * (a video preview over its thumbnail, a menu a script opens)? That is something that appears on hover: returns the
+ * outermost such element. Things loaded by scrolling are not: nothing was pointed at where they came.
+ */
+function appearedOnHover(el: Element): Element | null {
+  const now = Date.now();
+  for (let n: Element | null = el, i = 0; n && n !== document.body && i < 10; n = n.parentElement, i++) {
+    const t = addedAt.get(n);
+    if (t === undefined || now - t > HOVER_TRAIL_MS) continue;
+    const box = n.getBoundingClientRect();
+    const under = recentHover.some((h) => {
+      if (h.at > t + 50 || h.el === n || n.contains(h.el) || h.el.contains(n) || !h.el.isConnected) return false;
+      const r = h.el.getBoundingClientRect();
+      return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+    });
+    if (under) return n;
+  }
+  return null;
+}
+
 function noteHovered(path: EventTarget[]): void {
   const el = path.find((n): n is Element => n instanceof Element && n.getRootNode() === document && isEditable(n));
   if (!el || recentHover[recentHover.length - 1]?.el === el) return;
@@ -716,6 +1005,19 @@ function noteHovered(path: EventTarget[]): void {
 
 /** The events that tell a page the mouse left something (hover previews, menus and tooltips close on them). */
 const LEAVES = ['mouseout', 'mouseleave', 'pointerout', 'pointerleave'];
+/** The pointer's movement over the page (what a site watches to open and close what shows on hover). */
+const MOVES = ['mousemove', 'pointermove', 'mouseover', 'pointerover', 'mouseout', 'pointerout', 'mouseenter', 'pointerenter', 'mouseleave', 'pointerleave'];
+
+/**
+ * A hover-only element is selected (a video preview, a menu): the page's hover state is frozen as it was. The real
+ * pointer moving over the page (back from the panel, to drag it in Move mode) is not told to the site, so it cannot
+ * close what was pointed at. Only real movement is kept from it: Whimsy Web's own pointing (bringing it back) still
+ * reaches it, and the editor's own outline and dragging have the pointer as usual.
+ */
+function freezeHover(e: Event): void {
+  if (!e.isTrusted || !picking || !sel || !holdRoot || !fakeHoverOn || isOurs(e)) return;
+  e.stopImmediatePropagation();
+}
 
 /**
  * While something is selected, the page is not told when the mouse leaves the window (to the side panel) or moves
@@ -742,33 +1044,13 @@ function guard(e: Event): void {
   if (e.type === 'click' && (e as MouseEvent).button === 0) {
     const me = e as MouseEvent;
     const add = me.ctrlKey || me.metaKey || me.shiftKey;
-    const { stack, list, front } = underPoint(me.clientX, me.clientY);
-    // Visual elements: the frontmost thing that draws the spot clicked (looking through invisible overlays and
-    // wrappers; a card's padding selects the card). All elements: the element itself as before, or the host of a
-    // component whose insides are private (a shadow root).
-    const hit = visualMode ? stack[0] : e.composedPath().find((n): n is Element => n instanceof Element && n.getRootNode() === document && isEditable(n));
-    // a design's decoration drawn there (a ::before / ::after is no element of its own: the click went through it)
-    // also one the frontmost element draws while ignoring the mouse (a fade over a scrolling row): the click went through
-    const near = decorationAt(me.clientX, me.clientY, hit ?? null);
-    const over = !decorationWins(near, hit) && front && front !== hit ? decorationAt(me.clientX, me.clientY, front) : null;
-    const deco = over && over.el === front ? over : near;
-    if (deco && (deco === over || decorationWins(deco, hit))) {
-      if (add) return select(deco, false, true);
-      ui?.closeLayers();
-      layers = list.some((x) => same(x, deco)) ? list : null;
-      return select(deco, false, false, true);
-    }
-    if (!hit) return; // a blank spot (only the page itself): the selection stays as it is
-    // a button's hover overlay shows while the pointer is on it, so a click lands on it: the button is meant (its
-    // overlay has options there; Layers still lists the overlay itself)
-    const el = meantUnder(hit, stack);
-    if (el !== hit && !list.some((x) => !x.pseudo && x.el === el)) list.splice(list.findIndex((x) => !x.pseudo && x.el === hit) + 1, 0, { el });
-    if (add) {
-      return select({ el }, false, true);
-    }
-    ui?.closeLayers();
-    layers = list.some((x) => !x.pseudo && x.el === el) ? list : null;
-    select({ el }, false, false, true);
+    // exactly what the dashed outline shows there (the same choice, made the same way)
+    const pick = hoverPick(e.composedPath(), me.clientX, me.clientY);
+    if (!pick) return; // a blank spot (only the page itself): the selection stays as it is
+    if (add) return select(pick, false, true);
+    const { list } = underPoint(me.clientX, me.clientY);
+    layers = list.some((x) => same(x, pick)) ? list : null;
+    select(pick, false, false, true);
   }
 }
 
@@ -995,14 +1277,20 @@ function decorationAt(x: number, y: number, from: Element | null): Sel | null {
       // a tint or texture over the whole element (or the whole window) would take every click there: the tree has it
       const host = n.getBoundingClientRect();
       const area = Math.max(1, Math.min(host.width * host.height, innerWidth * innerHeight));
-      if ((r.width * r.height) / area >= 0.85) continue;
+      // (a picture is meant when pointed at, however big: an image Claude put in a decoration)
+      if ((r.width * r.height) / area >= 0.85 && !decorationPicture(n, p)) continue;
       return { el: n, pseudo: p };
     }
   }
   return null;
 }
+/** Does the decoration show a picture (an image file or painted art), not only a colour, tint or gradient? */
+function decorationPicture(el: Element, pseudo: Pseudo): boolean {
+  const cs = getComputedStyle(el, pseudo);
+  return /url\(/.test(cs.backgroundImage) || /url\(/.test(cs.content) || /url\(/.test(cs.maskImage || '');
+}
 /** Is the decoration what a click there means? Yes over nothing else, or over the element drawing it (or one around it). */
-const decorationWins = (d: Sel | null, hit: Element | undefined): d is Sel => !!d && (!hit || hit === d.el || hit.contains(d.el) || (d.el.contains(hit) && decorationOnTop(d, hit)));
+const decorationWins = (d: Sel | null, hit: Element | undefined): d is Sel => !!d && (!hit || hit === d.el || hit.contains(d.el) || (d.el.contains(hit) && !hasOwnText(hit) && decorationOnTop(d, hit)));
 /**
  * Is a decoration painted over this element inside the one drawing it? A placed ::before/::after with no negative
  * z-index paints over the element's ordinary contents; contents placed themselves with a higher z-index paint over it.
@@ -1022,15 +1310,6 @@ function decorationOnTop(d: Sel, hit: Element): boolean {
 }
 
 /** The control an element is the hover overlay of (null: it is not one). */
-/**
- * A click on a layer over a control (its hover or touch layer, which covers all of it) means the control, unless it
- * landed on words under the layer: those are meant, as they are without the layer (a chip's label on YouTube).
- */
-function meantUnder(hit: Element, stack: Element[]): Element {
-  const owner = overlayOwner(hit);
-  if (!owner) return hit;
-  return stack.find((x) => x !== owner && owner.contains(x) && !hit.contains(x) && !x.contains(hit) && hasOwnText(x)) ?? owner;
-}
 
 function overlayOwner(el: Element): Element | null {
   // the control itself (a button), else the outermost box it covers (a hand cursor is inherited by its insides)
@@ -1046,6 +1325,31 @@ function overlayOwner(el: Element): Element | null {
     outermost = n;
   }
   return outermost;
+}
+
+/** Could it be a hover layer (drawn over a control, holding nothing of its own)? A quick look before the slow one. */
+const layerLike = (el: Element): boolean => {
+  if (el instanceof SVGElement || el.children.length > 2 || (el.textContent ?? '').trim() || el.querySelector('img,svg,video,canvas,picture,input')) return false;
+  const p = getComputedStyle(el).position;
+  return p === 'absolute' || p === 'fixed';
+};
+/**
+ * A control's hover layers (the overlay it shows when pointed at, and the layers beside it in the same holder, like
+ * YouTube's outline layer next to its fill): the control they belong to. They are edited through the control's Hover
+ * overlay, so the tree does not list them and selecting one selects the control.
+ */
+function layerOwner(el: Element): Element | null {
+  if (!layerLike(el)) return null;
+  const own = overlayOwner(el);
+  if (own) return own;
+  const p = el.parentElement;
+  if (!p) return null;
+  for (const sib of p.children) {
+    if (sib === el || !layerLike(sib)) continue;
+    const o = overlayOwner(sib);
+    if (o) return o;
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------------------------------- hover hint
@@ -1073,18 +1377,27 @@ function showHint(): void {
   const at = hintAt;
   if (!ui || !at) return;
   if (at.pressed || at.ours || !picking) return ui.hint(null);
-  // the same choice as a click (a page click also looks through layers that ignore the mouse; close enough here)
-  const hit = at.path.find((n): n is Element => n instanceof Element && n.getRootNode() === document && n !== document.documentElement && isEditable(n) && (!visualMode || isVisual(n)));
-  const deco = decorationAt(at.x, at.y, hit ?? (at.path.find((n): n is Element => n instanceof Element && n.getRootNode() === document) ?? null));
-  if (decorationWins(deco, hit)) {
-    if (sel && sel.el === deco.el && sel.pseudo === deco.pseudo) return ui.hint(null);
-    const r = decorationRect(deco.el, deco.pseudo!);
-    return ui.hint(deco.el, '', r ? { rect: r, label: `Decoration · ${deco.pseudo === '::before' ? 'before' : 'after'} ${labelOf(deco.el).label}` } : undefined);
+  const pick = hoverPick(at.path, at.x, at.y);
+  if (!pick || (sel && same(sel, pick))) return ui.hint(null);
+  if (pick.pseudo) {
+    const r = decorationRect(pick.el, pick.pseudo);
+    return ui.hint(pick.el, '', r ? { rect: r, label: `Decoration · ${pick.pseudo === '::before' ? 'before' : 'after'} ${labelOf(pick.el).label}` } : undefined);
   }
-  if (!hit) return ui.hint(null);
+  ui.hint(pick.el);
+}
+
+/**
+ * What a click at a point selects, and what the dashed outline shows while the pointer is there (the same choice):
+ * the frontmost element the pointer is on (in Visual elements, the nearest visual one), a decoration drawn over it,
+ * or the control whose hover layer it is. Null: nothing but the page.
+ */
+function hoverPick(path: EventTarget[], x: number, y: number): Sel | null {
+  const hit = path.find((n): n is Element => n instanceof Element && n.getRootNode() === document && n !== document.documentElement && isEditable(n) && (!visualMode || isVisual(n)));
+  const deco = decorationAt(x, y, hit ?? (path.find((n): n is Element => n instanceof Element && n.getRootNode() === document) ?? null));
+  if (decorationWins(deco, hit)) return deco;
+  if (!hit) return null;
   const target = overlayOwner(hit) ?? hit;
-  if (target === sel?.el || target === document.body) return ui.hint(null);
-  ui.hint(target);
+  return target === document.body ? null : { el: target };
 }
 
 /** What an element sits in, as the current view lists it (null: only the page). */
@@ -1217,6 +1530,7 @@ async function lookup(name: string, input: Record<string, unknown>): Promise<{ t
   }
   if (name === 'design') return { text: designText(input) };
   if (name === 'interact' && input.action === 'leave') return { text: interactLeave() };
+  if (name === 'interactDone') return { text: interactLeave(true) };
   // nothing named and nothing selected (the chat): the view
   if (name === 'screenshot' && (input.view === true || (!sel && !selector && !input.ref && typeof input.id !== 'string'))) return shotPrep(document.documentElement, 'view');
   // what it is about: a part named by ref (the panel turned it into its id), a selector, or the selection
@@ -1232,7 +1546,7 @@ async function lookup(name: string, input: Record<string, unknown>): Promise<{ t
   if (name === 'outline') return { text: found.slice(0, 3).map((el) => outlineOf(el, what === '&' ? 14_000 : 9000)).join('\n\n') };
   if (name === 'inspect') return { text: inspectAll(found) };
   if (name === 'screenshot') return shotPrep(found[0], what);
-  if (name === 'interact') return { text: await interact(String(input.action), found[0], what) };
+  if (name === 'interact') return { text: await interact(String(input.action), found[0], what, typeof input.text === 'string' ? input.text : '') };
   return { text: `There is no lookup called ${name}.` };
 }
 
@@ -1261,7 +1575,9 @@ function showTrying(el: Element | null, label: string): void {
  * view. The page shows the look it has then (its own hover and focus styles, and Whimsy Web's), and the person sees
  * what Claude is trying. It all goes back when Claude leaves, or when the request ends.
  */
-async function interact(action: string, el: Element, what: string): Promise<string> {
+async function interact(action: string, el: Element, what: string, text = ''): Promise<string> {
+  if (action === 'click') return tryClick(el, what);
+  if (action === 'type') return tryType(el, what, text);
   if (action === 'scroll') {
     el.scrollIntoView({ block: 'center', inline: 'nearest' });
     await new Promise((res) => setTimeout(res, 300));
@@ -1287,8 +1603,159 @@ async function interact(action: string, el: Element, what: string): Promise<stri
   return `${action === 'hover' ? 'Pointing at' : 'Focused'} ${what} (${compoundOf(el, false)}). Take a screenshot to see its look now; "leave" ends it.`;
 }
 
-/** Claude stops trying: the page's own state comes back. */
-function interactLeave(): string {
+/** Fields Claude typed into, and what they held before (put back when it is done). */
+const typedInto = new Map<HTMLInputElement | HTMLTextAreaElement, string>();
+/**
+ * What Claude clicked, and how it was before: put back when it is done (an expandable part closed again, the tab that
+ * was selected selected again, a menu it opened closed).
+ */
+const clickedOn: { control: Element; expanded: string | null; details: HTMLDetailsElement | null; wasOpen: boolean; tab: Element | null }[] = [];
+/** A click as a person makes it (pointer and mouse, down and up, then the click). */
+function fakeClick(el: Element): void {
+  const r = el.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+  el.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerId: 1, isPrimary: true }));
+  el.dispatchEvent(new MouseEvent('mousedown', at));
+  if (el instanceof HTMLElement) el.focus({ preventScroll: true });
+  el.dispatchEvent(new PointerEvent('pointerup', { ...at, pointerId: 1, isPrimary: true }));
+  el.dispatchEvent(new MouseEvent('mouseup', at));
+  el.dispatchEvent(new MouseEvent('click', at));
+}
+/** Words on a control that does something that cannot be taken back (never clicked while testing a design). */
+const RISKY = /\b(buy|pay|purchase|order|checkout|check out|delete|remove|send|post|publish|submit|subscribe|unsubscribe|sign ?out|log ?out|sign ?in|log ?in|confirm|donate|transfer|upload|share|report|block)\b/i;
+/** A field holding something private: never typed into. */
+const privateField = (el: Element): boolean => {
+  const type = (el.getAttribute('type') ?? '').toLowerCase();
+  const auto = (el.getAttribute('autocomplete') ?? '').toLowerCase();
+  return ['password', 'email', 'tel', 'file', 'hidden'].includes(type) || /cc-|email|tel|address|postal|name|bday|one-time|password/.test(auto);
+};
+/** Sets a field's value as the browser would (frameworks like React watch the native setter), then tells the page. */
+function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
+  el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: value, inputType: 'insertText' }));
+}
+
+/**
+ * What may be clicked while testing: only things that open or show something (a menu, a dropdown, a tab, an expandable
+ * part), never anything else, whatever its label says (an icon-only delete button has no words to warn by).
+ */
+const REVEALS = 'summary,select,[aria-haspopup]:not([aria-haspopup="false"]),[aria-expanded],[role="tab"],[role="combobox"]';
+/** The fields that may be typed into: plain one-line text and text areas (a rich editor's markup could not be put back). */
+const TYPEABLE = 'input:not([type]),input[type="text"],input[type="search"],input[type="url"],textarea';
+/** Bumped by every cleanup: a typing still going on stops (Stop, or Claude left). */
+let tryGen = 0;
+
+/**
+ * Claude clicks something to see what it shows (a menu, a tab, a dropdown). Only such controls: never a link, a
+ * form's submit, or anything that does something else (buying, sending, deleting, signing in or out).
+ */
+async function tryClick(el: Element, what: string): Promise<string> {
+  const control = el.closest(REVEALS);
+  if (!control) return `Not clicked: ${what} does not open or show anything (only menus, dropdowns, tabs and expandable parts are clicked while testing).`;
+  const label = `${control.getAttribute('aria-label') ?? ''} ${control.getAttribute('title') ?? ''} ${(control.textContent ?? '').slice(0, 80)} ${(control as HTMLInputElement).value ?? ''}`;
+  const link = control.closest('a[href]') ?? control.querySelector('a[href]');
+  if (link && !(link.getAttribute('href') ?? '').startsWith('#')) return `Not clicked: ${what} is a link, and Whimsy Web does not follow links while testing.`;
+  const submits = control.matches('input[type="submit"],input[type="image"],button[type="submit"]') || (control.matches('button:not([type])') && !!control.closest('form'));
+  if (submits) return `Not clicked: ${what} submits a form, which Whimsy Web never does while testing.`;
+  const risky = RISKY.exec(label);
+  if (risky) return `Not clicked: ${what} looks like it does something that cannot be taken back (${risky[0]}).`;
+  const may = await mayAct();
+  if (may !== true) return may;
+  showActing(() => void interactLeave());
+  control.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  showTrying(control, '✦ Whimsy Web clicked this');
+  // how it is now, to put back after: open or closed, and which tab of its row is selected
+  const details = control.matches('summary') ? (control.parentElement instanceof HTMLDetailsElement ? control.parentElement : null) : null;
+  const tab = control.matches('[role="tab"]') ? (control.closest('[role="tablist"]')?.querySelector('[role="tab"][aria-selected="true"]') ?? null) : null;
+  clickedOn.push({ control, expanded: control.getAttribute('aria-expanded'), details, wasOpen: !!details?.open, tab: tab === control ? null : tab });
+  // a form it sits in is never sent, whatever the page does with the click
+  const stopSubmit = (e: Event) => e.preventDefault();
+  window.addEventListener('submit', stopSubmit, true);
+  try {
+    fakeClick(control);
+    await new Promise((res) => setTimeout(res, 350));
+  } finally {
+    window.removeEventListener('submit', stopSubmit, true);
+  }
+  return `Clicked ${what}. Take a screenshot to see what it shows; "leave" closes it and puts the page back.`;
+}
+
+/** Claude types into a plain text field (a search box, so its suggestions show). Never Enter, never a private field; put back after. */
+async function tryType(el: Element, what: string, text: string): Promise<string> {
+  const field = (el.matches(TYPEABLE) ? el : el.querySelector(TYPEABLE)) as HTMLInputElement | HTMLTextAreaElement | null;
+  if (!field) return `Not typed: ${what} is not a plain text field (only text and search boxes are typed into while testing).`;
+  if (privateField(field)) return `Not typed: ${what} is for private details, which Whimsy Web never fills in.`;
+  const words = text.replace(/[\r\n]+/g, ' ').slice(0, 80);
+  if (!words) return 'Not typed: give the text to type.';
+  const may = await mayAct();
+  if (may !== true) return may;
+  showActing(() => void interactLeave());
+  field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  showTrying(field, '✦ Whimsy Web is typing here');
+  field.focus({ preventScroll: true });
+  if (!typedInto.has(field)) typedInto.set(field, field.value);
+  const gen = tryGen;
+  let now = field.value;
+  // one key at a time, as a person types (suggestions follow each key); a cleanup meanwhile (Stop) ends it at once
+  for (const ch of words) {
+    if (gen !== tryGen || !field.isConnected) return 'Stopped: the typing was taken back.';
+    const key = { key: ch, bubbles: true, cancelable: true, composed: true };
+    field.dispatchEvent(new KeyboardEvent('keydown', key));
+    now += ch;
+    setFieldValue(field, now);
+    field.dispatchEvent(new KeyboardEvent('keyup', key));
+    await new Promise((res) => setTimeout(res, 25));
+  }
+  await new Promise((res) => setTimeout(res, 500)); // suggestions load
+  if (gen !== tryGen) return 'Stopped: the typing was taken back.';
+  return `Typed "${words}" into ${what} (not sent). Take a screenshot to see what shows; "leave" clears it and puts the page back.`;
+}
+
+/** What Claude typed is taken out again, and a menu it opened is closed (Escape, then away from it). */
+function undoTried(): void {
+  tryGen++; // a typing still going on stops before it writes again
+  for (const [field, was] of typedInto) {
+    if (!field.isConnected) continue;
+    setFieldValue(field, was);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    field.blur();
+  }
+  typedInto.clear();
+  // the clicks taken back, the last first
+  const stopSubmit = (e: Event) => e.preventDefault();
+  window.addEventListener('submit', stopSubmit, true);
+  try {
+    for (const c of clickedOn.splice(0).reverse()) {
+      if (!c.control.isConnected) continue;
+      if (c.details) {
+        if (c.details.open !== c.wasOpen) c.details.open = c.wasOpen;
+      } else if (c.tab) {
+        if (c.tab.isConnected && c.tab.getAttribute('aria-selected') !== 'true') fakeClick(c.tab);
+      } else if (c.expanded !== null) {
+        const now = c.control.getAttribute('aria-expanded');
+        if (now === c.expanded) {
+          // as it was: nothing to put back
+        } else if (now === 'true') {
+          // it opened something: Escape closes most menus; one still open is clicked shut
+          c.control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+          if (c.control.getAttribute('aria-expanded') === 'true') fakeClick(c.control);
+        } else if (c.expanded === 'true') fakeClick(c.control); // it closed something that was open: opened again
+      } else if (c.control.matches('[aria-haspopup]')) c.control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+      if (c.control instanceof HTMLElement) c.control.blur();
+    }
+  } finally {
+    window.removeEventListener('submit', stopSubmit, true);
+  }
+}
+
+/**
+ * Claude stops trying: the page's own state comes back. requestDone: the request itself ended (not just Claude
+ * leaving its test), so what was allowed or stopped for it is forgotten too.
+ */
+function interactLeave(requestDone = false): string {
+  undoTried();
+  endActing(requestDone);
   if (tryingFor) {
     clearFakeHover();
     clearFakeFocus();
@@ -1726,35 +2193,8 @@ function sitsIn(el: Element): Element | null {
   return n && n !== document.body && n !== document.documentElement ? n : null;
 }
 
-/** The Layers list as it is now: candidates the page has removed since the click are skipped. */
-function liveLayers(): Sel[] {
-  if (!layers) return [];
-  layers = layers.filter((x) => x.el.isConnected && canDecorate(x.el) && (x.pseudo ? decorationsOf(x.el).includes(x.pseudo) : isEditable(x.el)));
-  return layers;
-}
-
-/** A row of the Layers list was picked: select it, keeping the list (and the page's scroll position). */
-function pickLayer(s: Sel): void {
-  if (sel && same(sel, s) && !extra.length) return;
-  select(s, false, false, true);
-}
-
-/** A Layers row's name and detail: an element as everywhere, a decoration by what it draws and whose it is. */
-function layerLabel(s: Sel): { label: string; detail: string } {
-  if (!s.pseudo) {
-    const { label, detail } = labelOf(s.el);
-    return { label: s.el.getAttribute(ADD_ATTR) || originOf(s.el) === 'webloom' ? `✦ ${label}` : label, detail };
-  }
-  const cs = getComputedStyle(s.el, s.pseudo);
-  const picture = /url\(/.test(cs.backgroundImage) || /url\(/.test(cs.content);
-  const owner = s.el === document.documentElement ? 'the page' : labelOf(s.el).label;
-  return { label: `${decoOrigin(s.el, s.pseudo) === 'webloom' ? '✦ ' : ''}${picture ? 'Picture' : 'Decoration'} · ${s.pseudo === '::before' ? 'before' : 'after'}`, detail: owner };
-}
-
-function onKeyUp(e: KeyboardEvent): void {
-  if (!isOurs(e) || !ui) return;
-  if (ui.layersKeyUp(e)) e.preventDefault();
-  if (ui.inLayers(e)) e.stopImmediatePropagation(); // the page's own shortcuts never see keys typed in our list
+function onKeyUp(_e: KeyboardEvent): void {
+  /* nothing of ours listens for a key going up any more */
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -1763,11 +2203,7 @@ function onKey(e: KeyboardEvent): void {
     e.stopImmediatePropagation();
     return;
   }
-  if (isOurs(e)) {
-    if (ui?.layersKey(e)) e.preventDefault();
-    if (ui?.inLayers(e)) e.stopImmediatePropagation();
-    return;
-  }
+  if (isOurs(e)) return;
   if (!picking) return; // the page's own keys while it is used as usual
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === 'Escape') {
@@ -1833,10 +2269,35 @@ const same = (a: Sel, b: Sel) => a.el === b.el && a.pseudo === b.pseudo;
  */
 function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): void {
   if (heldBack()) return;
+  // a control's hover layer: the control (its Hover overlay is where the layer is edited)
+  if (!s.pseudo && !add) {
+    const owner = layerOwner(s.el);
+    if (owner && owner !== s.el) s = { el: owner };
+  }
   lostSel = null;
   ui?.hint(null); // the next pointer move shows what this one sits in
+  // something the hover in progress brought (a button's tooltip, chosen in the tree): the hover stays on what shows it
+  if (fakeFor && fakeHoverOn && !add && !s.pseudo && !inHold(s.el) && !fakeFor.contains(s.el) && !s.el.contains(fakeFor)) {
+    const root = shownByHoverOf(s.el, fakeFor);
+    if (root) {
+      holdRoot = root;
+      holdTrigger = fakeFor;
+    }
+  }
   // a hover faked for another element stops (one inside or around it keeps it, like a card's title)
-  if (fakeFor && !(fakeFor.contains(s.el) || s.el.contains(fakeFor))) clearFakeHover();
+  if (holdRoot && !inHold(s.el)) {
+    holdRoot = null;
+    holdTrigger = null;
+  }
+  // clicked on the page on something a hover just brought (a video preview): held at once, before the pointer leaves
+  if (!fromPanel && !add && !s.pseudo && !inHold(s.el)) {
+    const came = appearedOnHover(s.el);
+    if (came) {
+      holdRoot = came;
+      fakeHoverOn = true; // the pointer leaving for the panel is not told to the page (it would close it)
+    }
+  }
+  if (fakeFor && !(fakeFor.contains(s.el) || s.el.contains(fakeFor) || inHold(s.el) || (holdTrigger && fakeFor === holdTrigger))) clearFakeHover();
   // what the pointer passed over just before this was picked (what opened it, if it only shows on hover)
   if (!add) {
     const now = Date.now();
@@ -1844,7 +2305,7 @@ function select(s: Sel, fromPanel: boolean, add = false, keepLayers = false): vo
   }
   if (!keepLayers || add) {
     layers = null;
-    ui?.closeLayers();
+    
   }
   // Shift/Ctrl-click while "All like this" is on: that element is left out of the group, or taken back in. The group
   // stays, so elements that load later still join it.
@@ -1964,7 +2425,6 @@ function setPicking(on: boolean, fromPanel: boolean): void {
     lostSel = null;
   }
   ui?.hint(null);
-  ui?.setPicking(on);
   if (!fromPanel) post({ t: 'picking', on });
 }
 
@@ -2092,6 +2552,9 @@ function clearSelection(): void {
   selTarget = null;
   lastSeen = null;
   hoverOnly = false;
+  holdRoot = null; // nothing selected: no hover-only element is being worked in
+  holdTrigger = null;
+  dropPlace();
   layers = null;
   syncForced();
   ui?.hide();
@@ -2149,14 +2612,33 @@ function reattach(): void {
   if (!sel) return;
   const again = selTarget ? resolveTarget(selTarget) : [];
   if (again.length === 1) {
+    const g = holdPlace;
+    if (g && !g.root.isConnected && !sel.pseudo) {
+      // the hover-only element made again: it and the selection keep their ids, so the tree shows the same rows
+      giveId(again[0], idOf(sel.el));
+      let root: Element | null = again[0];
+      for (let i = 0; i < g.depth && root; i++) root = root.parentElement;
+      if (root) {
+        giveId(root, g.node.id);
+        holdRoot = root;
+      }
+      if (ghostShown) post({ t: 'treeChanged', ids: [idOf(g.parent)] });
+      ghostShown = false;
+    }
     sel = { el: again[0], pseudo: sel.pseudo };
     syncForced();
     hoverOnly = false; // the panel hears it from 'selected' below
     ui?.show(sel);
     post({ t: 'selected', info: infoFor(sel), path: pathOf(sel) });
   } else if (lastSeen) {
-    // shown only on hover (or in a menu that closed): keep it selected; it is found again when it comes back
+    // shown only on hover (or in a menu that closed): keep it selected; it is found again when it comes back. Its row
+    // stays in the tree in its place, greyed, meanwhile
     setHoverOnly(true);
+    const g = holdPlace;
+    if (g && !g.root.isConnected && g.parent.isConnected && !ghostShown) {
+      ghostShown = true;
+      post({ t: 'treeChanged', ids: [idOf(g.parent)] });
+    }
   } else {
     lostSel = lostNow(); // taken off the page by a change (an undone add): the undo or redo that brings it back selects it
     sel = null;
@@ -2414,11 +2896,23 @@ function infoFor(s: Sel): SelectionInfo {
   const states: SelectionInfo['states'] = [];
   // also anything the site's own rules change when pointed at, pressed or focused (a hover background, an overlay layer)
   const effects = !page && !pseudo ? stateEffectsOf(el) : { hover: false, focus: false };
-  if (!page && (pseudo || isPointable(el) || effects.hover || ['button', 'link', 'image', 'field'].includes(base.kind))) states.push('hover');
+  if (!page) states.push('hover');
   if (!page && !pseudo && (isControl(el) || effects.focus || (!!el.querySelector('input:not([type=hidden]),textarea,select') && r.height <= 160))) states.push('focus');
   // how it looks normally and while pointed at (what keeps or takes away a hover effect); not for one that only
   // shows while pointed at (normally it is not there to measure)
-  const looks = states.includes('hover') && !pseudo && !showsOnHover && !hoverOnly ? measureLooks(el) : undefined;
+  let appearsOnHover = !page && (showsOnHover || hoverOnly || inHold(el));
+  if (!page && !pseudo && !appearsOnHover && many.length <= 1) {
+    const root = hoverOnlyRoot(el);
+    if (root) {
+      holdRoot = root;
+      appearsOnHover = true;
+    }
+  }
+  if (appearsOnHover && !holdRoot && !pseudo) holdRoot = el;
+  // where it sits in the tree (a menu a site makes on hover looks like any element until it is taken away)
+  if (!pseudo && many.length <= 1 && el.isConnected) notePlace(el);
+  else dropPlace();
+  const looks = states.includes('hover') && !pseudo && !appearsOnHover ? measureLooks(el) : undefined;
   const parts: SelectionInfo['parts'] = {};
   let words: boolean | undefined;
   if (!pseudo && !page && (many.length <= 1 || group)) {
@@ -2428,6 +2922,11 @@ function infoFor(s: Sel): SelectionInfo {
     words = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || wordsBesides(el, icon?.el ?? null);
     const overlay = icon && icon.el === el ? null : findOverlay(el);
     if (overlay) parts.overlay = { ...partInfo('overlay', overlay), ...(overlay.around ? { around: true } : {}) };
+    // the layers beside it in the same holder (YouTube's outline layer and fill layer): each listed, in drawing order
+    if (overlay && !overlay.pseudo && !overlay.around) {
+      const layers = [...(overlay.el.parentElement?.children ?? [])].filter((c) => c === overlay.el || layerLike(c));
+      if (layers.length > 1) parts.overlays = layers.map((c) => (c === overlay.el ? parts.overlay! : partInfo('overlay', { el: c })));
+    }
   }
   // how its words look, when they sit in an element inside it (a chip's label): where its text controls start from
   if (!pseudo && !page && WORDS_KINDS.includes(base.kind) && !hasOwnText(el)) {
@@ -2463,6 +2962,7 @@ function infoFor(s: Sel): SelectionInfo {
     })() : {}),
     parts,
     ...(words !== undefined ? { words } : {}),
+    ...(words && !page && !pseudo && many.length <= 1 && !colourReaches(el) ? { colorReaches: false as const } : {}),
     move: moveInfo(s, edit, many.length),
     computed,
     box: { w: Math.round(r.width), h: Math.round(r.height) },
@@ -2488,6 +2988,9 @@ function infoFor(s: Sel): SelectionInfo {
     ...(repeated >= 2 ? { repeated } : {}),
     ...(textWidth > 0 && textWidth < r.width * 0.85 ? { textWidth } : {}),
     ...(showsOnHover ? { showsOnHover: true } : {}),
+    ...(appearsOnHover ? { appearsOnHover: true } : {}),
+    ...(!page && !pseudo && many.length <= 1 ? coverOf(el) : {}),
+    ...(!page && !pseudo && many.length <= 1 && !appearsOnHover && invisibleLayer(el) ? { invisible: true } : {}),
     ...(many.length > 1 || group
       ? { multi: { count: group ? groupNow().length - leftOut.length : many.length, ...(group ? { group, left: leftOut.length, scope: groupScope() } : {}), ids: many.map((x) => idOf(x.el) + (x.pseudo ?? '')), bases: bases() } }
       : {}),
@@ -2523,31 +3026,6 @@ function applyEach(fn: (s: Sel) => Record<string, string | null>, preview = fals
   return next;
 }
 
-/**
- * The toolbar's sliders and colour fields: a change shown on the page without a history entry, drawn at most once a
- * frame (the latest step wins, like the panel's sliders), so a slow page never falls behind the pointer. The outline
- * steps back while they change it (the toolbar itself stays).
- */
-let toolbarStep: Record<string, string | null> | null = null;
-let toolbarRaf = 0;
-function schedulePreview(patch: Record<string, string | null>): void {
-  ui?.hold(true);
-  toolbarStep = patch;
-  if (!toolbarRaf) {
-    toolbarRaf = requestAnimationFrame(() => {
-      toolbarRaf = 0;
-      const p = toolbarStep;
-      toolbarStep = null;
-      if (p) previewEach(() => p);
-    });
-  }
-}
-/** A step still waiting is dropped: the change being kept replaces it. */
-function dropScheduledPreview(): void {
-  cancelAnimationFrame(toolbarRaf);
-  toolbarRaf = 0;
-  toolbarStep = null;
-}
 /** The ids new edits keep during one drag on the page (see previewDelta). */
 const dragIds = new Map<string, string>();
 function previewEach(fn: (s: Sel) => Record<string, string | null>): void {
@@ -2576,7 +3054,6 @@ function commitPatch(patch: Record<string, string | null>, label: string): void 
   commitEach(() => patch, label);
 }
 function commitEach(fn: (s: Sel) => Record<string, string | null>, label: string): void {
-  dropScheduledPreview();
   if (!sel) return;
   if (!group && !allSelected().every((x) => canKeep(x, x !== sel))) {
     if (sel && canKeep(sel)) notify('Some of the selected elements cannot be found again reliably after a reload, so the change was not made. Try Select similar instead.');
@@ -2584,19 +3061,6 @@ function commitEach(fn: (s: Sel) => Record<string, string | null>, label: string
   }
   const next = applyEach(fn);
   if (next) commit(next, allSelected().length > 1 ? `${label} (${allSelected().length})` : label);
-}
-
-/**
- * The Behaviour pop-out: a setting of what the selected element does changed (raw: checked again here), or null to
- * take the behaviour off (the element stays). New behaviours come from Claude.
- */
-function setBehavior(raw: Record<string, unknown> | null, label: string): void {
-  if (!sel || sel.pseudo || group || allSelected().length > 1) return;
-  const e = editOf(sel);
-  if (!e?.behavior) return;
-  const b = raw ? cleanBehavior(raw, !!e.insert, (t) => (t && typeof t === 'object' ? (t as EditTarget) : null)) : null;
-  if (raw && !b) return notify('That setting could not be used, so it was left as it was.');
-  commit(upsertEdit(edits, baseFor(sel), {}, { behavior: b }).edits, label);
 }
 
 /** An element that cannot be found again after a reload cannot keep an edit: say so instead of losing it silently. */
@@ -3052,23 +3516,6 @@ function unmove(): void {
   commit(upsertEdit(edits, baseFor(sel), {}, { move: null }).edits, 'Put back');
 }
 
-/** The toolbar's eye: hides the selection, or shows it again when a change made here hid it. */
-function toggleHiddenSelection(): void {
-  if (!sel) return;
-  const own = infoFor(sel).editCss;
-  if (own.visibility === 'hidden' || own.display === 'none') commitPatch({ visibility: null, display: null }, 'Show');
-  // a design's element is taken out; the site's keeps its place (the layout around it does not jump)
-  else commitPatch(sel.pseudo || originOf(sel.el) === 'webloom' ? { display: 'none' } : { visibility: 'hidden' }, 'Hide');
-}
-
-/** The toolbar's reset: the selection's edits are taken away. */
-function resetSelection(): void {
-  if (!sel) return;
-  const info = infoFor(sel);
-  const ids = new Set((info.multi ? info.multi.bases : [{ editId: info.editId }]).map((b) => b.editId).filter(Boolean));
-  if (ids.size) commit(edits.filter((x) => !ids.has(x.id)), info.multi ? 'Reset selection' : 'Reset element');
-}
-
 /**
  * The element the selection overlaps most (not one it is in or one inside it), sampled at its middle and near its
  * corners: what "above it" and "behind it" refer to.
@@ -3127,6 +3574,9 @@ function ownStacking(el: Element): boolean {
     cs.position === 'sticky'
   );
 }
+
+/** Stacking: a step, in front of or behind what it overlaps (or one element), or to the front or back of all of it. */
+type StackDir = 'above' | 'behind' | 'forward' | 'backward' | 'front' | 'back';
 
 /**
  * What the selection overlaps on the page (up to four, most overlapped first), and whether it is drawn in front of
@@ -3314,7 +3764,8 @@ function childrenOf(id: string, want: { start?: number; end?: number; reveal?: s
   const s = fromId(id);
   if (!s || s.pseudo) return { nodes: [], start: 0, end: 0, total: 0 };
   // Visual elements: the nearest visual descendants (wrappers in between skipped); All elements: the real children
-  const kids = visualMode ? visualChildren(s.el, isEditable) : [...s.el.children].filter(isEditable);
+  // (a control's hover layers are not listed: they are edited through the control's Hover overlay)
+  const kids = (visualMode ? visualChildren(s.el, isEditable) : [...s.el.children].filter(isEditable)).filter((k) => !layerOwner(k));
   const shown = want.reveal ? fromId(want.reveal) : null;
   const { start, end } = childRange(kids.length, want, shown && !shown.pseudo ? kids.indexOf(shown.el) : -1);
   const nodes: TreeNode[] = [];
@@ -3329,6 +3780,12 @@ function childrenOf(id: string, want: { start?: number; end?: number; reveal?: s
     }
   }
   for (const k of kids.slice(start, end)) nodes.push(nodeFor(k));
+  // a hover-only element the site took away while it is being worked on: its row stays where it was, greyed
+  const g = holdPlace;
+  if (g && !g.root.isConnected && g.parent === s.el && !nodes.some((n) => n.id === g.node.id)) {
+    const at = Math.min(nodes.length, Math.max(nodes.length - (end - start), 0) + Math.max(0, g.index - start));
+    nodes.splice(at, 0, { ...g.node, hidden: true, gone: true });
+  }
   return { nodes, start, end, total: kids.length };
 }
 
@@ -3348,8 +3805,19 @@ function onMutations(records: MutationRecord[]): void {
     const ours = (n: Node) => n instanceof Element && (n.hasAttribute(PROBE_ATTR) || n.id === 'ww-probe-style');
     if (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].length && [...r.addedNodes, ...r.removedNodes].every(ours)) continue;
     if (isDesignStyle(t) || [...r.addedNodes, ...r.removedNodes].some(isDesignStyle)) designChanged = true;
-    if (r.type === 'childList') changed.add(t);
-    else if (visualMode) restyled.add(t);
+    if (r.type === 'childList') {
+      changed.add(t);
+      const now = Date.now();
+      for (const n of r.addedNodes) if (n instanceof Element && !n.hasAttribute(PROBE_ATTR)) addedAt.set(n, now);
+    }
+    else {
+      // shown just now by taking its hidden attribute away (a preview kept on the page, shown when wanted)
+      if (r.attributeName === 'hidden' && !t.hasAttribute('hidden')) addedAt.set(t, Date.now());
+      // just after a hover was faked: something its script changed by a class or style (a button's tooltip, which may
+      // still be fading in, so not yet visible): it may be what the hover brought (looked at again when it is selected)
+      else if (fakeFor && Date.now() - hoverBegan < 3000 && (r.attributeName === 'class' || r.attributeName === 'style') && !t.contains(fakeFor) && !fakeFor.contains(t)) addedAt.set(t, Date.now());
+      if (visualMode) restyled.add(t);
+    }
   }
   if (sel && !sel.el.isConnected) selGone = true;
   if ((!changed.size && !restyled.size && !selGone && !designChanged) || changeTimer !== undefined) return;
@@ -3393,16 +3861,13 @@ function onMutations(records: MutationRecord[]): void {
 // ------------------------------------------------------------------------------------------- the overlay
 
 const STYLE = `
-${TOOLBAR_STYLE}
 :host { all: initial; }
 .box, .chip, .h, .bar, .hint { transition: opacity .18s ease; }
 /* Move is open: the element is seen as it is while it is moved (no outline, label or handles on it) */
 :host(.moving) .box, :host(.moving) .chip, :host(.moving) .h, :host(.moving) .hint { visibility: hidden !important; }
 :host(.quiet) .box { opacity: .14; }
 :host(.quiet) .chip, :host(.quiet) .h, :host(.quiet) .hint { opacity: 0; }
-:host(.quiet:not(.keep-bar)) .bar, :host(.quiet:not(.keep-bar)) .fly { opacity: 0; pointer-events: none; }
 :host(.held) .box, :host(.held) .chip, :host(.held) .h, :host(.held) .hint { visibility: hidden; }
-:host(.held:not(.keep-bar)) .bar, :host(.held:not(.keep-bar)) .fly { visibility: hidden; }
 .box { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px solid var(--c); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.85), 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent); display: none; }
 .box.hidden-el { border-style: dashed; }
 /* a selection only shown on hover, now away: nothing is drawn where it was (it covered the page; off for now) */
@@ -3418,20 +3883,6 @@ ${TOOLBAR_STYLE}
 :host(.quiet) .rh, :host(.quiet) .edge { opacity: 0; pointer-events: none; }
 .h[data-h=n], .h[data-h=s] { cursor: ns-resize; } .h[data-h=e], .h[data-h=w] { cursor: ew-resize; }
 .h[data-h=nw], .h[data-h=se] { cursor: nwse-resize; } .h[data-h=ne], .h[data-h=sw] { cursor: nesw-resize; }
-.layers { position: fixed; display: none; flex-direction: column; width: 280px; max-width: calc(100vw - 12px); max-height: min(340px, calc(100vh - 12px)); box-sizing: border-box; padding: 6px; border-radius: 12px; background: #fffaf6; border: 1px solid #e7ddd3; box-shadow: 0 10px 30px rgba(60,40,80,.22); pointer-events: auto; font: 500 13px/1.3 'Figtree', system-ui, sans-serif; color: #2b2631; }
-.layers.open { display: flex; }
-.layers .head { padding: 4px 6px 6px; font-size: 11px; font-weight: 700; color: #6c6475; letter-spacing: .02em; }
-.layers .rows { overflow-y: auto; display: flex; flex-direction: column; gap: 1px; min-height: 0; }
-.layers button.row { all: unset; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; box-sizing: border-box; }
-.layers button.row:hover { background: #f4eefa; }
-.layers button.row:focus-visible { outline: 2px solid #b9a6dd; outline-offset: -2px; background: #f4eefa; }
-.layers button.row[aria-selected=true] { background: #ece4f7; color: #5b4386; font-weight: 700; }
-.layers .n { flex: none; width: 16px; font-size: 11px; color: #9a90a3; text-align: right; }
-.layers button.row[aria-selected=true] .n { color: #7a5ea8; }
-.layers .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.layers .detail { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 500; color: #9a90a3; }
-.layers .foot { padding: 7px 6px 2px; margin-top: 4px; border-top: 1px solid #efe6dc; font-size: 11px; color: #6c6475; }
-.layers kbd { font: 600 10.5px/1 'Figtree', system-ui, sans-serif; padding: 2px 5px; border: 1px solid #e0d6cc; border-bottom-width: 2px; border-radius: 4px; background: #fff; color: #2b2631; }
 .ghost { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: 0 8px 24px rgba(40,30,60,.25); display: none; opacity: .85; }
 .drop { position: fixed; pointer-events: none; display: none; background: #2f9e6e; border-radius: 3px; box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
 .drop.bad { background: #c2410c; }
@@ -3448,8 +3899,9 @@ ${TOOLBAR_STYLE}
 .corners { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #8d6fc4; box-shadow: 0 0 0 1px rgba(255,255,255,.85), inset 0 0 0 1px rgba(255,255,255,.85); opacity: 0; transition: opacity .35s ease; display: none; z-index: 1; }
 /* the Corners option in use: only the shape's dashed outline shows (the selection's square outline and handles sat on it) */
 :host(.cornering) .box, :host(.cornering) .chip, :host(.cornering) .h { visibility: hidden; }
+/* Hover or Focus being edited: no resizing or moving on the page (rounding its corners stays) */
+:host(.looking) .h, :host(.looking) .edge { display: none !important; }
 .corners.on { opacity: 1; transition: opacity .12s ease; }
-.peek { position: fixed; pointer-events: none; box-sizing: border-box; border: 2px dashed #2b2631; border-radius: 3px; background: rgba(122,94,168,.10); box-shadow: 0 0 0 1px rgba(255,255,255,.85); display: none; }
 /* a drag on the page: over everything, it has the pointer until the drag ends (the page sees none of it) */
 .cover { position: fixed; inset: 0; display: none; pointer-events: auto; cursor: move; background: transparent; touch-action: none; }
 /* a note about what was just done on the page (under the Edit Bar, or at the top when it is hidden); it goes by itself */
@@ -3474,12 +3926,6 @@ class Overlay {
   /** May the selection be moved, and rounded? (from its info) */
   private canEdge = false;
   private canRound = false;
-  private toolbar: Toolbar;
-  private bar: HTMLElement;
-  /** Where the toolbar was dragged to (window coordinates); null: it follows the selection. */
-  private barAt: { x: number; y: number } | null = null;
-  /** The Edit Bar is shown (the panel can hide it; the outline, handles and keys stay). */
-  private barShown = true;
   private raf = 0;
   /** Bumped by every show() and hide(); a loop from an older one stops. */
   private loopGen = 0;
@@ -3490,13 +3936,6 @@ class Overlay {
   private shown: Sel | null = null;
   /** Dashed outlines for the other selected elements (reused, only drawn when on screen). */
   private others: HTMLElement[] = [];
-  /** The Layers list (opened from the toolbar's "Layers · 1 of 4"), and the outline previewing a hovered or focused row. */
-  private layersEl: HTMLElement;
-  private layersOpen = false;
-  private peek: HTMLElement;
-  private peekEl: Sel | null = null;
-  /** Shift went down in the list and nothing else happened since: its release selects the next layer. */
-  private shiftAlone = false;
   /** Moving in the layout: a see-through copy of the outline follows the pointer, a line shows where it would land. */
   private ghost!: HTMLElement;
   private dropLine!: HTMLElement;
@@ -3526,15 +3965,6 @@ class Overlay {
     this.box.className = 'box';
     this.chip = document.createElement('div');
     this.chip.className = 'chip';
-    this.toolbar = new Toolbar(this.toolbarActions());
-    this.bar = this.toolbar.el;
-    this.peek = document.createElement('div');
-    this.peek.className = 'peek';
-    this.layersEl = document.createElement('div');
-    this.layersEl.className = 'layers';
-    this.layersEl.setAttribute('role', 'dialog');
-    this.layersEl.setAttribute('aria-label', 'Layers under the spot you clicked');
-    this.layersEl.addEventListener('pointerdown', () => (this.shiftAlone = false));
     for (const [k, cls] of [['ghost', 'ghost'], ['dropLine', 'drop'], ['dropBox', 'dropbox'], ['dropChip', 'dropchip']] as const) {
       const d = document.createElement('div');
       d.className = cls;
@@ -3551,7 +3981,7 @@ class Overlay {
     this.hintEl = document.createElement('div');
     this.hintEl.className = 'hint';
     this.hintEl.append(document.createElement('span'));
-    this.root.append(style, this.hintEl, this.cornersEl, this.peek, this.box, this.chip, this.bar, this.toolbar.fly, this.sayEl, this.layersEl, this.dropBox, this.ghost, this.dropLine, this.dropChip, this.cover);
+    this.root.append(style, this.hintEl, this.cornersEl, this.box, this.chip, this.sayEl, this.dropBox, this.ghost, this.dropLine, this.dropChip, this.cover);
     for (const side of ['n', 'e', 's', 'w']) {
       const d = document.createElement('div');
       d.className = 'edge';
@@ -3738,16 +4168,13 @@ class Overlay {
     this.sayEl.classList.remove('open');
     this.sayEl.textContent = '';
   }
-  /** Above the Edit Bar (its pop-out opens below it), below it when there is no room; at the top when it is hidden. */
+  /** At the top of the window, in the middle. */
   private placeSay(): void {
     if (!this.sayEl.classList.contains('open')) return;
     const vw = document.documentElement.clientWidth;
     const w = this.sayEl.offsetWidth;
-    const h = this.sayEl.offsetHeight;
-    const shown = this.bar.style.display !== 'none' && this.bar.offsetWidth > 0;
-    const b = shown ? this.bar.getBoundingClientRect() : null;
-    const top = !b ? 8 : b.top - h - 6 >= 6 ? b.top - h - 6 : b.bottom + 6;
-    const left = b ? b.left : (vw - w) / 2;
+    const top = 8;
+    const left = (vw - w) / 2;
     this.sayEl.style.left = `${Math.min(Math.max(6, left), Math.max(6, vw - w - 6))}px`;
     this.sayEl.style.top = `${top}px`;
   }
@@ -3765,27 +4192,22 @@ class Overlay {
     this.host.style.setProperty('--c', color);
     this.box.style.setProperty('--c', color);
     for (const el of [this.chip, ...this.handles]) el.style.setProperty('--c', color);
-    this.chip.textContent = `${info.origin === 'webloom' ? '✦ ' : ''}${info.multi ? `${info.multi.count} selected · ` : ''}${info.label}`;
+    this.chip.textContent = `${info.origin === 'webloom' ? '✦ ' : ''}${info.multi ? `${info.multi.count} selected · ` : ''}${info.label}${info.appearsOnHover ? ' · appears on hover' : info.invisible ? ' · invisible layer' : ''}`;
     this.chip.title = info.origin === 'webloom' ? 'Created by Whimsy Web' : 'Part of the website';
     this.box.classList.toggle('hidden-el', info.computed.visibility === 'hidden' || info.computed.display === 'none' || info.box.w === 0);
     for (const h of this.handles) h.style.display = info.caps.resize ? 'block' : 'none';
-    this.canEdge = info.caps.move;
+    // something that only appears on hover is not moved (the site places it each time it shows)
+    this.canEdge = info.caps.move && !info.appearsOnHover;
+    if (info.appearsOnHover) this.armMove(false);
     this.canRound = info.caps.move && info.kind !== 'page';
     for (const d of this.edges) d.style.display = this.canEdge ? 'block' : 'none';
     for (const d of this.rounders) {
       d.style.setProperty('--c', color);
       d.style.display = this.canRound ? 'block' : 'none';
     }
-    this.buildBar(info);
     this.shown = s;
     this.box.style.display = 'block';
     this.chip.style.display = 'inline-flex';
-    this.bar.style.display = this.barShown ? 'grid' : 'none';
-    // the Layers list stays open while its rows are picked (each pick rebuilds the toolbar): mark the new selection
-    if (this.layersOpen) {
-      if (liveLayers().length > 1 && this.currentLayer() >= 0) this.renderLayers();
-      else this.closeLayers();
-    }
     cancelAnimationFrame(this.raf);
     // One loop at a time: place() can call show() again (a hover-only element came back), which starts a new loop;
     // the old one sees the newer generation and stops instead of scheduling another frame.
@@ -3825,11 +4247,8 @@ class Overlay {
       this.box.classList.add('away');
       this.chip.classList.add('away');
       this.chip.textContent = 'Only shown on hover. Hover it again to see it.';
-      this.bar.style.display = 'none';
-      this.toolbar.closeFly();
       for (const h of [...this.handles, ...this.edges, ...this.rounders]) h.style.display = 'none';
       this.cancelDrag();
-      this.placeSay(); // a note by the bar goes to the top
     }
     const left = lastSeen.x - scrollX;
     const top = lastSeen.y - scrollY;
@@ -3862,17 +4281,14 @@ class Overlay {
   hide(): void {
     this.cancelDrag();
     this.armMove(false); // nothing selected: nothing to move
-    this.closeLayers();
-    this.toolbar.closeFly();
     cancelAnimationFrame(this.raf);
     this.loopGen++;
     this.shown = null;
     this.away = false;
     this.box.classList.remove('away');
     this.chip.classList.remove('away');
-    for (const el of [this.box, this.chip, this.bar, ...this.handles, ...this.edges, ...this.rounders, ...this.others]) el.style.display = 'none';
+    for (const el of [this.box, this.chip, ...this.handles, ...this.edges, ...this.rounders, ...this.others]) el.style.display = 'none';
     this.host.classList.remove('near');
-    this.placeSay(); // a note by the bar goes to the top
   }
 
   /** Keeps everything on the element as it scrolls, resizes or moves, and the toolbar inside the window. */
@@ -3883,7 +4299,6 @@ class Overlay {
       this.drawOthers([]);
       return;
     }
-    this.placePeek();
     if (this.placeAway(s) || !s.el.isConnected) return;
     // a decoration: its own box (its element's would outline the whole thing it sits on)
     const r = (s.pseudo ? selectedDecorationRect(s.el, s.pseudo) : null) ?? boxOf(s.el);
@@ -3903,13 +4318,6 @@ class Overlay {
     const chipTop = r.top - 24 >= 4 ? r.top - 24 : Math.min(vh - 22, r.bottom + 4);
     this.chip.style.left = `${Math.min(Math.max(4, r.left), vw - cw - 4)}px`;
     this.chip.style.top = `${Math.max(4, chipTop)}px`;
-    const bw = this.bar.offsetWidth;
-    const bh = this.bar.offsetHeight;
-    // its own spot under the selection, unless dragged somewhere (it stays there, inside the window)
-    const { x: left, y: top } = this.barAt ?? this.barHome(r);
-    this.bar.style.left = `${Math.min(Math.max(6, left), Math.max(6, vw - bw - 6))}px`;
-    this.bar.style.top = `${Math.min(Math.max(6, top), Math.max(6, vh - bh - 6))}px`;
-    this.toolbar.placeFly();
     this.placeSay();
   }
 
@@ -3987,11 +4395,16 @@ class Overlay {
     this.rounding = true;
     (e.target as HTMLElement).classList.add('on');
     const handle = e.target as HTMLElement;
+    // how far in along the diagonal (the mean of across and down, inward)
+    const along = (ev: PointerEvent) => ((ev.clientX - cx) * sx + (ev.clientY - cy) * sy) / 2;
+    // from the rounding it has now, by how far the handle moves (not where it was grabbed), at half speed: it rounds
+    // gradually, and dragging back toward the corner takes it back to square
+    const v0 = getComputedStyle(s.el, s.pseudo).borderTopLeftRadius.split(' ')[0];
+    const r0 = Math.min(max, /%$/.test(v0) ? (parseFloat(v0) / 100) * Math.min(r.width, r.height) : parseFloat(v0) || 0);
+    const d0 = along(e);
     const move = (ev: PointerEvent) => {
-      // how far in along the diagonal (the mean of across and down, inward)
-      const d = ((ev.clientX - cx) * sx + (ev.clientY - cy) * sy) / 2;
-      const px = Math.round(Math.min(max, Math.max(0, d)));
-      const value = px >= max - 0.5 ? `${Math.round(max)}px` : `${px}px`;
+      const px = Math.round(Math.min(max, Math.max(0, r0 + (along(ev) - d0) * 0.5)));
+      const value = `${px}px`;
       fn = () => ({ 'border-radius': value });
       previewEach(fn);
       this.placeEdges(s, boxOf(s.el));
@@ -4004,302 +4417,6 @@ class Overlay {
       } else if (fn) commitEach(fn, 'Corners');
     };
     this.follow(e, move, up);
-  }
-
-  private buildBar(info: SelectionInfo): void {
-    // what else is under the spot that was clicked (a badge over a picture over a card)
-    const stack = liveLayers();
-    const at = sel ? stack.findIndex((x) => same(x, sel!)) : -1;
-    this.toolbar.build({ info, moveMode, picking, layers: !info.multi && stack.length > 1 && at >= 0 ? { at, count: stack.length, open: this.layersOpen } : null });
-  }
-
-  /**
-   * Shows or hides the Edit Bar; hiding it also closes its pop-out and the Layers list. A bar dragged somewhere stays
-   * there for the next selections; hidden and shown again, it is back under the selection.
-   */
-  setBarShown(show: boolean): void {
-    this.barShown = show;
-    if (!show) {
-      this.toolbar.closeFly();
-      this.closeLayers();
-      this.barAt = null;
-    }
-    if (this.shown && !this.away) this.bar.style.display = show ? 'grid' : 'none';
-    if (show) this.place();
-    else this.placeSay(); // a note by the bar goes to the top
-  }
-
-  setHistory(h: History): void {
-    this.toolbar.setHistory(h);
-  }
-
-  setPicking(on: boolean): void {
-    this.toolbar.setPicking(on);
-  }
-
-  /** What the toolbar's controls do. */
-  private toolbarActions(): ConstructorParameters<typeof Toolbar>[0] {
-    return {
-      preview: (patch) => schedulePreview(patch),
-      commit: (patch, label) => commitPatch(patch, label),
-      setBehavior: (raw, label) => setBehavior(raw, label),
-      selectSimilar: () => selectSimilar(),
-      selectOnly: () => selectOnly(),
-      toggleLayers: () => {
-        this.toolbar.closeFly();
-        this.toggleLayers();
-      },
-      closeLayers: () => this.closeLayers(),
-      startMove: (e, onTap) => this.startDrag(e, 'move', undefined, onTap),
-      setMoveMode: (mode) => {
-        moveMode = mode;
-        sendInfo();
-      },
-      moveStep: (dir) => moveStep(dir),
-      unmove: () => unmove(),
-      overlapping: () => {
-        const o = sel ? overlapping(sel) : null;
-        return o ? kindName(o) : null;
-      },
-      stack: (dir: StackDir) => stackSelection(dir),
-      toggleHidden: () => toggleHiddenSelection(),
-      remove: () => deleteSelection(),
-      reset: () => resetSelection(),
-      undo: () => post({ t: 'undo' }),
-      redo: () => post({ t: 'redo' }),
-      openOptions: () => post({ t: 'openOptions' }),
-      togglePicking: () => setPicking(!picking, false),
-      moveArmed: (on) => this.armMove(on),
-      cornersShown: (on) => this.liveCorners(on ? () => cornersNow() : null),
-      startBarDrag: (e) => this.startBarDrag(e),
-      resetBarPlace: () => {
-        this.barAt = null;
-        this.place();
-      },
-    };
-  }
-
-  /** The toolbar's grip: the toolbar goes where it is dragged, and stays there for the next selections. */
-  /** Where the Edit Bar sits by itself: under the selection, or above it (or over it) when there is no room. */
-  private barHome(r: DOMRect): { x: number; y: number } {
-    const vh = document.documentElement.clientHeight;
-    const bh = this.bar.offsetHeight;
-    let y = r.bottom + 10;
-    if (y + bh > vh - 6) y = r.top - bh - 30 >= 6 ? r.top - bh - 30 : Math.min(vh - bh - 6, Math.max(6, r.top + 6));
-    return { x: r.left, y };
-  }
-
-  private startBarDrag(e: PointerEvent): void {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const target = e.target as HTMLElement;
-    target.setPointerCapture(e.pointerId);
-    const b = this.bar.getBoundingClientRect();
-    const dx = e.clientX - b.left;
-    const dy = e.clientY - b.top;
-    let home = false;
-    const move = (ev: PointerEvent) => {
-      const at = { x: ev.clientX - dx, y: ev.clientY - dy };
-      const own = this.shown?.el.isConnected ? this.barHome(boxOf(this.shown.el)) : null;
-      home = !!own && Math.hypot(at.x - own.x, at.y - own.y) <= BAR_SNAP;
-      this.barAt = home ? own : at;
-      this.bar.classList.toggle('home', home);
-      this.place();
-    };
-    const up = () => {
-      target.removeEventListener('pointermove', move);
-      target.removeEventListener('pointerup', up);
-      target.removeEventListener('pointercancel', up);
-      this.bar.classList.remove('home');
-      if (home) {
-        this.barAt = null; // back under the selection: it follows it again
-        this.place();
-      }
-    };
-    target.addEventListener('pointermove', move);
-    target.addEventListener('pointerup', up);
-    target.addEventListener('pointercancel', up);
-  }
-
-  // ---- Layers: the elements under the clicked spot, front to back
-
-  private layersButton(): HTMLButtonElement | null {
-    return this.bar.querySelector<HTMLButtonElement>('button.layers-btn');
-  }
-  private rows(): HTMLButtonElement[] {
-    return [...this.layersEl.querySelectorAll<HTMLButtonElement>('button.row')];
-  }
-  private focusedRow(): number {
-    return this.rows().indexOf(this.root.activeElement as HTMLButtonElement);
-  }
-  private focusRow(i: number): void {
-    const r = this.rows();
-    if (r.length) r[((i % r.length) + r.length) % r.length].focus();
-  }
-  /** Where the selection is in the list (-1: not in it). */
-  currentLayer(): number {
-    return sel ? liveLayers().findIndex((x) => same(x, sel!)) : -1;
-  }
-  /** The event happened in the Layers list (keys typed there are ours alone). */
-  inLayers(e: Event): boolean {
-    return this.layersOpen && e.composedPath().includes(this.layersEl);
-  }
-
-  toggleLayers(): void {
-    if (this.layersOpen) this.closeLayers(true);
-    else this.openLayers();
-  }
-
-  private openLayers(): void {
-    if (liveLayers().length < 2) return;
-    this.layersOpen = true;
-    this.renderLayers();
-    this.layersEl.classList.add('open');
-    // under the toolbar, or above it when there is no room; it then stays where it opened (picking a row moves the
-    // toolbar to that element, the list must not run away from the pointer)
-    const b = this.bar.getBoundingClientRect();
-    const w = this.layersEl.offsetWidth;
-    const h = this.layersEl.offsetHeight;
-    const vw = document.documentElement.clientWidth;
-    const vh = document.documentElement.clientHeight;
-    let top = b.bottom + 6;
-    if (top + h > vh - 6) top = b.top - h - 6 >= 6 ? b.top - h - 6 : Math.max(6, vh - h - 6);
-    this.layersEl.style.left = `${Math.min(Math.max(6, b.left), Math.max(6, vw - w - 6))}px`;
-    this.layersEl.style.top = `${top}px`;
-    this.layersButton()?.setAttribute('aria-expanded', 'true');
-    this.focusRow(Math.max(0, this.currentLayer()));
-  }
-
-  closeLayers(focusButton = false): void {
-    if (!this.layersOpen) return;
-    this.layersOpen = false;
-    this.shiftAlone = false;
-    this.layersEl.classList.remove('open');
-    this.layersEl.textContent = '';
-    this.setPeek(null);
-    const btn = this.layersButton();
-    btn?.setAttribute('aria-expanded', 'false');
-    if (focusButton) btn?.focus();
-  }
-
-  private renderLayers(): void {
-    const list = liveLayers();
-    const cur = this.currentLayer();
-    const focused = this.focusedRow();
-    const scroll = this.layersEl.querySelector('.rows')?.scrollTop ?? 0;
-    this.layersEl.textContent = '';
-    const head = document.createElement('div');
-    head.className = 'head';
-    head.textContent = `Layers here · front to back`;
-    const rows = document.createElement('div');
-    rows.className = 'rows';
-    rows.setAttribute('role', 'listbox');
-    rows.setAttribute('aria-label', 'Layers, front to back');
-    list.forEach((el, i) => {
-      const { label, detail } = layerLabel(el);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'row';
-      b.setAttribute('role', 'option');
-      b.setAttribute('aria-selected', String(i === cur));
-      b.tabIndex = i === Math.max(0, cur) ? 0 : -1;
-      const n = document.createElement('span');
-      n.className = 'n';
-      n.textContent = i === cur ? '✓' : String(i + 1);
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = label;
-      const d = document.createElement('span');
-      d.className = 'detail';
-      d.textContent = detail;
-      b.append(n, name, d);
-      b.title = i === cur ? `${label} (selected)` : `Select ${label}`;
-      b.addEventListener('mouseenter', () => this.setPeek(el));
-      b.addEventListener('mouseleave', () => {
-        const f = this.focusedRow();
-        this.setPeek(f >= 0 ? liveLayers()[f] ?? null : null);
-      });
-      b.addEventListener('focus', () => this.setPeek(el));
-      b.addEventListener('click', () => this.pickRow(i));
-      rows.append(b);
-    });
-    const foot = document.createElement('div');
-    foot.className = 'foot';
-    foot.innerHTML = 'Tap <kbd>Shift</kbd> to cycle · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Esc</kbd> close';
-    this.layersEl.append(head, rows, foot);
-    rows.scrollTop = scroll;
-    if (focused >= 0) this.focusRow(Math.min(focused, list.length - 1));
-  }
-
-  /** Selects the layer in row i; the list stays open, the focus stays on that row. */
-  private pickRow(i: number): void {
-    const layer = liveLayers()[i];
-    if (!layer) return this.renderLayers();
-    pickLayer(layer); // show() marks it in the list
-    if (this.layersOpen) this.focusRow(i);
-    this.setPeek(null);
-  }
-
-  /** Outlines a row's element while it is hovered or focused (not the selected one: that is outlined already). */
-  private setPeek(layer: Sel | null): void {
-    this.peekEl = layer && !(sel && same(sel, layer)) ? layer : null;
-    this.placePeek();
-  }
-  private placePeek(): void {
-    const layer = this.peekEl;
-    // a decoration is outlined where it is drawn
-    const r = layer?.el.isConnected && this.layersOpen ? (layer.pseudo ? decorationRect(layer.el, layer.pseudo) : layer.el.getBoundingClientRect()) : null;
-    if (!r) {
-      this.peek.style.display = 'none';
-      return;
-    }
-    Object.assign(this.peek.style, { display: 'block', left: `${r.left - 2}px`, top: `${r.top - 2}px`, width: `${Math.max(4, r.width + 4)}px`, height: `${Math.max(4, r.height + 4)}px` });
-  }
-
-  /** Keys pressed in our UI while the list is open. Returns true when handled (the browser's default is then skipped). */
-  layersKey(e: KeyboardEvent): boolean {
-    if (!this.layersOpen) return false;
-    if (e.key === 'Escape') {
-      this.closeLayers(true);
-      return true;
-    }
-    if (!this.inLayers(e)) return false;
-    if (e.key === 'Shift') {
-      if (!e.repeat) this.shiftAlone = true;
-      return false;
-    }
-    this.shiftAlone = false; // Shift with another key (Shift+Tab, Shift+arrow) is not a tap
-    const i = this.focusedRow();
-    switch (e.key) {
-      case 'ArrowDown':
-        this.focusRow(i + 1);
-        return true;
-      case 'ArrowUp':
-        this.focusRow(i < 0 ? -1 : i - 1);
-        return true;
-      case 'Home':
-        this.focusRow(0);
-        return true;
-      case 'End':
-        this.focusRow(-1);
-        return true;
-      case 'Enter':
-      case ' ':
-        if (i >= 0) this.pickRow(i);
-        return true;
-    }
-    return false;
-  }
-
-  /** Shift released in the list without anything else in between: select the next layer (after the last: the first). */
-  layersKeyUp(e: KeyboardEvent): boolean {
-    if (e.key !== 'Shift' || !this.inLayers(e)) return false;
-    const tap = this.shiftAlone;
-    this.shiftAlone = false;
-    if (!tap) return false;
-    const n = liveLayers().length;
-    if (n > 1) this.pickRow((this.currentLayer() + 1) % n);
-    return true;
   }
 
   /** Esc while dragging in the layout: nothing moves. Returns whether a drag was cancelled. */
@@ -4488,14 +4605,15 @@ class Overlay {
     this.host.classList.toggle('moving', on);
     document.documentElement.classList.toggle('ww-move-here', this.canMove());
   }
-  /**
-   * Move mode from the side panel: with the Edit Bar shown, its Move ribbon opens (and closing it ends move mode);
-   * with the bar hidden, the element can be dragged all the same.
-   */
+  /** Hover or Focus is being edited: the resize and move handles are hidden (the corner handles stay). */
+  setLooking(on: boolean): void {
+    this.host.classList.toggle('looking', on);
+    if (on) this.cancelDrag();
+  }
+
+  /** Move mode from the side panel: while it is on, the selected element is dragged on the page. */
   setMoveMode(on: boolean): void {
     if (on && (!this.shown || this.away)) return;
-    if (on && this.barShown) return this.toolbar.openMove();
-    this.toolbar.closeFly();
     this.armMove(on);
   }
 
@@ -4587,7 +4705,6 @@ class Overlay {
 const infoKindIsImage = (s: Sel) => !s.pseudo && /^(IMG|VIDEO|PICTURE|SVG|CANVAS)$/i.test(s.el.tagName);
 
 /** How near its own spot (px) the dragged Edit Bar snaps back to it (and follows the selection again). */
-const BAR_SNAP = 28;
 
 /** For the edit layer to know which marks belong to Edit Mode's design (tests). */
 export const editorState = () => ({ designId, edits, selected: sel ? idOf(sel.el) + (sel.pseudo ?? '') : null, current: currentEdits().length });

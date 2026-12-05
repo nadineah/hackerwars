@@ -31,6 +31,7 @@ import {
   saveTheme,
   siteKey,
 } from '../shared/storage';
+import { ACT_KEY, type ActPrefs } from '../content/acting';
 import {
   DEFAULT_MODEL,
   MAX_ATTACHMENTS,
@@ -92,8 +93,6 @@ const GLOBAL_WARNING =
   '• It could change sites you did not expect (banking, email, work tools).\n' +
   '• You can switch it off for any single site from the “This site” tab.\n\n' +
   'Apply to all sites?';
-
-const CUSTOM_MODEL = '__custom__';
 
 /** Which chat was last open for each site, so coming back to a site (or reopening the panel) brings its chat back. */
 const CHAT_MEMORY_KEY = 'ww.chatByHost';
@@ -398,12 +397,28 @@ export function App() {
   const [newScope, setNewScope] = useState<DesignScope>('site');
   const [contrastFix, setContrastFix] = useState(true);
   const [themeFix, setThemeFix] = useState(true);
+  /** Clicking and typing on the page to test a design: on or off, and the sites always allowed. */
+  const [act, setAct] = useState<ActPrefs>({});
   useEffect(() => {
     void getPrefs().then((p) => {
       setContrastFix(p.contrastFix);
       setThemeFix(p.themeFix);
     });
+    const readAct = () => void chrome.storage.local.get(ACT_KEY).then((r) => setAct((r[ACT_KEY] as ActPrefs | undefined) ?? {}));
+    readAct();
+    // the page asks, and may add a site: the switch and the count follow
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && ACT_KEY in changes) readAct();
+    };
+    chrome.storage.onChanged.addListener(onChange);
+    return () => chrome.storage.onChanged.removeListener(onChange);
   }, []);
+  const saveAct = async (patch: Partial<ActPrefs>) => {
+    const cur = ((await chrome.storage.local.get(ACT_KEY))[ACT_KEY] as ActPrefs | undefined) ?? {};
+    const next = { ...cur, ...patch };
+    setAct(next);
+    await chrome.storage.local.set({ [ACT_KEY]: next });
+  };
   const chatByHost = useRef<Record<string, string>>(loadChatMemory());
   const [usage, setUsage] = useState<UsageStats | null>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
@@ -700,10 +715,23 @@ export function App() {
     refreshConvos();
     refreshAllDesigns();
     getSettings().then((s) => {
+      // only Claude models write designs now: a GPT (or other) model chosen before becomes the default Claude model
+      if (!MODEL_OPTIONS.some((m) => m.id === s.model)) {
+        s = { ...s, model: DEFAULT_MODEL };
+        void saveModelSettings({
+          apiKey: s.apiKey,
+          openaiKey: s.openaiKey,
+          model: s.model,
+        });
+      }
       setSettings(s);
-      setSavedModels({ apiKey: s.apiKey, openaiKey: s.openaiKey, model: s.model });
+      setSavedModels({
+        apiKey: s.apiKey,
+        openaiKey: s.openaiKey,
+        model: s.model,
+      });
       cacheTheme(s.theme);
-      if (!s.apiKey && !s.openaiKey) setSettingsOpen(true); // first run: no key for either provider yet
+      if (!s.apiKey) setSettingsOpen(true); // first run: no Claude key yet
     });
   }, [refreshConvos, refreshAllDesigns]);
 
@@ -1089,7 +1117,13 @@ export function App() {
         requestId,
         // the session settings go with the first design only; later messages are refinements
         ...(newSession ? { level } : {}),
-        images: sentImages.map(({ mediaType, data, label }) => ({ mediaType, data, label })),
+        // Allow images (and an OpenAI key): the model may have pictures painted
+        illustrations,
+        images: sentImages.map(({ mediaType, data, label }) => ({
+          mediaType,
+          data,
+          label,
+        })),
       };
       const res: GenerateResponse = await chrome.runtime.sendMessage(msg);
       if (!res.ok) {
@@ -1514,17 +1548,35 @@ export function App() {
           {/* Where this chat's theme lives, said plainly and big enough to notice. */}
           <p className="scope-place" title={scopeValue === 'page' ? `${noteHost}${scopePath}` : undefined}>
             {scopeValue === 'page' ? (
-              <>Only <strong>{noteHost}{scopePath === '/' ? '/ (home page)' : scopePath}</strong></>
+              <>
+                Only{' '}
+                <strong>
+                  {noteHost}
+                  {scopePath === '/' ? '/ (home page)' : scopePath}
+                </strong>
+              </>
             ) : scopeValue === 'global' ? (
               <strong>Every website</strong>
             ) : (
-              <>Every page on <strong>{noteHost}</strong></>
+              <>
+                Every page on <strong>{noteHost}</strong>
+              </>
             )}
           </p>
           {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={level} onChange={chooseLevel} disabled={busy} />}
-          <label className="art-check" title={imageKeyOn ? 'Whimsy Web may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
+          <label
+            className="art-check"
+            title={
+              imageKeyOn
+                ? 'Whimsy Web may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.'
+                : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'
+            }
+          >
             <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
-            <span>Allow images{!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
+            <span>
+              Allow images
+              {!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}
+            </span>
           </label>
           {attachments.length > 0 && (
             <div className="thumbs">
@@ -1846,7 +1898,10 @@ export function App() {
           <GroupHead host={host} count={pageDesigns.length} favicons={favicons} />
           {(contrastFixed > 0 || themeAdjusted > 0) && (
             <p className="hint">
-              {[themeAdjusted > 0 ? `${themeAdjusted} colour or border rule${themeAdjusted === 1 ? '' : 's'} matched to the theme` : '', contrastFixed > 0 ? `${contrastFixed} text colour${contrastFixed === 1 ? '' : 's'} made readable` : ''].filter(Boolean).join(' · ')} on this page.
+              {[themeAdjusted > 0 ? `${themeAdjusted} colour or border rule${themeAdjusted === 1 ? '' : 's'} matched to the theme` : '', contrastFixed > 0 ? `${contrastFixed} text colour${contrastFixed === 1 ? '' : 's'} made readable` : '']
+                .filter(Boolean)
+                .join(' · ')}{' '}
+              on this page.
             </p>
           )}
           {pageDesigns.length === 0 ? (
@@ -1996,46 +2051,16 @@ export function App() {
           <h2 id="set-models">AI models</h2>
           <p className="set-sub">Pick the model that writes your designs, then add its API key. Press Save to apply changes here.</p>
         </div>
-      <label>
-        Model
-        <select
-          value={MODEL_OPTIONS.some((m) => m.id === settings.model) ? settings.model : CUSTOM_MODEL}
-          onChange={(e) => setSettings({ ...settings, model: e.target.value === CUSTOM_MODEL ? '' : e.target.value })}
-        >
-          <optgroup label="Claude (Anthropic)">
-            {MODEL_OPTIONS.filter((m) => m.provider === 'anthropic').map((m) => (
+        <label>
+          Model
+          <select value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })}>
+            {MODEL_OPTIONS.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}
               </option>
             ))}
-          </optgroup>
-          <optgroup label="GPT (OpenAI)">
-            {MODEL_OPTIONS.filter((m) => m.provider === 'openai').map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </optgroup>
-          <option value={CUSTOM_MODEL}>Custom model id…</option>
-        </select>
-      </label>
-      {!MODEL_OPTIONS.some((m) => m.id === settings.model) && (
-        <label>
-          Custom model id
-          <input
-            value={settings.model}
-            placeholder="e.g. a GPT model id from your OpenAI account"
-            onChange={(e) => setSettings({ ...settings, model: e.target.value })}
-          />
-          <span className="hint">Ids starting with “claude” use your Anthropic key; anything else uses your OpenAI key.</span>
+          </select>
         </label>
-      )}
-      {providerOf(settings.model) === 'openai' ? (
-        <label>
-          OpenAI API key
-          <input type="password" value={settings.openaiKey} placeholder="sk-…" onChange={(e) => setSettings({ ...settings, openaiKey: e.target.value })} />
-        </label>
-      ) : (
         <>
           <label>
             Anthropic API key
@@ -2047,18 +2072,17 @@ export function App() {
             <span className="hint">Used for generated images, when Allow images is on.</span>
           </label>
         </>
-      )}
-      <div className="set-actions">
-        <button className="primary save-btn" onClick={() => void saveModels()} disabled={!modelsDirty}>
-          Save
-        </button>
-        {modelsDirty && (
-          <button className="ghost" onClick={discardModels}>
-            Discard changes
+        <div className="set-actions">
+          <button className="primary save-btn" onClick={() => void saveModels()} disabled={!modelsDirty}>
+            Save
           </button>
-        )}
-        {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
-      </div>
+          {modelsDirty && (
+            <button className="ghost" onClick={discardModels}>
+              Discard changes
+            </button>
+          )}
+          {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
+        </div>
       </section>
 
       <section className="set-card" aria-labelledby="set-readability">
@@ -2076,6 +2100,37 @@ export function App() {
           <span>Keep site colours on the theme</span>
         </label>
         <p className="hint">Hover, focus and pop-up colours the site adds are matched to your design, and doubled borders are drawn once.</p>
+      </section>
+
+      <section className="set-card" aria-labelledby="set-act">
+        <div className="set-head">
+          <h2 id="set-act">Clicking and typing</h2>
+          <p className="set-sub">To test a design, Whimsy Web can click things and type into fields (like a search box). The first time on a site, it asks you on the page.</p>
+        </div>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={!act.off}
+            onChange={(e) => {
+              void saveAct({ off: !e.target.checked });
+              flash(e.target.checked ? 'Clicking and typing on' : 'Clicking and typing off');
+            }}
+          />
+          <span>Let Whimsy Web click and type to test designs</span>
+        </label>
+        <p className="hint">It never submits forms, follows links away, buys, posts or deletes, and it never types into password, email or payment fields.</p>
+        {!!act.sites?.length && (
+          <div className="set-actions">
+            <button
+              onClick={() => {
+                void saveAct({ sites: [] });
+                flash('Sites forgotten');
+              }}
+            >
+              Forget allowed sites ({act.sites.length})
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="set-card" aria-labelledby="set-previews">

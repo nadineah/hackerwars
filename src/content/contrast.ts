@@ -9,6 +9,8 @@ import { HAND_COLOUR_ATTR } from '../shared/edits';
  * is really behind it, and if the contrast is too low it nudges the text colour the way it already leans (darker text
  * darker, lighter text lighter) until it passes. Elements with the same correction share one CSS rule. Changing
  * a correction moves only that element to a different rule, and "clear" puts everything back.
+ * Icons too: a single-colour SVG icon is measured the same way against what is behind it (to 3:1, as for graphics),
+ * and its drawn parts are nudged the same way.
  */
 
 const ATTR = 'data-ww-fix';
@@ -197,6 +199,7 @@ function siteColourOf(el: Element, cs: CSSStyleDeclaration, placeholder: boolean
  */
 export function remeasureContrast(): void {
   generation++;
+  rememberedFixes.clear();
   clearVersion++;
   clearContrastGroups();
   reviewCandidates.clear();
@@ -204,7 +207,7 @@ export function remeasureContrast(): void {
 }
 
 type Verdict =
-  | { kind: 'skip' | 'ok' }
+  | { kind: 'skip' | 'ok' | 'hidden' }
   | { kind: 'unknown'; placeholder: boolean }
   | { kind: 'fail'; ratio: number; fg: Rgba; bg: Rgba; fix: Fix; placeholder: boolean; source?: Element; backing?: Element; target: number };
 type FailedContrast = Extract<Verdict, { kind: 'fail' }>;
@@ -230,7 +233,8 @@ function judge(el: Element, cache: Map<Element, Surface>, refresh: boolean, indi
   // a colour set by hand is the user's choice: readability corrections are only for Claude's changes
   if (el.closest(`[${HAND_COLOUR_ATTR}]`)) return { kind: 'skip' };
   const { style: cs } = surfaceOf(el, cache);
-  if (!isVisible(el, cs)) return { kind: 'skip' };
+  // hidden right now (a closed dropdown): judged when it shows; its fix stays meanwhile, so it never flashes back
+  if (!isVisible(el, cs)) return { kind: 'hidden' };
   // gradient or background-clipped text, and disabled controls, are left as they are
   if (cs.webkitBackgroundClip === 'text' || (cs as unknown as { backgroundClip: string }).backgroundClip === 'text') return { kind: 'skip' };
   if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return { kind: 'skip' };
@@ -261,6 +265,96 @@ function judge(el: Element, cache: Map<Element, Surface>, refresh: boolean, indi
     : { kind: 'ok' };
 }
 
+/** Icons: graphics need 3:1 against what is behind them (WCAG 1.4.11). */
+const ICON_TARGET = 3;
+/** Not judged as icons: our own overlays (aria-hidden is fine: most icons are hidden from screen readers). */
+const ICON_OVERLAYS = '[data-ww-preview],[data-ww-snip],ww-editor';
+const SHAPES = 'path,circle,rect,ellipse,polygon,polyline,line,text';
+type IconPaint = { shape: Element; which: 'if' | 'is' | 'ib' };
+type IconVerdict = { kind: 'skip' | 'ok' | 'unknown' | 'hidden' } | { kind: 'fail'; ratio: number; fg: Rgba; bg: Rgba; fix: Fix; paints: IconPaint[] };
+
+/** The small SVG icons in a root (not illustrations: those are big or have many parts or pictures in them). */
+function collectIcons(root: Element, out: Set<Element>, limit: number): void {
+  // a part of an icon that changed (a path swapped in): the icon it is in
+  // (an svg inside another counts as part of the outer one)
+  const around = root.matches('svg') ? root.parentElement?.closest('svg') ?? null : root.closest('svg');
+  if (around) {
+    let top: Element = around;
+    for (let p = around.parentElement?.closest('svg'); p; p = p.parentElement?.closest('svg')) top = p;
+    out.add(top);
+    return;
+  }
+  const all = root.matches('svg') ? [root, ...root.querySelectorAll('svg')] : root.querySelectorAll('svg');
+  for (const svg of all) {
+    if (out.size >= limit) break;
+    if (svg.parentElement?.closest('svg')) continue; // an svg inside an svg: part of the outer one
+    out.add(svg);
+  }
+}
+
+/**
+ * Is this icon readable on what is behind it, and if not, what colour fixes it? Only a single-colour icon is judged
+ * (a multicolour logo or a gradient is left as it is). Its colour is read without our fix on it, as for text.
+ */
+function judgeIcon(svg: Element, cache: Map<Element, Surface>): IconVerdict {
+  if (svg.closest(ICON_OVERLAYS) || isProtectedMedia(svg) || svg.closest(`[${HAND_COLOUR_ATTR}]`)) return { kind: 'skip' };
+  const { style: cs } = surfaceOf(svg, cache);
+  if (!isVisible(svg, cs)) return { kind: 'hidden' };
+  const r = svg.getBoundingClientRect();
+  if (r.width > 96 || r.height > 96 || r.width < 6 || r.height < 6) return { kind: 'skip' };
+  if (svg.querySelector('image,foreignObject')) return { kind: 'skip' };
+  const shapes = [...svg.querySelectorAll(SHAPES)];
+  if (!shapes.length || shapes.length > 40) return { kind: 'skip' };
+  // read without our fix (taken off and put straight back: nothing is painted in between)
+  const marked = shapes.filter((n) => n.hasAttribute(ATTR)).map((n) => [n, n.getAttribute(ATTR)!] as const);
+  for (const [n] of marked) n.removeAttribute(ATTR);
+  const paints: IconPaint[] = [];
+  let colour: Rgba | null = null;
+  /** How see-through its paint is drawn (the shape's opacity, and its fill or outline opacity). */
+  let paintOpacity = 1;
+  let mixed = false;
+  try {
+    for (const shape of shapes) {
+      const ss = getComputedStyle(shape);
+      if (ss.display === 'none' || ss.visibility === 'hidden' || Number(ss.opacity) === 0) continue;
+      const fill = ss.fill && ss.fill !== 'none' && Number(ss.fillOpacity || 1) > 0 ? ss.fill : '';
+      const stroke = ss.stroke && ss.stroke !== 'none' && (parseFloat(ss.strokeWidth) || 0) > 0 && Number(ss.strokeOpacity || 1) > 0 ? ss.stroke : '';
+      // the shape's own opacity, and that of every group between it and the icon
+      let shapeOpacity = Number(ss.opacity || 1);
+      for (let g = shape.parentElement; g && g !== svg; g = g.parentElement) shapeOpacity *= Number(getComputedStyle(g).opacity || 1);
+      for (const [paint, own] of [[fill, Number(ss.fillOpacity || 1)], [stroke, Number(ss.strokeOpacity || 1)]] as const) {
+        if (!paint) continue;
+        if (/url\(/.test(paint)) return { kind: 'skip' }; // a gradient or pattern
+        const c = colorOf(paint);
+        if (!c || c.a === 0) continue;
+        const o = shapeOpacity * own;
+        // the same colour drawn more or less see-through is a different paint: not one single-colour icon
+        if (colour && (!samePaint(c, colour) || Math.abs(c.a - colour.a) > 0.05 || Math.abs(o - paintOpacity) > 0.05)) mixed = true;
+        if (!colour) {
+          colour = c;
+          paintOpacity = o;
+        }
+      }
+      if (fill && stroke) paints.push({ shape, which: 'ib' });
+      else if (fill) paints.push({ shape, which: 'if' });
+      else if (stroke) paints.push({ shape, which: 'is' });
+      if (mixed) return { kind: 'skip' }; // several colours: a logo or illustration, drawn that way on purpose
+    }
+  } finally {
+    for (const [n, m] of marked) n.setAttribute(ATTR, m);
+  }
+  if (!colour || !paints.length) return { kind: 'skip' };
+  const { bg, opacity: around } = backdrop(svg, cache);
+  const opacity = around * paintOpacity;
+  if (opacity === 0) return { kind: 'skip' };
+  if (!bg) return { kind: 'unknown' };
+  const rendered = over({ ...colour, a: colour.a * opacity }, bg);
+  const measured = ratio(rendered, bg);
+  if (measured >= ICON_TARGET) return { kind: 'ok' };
+  const fix = fixForPair(colour, bg, ICON_TARGET, opacity);
+  return fix ? { kind: 'fail', ratio: measured, fg: rendered, bg, fix, paints } : { kind: 'ok' };
+}
+
 type ScanOptions = { apply: boolean; maxFailures?: number; roots?: readonly Element[]; removed?: boolean; canRun?: () => boolean };
 
 /** Checks either the whole page or only changed roots. Report-only runs leave the installed fixes alone. */
@@ -288,11 +382,23 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
     collectText(root, nodes, MAX_ELEMENTS);
     if (nodes.size >= MAX_ELEMENTS) break;
   }
+  const icons = new Set<Element>();
+  for (const root of roots) {
+    if (!root.isConnected || root.closest(ICON_OVERLAYS)) continue;
+    collectIcons(root, icons, 1500);
+  }
+  /** Every drawn part of the icons judged here (their fixes are reconsidered with them). */
+  const iconParts = new Set<Element>();
   const parents = [...nodes];
   for (let i = 0; i < parents.length; i += CHUNK) {
     for (const el of parents.slice(i, i + CHUNK)) {
       const v = judge(el, cache, !!opts.roots, individual);
       if (opts.apply) groupObservations.delete(el);
+      if (v.kind === 'hidden') {
+        const prev = appliedFixes.get(el);
+        if (opts.apply && prev) fixes.set(el, prev);
+        continue;
+      }
       if (v.kind === 'skip') continue;
       report.checked++;
       if (v.kind === 'unknown') {
@@ -317,6 +423,31 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
     if (i + CHUNK < parents.length) await tick();
     if (!canRun()) return report;
   }
+  let n = 0;
+  for (const svg of icons) {
+    const v = judgeIcon(svg, cache);
+    for (const shape of svg.querySelectorAll(SHAPES)) iconParts.add(shape);
+    if (v.kind === 'hidden') {
+      for (const shape of svg.querySelectorAll(SHAPES)) {
+        const prev = appliedFixes.get(shape);
+        if (opts.apply && prev) fixes.set(shape, prev);
+      }
+      continue;
+    }
+    if (v.kind === 'skip') continue;
+    report.checked++;
+    if (v.kind === 'unknown') report.unknown++;
+    if (v.kind !== 'fail') continue;
+    report.failing++;
+    if (report.failures.length < (opts.maxFailures ?? 60)) {
+      report.failures.push({ selector: selectorOf(svg), text: '(icon)', ratio: Math.round(v.ratio * 100) / 100, color: toHex(v.fg), background: toHex(v.bg), suggested: toHex(v.fix.color), reached: v.fix.reached });
+    }
+    if (opts.apply && v.fix.reached) for (const p of v.paints) fixes.set(p.shape, `${p.which}-${toHex(v.fix.color).slice(1)}`);
+    if (++n % CHUNK === 0) {
+      await tick();
+      if (!canRun()) return report;
+    }
+  }
   if (opts.apply) {
     for (const [el, excluded] of individual) if (el.isConnected) setIndividualContrast(el, excluded);
     if (opts.removed) discardDetachedContrastExceptions();
@@ -333,7 +464,7 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
         if (++sampled > 3) break;
         const observed = groupObservations.get(peer);
         const v = observed?.version === version && observed.selector === selector ? observed.verdict : judge(peer, cache, false, new Map());
-        if (v.kind === 'skip') continue;
+        if (v.kind === 'skip' || v.kind === 'hidden') continue;
         const expected = seed.verdict;
         if (v.kind !== 'fail' || !v.backing || v.target !== expected.target || !samePaint(v.bg, expected.bg) || !samePaint(v.fg, expected.fg)) {
           conflict = true;
@@ -344,7 +475,7 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
       if (!conflict && (supporting || seed.distinct) && addContrastGroup(seed.el, selector, seed.verdict.bg, seed.verdict.fix.color)) groupsAdded++;
     }
     let changed = false;
-    const covered = opts.roots ? new Set([...nodes, ...roots]) : new Set([...appliedFixes.keys(), ...reviewCandidates.keys()]);
+    const covered = opts.roots ? new Set([...nodes, ...roots, ...iconParts]) : new Set([...appliedFixes.keys(), ...reviewCandidates.keys()]);
     if (opts.removed) {
       for (const el of appliedFixes.keys()) if (!el.isConnected) covered.add(el);
       for (const el of reviewCandidates.keys()) if (!el.isConnected) covered.add(el);
@@ -367,6 +498,7 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
     }
     for (const [el, fix] of fixes) {
       if (!el.isConnected) continue;
+      remember(el, fix);
       appliedFixes.set(el, fix);
       countRule(fix, 1);
       if (el.getAttribute(ATTR) !== fix) el.setAttribute(ATTR, fix);
@@ -442,16 +574,67 @@ function syncPalette(): void {
     if (installedRules.has(marker)) continue;
     // Enough specificity to win against normal themed ID rules using !important.
     const selector = `[${ATTR}="${marker}"]:is(#ww-contrast-style#ww-contrast-style,[${ATTR}])${NOT_HAND_COLOUR}${mediaRepairExclusion()}`;
-    const colour = '#' + marker.slice(2);
-    const pseudo = marker.startsWith('p-') ? '::placeholder' : '';
-    sheet.insertRule(`${selector}${pseudo}{color:${colour}!important;-webkit-text-fill-color:${colour}!important}`, sheet.cssRules.length);
+    const kind = marker.slice(0, marker.indexOf('-'));
+    const colour = '#' + marker.slice(kind.length + 1);
+    const pseudo = kind === 'p' ? '::placeholder' : '';
+    // an icon's drawn part: its fill, its outline, or both
+    const paint = kind === 'if' ? `fill:${colour}!important` : kind === 'is' ? `stroke:${colour}!important` : kind === 'ib' ? `fill:${colour}!important;stroke:${colour}!important` : `color:${colour}!important;-webkit-text-fill-color:${colour}!important`;
+    sheet.insertRule(`${selector}${pseudo}{${paint}}`, sheet.cssRules.length);
     installedRules.add(marker);
   }
+}
+
+/**
+ * The fixes made, by what the text looks like to the site (its place, classes and words): a dropdown or menu the site
+ * builds again each time it opens gets its fix as soon as it is added, before it is drawn, instead of flashing its
+ * unreadable colour until the next check (which then confirms it, or takes it off). Forgotten when the designs change.
+ */
+const rememberedFixes = new Map<string, string>();
+const MAX_REMEMBERED = 3000;
+/** Its tag and classes and those of the two around it (not ids: a rebuilt menu often gets new ones), and its words. */
+const shapeOf = (el: Element): string => {
+  const parts: string[] = [];
+  for (let n: Element | null = el, i = 0; n && n !== document.body && i < 3; n = n.parentElement, i++) parts.unshift(n.tagName + (n.classList.length ? '.' + [...n.classList].slice(0, 3).join('.') : ''));
+  return parts.join('>');
+};
+const signatureOf = (el: Element): string => `${shapeOf(el)}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
+function remember(el: Element, fix: string): void {
+  if (!/^[tp]-/.test(fix)) return; // text only (an icon's parts have no words to know them by)
+  const key = signatureOf(el);
+  rememberedFixes.delete(key);
+  rememberedFixes.set(key, fix);
+  if (rememberedFixes.size > MAX_REMEMBERED) rememberedFixes.delete(rememberedFixes.keys().next().value!);
+}
+/** Elements just added to the page: text fixed before (the same text in the same place) gets its fix straight away. */
+export function restoreRememberedFixes(added: readonly Element[]): void {
+  if (!rememberedFixes.size) return;
+  let changed = false;
+  let seen = 0;
+  for (const root of added) {
+    if (!root.isConnected || root.closest(OVERLAYS)) continue;
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      if (++seen > 2000) break;
+      if (el.hasAttribute(ATTR) || SKIP_TAGS.has(el.tagName)) continue;
+      let own = false;
+      for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent?.trim()) own = true;
+      if (!own && !el.matches(CONTROLS)) continue;
+      const fix = rememberedFixes.get(signatureOf(el));
+      if (!fix) continue;
+      el.setAttribute(ATTR, fix);
+      const prev = appliedFixes.get(el);
+      if (prev) countRule(prev, -1);
+      appliedFixes.set(el, fix);
+      countRule(fix, 1);
+      changed = true;
+    }
+  }
+  if (changed) syncPalette();
 }
 
 /** Removes every correction (the page is exactly as the design left it). */
 export function clearContrast(): void {
   clearVersion++;
+  rememberedFixes.clear();
   clearContrastGroups();
   removePalette();
   for (const el of appliedFixes.keys()) el.removeAttribute(ATTR);

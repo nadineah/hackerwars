@@ -32,8 +32,8 @@ export const LOOKUPS: ToolDef[] = [
   },
   {
     name: 'interact',
-    description: 'Try the page like a person: point at something (hover), focus it, or scroll it into view; "leave" ends it. The user sees it happen. Then take a screenshot to see the look. Everything goes back when you are done.',
-    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['hover', 'focus', 'scroll', 'leave'] }, selector: SELECTOR_PROP, ref: REF_PROP, doing: DOING }, required: ['action'] },
+    description: 'Try the page like a person: point at something (hover), focus it, click something that opens or shows something (a menu, dropdown, tab or expandable part; nothing else is clicked), type into a plain text or search field (text: to see its suggestions; never sent), or scroll it into view; "leave" ends it. The user sees it happen. Then take a screenshot to see the look. Links, form submits and anything that cannot be taken back are never clicked, and private fields never typed in. Everything goes back when you are done.',
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['hover', 'focus', 'click', 'type', 'scroll', 'leave'] }, text: { type: 'string', description: 'For type: what to type (no Enter).' }, selector: SELECTOR_PROP, ref: REF_PROP, doing: DOING }, required: ['action'] },
   },
   {
     name: 'design',
@@ -143,6 +143,7 @@ export const PAINT_TOOL: ToolDef = {
       prompt: { type: 'string', description: 'The picture, fully described: subject, style, colours (hex), background or transparent. No text in it.' },
       shape: { type: 'string', enum: ['square', 'wide', 'tall'] },
       transparent: { type: 'boolean' },
+      quality: { type: 'string', enum: ['medium', 'high'], description: 'high for a large picture seen across a big area (a page background); medium (the default) for anything smaller.' },
       doing: DOING,
     },
     required: ['id', 'prompt'],

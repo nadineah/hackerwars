@@ -16,4 +16,4 @@ export const USABILITY = `- Keep the site usable. Text must stay readable (check
 export const COST = 'Cost matters: each step re-reads the conversation (mostly cached), screenshots cost by their size, painted pictures cost the most (square is cheapest; in one art style described the same way each time). Spend where it improves the result: skip looks you already have, aim screenshots at what you need, stop when it is right. You are told the tokens used so far.';
 
 /** How a turn ends: one message for the user (the few-word notes only show while it works). */
-export const SUMMARY = 'End with the one message the user reads: a brief summary (1-3 sentences) of everything you did this turn, and anything you could not do. Your few-word doing notes are only shown while you work.';
+export const SUMMARY = 'End with the one message the user reads: at most 2-3 short sentences in plain words, no lists, headings or markdown. Say the gist of what changed, not each detail, and in a few words anything you could not do. Your few-word doing notes are only shown while you work.';

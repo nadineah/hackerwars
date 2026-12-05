@@ -20,7 +20,7 @@ const SAFE_ATTR_VALUE = /^[^"\\{};<>\n\r]{1,60}$/;
 /** Elements the editor never offers (scripts, styles, its own overlay). */
 const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TITLE', 'BASE', 'WW-EDITOR']);
 /** A live element's parts (its bar, buttons, list) are its own: picking one picks the element. */
-export const isEditable = (el: Element): boolean => !SKIP.has(el.tagName) && !el.closest('ww-editor,[data-ww-part]') && el.getRootNode() === document;
+export const isEditable = (el: Element): boolean => !SKIP.has(el.tagName) && !el.closest('ww-editor,ww-act,[data-ww-part]') && el.getRootNode() === document;
 
 /** An element's own text (its direct text nodes), short. */
 export function ownText(el: Element, max = 40): string {

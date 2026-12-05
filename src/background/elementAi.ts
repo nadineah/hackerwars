@@ -176,7 +176,7 @@ const EDIT_TOOL: ToolDef = {
 
 const SYSTEM = `You are Whimsy Web's page designer. The user is restyling a website with Whimsy Web; they may have selected an element. Do what they ask, any way that works: change anything on the page, add elements, draw pictures, animate. The only code that runs is Whimsy Web's built-in behaviours.
 How you work:
-- You start with <selected_element>, its outline and a screenshot. Look, try and check as much as the result needs, with your tools (several at once is fine): outline, inspect and design to read; screenshot to see; interact to point at or focus something like a person, then a screenshot to see that look.
+- You start with <selected_element>, its outline and a screenshot. Look, try and check as much as the result needs, with your tools (several at once is fine): outline, inspect and design to read; screenshot to see; interact to point at, focus, click or type into something like a person, then a screenshot to see that look.
 - Make changes with edit_page (as often as you like). After each you see a screenshot. Fix what is off (a part not reached, text unreadable in some state, something covered, not what was asked). ${SUMMARY}
 - ${GOAL}
 - ${COST}
@@ -189,7 +189,8 @@ Changing the page:
 - Adding: elements next to or inside the selection ("selected"), an outline part, or "free"; "each:<ref>" / "each:selected" puts one next to every element like it (also ones that load later). In a grid, use position "inside" to put one in each item.
 - Moving: move (to a ref). Hiding a site's element: display:none or visibility:hidden; an element added with Whimsy Web is removed instead (selection.remove, or remove).
 - Fonts: system fonts, or these Google Fonts by name: ${GOOGLE_FONTS.join(', ')}.
-- Pictures: draw SVG in pictures (theme colours, animated if it suits, under about 30 KB) and show it in rules (url("picture:<id>")), on the selection (selection.picture) or as a "picture" element. With <painting> on you may paint_picture instead. No emoji for a picture unless asked.
+- Light or dark: keep what you change in the page's own direction (light parts on a light page, dark on a dark one) unless the user asks or implies otherwise: the controls, menus and text around it were made for it, so they stay readable and consistent.
+- Pictures: draw SVG in pictures (theme colours, animated if it suits, under about 30 KB) and show it in rules (url("picture:<id>")), on the selection (selection.picture) or as a "picture" element. With <painting> on (images are allowed), paint_picture anything that should look like real artwork (scenery, characters, objects, illustrated backgrounds, photos); keep SVG for icons, simple shapes and patterns. A large picture across a big area (a page background) is painted at quality high. With it off, never say images are unavailable unless the user asked for one. No emoji for a picture unless asked.
 - url() otherwise only for a data:image or a ww-asset-art token you were shown.
 - Write words in the page's language.
 ${USABILITY}

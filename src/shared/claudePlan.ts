@@ -30,7 +30,7 @@ const SPOTS: DecorationSpot[] = ['top-left', 'top-right', 'bottom-left', 'bottom
 const MOVE_POSITIONS: MovePosition[] = ['before', 'after', 'first', 'last'];
 
 /** A picture Claude drew, one it described for painting, or (once stored) its token. */
-export type Picture = { id: string; svg: string } | { id: string; paint: { prompt: string; shape: PictureShape; transparent: boolean } } | { id: string; token: string };
+export type Picture = { id: string; svg: string } | { id: string; paint: { prompt: string; shape: PictureShape; transparent: boolean; quality?: 'medium' | 'high' } } | { id: string; token: string };
 
 /** One new element. `place`: "selected", an outline ref (r3), "free", or "each:selected" / "each:r3" (repeating). */
 export interface NewElement {

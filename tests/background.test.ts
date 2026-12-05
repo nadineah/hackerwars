@@ -296,7 +296,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   (globalThis as any).__replyExtra = { reply: 'Made it neon.', checklist: [{ requirement: 'Neon colours', status: 'done' }, { requirement: 'A moving robot mascot', status: 'not_done', note: 'needs JavaScript' }] };
   const hon = await send({ type: 'ww:generate', tabId: 1, prompt: 'neon with a moving robot mascot', scope: 'site', requestId: 'h1' });
   const honText = hon.conversation?.messages.at(-1)?.text ?? '';
-  ok('what the model says it could not do is added to its reply in the chat', hon.ok && honText.startsWith('Made it neon.') && /Not fully done: A moving robot mascot: needs JavaScript/.test(honText) && !honText.includes('Neon colours'), honText);
+  ok('the reply in the chat is the model’s short message only (no checklist note appended)', hon.ok && honText === 'Made it neon.', honText);
   (globalThis as any).__replyExtra = { reply: 'All set.', checklist: [{ requirement: 'Neon colours', status: 'done' }] };
   const hon2 = await send({ type: 'ww:generate', tabId: 1, prompt: 'neon', scope: 'site', requestId: 'h2', conversationId: hon.conversation?.id });
   ok('when everything was done the reply is left alone', hon2.ok && hon2.conversation.messages.at(-1).text === 'All set.', hon2.conversation?.messages.at(-1).text);
@@ -695,6 +695,19 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ];
   const only = await send({ type: 'ww:generate', tabId: 1, prompt: 'a stopwatch by the Create button', scope: 'site', requestId: 'a6e' });
   ok('a behaviour with no CSS is saved, not refused as an empty design', only.ok && !!sites().find((d) => d.id === only.design?.id)?.edits?.some((e: any) => e.behavior?.type === 'timer' && e.insert?.kind === 'button'), only.error ?? only.design);
+  // a question with no changes: its answer is shown in the chat, not an error
+  (globalThis as any).__antQueue = [
+    ['submit_design', { name: 'Q', plan: 'p', reply: 'That font is Roboto.', css: '', checklist: [] }],
+    ['__end', ''],
+  ];
+  const ask = await send({ type: 'ww:generate', tabId: 1, prompt: 'what font is this?', scope: 'site', requestId: 'a6q' });
+  ok('an answer with no changes (just a question) is shown in the chat, not an error', ask.ok && ask.conversation?.messages.at(-1)?.text === 'That font is Roboto.', ask.error ?? ask.conversation?.messages.at(-1));
+  ok('…and a new chat that only asked a question gets a design that is switched off (the one that is on stays on)', ask.ok && sites().find((d) => d.id === ask.design?.id)?.enabled === false, ask.design);
+  const onBefore = sites().find((d) => d.id === only.design?.id);
+  (globalThis as any).__antQueue = [['submit_design', { name: 'Q', plan: 'p', reply: 'It is a stopwatch.', css: '', checklist: [] }], ['__end', '']];
+  const ask2 = await send({ type: 'ww:generate', tabId: 1, prompt: 'what did you add?', conversationId: only.conversation?.id, scope: 'site', requestId: 'a6q2' });
+  const onAfter = sites().find((d) => d.id === only.design?.id);
+  ok('a question in an existing chat leaves its design exactly as it was', ask2.ok && !!onBefore && onAfter?.css === onBefore.css && JSON.stringify(onAfter?.ops) === JSON.stringify(onBefore.ops) && JSON.stringify(onAfter?.edits) === JSON.stringify(onBefore.edits) && onAfter?.enabled === onBefore.enabled, [ask2.error, onBefore?.updatedAt, onAfter?.updatedAt]);
   // the behavior tool: the full list on request; a behaviour checked before the first save and saved with it; one
   // saved at once while Claude checks its work; a refused one answered with why, and never shown to the user
   {

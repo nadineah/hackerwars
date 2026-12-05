@@ -431,8 +431,9 @@ export function wrapsControl(el: Element): boolean {
 /** The overlay drawn over `host` inside `el` (not inside `skip`: the button next to it). */
 function layerIn(el: Element, host: DOMRect, skip: Element | null): { el: Element; pseudo?: '::before' | '::after' } | null {
   let best: { el: Element; pseudo?: '::before' | '::after'; score: number } | null = null;
+  // a tie goes to the later one: it is drawn on top (YouTube's fill layer over its outline layer)
   const consider = (cand: Element, pseudo: '::before' | '::after' | undefined, score: number) => {
-    if (!best || score > best.score) best = { el: cand, pseudo, score };
+    if (!best || score >= best.score) best = { el: cand, pseudo, score };
   };
   for (const pseudo of ['::before', '::after'] as const) {
     const cs = getComputedStyle(el, pseudo);
@@ -460,6 +461,9 @@ function layerIn(el: Element, host: DOMRect, skip: Element | null): { el: Elemen
     if (NOT_OVERLAY_NAME.test(name)) score -= 3;
     if (cs.pointerEvents === 'none') score += 1;
     if (!c.children.length) score += 2; // the layer that paints, not a wrapper holding layers
+    // the layer that paints a background (YouTube's fill, the grey people see on hover), not one that only draws an
+    // outline: changes to its colour, strength and size are what show
+    if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor) || /gradient\(/.test(cs.backgroundImage)) score += 3;
     consider(c, undefined, score);
   }
   const b = best as { el: Element; pseudo?: '::before' | '::after'; score: number } | null;

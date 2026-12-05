@@ -56,6 +56,8 @@ export interface TreeNode {
   origin: Origin;
   hasChildren: boolean;
   hidden?: boolean;
+  /** A hover-only element the site took off the page while it was being worked on: kept in its place (greyed) until it is back. */
+  gone?: boolean;
   /** Hidden by a change made here (the tree's eye shows it again); otherwise the site hides it. */
   hiddenByYou?: boolean;
   edited?: boolean;
@@ -111,9 +113,15 @@ export interface SelectionInfo {
   /** The looks it can have besides normal (hover for things people point at, focus for controls and fields). */
   states: Exclude<EditState, 'normal'>[];
   /** Its icon and hover overlay, when it has them (single selection only). */
-  parts: { icon?: PartInfo; overlay?: PartInfo };
+  /**
+   * overlays: when the hover layer has layers beside it (YouTube's outline and fill layers), all of them in drawing
+   * order (the last on top), each edited on its own; overlay is still the one that paints.
+   */
+  parts: { icon?: PartInfo; overlay?: PartInfo; overlays?: PartInfo[] };
   /** It shows words besides its icon (false: none yet, only an icon, or a button or link with only an icon). Absent: not known. */
   words?: boolean;
+  /** False: a text colour on it would reach none of its words (each sets its own colour), so none is offered. */
+  colorReaches?: false;
   move: {
     mode: MoveMode;
     /** It can be moved in the layout (one element, not the page, not a decoration). */
@@ -151,6 +159,15 @@ export interface SelectionInfo {
   crumbs?: { id: string; label: string }[];
   /** How wide its words are (px), when they are narrower than its box: a text gradient is fitted to them. */
   textWidth?: number;
+  /**
+   * It only appears while something is pointed at (a menu, a tooltip, a preview), or sits inside such a thing: one look
+   * (its own styles, which only show then), and the page keeps it shown while it is selected.
+   */
+  appearsOnHover?: boolean;
+  /** Something else is drawn over its middle on the page (its name): changes to it may be hidden under that. */
+  coveredBy?: string;
+  /** An invisible layer: it draws nothing (no colour, border, words or pictures, in it or inside it), yet takes clicks. */
+  invisible?: boolean;
   /** It turned out to show only while pointed at (stays set for this selection, also while it is shown again). */
   showsOnHover?: boolean;
   /** It is one of several items alike (a card in a feed, a row of a list): the actions people use on those first. */
@@ -188,6 +205,9 @@ export type ToPage =
   | { t: 'clear' }
   /** The selected element is only shown on hover and has gone: select what is on the page where it was. */
   | { t: 'selectUnder' }
+  /** A hover-only element selected: select what it covers (the hover is let go). */
+  | { t: 'selectBeneath' }
+
   /** Show the selection as if pointed at when it only shows on hover (on by default): the page fakes the hover. */
   | { t: 'fakeHover'; on: boolean }
   /** The looks the page shows for the selection, for as long as it is selected (the panel's Hover and Focus boxes). */
@@ -236,10 +256,6 @@ export type ToPage =
   | { t: 'moveStep'; dir: MoveStep }
   /** Puts a moved element back where it was. */
   | { t: 'unmove' }
-  /** What the panel's undo and redo would do now (their titles), for the toolbar's own buttons; null: nothing. */
-  | { t: 'history'; undo: string | null; redo: string | null }
-  /** Show or hide the Edit Bar (the toolbar under the selection); the outline, handles and keys stay. */
-  | { t: 'editBar'; show: boolean }
   /** Picking: on, clicks on the page select; off, the page works as usual (the selection stays). */
   | { t: 'picking'; on: boolean };
 

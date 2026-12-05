@@ -60,7 +60,7 @@ import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { exportDraftFor, initCommunity } from '../community';
-import { designAgentStart, generateDesign, readSubmitted, unfulfilledNote, type GenerateInput } from './anthropic';
+import { designAgentStart, generateDesign, readSubmitted, type GenerateInput } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
 import { bindArtNames, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { capturePreview } from './preview';
@@ -88,6 +88,8 @@ chrome.runtime.onInstalled.addListener(() => {
 
 // In-flight generations by requestId, so the Stop button can abort them.
 const inflight = new Map<string, AbortController>();
+/** The tab each request in flight works on (Stop tells that page to stop trying things at once). */
+const inflightTab = new Map<string, number>();
 /** Requests whose screenshot review the person chose to skip. */
 
 // A non-streaming model reply can take longer than the 30 seconds Chrome allows an extension worker to wait
@@ -165,9 +167,18 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
   if (sender.id !== chrome.runtime.id || (sender.tab && !ownPageAsTab)) return;
 
   if (msg?.type === 'ww:generate') {
+    // done (or stopped): what Claude tried on the page goes back, and its "pointing here" box goes, before the panel
+    // hears the reply (so a next message cannot start first and have its own trying taken back)
+    const done = () => chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'interactDone', input: {} }).catch(() => undefined);
     handleGenerate(msg)
-      .then(sendResponse)
-      .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+      .then(async (r) => {
+        await done();
+        sendResponse(r);
+      })
+      .catch(async (e: unknown) => {
+        await done();
+        sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) });
+      });
     return true;
   }
   if (msg?.type === 'ww:claude') {
@@ -178,6 +189,9 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
   }
   if (msg?.type === 'ww:cancel') {
     inflight.get(String(msg.requestId))?.abort();
+    // the page stops at once too: what was tried goes back, and a permission box still open closes as "Don't allow"
+    const stopTab = inflightTab.get(String(msg.requestId));
+    if (stopTab !== undefined) void chrome.tabs.sendMessage(stopTab, { type: 'ww:look', name: 'interactDone', input: {} }).catch(() => undefined);
     sendResponse({ ok: true });
     return;
   }
@@ -658,7 +672,7 @@ async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
   if (!/^[a-z0-9-]{1,30}$/.test(id) || !prompt) return { ok: false, error: 'A picture needs an id and a description.' };
   const shape = msg.shape === 'wide' || msg.shape === 'tall' ? msg.shape : 'square';
   const writes: Promise<unknown>[] = [];
-  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false } }], settings.openaiKey, (u) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
+  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : 'medium' } }], settings.openaiKey, (u) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
   await Promise.all(writes);
   const made = pictures[0];
   if (!made || !('token' in made)) return { ok: false, error: problems[0] ?? 'The picture could not be painted.' };
@@ -798,7 +812,10 @@ async function saveLearnedFor(tabUrl: string, raw: unknown): Promise<void> {
 async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse> {
   const controller = new AbortController();
   const requestId = typeof msg.requestId === 'string' ? msg.requestId : undefined;
-  if (requestId) inflight.set(requestId, controller);
+  if (requestId) {
+    inflight.set(requestId, controller);
+    if (typeof msg.tabId === 'number') inflightTab.set(requestId, msg.tabId);
+  }
   generationStarted();
   try {
     return await generateTurn(msg, controller.signal);
@@ -810,6 +827,7 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
   } finally {
     if (requestId) {
       inflight.delete(requestId);
+      inflightTab.delete(requestId);
     }
     generationFinished();
   }
@@ -1059,9 +1077,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 
   let rawCss = out.css;
   let rawOps = out.ops;
-  // Anything the model says it could not (fully) do is added to its reply, so it is never hidden.
-  const missed = unfulfilledNote(out.checklist);
-  let reply = missed && !out.reply.includes(missed.slice(0, 30)) ? `${out.reply}\n\n${missed}`.slice(0, 1200) : out.reply;
+  // The reply says in a few words what could not be done (the model is told to); the checklist is not added to it
+  // (it repeated the same point at length)
+  let reply = out.reply;
   const newArt = new Map<string, ArtRecord>();
   // OpenAI lists its pictures in its answer: they are painted now (Claude painted its own while it worked)
   if (wantArt && out.illustrations.length) {
@@ -1089,12 +1107,21 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 
   // Claude's rules for element edits are taken out of its stylesheet; they change the edits instead (when saving)
   const forEdits = takeEditRules(rawCss, base?.edits);
-  const css = sanitizeCss(forEdits.css);
-  const ops = scope === 'global' ? [] : sanitizeOps(rawOps); // all-sites designs are CSS-only
+  let css = sanitizeCss(forEdits.css);
+  let ops = scope === 'global' ? [] : sanitizeOps(rawOps); // all-sites designs are CSS-only
   // an answer that only gives elements behaviours (a clock, a closable banner) is not empty
   // the behaviours of its behavior calls, and any it gave in its answer
   const wanted = [...desk.queued, ...out.behaviors];
-  if (!css.trim() && !ops.length && !forEdits.touched.size && !wanted.length) return { ok: false, error: 'The model returned an empty design. Try rephrasing.' };
+  /** Only an answer (a question asked, nothing changed): the chat is saved, the design is left exactly as it is. */
+  let answerOnly = false;
+  if (!css.trim() && !ops.length && !forEdits.touched.size && !wanted.length) {
+    // no changes: the user may only have asked a question. Its answer is shown in the chat and the design stays as it
+    // was (if it could not do something, its reply says so); only an answer with nothing at all is an error
+    if (!reply.trim()) return { ok: false, error: 'The model returned an empty answer. Try rephrasing.' };
+    css = base?.css ?? '';
+    ops = base?.ops ?? [];
+    answerOnly = true;
+  }
   // the safety net: element-edit values the new stylesheet changes, seen on the page itself
   const claims = base?.edits?.length ? await editClaims(msg.tabId, base.id, css) : [];
   // the elements its behaviours go on, as the page finds them
@@ -1146,7 +1173,11 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     const usedTokens = new Set(tokensIn(`${css}\n${JSON.stringify(ops)}\n${JSON.stringify(edits)}`));
     const art = new Map([...newArt].filter(([t]) => usedTokens.has(t)));
 
-    const design: Design = latestBase
+    // only an answer: the design as it is (not switched on, not changed); a new chat's design starts switched off,
+    // so a question never turns off the design that is on here
+    const design: Design = latestBase && answerOnly
+      ? latestBase
+      : latestBase
       ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
       : {
           id: newId(),
@@ -1159,7 +1190,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
           prompt: prompt || 'Image inspiration',
           css,
           ops,
-          enabled: true,
+          enabled: !answerOnly,
           createdAt: now,
           updatedAt: now,
           usage: out.usage,
@@ -1226,7 +1257,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   if (!saved.ok) return saved;
   const { botMessageId, ...result } = saved;
 
-  if (agent && !signal.aborted) {
+  // (only an answer, nothing changed: there is no design to check, and a question is not a request to change it)
+  if (agent && !signal.aborted && !answerOnly) {
     // the same conversation goes on: Claude checks the saved design and refines it as it sees fit
     await agentCheck(
       { tabId: msg.tabId, signal, designId: result.design.id, designHost: result.design.host, conversationId: result.conversation.id, botMessageId, enqueue },
@@ -1257,7 +1289,7 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
     if (c.name === 'paint_picture') {
       const id = String(c.input.id ?? '');
-      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false });
+      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? '') });
       return r.ok ? { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("${r.token}") in CSS, or as an inserted img's src "${r.token}".`, image: r.image } : { id: c.id, text: `It could not be painted: ${r.error}`, error: true };
     }
     const input = { ...c.input, ...(c.input.ref === 'view' ? { view: true } : {}) };

@@ -11,7 +11,7 @@ import { markArtFresh } from '../shared/storage';
 
 /** The pictures with painted ones stored (as tokens), and why any could not be painted. */
 export async function paintPictures(pictures: Picture[], imageKey: string, onUsage: (u: Usage) => void, signal?: AbortSignal): Promise<{ pictures: Picture[]; problems: string[] }> {
-  const specs = pictures.flatMap((p) => ('paint' in p ? [{ id: p.id, prompt: p.paint.prompt, shape: p.paint.shape, transparent: p.paint.transparent, quality: 'medium' as const, size: 'medium' as const }] : []));
+  const specs = pictures.flatMap((p) => ('paint' in p ? [{ id: p.id, prompt: p.paint.prompt, shape: p.paint.shape, transparent: p.paint.transparent, quality: p.paint.quality === 'high' ? ('high' as const) : ('medium' as const), size: p.paint.quality === 'high' ? ('large' as const) : ('medium' as const) }] : []));
   if (!specs.length) return { pictures, problems: [] };
   const { made, problems } = await generateIllustrations(specs, imageKey, signal, { onUsage });
   const tokens = new Map<string, string>();

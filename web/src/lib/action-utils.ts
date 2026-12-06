@@ -21,10 +21,21 @@ export async function guard(fn: () => Promise<ActionState | void> | ActionState 
   }
 }
 
+/**
+ * The visitor's address from X-Forwarded-For. Each proxy adds the address it was reached from at the END, so only
+ * the last entries are written by our own proxies: the first ones are whatever the visitor sent, and could be made
+ * up to get around a limit. TRUSTED_PROXY_HOPS is how many proxies are in front of the site (default 1).
+ */
+export function forwardedIp(forwardedFor: string | null, hopsSetting = process.env.TRUSTED_PROXY_HOPS): string {
+  const hops = Math.max(1, Math.floor(Number(hopsSetting)) || 1);
+  const entries = (forwardedFor ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return entries[entries.length - hops] ?? '';
+}
+
 /** A stable, non-reversible key for rate limiting anonymous visitors. The IP itself is never stored. */
 export async function clientKey(): Promise<string> {
   const h = await headers();
-  const ip = (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || 'unknown';
+  const ip = forwardedIp(h.get('x-forwarded-for')) || h.get('x-real-ip') || 'unknown';
   return createHash('sha256').update(`${ip}|${process.env.AUTH_SECRET ?? 'dev'}`).digest('hex').slice(0, 24);
 }
 

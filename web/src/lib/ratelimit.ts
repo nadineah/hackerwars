@@ -34,5 +34,7 @@ export const POLICY = {
   upload: { limit: 30, windowMs: 3600_000 },
   report: { limit: 10, windowMs: 3600_000 },
   signInEmail: { limit: 5, windowMs: 900_000 },
+  signInEmailSender: { limit: 10, windowMs: 3600_000 },
+  signInEmailAll: { limit: 300, windowMs: 3600_000 },
   save: { limit: 300, windowMs: 3600_000 },
 } as const;

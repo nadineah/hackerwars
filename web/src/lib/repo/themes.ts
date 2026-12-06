@@ -13,6 +13,7 @@ import {
   type PathScope,
   type ThemeVersionPayload,
 } from '../../../../theme-core/src';
+import { createHash } from 'node:crypto';
 import { all, get, newId, run, tx, type Db, type SqlParam } from '../db';
 import {
   AppError,
@@ -31,6 +32,9 @@ import { requireModerator, requireUser } from './accounts';
 // ------------------------------------------------------------------------------------------ shapes
 
 export type ThemeStatus = 'draft' | 'published' | 'unpublished';
+
+/** The CSS alone (stored normalized, so spacing and comments do not change it): what moderated_css remembers. */
+const cssFingerprint = (css: string): string => createHash('sha256').update(css).digest('hex');
 export type VersionState = 'draft' | 'published' | 'retired';
 
 export interface ThemeCard {
@@ -440,6 +444,7 @@ export function publishChecks(db: Db, userId: string, themeId: string, permissio
   if (!permissionConfirmed) problems.push('Confirm that you have the right to share this theme and its screenshots.');
   if (!supportedSite(t.hostname)) problems.push('The target website is not supported.');
   if (t.status === 'unpublished' && t.unpublishedBy === 'moderation') problems.push('This theme was unpublished by a moderator and cannot be republished.');
+  else if (t.draft && get(db, 'SELECT 1 AS x FROM moderated_css WHERE owner_id = ? AND hash = ?', userId, cssFingerprint(t.draft.css))) problems.push('A moderator took this CSS down, so it cannot be published again.');
   if (t.status === 'published' && !t.draft) problems.push('There are no unpublished changes to publish.');
   // An owner-unpublished theme with no pending edit has nothing new to publish: it is brought back with "Republish".
   if (t.status === 'unpublished' && t.unpublishedBy !== 'moderation' && !t.draft) problems.push('Use "Republish" to bring back the published version, or edit it first to publish changes.');
@@ -579,7 +584,13 @@ export function mediaVisibleTo(db: Db, mediaId: string, viewer: { id: string; ro
 /** A moderator action; kept here because it must change the same rows publish/unpublish do. */
 export function unpublishByModerator(db: Db, moderatorId: string, themeId: string): void {
   requireModerator(db, moderatorId);
-  const t = get<{ status: ThemeStatus }>(db, 'SELECT status FROM themes WHERE id = ?', themeId);
+  const t = get<{ status: ThemeStatus; owner_id: string }>(db, 'SELECT status, owner_id FROM themes WHERE id = ?', themeId);
   if (!t) throw notFound('That theme');
-  run(db, "UPDATE themes SET status = 'unpublished', unpublished_by = 'moderation', updated_at = ? WHERE id = ?", Date.now(), themeId);
+  // (its callers run it in their transaction, with the report and the log entry)
+  const now = Date.now();
+  run(db, "UPDATE themes SET status = 'unpublished', unpublished_by = 'moderation', updated_at = ? WHERE id = ?", now, themeId);
+  // its CSS stays taken down for its owner: deleting the theme and publishing the same CSS again does not bring it back
+  for (const v of all<{ css: string }>(db, 'SELECT css FROM theme_versions WHERE theme_id = ?', themeId)) {
+    run(db, 'INSERT OR IGNORE INTO moderated_css (owner_id, hash, created_at) VALUES (?, ?, ?)', t.owner_id, cssFingerprint(v.css), now);
+  }
 }

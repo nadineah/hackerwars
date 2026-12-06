@@ -278,7 +278,7 @@ export function behaviourCatalogue(edits: VisualEdit[] = []): string {
   return [
     'Built-in behaviours (give "type" and its settings in "behavior"; nothing else runs on the page):',
     ...all,
-    'Live ones go on an element you add ("add": kind text, heading, button or box; position before, after or inside). On the site\'s own links and buttons a behaviour takes over what their click does; never on a field (add an element beside it).',
+    'Live ones go on an element you add ("add": kind text, heading, button or box; position before, after or inside). On the site\'s own links and buttons a behaviour takes over what their click does, except link (never there); never on a field (add an element beside it).',
     now.length ? `On the page now (use the selector to change one, with remove: true to take it off):\n${now.join('\n')}` : 'None on the page yet.',
   ].join('\n');
 }

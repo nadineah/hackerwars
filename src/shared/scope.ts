@@ -1,9 +1,6 @@
 import { pathInScope } from '../../theme-core/src/scope';
 import type { Design, DesignScope } from './types';
 
-/** Designs for "all sites" live in the same storage layout as a site, under this pseudo-host. */
-export const GLOBAL_HOST = '*';
-
 /** The name a new design gets until it has one of its own: "My design", then "My design 2", ... (the first one free). */
 export function nextHandName(taken: string[]): string {
   const names = new Set(taken.map((n) => n.trim().toLowerCase()));
@@ -28,38 +25,27 @@ export const isAutoName = (name: string): boolean => /^my (design|edits)( \d+)?$
 /** "/watch/" and "/watch" are the same page; the query string and hash are ignored. */
 export const normalizePath = (p: string): string => p.replace(/\/+$/, '') || '/';
 
-/** Designs saved before scopes existed are site-wide. */
-export const scopeOf = (d: Pick<Design, 'scope'>): DesignScope => d.scope ?? 'site';
+/** Designs saved before scopes existed are site-wide (so is any other stored scope, such as an old all-sites one). */
+export const scopeOf = (d: Pick<Design, 'scope'>): DesignScope => (d.scope === 'page' ? 'page' : 'site');
 
 /**
- * A "slot" is a place a design can live. At most one design is enabled per slot: one for all sites,
- * one site-wide design per site, plus one per page. Designs in different slots can be on together.
+ * A "slot" is a place a design can live. At most one design is enabled per slot: one site-wide design per site,
+ * plus one per page. Designs in different slots can be on together.
  */
 export const slotOf = (d: Pick<Design, 'scope' | 'path'>): string => {
-  const scope = scopeOf(d);
-  return scope === 'global' ? 'global' : scope === 'page' ? `page:${normalizePath(d.path ?? '/')}` : 'site';
+  return scopeOf(d) === 'page' ? `page:${normalizePath(d.path ?? '/')}` : 'site';
 };
 
-/** Stacking order: all-sites at the bottom, then the site, then the page on top. */
-export const layerOf = (d: Pick<Design, 'scope'>): number => {
-  const scope = scopeOf(d);
-  return scope === 'global' ? 0 : scope === 'site' ? 1 : 2;
-};
+/** Stacking order: the site, then the page on top. */
+export const layerOf = (d: Pick<Design, 'scope'>): number => (scopeOf(d) === 'page' ? 2 : 1);
 
-/** Does the design's SCOPE cover this path? (Host and exclusions are checked by `appliesOn`.) */
+/** Does the design's SCOPE cover this path? (The host is checked by `appliesOn`.) */
 export const appliesTo = (d: Pick<Design, 'scope' | 'path' | 'community'>, path: string): boolean =>
   // Community themes declare their own pages (and never cover sign-in, security or payment pages).
   d.community ? pathInScope(path, d.community.pathScope) : scopeOf(d) !== 'page' || normalizePath(d.path ?? '/') === normalizePath(path);
 
-/** Should this design be applied on `host` + `path`? All-sites designs honor per-site exclusions. */
-export const appliesOn = (
-  d: Pick<Design, 'scope' | 'path' | 'host' | 'excludedHosts' | 'community'>,
-  host: string,
-  path: string,
-): boolean =>
-  scopeOf(d) === 'global' ? !(d.excludedHosts ?? []).includes(host) : d.host === host && appliesTo(d, path);
+/** Should this design be applied on `host` + `path`? */
+export const appliesOn = (d: Pick<Design, 'scope' | 'path' | 'host' | 'community'>, host: string, path: string): boolean =>
+  d.host === host && appliesTo(d, path);
 
-export const scopeLabel = (d: Pick<Design, 'scope' | 'path'>): string => {
-  const scope = scopeOf(d);
-  return scope === 'global' ? 'All sites' : scope === 'page' ? `Page · ${normalizePath(d.path ?? '/')}` : 'Whole site';
-};
+export const scopeLabel = (d: Pick<Design, 'scope' | 'path'>): string => (scopeOf(d) === 'page' ? `Page · ${normalizePath(d.path ?? '/')}` : 'Whole site');

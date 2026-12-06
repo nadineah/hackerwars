@@ -828,12 +828,6 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .calm-btn { flex: none; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--plum); background: transparent; color: var(--plum); font-size: 13px; font-weight: 600; }
 .calm-btn:hover { background: var(--accent-soft); }
 
-/* sending to every website: asked once per panel session, right where you are typing */
-.global-ask { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--rose); background: var(--card); font-size: 14px; }
-.global-ask p { margin: 0 0 10px; }
-.global-ask-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.global-ask-actions button { flex: 1 1 auto; padding: 8px 14px; border-radius: 10px; font-size: 13.5px; }
-
 /* this tab cannot be reached (yet) */
 .reach-bar {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 0 0 12px;
@@ -1067,7 +1061,6 @@ body .cp { width: 244px; }
 .file-none { margin: 6px 10px 8px; }
 .file-pop .menu-item .hint { margin-left: 6px; font-size: 12px; }
 .crash { gap: 10px; } .crash h2 { text-transform: none; letter-spacing: 0; font-size: 17px; color: var(--ink); } .crash-detail { margin: 0; padding: 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ed-allsites { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; }
 /* Intensity: three levels as one row of buttons, one selected */
 .level-seg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .level-seg button { flex: 1; min-width: 0; padding: 6px 8px; border: none; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13.5px; font-weight: 600; }

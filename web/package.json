@@ -4,7 +4,7 @@
   "private": true,
   "description": "Whimsy Web community theme gallery",
   "scripts": {
-    "dev": "next dev -p 3000",
+    "dev": "next dev -p 3000 -H 127.0.0.1",
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
@@ -25,5 +25,8 @@
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "postcss": "^8.5.34"
   }
 }

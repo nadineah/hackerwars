@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, createContext, memo, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
-import { SLOTS, cleanKeyframes, newEditId, parseDeclarations, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type EditTarget, type ScopedRule, type Slot, type VisualEdit, type InsertKind, type InsertPosition, type MovePosition } from '../shared/edits';
+import { cleanKeyframes, newEditId, previewDelta, settleGroupChange, upsertEdit, validateEdits, type EditBase, type EditTarget, type ScopedRule, type Slot, type VisualEdit, type InsertKind, type InsertPosition, type MovePosition } from '../shared/edits';
 import { luminance, parseColor } from '../shared/contrast';
 import { hoverChanges, keepHover, noHoverPatch, ownRuleFor, ruleInState } from '../shared/hoverLook';
 import type { EditState, ElementView, Kind, FromPage, MoveMode, MoveStep, PartInfo, SelectionInfo, ToPage, TreeNode } from '../shared/editorProtocol';
@@ -12,19 +12,20 @@ import { FONT_CATALOGUE, FONT_GROUPS, SYSTEM_FONTS, fontStack, matchFont } from 
 import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradientLayers, gradientPatch, pictureLayers, parseGradient, partnerOf, reverseGradient, type Gradient, type GradientUse } from '../shared/gradient';
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { POP_STYLE, colourPop, type ColourPop } from '../shared/colourPop';
-import { GLOBAL_HOST, appliesOn, layerOf, scopeOf } from '../shared/scope';
-import { getDesignsForHost } from '../shared/storage';
+import { appliesOn, layerOf } from '../shared/scope';
+import { getDesignsForHost, holdArt } from '../shared/storage';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import { applySvgEdits, colorsOf, hasLines, NO_EDITS, PART_MARK, partColorsOf, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
-import { artKey, isArtRecord } from '../shared/art';
-import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, MutateMessage, PaintResponse } from '../shared/types';
+import { artKey, isArtRecord, tokensIn } from '../shared/art';
+import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, PaintResponse } from '../shared/types';
+import { mutate } from './mutate';
 import type { SnipResult } from '../shared/snip';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
 import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, UndoIcon } from './Icons';
 
 /**
- * Edit Mode in the side panel: the element tree, Options and Code for the selected element, "ask Claude about this
+ * Edit Mode in the side panel: the element tree, Options for the selected element, "ask Claude about this
  * element", and undo/redo/reset. The page (content/editor.ts) does the selecting, outlining and dragging; this view is
  * the single owner of the edits and their history: every change, from wherever it starts, becomes one step here, is
  * sent to the page and saved on the design (as its manual layer, above the AI's CSS).
@@ -40,7 +41,7 @@ interface Entry {
 interface Target {
   /** The design the edits are saved on; null until the first edit creates "My edits". */
   designId: string | null;
-  /** Where that design is stored (its host, or "*" for an all-sites design). */
+  /** Where that design is stored (its host). */
   bucket: string;
   name: string;
   create?: { scope: 'site' | 'page'; path: string };
@@ -49,21 +50,14 @@ interface Target {
 }
 
 const ask = async <T,>(m: unknown): Promise<T> => chrome.runtime.sendMessage(m) as Promise<T>;
-type MutateResult = { designId?: string; token?: string; version?: number; conflict?: unknown; name?: string; edits?: unknown; editsVersion?: number };
-async function mutate(host: string, m: Record<string, unknown>): Promise<MutateResult> {
-  const res = await ask<{ ok: boolean; error?: string } & MutateResult>({ type: 'ww:mutate', host, ...m } as MutateMessage);
-  if (!res?.ok) throw new Error(res?.error ?? 'Could not save the change.');
-  return res;
-}
 
 /** Which design the edits belong to: the page's or the site's own design here; otherwise a new "My edits" one. */
 async function pickTarget(host: string, path: string, prefer?: string): Promise<{ target: Target; edits: VisualEdit[] }> {
-  const [site, global] = await Promise.all([getDesignsForHost(host), getDesignsForHost(GLOBAL_HOST)]);
+  const site = await getDesignsForHost(host);
   // the File the panel is working on (the same design as the chat's)
   const chosen = prefer ? site.find((d) => d.id === prefer) : undefined;
   if (chosen) return { target: { designId: chosen.id, bucket: chosen.host, name: chosen.name, version: chosen.editsUpdatedAt ?? 0 }, edits: validateEdits(chosen.edits) };
-  const here = [...site, ...global].filter((d) => d.enabled && appliesOn(d, host, path)).sort((a, b) => layerOf(b) - layerOf(a));
-  const own = here.find((d) => scopeOf(d) !== 'global');
+  const own = site.filter((d) => d.enabled && appliesOn(d, host, path)).sort((a, b) => layerOf(b) - layerOf(a))[0];
   if (own) return { target: { designId: own.id, bucket: own.host, name: own.name, version: own.editsUpdatedAt ?? 0 }, edits: validateEdits(own.edits) };
   return { target: { designId: null, bucket: host, name: 'My edits', create: { scope: 'site', path } }, edits: [] };
 }
@@ -117,7 +111,9 @@ function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): voi
  * fileId: the design the panel's File is on (the chat's too): edits go there. onTarget: the design edits are saved on.
  * chat: that design's chat, whose versions undo and redo go on through when this session has no steps left.
  */
-export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarget, allSitesFile, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; allSitesFile?: string; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
+export const Editor = memo(EditorView);
+
+function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, onTarget, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; /** Whether Edit Mode is being left (not just moving to another tab or page). */ exiting: () => boolean; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
   const fileRef = useRef(fileId);
   fileRef.current = fileId;
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -180,7 +176,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     </button>
   );
   const viewRef = useRef(view);
-  const [mode, setMode] = useState<'options' | 'code'>('options');
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [error, setError] = useState('');
   /** Something the page says about the last action (it cannot go in front, it could not be moved): goes by itself. */
@@ -251,6 +246,22 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     },
     [flushPreview],
   );
+  /** A preview that is not kept (Esc in a picker, a value left unconfirmed): the page shows the kept edits again. */
+  const cancelPreview = useCallback(() => send({ t: 'setEdits', edits: editsRef.current }), [send]);
+
+  // the panel's callbacks as they are now, for what outlives a render (the page's connection, the last save)
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+  const exitingRef = useRef(exiting);
+  exitingRef.current = exiting;
+  /** Whether this editor is still shown: a save that fails after it closed is told with a flash instead. */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
 
   // ---- saving: one chain, so a design is created at most once and saves land in order
   const saveChain = useRef<Promise<void>>(Promise.resolve());
@@ -259,6 +270,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   const switchingRef = useRef(false);
   /** Counts design switches: only the latest one ends the pause on changes. */
   const switchTurn = useRef(0);
+  /** Moving to another version (undo past this session, Revert): changes wait until it is there. */
+  const movingRef = useRef(false);
   /** Bumped to try a switch again (after a save that had failed goes through). */
   const [switchRetry, setSwitchRetry] = useState(0);
   /** Whether the last save went through (the Save button says so). */
@@ -280,12 +293,13 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           const saved = validateEdits(res.conflict);
           editsRef.current = saved;
           setEdits(saved);
-          setPast([]);
-          setFuture([]);
+          setSteps([], []);
           targetRef.current = { ...t, version: res.version };
           setTarget(targetRef.current);
           send({ t: 'setEdits', edits: saved });
-          setError('These edits were changed in another tab, so that version is shown now. Your changes here were not saved.');
+          const why = 'These edits were changed in another tab, so that version is shown now. Your changes here were not saved.';
+          if (mounted.current) setError(why);
+          else flashRef.current(why);
           setSaving('error');
           lastSaveOk.current = false;
           return;
@@ -299,7 +313,9 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       } catch (e) {
         setSaving('error');
         lastSaveOk.current = false;
-        setError(e instanceof Error ? e.message : String(e));
+        const why = e instanceof Error ? e.message : String(e);
+        if (mounted.current) setError(why);
+        else flashRef.current(`Your last edits could not be saved: ${why}`);
       }
     });
   }, [send]);
@@ -325,60 +341,97 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   };
 
   /** One change from anywhere: history, the page, storage. */
+  // the undo steps are read here and changed at once (so a step made a moment ago is seen), never inside a state
+  // updater, which React may run twice (the page would get a step twice, and the step be pushed twice)
+  const pastRef = useRef(past);
+  const futureRef = useRef(future);
+  pastRef.current = past;
+  futureRef.current = future;
+  const setSteps = useCallback((nextPast: Entry[], nextFuture: Entry[]) => {
+    pastRef.current = nextPast;
+    futureRef.current = nextFuture;
+    setPast(nextPast);
+    setFuture(nextFuture);
+  }, []);
   const apply = useCallback(
     (next: VisualEdit[], label: string, fromPage = false) => {
-      if (switchingRef.current) {
-        // the page is shown again as the design being opened, so a change from the page is not lost silently
-        flash('One moment: opening the other design…');
+      if (switchingRef.current || movingRef.current) {
+        // the page already shows the change: it is shown as the kept list again, so it is not lost silently
+        flashRef.current(switchingRef.current ? 'One moment: opening the other design…' : 'One moment: changing the version…');
+        send({ t: 'setEdits', edits: editsRef.current });
+        return;
+      }
+      // nothing changed (a slider clicked, a value typed again): no undo step, no save; a preview goes
+      if (sameEdits(next, editsRef.current)) {
+        if (!fromPage) send({ t: 'setEdits', edits: editsRef.current });
         return;
       }
       const before = editsRef.current;
       editsRef.current = next;
       setEdits(next);
       setConflictMine(null);
-      setFuture([]);
-      setPast((p) => {
-        const last = p[p.length - 1];
-        // a run of nudges is one step
-        if (last && last.label === label && label.startsWith('Nudge') && Date.now() - last.at < 1200) return [...p.slice(0, -1), { ...last, after: next, at: Date.now() }];
-        return [...p.slice(-99), { before, after: next, label, at: Date.now() }];
-      });
+      const p = pastRef.current;
+      const last = p[p.length - 1];
+      const now = Date.now();
+      // a run of nudges is one step
+      const nudging = last && last.label === label && label.startsWith('Nudge') && now - last.at < 1200;
+      setSteps(nudging ? [...p.slice(0, -1), { ...last, after: next, at: now }] : [...p.slice(-99), { before, after: next, label, at: now }], []);
       if (!fromPage) send({ t: 'setEdits', edits: next });
       save();
     },
-    [save, send],
+    [save, send, setSteps],
   );
+  const stepTo = useCallback(
+    (to: VisualEdit[], nextPast: Entry[], nextFuture: Entry[]) => {
+      if (switchingRef.current || movingRef.current) return; // the steps are about to be replaced
+      setSteps(nextPast, nextFuture);
+      editsRef.current = to;
+      setEdits(to);
+      send({ t: 'setEdits', edits: to });
+      save();
+    },
+    [save, send, setSteps],
+  );
+  // the pictures this session's edits used: undo and redo may bring them back after a design stopped using them, so
+  // the clean-up of stored pictures keeps them while this is open (renewed; they count a while longer after it closes)
+  const [artHolder] = useState(() => crypto.randomUUID());
+  const heldArt = useRef(new Set<string>());
+  const seenEdits = useRef(new WeakSet<VisualEdit>());
+  useEffect(() => {
+    let grew = false;
+    for (const e of edits) {
+      if (seenEdits.current.has(e)) continue;
+      seenEdits.current.add(e);
+      for (const t of tokensIn(JSON.stringify(e)))
+        if (!heldArt.current.has(t)) {
+          heldArt.current.add(t);
+          grew = true;
+        }
+    }
+    if (grew) void holdArt(artHolder, [...heldArt.current]);
+  }, [edits, artHolder]);
+  useEffect(() => {
+    const renew = window.setInterval(() => heldArt.current.size && void holdArt(artHolder, [...heldArt.current]), 4 * 60_000);
+    return () => window.clearInterval(renew);
+  }, [artHolder]);
   const undo = useCallback(() => {
-    setPast((p) => {
-      const e = p[p.length - 1];
-      if (!e) return p;
-      editsRef.current = e.before;
-      setEdits(e.before);
-      setFuture((f) => [...f, e]);
-      send({ t: 'setEdits', edits: e.before });
-      save();
-      return p.slice(0, -1);
-    });
-  }, [save, send]);
+    const p = pastRef.current;
+    const e = p[p.length - 1];
+    if (e) stepTo(e.before, p.slice(0, -1), [...futureRef.current, e]);
+  }, [stepTo]);
   const redo = useCallback(() => {
-    setFuture((f) => {
-      const e = f[f.length - 1];
-      if (!e) return f;
-      editsRef.current = e.after;
-      setEdits(e.after);
-      setPast((p) => [...p, e]);
-      send({ t: 'setEdits', edits: e.after });
-      save();
-      return f.slice(0, -1);
-    });
-  }, [save, send]);
+    const f = futureRef.current;
+    const e = f[f.length - 1];
+    if (e) stepTo(e.after, [...pastRef.current, e], f.slice(0, -1));
+  }, [stepTo]);
 
   // ---- versions (docs/spec-version-history.md): when this session has no steps left, undo and redo go on through the
   // design's versions, exactly like the chat's buttons
-  const versions = chat ? revisionsOf(chat) : [];
-  const at = chat ? activeIndex(chat) : -1;
+  // worked out once per chat and edits, not on every render (each goes through all the edits)
+  const versions = useMemo(() => (chat ? revisionsOf(chat) : []), [chat]);
+  const at = useMemo(() => (chat ? activeIndex(chat) : -1), [chat]);
   /** Hand edits since the applied version (undo saves them as a version first, and takes them back). */
-  const handPending = !!chat && editsSinceVersion(chat, edits);
+  const handPending = useMemo(() => !!chat && editsSinceVersion(chat, edits), [chat, edits]);
   const versionBack = !!chat && !!target?.designId && (at > 0 || handPending);
   const versionForward = !!chat && !!target?.designId && !handPending && at >= 0 && at < versions.length - 1;
   const whatVersion = (m: (typeof versions)[number]) => (m.kind === 'edits' ? 'hand edits' : m.kind === 'restore' ? 'a version brought back' : `Whimsy Web’s change: “${requestOf(chat!, m).slice(0, 60)}”`);
@@ -393,29 +446,41 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       const t = targetRef.current;
       const c = chatRef.current;
       if (!t?.designId || ('messageId' in to && !c)) return false;
-      // the latest hand edits are saved first, so the background saves them as a version before moving away
+      if (movingRef.current || switchingRef.current) return false; // one move at a time
+      // the latest hand edits are saved first, so the background saves them as a version before moving away. Changes
+      // wait meanwhile (one made now would be replaced by the version, or its save land on the wrong list), and the
+      // move is one step of the save chain, so no save of the old list can land after it
+      movingRef.current = true;
       flushSave();
-      await saveChain.current;
-      if (!lastSaveOk.current) {
-        // never move away from changes that are not saved: they and their undo steps stay for another try
-        setError('Your latest changes could not be saved, so the version was not changed. Try Save again first.');
-        return false;
-      }
+      const move = saveChain.current.then(async (): Promise<boolean> => {
+        const now = targetRef.current;
+        if (!now?.designId || now.designId !== t.designId) return false;
+        if (!lastSaveOk.current) {
+          // never move away from changes that are not saved: they and their undo steps stay for another try
+          setError('Your latest changes could not be saved, so the version was not changed. Try Save again first.');
+          return false;
+        }
+        try {
+          const r = await mutate(now.bucket, 'dir' in to ? { action: 'stepRevision', designId: now.designId, dir: to.dir } : { action: 'restore', conversationId: c!.id, messageId: to.messageId });
+          if (!r.edits) return false;
+          const next = validateEdits(r.edits);
+          editsRef.current = next;
+          setEdits(next);
+          setSteps([], []);
+          targetRef.current = { ...now, version: r.editsVersion ?? now.version };
+          setTarget(targetRef.current);
+          send({ t: 'setEdits', edits: next });
+          return true;
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+          return false;
+        }
+      });
+      saveChain.current = move.then(() => undefined);
       try {
-        const r = await mutate(t.bucket, 'dir' in to ? { action: 'stepRevision', designId: t.designId, dir: to.dir } : { action: 'restore', conversationId: c!.id, messageId: to.messageId });
-        if (!r.edits) return false;
-        const next = validateEdits(r.edits);
-        editsRef.current = next;
-        setEdits(next);
-        setPast([]);
-        setFuture([]);
-        targetRef.current = { ...t, version: r.editsVersion ?? t.version };
-        setTarget(targetRef.current);
-        send({ t: 'setEdits', edits: next });
-        return true;
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-        return false;
+        return await move;
+      } finally {
+        movingRef.current = false;
       }
     },
     [send], // eslint-disable-line react-hooks/exhaustive-deps
@@ -443,32 +508,37 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
     },
     [fetchChildren],
   );
+  // the open rows, read here and changed once (asking the page is not done inside a state updater)
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
+  const setOpenRows = useCallback(
+    (next: Set<string>) => {
+      expandedRef.current = next;
+      setExpanded(next);
+      send({ t: 'expanded', ids: [...next] });
+    },
+    [send],
+  );
   const expandPath = useCallback(
     (ids: string[]) => {
-      setExpanded((cur) => {
-        const next = new Set(cur);
-        // each level is asked to include the next element on the path, even far down a long list
-        ['root', ...ids.slice(0, -1)].forEach((id, i) => {
-          if (!next.has(id)) next.add(id);
-          fetchChildren(id, { reveal: ids[i] });
-        });
-        send({ t: 'expanded', ids: [...next] });
-        return next;
+      const next = new Set(expandedRef.current);
+      // each level is asked to include the next element on the path, even far down a long list
+      ['root', ...ids.slice(0, -1)].forEach((id, i) => {
+        next.add(id);
+        fetchChildren(id, { reveal: ids[i] });
       });
+      setOpenRows(next);
     },
-    [fetchChildren, send],
+    [fetchChildren, setOpenRows],
   );
   const toggle = (id: string) => {
-    setExpanded((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else {
-        next.add(id);
-        fetchChildren(id);
-      }
-      send({ t: 'expanded', ids: [...next] });
-      return next;
-    });
+    const next = new Set(expandedRef.current);
+    if (next.has(id)) next.delete(id);
+    else {
+      next.add(id);
+      fetchChildren(id);
+    }
+    setOpenRows(next);
   };
 
   // ---- connect to the page
@@ -489,14 +559,14 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       try {
         port = chrome.tabs.connect(tabId, { name: 'ww-editor' });
       } catch {
-        onExit('Reload this tab so Whimsy Web can edit it.');
+        onExitRef.current('Reload this tab so Whimsy Web can edit it.');
         return;
       }
       portRef.current = port;
       port.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
         portRef.current = null;
-        if (!closing.current) onExit(readyRef.current ? 'Edit Mode ended because the page changed or reloaded.' : 'Reload this tab so Whimsy Web can edit it.');
+        if (!closing.current) onExitRef.current(readyRef.current ? 'Edit Mode ended because the page changed or reloaded.' : 'Reload this tab so Whimsy Web can edit it.');
       });
       port.onMessage.addListener((m: FromPage) => {
         switch (m.t) {
@@ -581,7 +651,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
             setPicking(m.on, false);
             return;
           case 'openOptions':
-            setMode('options');
             if (optionsRef.current) scrollBelowBar(optionsRef.current, 'smooth');
             return;
         }
@@ -593,7 +662,8 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
       closing.current = true;
       dropPreview();
       flushSave();
-      keepAsVersion(); // leaving Edit Mode: the hand edits since the last version become one
+      // leaving Edit Mode: the hand edits since the last version become one (not when it only moves to another tab or page)
+      if (exitingRef.current()) keepAsVersion();
       try {
         portRef.current?.postMessage({ t: 'stop' } satisfies ToPage);
         portRef.current?.disconnect();
@@ -904,6 +974,10 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
    */
   const applyClaude = (plan: ClaudePlan, ctx: { refs: Record<string, EditBase>; places: Record<string, string>; names: Record<string, string>; tokens: Record<string, string>; label: string }): ClaudeDone => {
     const { next, refused } = aiEdits(plan, ctx.refs, ctx.tokens);
+    // the selection left the page while Whimsy Web worked (the page said it is gone): what was for it is said, not
+    // dropped silently
+    const forSelection = plan.changes.some((c) => c.target === 'selection') || [...(plan.rules ?? []), ...(plan.keyframes ?? [])].some((r) => r.target === 'selection') || Object.values(plan.selection).some((v) => v !== undefined && v !== false);
+    if (!targets.length && forSelection) refused.push('The selected element is no longer on the page, so the changes to it were not made.');
     const { items, skipped } = planItems(plan, { selectedId: canPlaceNext(info) ? info!.id : null, refs: ctx.places, tokens: ctx.tokens, newId: newEditId });
     if (skipped) refused.push(skipped === 1 ? 'One element could not be added.' : `${skipped} elements could not be added.`);
     const follow = planUpdates(plan, ctx.names, ctx.tokens);
@@ -1100,8 +1174,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         setEdits(picked.edits);
         markStart(picked.target.designId ?? null, picked.edits);
         setConflictMine(null);
-        setPast([]);
-        setFuture([]);
+        setSteps([], []);
         send({ t: 'retarget', designId: fileId });
         send({ t: 'setEdits', edits: picked.edits });
       } finally {
@@ -1199,11 +1272,6 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
           </button>
         </p>
       )}
-      {allSitesFile && (
-        <p className="hint ed-allsites">
-          “{allSitesFile}” is for all sites, and hand edits fit one site only, so they are saved in “{target?.name ?? 'My edits'}” for this site, on top of it.
-        </p>
-      )}
       {info && (
         <div className="ed-selbar" role="group" aria-label="Selected element">
           <div className="ed-sel">
@@ -1278,6 +1346,7 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
   );
 
   return (
+    <CancelPreview.Provider value={cancelPreview}>
     <div className="editor">
       {pinTo ? createPortal(pinned, pinTo) : pinned}
       <Card id="select" title="Select" hint={ready ? undefined : 'Connecting…'} open={cardOpen('select')} onToggle={toggleCard}>
@@ -1391,8 +1460,12 @@ export function Editor({ tabId, host, path, onExit, flash, pinTo, fileId, onTarg
         </Card>
       )}
     </div>
+    </CancelPreview.Provider>
   );
 }
+
+/** Takes back a preview that was not kept (see EditorView's cancelPreview); controls outside an editor do nothing. */
+const CancelPreview = createContext<() => void>(() => {});
 
 // ------------------------------------------------------------------------------------------- tree
 
@@ -1598,7 +1671,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
   );
   const placeImage = (token: string, label: string) => change({ content: `url("${token}")`, 'object-fit': val('object-fit') === 'fill' ? 'cover' : val('object-fit') }, label);
   const replaceImage = info.caps.image ? (
-    <ReplaceImage host={host} title={info.art?.svg ? 'SVG image' : 'Image'} lead={info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => placeImage(token, 'Edit SVG image')} setError={setError} />} onToken={(token) => placeImage(token, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError} />
+    <ReplaceImage host={host} title={info.art?.svg ? 'SVG image' : 'Image'} lead={info.art?.svg && <SvgEditButton owner={info.id} host={host} source={info.art} place={(token) => placeImage(token, 'Edit SVG image')} setError={setError} />} onToken={(token) => placeImage(token, 'Replace image')} hasReplacement={!!info.editCss.content} onRestore={() => change({ content: null }, 'Original image')} setError={setError} />
   ) : info.tag === 'svg' && !info.pseudo && !info.parts.icon ? (
     // an SVG graphic (a logo drawn as SVG; icons have their own group): the picture is shown on it, its shapes hidden
     <ReplaceImage host={host} onToken={(token) => changeSets(svgPicture(token), 'Replace image')} hasReplacement={/url\(/.test(info.editCss['background-image'] ?? '')} onRestore={() => changeSets(svgPicture(null), 'Original image')} setError={setError} />
@@ -1697,7 +1770,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
       )}
       {appearance}
       {!typography && textGroup}
-      {info.parts.icon && <IconGroup part={info.parts.icon} isSelf={info.parts.icon.id === info.id} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} />}
+      {info.parts.icon && <IconGroup key={info.parts.icon.id} part={info.parts.icon} isSelf={info.parts.icon.id === info.id} changePart={changePart} previewPart={previewPart} host={host} setError={setError} send={send} />}
       <FieldExtras info={info} val={val} change={change} preview={preview} />
       <ListBullets info={info} val={val} change={change} preview={preview} />
       {(k === 'image' || k === 'video') && !(info.parts.icon && info.parts.icon.id === info.id) && <ImageLook val={val} change={change} />}
@@ -2209,11 +2282,13 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
   const cur = hov['background-color'] ?? now;
   const [hex, setHex] = useState(toHex(cur || '#000000'));
   const firstStop = parseGradient(hov['background-image'])?.stops[0];
-  const [alpha, setAlpha] = useState(firstStop ? alphaOf(firstStop) : cur && !transparent(cur) ? alphaOf(cur) : 0.15);
+  const alphaNow = firstStop ? alphaOf(firstStop) : cur && !transparent(cur) ? alphaOf(cur) : 0.15;
+  const [alpha, setAlpha] = useState(alphaNow);
   useEffect(() => {
     setHex(toHex(firstStop || cur || '#000000'));
-    setAlpha(firstStop ? alphaOf(firstStop) : cur && !transparent(cur) ? alphaOf(cur) : 0.15);
-  }, [cur, firstStop]);
+    setAlpha(alphaNow);
+  }, [cur, firstStop]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cancelPreview = useContext(CancelPreview);
   const keep = keepable(part);
   const grad = parseGradient(hov['background-image']);
   // a gradient overlay keeps the strength in each colour, like the solid one
@@ -2228,6 +2303,9 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
   const [sp, setSp] = useState(spread);
   useEffect(() => setSp(spread), [spread]);
   const changed = Object.keys(hov).length > 0 || !!radius || !!part.editCss.inset;
+  // the sliders are kept only when moved (a click or a Tab onto one is no change: no layer is made by it)
+  const keepAlpha = () => (Math.round(alpha * 100) !== Math.round(alphaNow * 100) ? changePart(part, sets(hex, alpha), 'Overlay opacity') : cancelPreview());
+  const keepSize = () => (sp !== spread ? changePart(part, [{ patch: { inset: sp ? `${-sp}px` : null } }], 'Overlay size') : cancelPreview());
   // shown on the Hover tab only, where the page already shows the hover look: no peeking (it stayed on after leaving
   // the tab, so the hover look stayed on the page in Normal)
   const peek = {};
@@ -2261,6 +2339,10 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
               previewPart(part, sets(v, alpha));
             }}
             onCommit={(v) => changePart(part, sets(v, alpha), 'Overlay colour')}
+            restore={() => {
+              setHex(toHex(firstStop || cur || '#000000'));
+              cancelPreview();
+            }}
             grad={{
               toGradient: () => changePart(part, gradSets(startGradient(hex === '#000000' ? '' : hex)), 'Overlay gradient'),
               toSolid: () => changePart(part, gradSets(null), 'Overlay: solid colour'),
@@ -2272,7 +2354,7 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
       </Row>
       <Row label="Opacity">
         <span className="ed-inline ed-slider">
-          <input type="range" min={0} max={100} value={Math.round(alpha * 100)} aria-label="Overlay opacity" disabled={!keep} onChange={(e) => { const a = Number(e.target.value) / 100; setAlpha(a); previewPart(part, sets(hex, a)); }} onPointerUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} onKeyUp={() => changePart(part, sets(hex, alpha), 'Overlay opacity')} />
+          <input type="range" min={0} max={100} value={Math.round(alpha * 100)} aria-label="Overlay opacity" disabled={!keep} onChange={(e) => { const a = Number(e.target.value) / 100; setAlpha(a); previewPart(part, sets(hex, a)); }} onPointerUp={keepAlpha} onKeyUp={keepAlpha} />
           <span className="hint ed-val">{Math.round(alpha * 100)}%</span>
           <RevertBtn
             disabled={!keep || !(siteNow || siteShown) || Math.abs(alpha - alphaOf(siteNow || siteShown || 'transparent')) < 0.01}
@@ -2289,7 +2371,7 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
       </Row>
       {!part.around && <Row label="Size">
         <span className="ed-inline ed-slider">
-          <input type="range" min={-12} max={16} value={sp} aria-label="Overlay size (grow or shrink around it)" disabled={!keep} onChange={(e) => { const v = Number(e.target.value); setSp(v); previewPart(part, [{ patch: { inset: v ? `${-v}px` : null } }]); }} onPointerUp={() => changePart(part, [{ patch: { inset: sp ? `${-sp}px` : null } }], 'Overlay size')} onKeyUp={() => changePart(part, [{ patch: { inset: sp ? `${-sp}px` : null } }], 'Overlay size')} />
+          <input type="range" min={-12} max={16} value={sp} aria-label="Overlay size (grow or shrink around it)" disabled={!keep} onChange={(e) => { const v = Number(e.target.value); setSp(v); previewPart(part, [{ patch: { inset: v ? `${-v}px` : null } }]); }} onPointerUp={keepSize} onKeyUp={keepSize} />
           <span className="hint ed-val">{sp > 0 ? `+${sp}` : sp}px</span>
         </span>
       </Row>}
@@ -2714,25 +2796,44 @@ function NumRow({ label, prop, val, change, preview, unit = '', min, max, step =
   const cur = px(val(prop));
   const [draft, setDraft] = useState(cur);
   useEffect(() => setDraft(cur), [cur]);
+  const cancelPreview = useContext(CancelPreview);
+  /** A value typed is shown on the page but not kept yet (taken back when it is not kept). */
+  const previewed = useRef(false);
+  const dropPreview = () => {
+    if (previewed.current) cancelPreview();
+    previewed.current = false;
+  };
+  // the row going away (another selection) with a value not kept: the page shows the kept one again
+  const dropRef = useRef(dropPreview);
+  dropRef.current = dropPreview;
+  useEffect(() => () => dropRef.current(), []);
   const valueOf = (d: string): string | null | undefined => {
     if (d === '') return null;
     const n = Math.min(max, Math.max(min, Number(d)));
     return Number.isFinite(n) ? (unitless ? String(n) : `${n}${unit}`) : undefined;
   };
   const commit = () => {
-    if (draft === cur) return;
-    const v = valueOf(draft);
-    if (v !== undefined) change({ [prop]: v }, label);
+    const v = draft === cur ? undefined : valueOf(draft);
+    if (v === undefined) return dropPreview();
+    previewed.current = false;
+    change({ [prop]: v }, label);
   };
   const live = (d: string) => {
     setDraft(d);
     const v = valueOf(d);
-    if (preview && typeof v === 'string') preview({ [prop]: v });
+    if (preview && typeof v === 'string') {
+      previewed.current = true;
+      preview({ [prop]: v });
+    }
+  };
+  const escape = () => {
+    setDraft(cur);
+    dropPreview();
   };
   return (
     <Row label={label}>
       <span className="ed-inline">
-        <input className="ed-num" type="number" aria-label={label} min={min} max={max} step={step} value={draft} placeholder="auto" onChange={(e) => live(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+        <input className="ed-num" type="number" aria-label={label} min={min} max={max} step={step} value={draft} placeholder="auto" onChange={(e) => live(e.target.value)} onBlur={commit} onKeyDown={(e) => (e.key === 'Enter' ? commit() : e.key === 'Escape' && escape())} />
         {unit && <span className="hint">{unit}</span>}
       </span>
     </Row>
@@ -2775,6 +2876,15 @@ function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss
     },
     [], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const cancelPreview = useContext(CancelPreview);
+  /** Values shown on the page while sliding, not kept yet. */
+  const previewed = useRef(false);
+  // kept only when it changed: a click or a Tab onto it is no change (no undo step, no value pinned)
+  const commit = () => {
+    if (v !== cur) change({ [prop]: toCss(v) }, label);
+    else if (previewed.current) cancelPreview();
+    previewed.current = false;
+  };
   return (
     <Row label={label}>
       <span className="ed-inline ed-slider" {...(onActive ? { onPointerEnter: () => set('over', true), onPointerLeave: () => set('over', false), onFocus: () => set('focus', true), onBlur: () => set('focus', false), onPointerDown: () => set('drag', true) } : {})}>
@@ -2786,14 +2896,23 @@ function SliderRow({ label, prop, val, change, preview, min, max, toCss, fromCss
           aria-label={label}
           onChange={(e) => {
             setV(Number(e.target.value));
+            previewed.current = true;
             preview({ [prop]: toCss(Number(e.target.value)) });
           }}
           onPointerUp={() => {
-            change({ [prop]: toCss(v) }, label);
+            commit();
             if (use.current.drag) set('drag', false);
           }}
-          onLostPointerCapture={() => use.current.drag && set('drag', false)}
-          onKeyUp={() => change({ [prop]: toCss(v) }, label)}
+          onLostPointerCapture={() => {
+            // a drag that ended without a release (taken away by the browser): its values are not kept
+            if (previewed.current) {
+              previewed.current = false;
+              setV(cur);
+              cancelPreview();
+            }
+            if (use.current.drag) set('drag', false);
+          }}
+          onKeyUp={commit}
         />
         <span className="hint ed-val">
           {v}
@@ -2827,6 +2946,12 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
     g
       ? gp({ ...g, stops: g.stops.map((c) => (transparent(c) ? c : withAlpha(hexOf(c).hex, Math.round(Math.min(1, (hexOf(c).alpha / gStrength) * s) * 1000) / 1000))) })
       : { [prop]: s >= 0.995 ? hex : rgba(hex, s) };
+  const cancelPreview = useContext(CancelPreview);
+  // the strength is kept only when it changed (a click or a Tab onto the slider is no change)
+  const keepStrength = () => {
+    if (Math.round(a * 100) !== Math.round(strength * 100)) change(withStrength(a), `${label} opacity`);
+    else cancelPreview();
+  };
   return (
     <>
       <Row label={label}>
@@ -2865,7 +2990,7 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
       {clear && (g || !none) && (
         <Row label={g ? 'Gradient opacity' : 'Colour opacity'}>
           <span className="ed-inline ed-slider">
-            <input type="range" min={0} max={100} value={Math.round(a * 100)} aria-label={`${label} opacity`} onChange={(e) => { const s = Number(e.target.value) / 100; setA(s); preview(withStrength(s)); }} onPointerUp={() => change(withStrength(a), `${label} opacity`)} onKeyUp={() => change(withStrength(a), `${label} opacity`)} />
+            <input type="range" min={0} max={100} value={Math.round(a * 100)} aria-label={`${label} opacity`} onChange={(e) => { const s = Number(e.target.value) / 100; setA(s); preview(withStrength(s)); }} onPointerUp={keepStrength} onKeyUp={keepStrength} />
             <span className="hint ed-val">{Math.round(a * 100)}%</span>
             <RevertBtn
               title="Back to 100%"
@@ -2933,7 +3058,7 @@ interface PaintGradient {
  * switch between the two ("Gradient" / "Solid colour"). A picked colour shows while it is picked and is kept once,
  * when the picker closes; a gradient's changes are kept as they are made.
  */
-function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad, allowNone }: { label: string; colour: string; none?: boolean; g?: Gradient | null; disabled?: boolean; onPreview: (hex: string) => void; onCommit: (hex: string) => void; grad?: PaintGradient; /** The picker offers see-through ("transparent") too. */ allowNone?: boolean }) {
+function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad, allowNone, restore }: { label: string; colour: string; none?: boolean; g?: Gradient | null; disabled?: boolean; onPreview: (hex: string) => void; onCommit: (hex: string) => void; grad?: PaintGradient; /** The picker offers see-through ("transparent") too. */ allowNone?: boolean; /** Puts back what was there before the picker opened, for previews that are not the page's (else the page shows its kept edits again). */ restore?: () => void }) {
   const swatch = useRef<HTMLButtonElement>(null);
   const pop = useRef<ColourPop | null>(null);
   const [picking, setPicking] = useState(false);
@@ -2941,8 +3066,18 @@ function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad, al
   /** The colour being picked, then the one picked until the page's own value comes back (no jump to the old one). */
   const [held, setHeld] = useState<string | null>(null);
   useEffect(() => setHeld(null), [colour, g ? gradientCss(g) : '']); // eslint-disable-line react-hooks/exhaustive-deps
-  // a new selection, or this row going away: an open picker keeps its colour (for the element it was opened for)
-  useEffect(() => {
+  const cancelPreview = useContext(CancelPreview);
+  const putBack = restore ?? cancelPreview;
+  /** Colours picked are shown (on the page), not kept yet. */
+  const previewed = useRef(false);
+  const dropShown = () => {
+    if (previewed.current) putBack();
+    previewed.current = false;
+  };
+  // a new selection, or this row going away: an open picker keeps its colour (for the element it was opened for).
+  // Before the editor's own clean-up when Edit Mode closes (a layout effect's runs first), so the colour is saved with
+  // the rest and is in the version made on leaving
+  useLayoutEffect(() => {
     const close = () => {
       pop.current?.close(true);
       setGOpen(false);
@@ -2960,20 +3095,29 @@ function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad, al
     setPicking(true);
     pop.current = colourPop({
       start: toHex(none ? '#ffffff' : colour),
+      ...(none ? { none: true } : {}),
       anchor: () => swatch.current,
       ignore: el,
       host: document.body,
       label,
       ...(allowNone ? { transparent: true } : {}),
       onInput: (hex) => {
+        previewed.current = true;
         setHeld(hex);
         onPreview(hex);
       },
+      // Esc: the page shows the kept value again, exactly (also none or see-through, which have no hex)
+      onCancel: dropShown,
       onClose: (hex) => {
         pop.current = null;
         setPicking(false);
-        if (hex) onCommit(hex);
-        else setHeld(null);
+        if (hex) {
+          previewed.current = false;
+          onCommit(hex);
+        } else {
+          setHeld(null);
+          dropShown(); // also a colour changed and changed back
+        }
       },
     });
   };
@@ -3416,6 +3560,11 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   const [doing, setDoing] = useState('');
   const [asking, setAsking] = useState<{ request: string; about: string } | null>(null);
   const stopRef = useRef(false);
+  /** The request in progress (each of its steps): Stop and closing Edit Mode cancel it in the background. */
+  const requestRef = useRef('');
+  const cancelRequest = () => {
+    if (requestRef.current) void chrome.runtime.sendMessage({ type: 'ww:cancel', requestId: requestRef.current }).catch(() => undefined);
+  };
   const pageRef = useRef(page);
   pageRef.current = page;
   // an answer after the first is applied with what the panel knows then (the edits the first one made)
@@ -3424,8 +3573,11 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
-    return () => void (alive.current = false);
-  }, []);
+    return () => {
+      alive.current = false;
+      cancelRequest(); // nothing it answers would be applied: it stops costing at once
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** A request that failed (not kept in the conversation). */
   const [error, setError] = useState('');
   /** Screenshots and snips for the next message (base64 JPEG), and one being taken. */
@@ -3434,7 +3586,8 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   const stop = () => {
     stopRef.current = true;
     setBusy('Stopping');
-    setDoing('Stopping after this step');
+    setDoing('Stopping');
+    cancelRequest();
     // the page stops at once: what was tried goes back, and a permission box still open closes as "Don't allow"
     void look.lookup('interactDone', {}).catch(() => undefined);
   };
@@ -3504,19 +3657,46 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
     const askedOn = page;
     const about = aboutOf(info);
     if (info) look.hold(true);
+    const tokens = { in: 0, out: 0 };
+    const all: ClaudeDone = { refused: [], added: [], changed: '', touched: [] };
+    let reply = '';
+    let notes: string[] = [];
+    let applied = 0;
+    /** The turn as it went (failed: after some of it was applied, so what was done is kept with why it ended). */
+    const record = (failed = '') =>
+      setTurns((list) => [
+        ...list,
+        {
+          request: prompt,
+          about,
+          reply: failed ? `${reply ? `${reply} ` : ''}It could not finish: ${failed}` : (stopRef.current ? `Stopped. ${reply}`.trim() : reply) || (applied ? 'Done.' : 'Nothing was changed.'),
+          limits: notes.join(' '),
+          added: all.added,
+          changed: all.changed,
+          touched: all.touched,
+          tokens,
+        },
+      ]);
     try {
       // the page's parts (to place new elements and name parts to change); the selection's outline and a picture of
-      // it; and what this conversation changed before, as it looks now ("they still do not match")
+      // it; and what this conversation changed before, as it looks now ("they still do not match"). Stop is heard
+      // after each (this can take a while): nothing is asked then
       const earlier = followUpLook(mine);
       const outline = await getOutline();
+      if (stopRef.current) return record();
       const around = earlier.ids.length ? await askContext([], earlier.ids) : ({ text: '', refs: {} } as AiContext);
+      if (stopRef.current) return record();
       const selOutline = info ? await look.lookup('outline', {}) : null;
+      if (stopRef.current) return record();
       const first = info ? await look.shoot({}) : null;
+      if (stopRef.current) return record();
       let refs: Record<string, EditBase> = { ...(outline?.bases ?? {}), ...around.refs, ...(selOutline?.refs ?? {}) };
       const places = outline?.refs ?? {};
       let conversation = mine.length ? conversationText(mine, getEdits()) : null;
+      requestRef.current = crypto.randomUUID();
       const request = {
         type: 'ww:claude' as const,
+        requestId: requestRef.current,
         prompt,
         ...(info
           ? {
@@ -3538,13 +3718,12 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
         ...(info?.added ? { addedFor: addedFor(info.editId, turns) } : {}),
         ...(around.text ? { context: around.text } : {}),
       };
-      const tokens = { in: 0, out: 0 };
-      const all: ClaudeDone = { refused: [], added: [], changed: '', touched: [] };
-      let reply = '';
-      let notes: string[] = [];
-      let applied = 0;
       /** What Claude looked at already: the same look again is answered without asking the page (it would loop). */
       const seen = new Set<string>();
+      /** Every call since its last change, whatever happened between, and every change it made: only something not
+       * in here is progress (two steps without any, or a change it already made, end the request). */
+      const made = new Set<string>();
+      const plans = new Set<string>();
       let repeats = 0;
       /** Pictures painted in this request (Claude saw them), by id: their stored tokens. */
       const painted: Record<string, string> = {};
@@ -3552,6 +3731,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       setDoing('Thinking');
       let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
       for (;;) {
+        if (res && !res.ok && res.cancelled) break; // stopped: what was applied stays, the reply says it stopped
         if (!res?.ok) throw new Error(res?.error ?? 'Whimsy Web could not do it.');
         tokens.in += res.tokens.in;
         tokens.out += res.tokens.out;
@@ -3559,11 +3739,17 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
         const said = [res.plan?.plan, ...res.calls.map((c) => c.input)].map((x) => (x && typeof (x as { doing?: unknown }).doing === 'string' ? String((x as { doing: string }).doing) : '')).find(Boolean);
         if (said) setDoing(said.slice(0, 60));
         if (!alive.current || pageRef.current !== askedOn) return; // Edit Mode closed, or another page: nothing is applied
+        if (stopRef.current) break; // stopped while it answered: what it says now is not applied
         const results: { id: string; text: string; image?: string; error?: boolean }[] = [];
+        const planKey = res.plan ? JSON.stringify({ ...res.plan.plan, doing: undefined, reply: undefined }) : '';
+        if (planKey && plans.has(planKey)) break; // the same change again: it is going round in circles
         if (res.plan) {
           const { plan } = res.plan;
+          plans.add(planKey);
+          made.clear();
           const found = [plan.limits];
           const drawn = { ...painted, ...(await storeDrawn(host, plan.pictures, found)) };
+          if (!alive.current || pageRef.current !== askedOn) return; // closed or moved on while its pictures were stored
           const label = `Whimsy Web: ${prompt.slice(0, 40)}${applied ? ' (fix)' : ''}`;
           const done: ClaudeDone = acts(plan) ? planRef.current(plan, { refs, places, names: conversation?.names ?? {}, tokens: drawn, label }) : { refused: [], added: [], changed: '', touched: [] };
           applied++;
@@ -3596,7 +3782,12 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
         }
         let fresh = 0;
         for (const c of res.calls) {
-          const key = `${c.name}|${JSON.stringify(c.input)}`;
+          if (stopRef.current) break; // nothing more is looked at or painted
+          const key = `${c.name}|${JSON.stringify({ ...c.input, doing: undefined })}`;
+          if (!made.has(key)) {
+            made.add(key);
+            fresh++;
+          }
           // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
           if (c.name === 'interact') seen.clear();
           else if (seen.has(key) && !applied) {
@@ -3604,7 +3795,6 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
             continue;
           }
           seen.add(key);
-          fresh++;
           setBusy(c.name === 'screenshot' ? 'Looking' : 'Reading the page');
           if (c.name === 'paint_picture') {
             setBusy('Painting');
@@ -3622,20 +3812,15 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
         setBusy(res.plan ? 'Checking' : 'Thinking');
         res = await ask<ClaudeResponse>({ ...request, ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
       }
-      const turn: ClaudeTurn = {
-        request: prompt,
-        about,
-        reply: (stopRef.current ? `Stopped. ${reply}` : reply) || (applied ? 'Done.' : 'Nothing was changed.'),
-        limits: notes.join(' '),
-        added: all.added,
-        changed: all.changed,
-        touched: all.touched,
-        tokens,
-      };
-      setTurns((list) => [...list, turn]);
+      record();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setText((t) => t || prompt); // the request comes back to try again
+      const why = e instanceof Error ? e.message : String(e);
+      // a later step failed after earlier ones changed the page: the turn is kept (what it did can be followed up)
+      if (applied) record(why);
+      else {
+        setError(why);
+        setText((t) => t || prompt); // the request comes back to try again
+      }
     } finally {
       // done: what Claude tried on the page goes back, and its "pointing here" box goes
       await look.lookup('interactDone', {}).catch(() => undefined);
@@ -3643,6 +3828,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       setBusy('');
       setDoing('');
       setAsking(null);
+      requestRef.current = '';
     }
   };
   /** One lookup Claude asked for, answered by the page (a ref becomes the part's id). */
@@ -3945,7 +4131,7 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
           </button>
         ) : (
           <>
-            {info.art?.svg && <SvgEditButton host={host} source={info.art} place={(token) => place(token, 'Edit SVG image')} setError={setError} />}
+            {info.art?.svg && <SvgEditButton owner={info.id} host={host} source={info.art} place={(token) => place(token, 'Edit SVG image')} setError={setError} />}
             <button className="ghost small-btn" onClick={() => input.current?.click()} disabled={busy}>
               {busy ? 'Adding the image…' : 'Replace image'}
             </button>
@@ -4027,22 +4213,39 @@ const paintKind = (v: string): 'Colour' | 'Gradient' | 'None' => (v === 'transpa
 const CHECKED = 'repeating-conic-gradient(#d9d4de 0 25%, #fff 0 50%) 50% / 10px 10px';
 
 /** Edit SVG image: opens the editor for a drawing (a stored picture by its token, or one drawn into the design's CSS). */
-function SvgEditButton({ host, source, place, setError }: { host: string; source: { token?: string; data?: string }; place: (token: string) => void; setError: (s: string) => void }) {
-  const [open, setOpen] = useState(false);
+/**
+ * owner: the selection it is for. The dialog keeps the picture and the place it was opened for; the page stays
+ * clickable, so another selection closes it, saying so (its changes would otherwise go to the wrong element, or vanish).
+ */
+function SvgEditButton({ owner, host, source, place, setError }: { owner: string; host: string; source: { token?: string; data?: string }; place: (token: string) => void; setError: (s: string) => void }) {
+  const [open, setOpen] = useState<{ owner: string; source: { token?: string; data?: string }; place: (token: string) => void } | null>(null);
+  const LEFT = 'The SVG editor closed because another element was selected. Its changes were not saved.';
+  useEffect(() => {
+    if (open && open.owner !== owner) {
+      setOpen(null);
+      setError(LEFT);
+    }
+  }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
+  // this button going away (the new selection has no SVG) closes it too
+  const openRef = useRef(open);
+  openRef.current = open;
+  const errorRef = useRef(setError);
+  errorRef.current = setError;
+  useEffect(() => () => void (openRef.current && errorRef.current(LEFT)), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <button className="ghost small-btn" onClick={() => setOpen(true)}>
+      <button className="ghost small-btn" onClick={() => setOpen({ owner, source, place })}>
         Edit SVG image
       </button>
       {open && (
         <SvgDialog
           host={host}
-          source={source}
+          source={open.source}
           setError={setError}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
           onSave={(token) => {
-            place(token);
-            setOpen(false);
+            open.place(token);
+            setOpen(null);
           }}
         />
       )}
@@ -4071,6 +4274,7 @@ function PaintSwatches({ colours, now, set, name = (c) => c }: { colours: string
               allowNone
               onPreview={(hex) => set(c, hex)}
               onCommit={(hex) => set(c, hex)}
+              restore={() => set(c, v)}
               grad={{
                 title: 'Gradient',
                 toGradient: () => set(c, gradientCss(startGradient(none ? '' : hexOf(v).hex))),
@@ -4183,13 +4387,18 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
       });
     } else take(source.data ? svgFromDataUrl(source.data) : null, 'A picture Whimsy Web drew');
     // Esc closes it, unless a colour picker or gradient popup is open in it (Esc closes that first)
-    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && !document.querySelector('.ed-gpop, .cp') && onClose();
-    window.addEventListener('keydown', esc);
+    // (before the editor's own Esc, which would also clear the page's selection)
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape' || document.querySelector('.ed-gpop, .cp')) return;
+      ev.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', esc, true);
     // the panel behind it stays still (only the dialog scrolls)
     document.documentElement.classList.add('ww-modal-open');
     return () => {
       live = false;
-      window.removeEventListener('keydown', esc);
+      window.removeEventListener('keydown', esc, true);
       document.documentElement.classList.remove('ww-modal-open');
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -4673,86 +4882,6 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
   );
 }
 
-// ------------------------------------------------------------------------------------------- Code
-
-const SLOT_NAMES: Record<Slot, string> = { hover: 'While pointed at', focus: 'While focused', shapes: 'Its icon shapes', placeholder: 'Placeholder text', marker: 'Bullets' };
-
-function CodePane({ info, change, preview }: { info: SelectionInfo; change: Change; preview: Preview }) {
-  const text = Object.entries(info.editCss)
-    .map(([k, v]) => `${k}: ${v};`)
-    .join('\n');
-  const [draft, setDraft] = useState(text);
-  const [errors, setErrors] = useState<string[]>([]);
-  useEffect(() => {
-    setDraft(text);
-    setErrors([]);
-  }, [text, info.id]);
-  const check = (src: string) => {
-    const { css, errors: errs } = parseDeclarations(src);
-    for (const [p, v] of Object.entries(css)) if (!p.startsWith('--') && !CSS.supports(p, v)) errs.push(`“${p}: ${v}” is not something the browser understands.`);
-    return { css, errs };
-  };
-  const toPatch = (css: Record<string, string>) => {
-    const patch: Record<string, string | null> = {};
-    for (const k of Object.keys(info.editCss)) if (!(k in css)) patch[k] = null;
-    return Object.assign(patch, css);
-  };
-  const onEdit = (src: string) => {
-    setDraft(src);
-    const { css, errs } = check(src);
-    setErrors(errs);
-    if (!errs.length) preview(toPatch(css));
-  };
-  const applyCode = () => {
-    const { css, errs } = check(draft);
-    setErrors(errs);
-    if (!errs.length) change(toPatch(css), 'CSS edit');
-  };
-  return (
-    <div className="ed-code">
-      <h3>Your CSS for this element</h3>
-      <p className="hint">Only declarations, like “color: #fff;”. They are applied on top of the theme and preview as you type.</p>
-      <textarea className="ed-css" spellCheck={false} rows={Math.min(14, Math.max(4, draft.split('\n').length + 1))} value={draft} onChange={(e) => onEdit(e.target.value)} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && applyCode()} aria-label="CSS declarations" />
-      {errors.length > 0 && (
-        <ul className="ed-errors" role="alert">
-          {errors.map((er, i) => (
-            <li key={i}>{er}</li>
-          ))}
-        </ul>
-      )}
-      <div className="ed-inline">
-        <button className="primary small-btn" onClick={applyCode} disabled={errors.length > 0 || draft === text}>
-          Apply
-        </button>
-        {draft !== text && (
-          <button className="ghost small-btn" onClick={() => onEdit(text)}>
-            Discard
-          </button>
-        )}
-      </div>
-      {SLOTS.some((k) => info.editSlots[k]) && (
-        <>
-          <h3>Its other looks (change them in Options)</h3>
-          <pre className="ed-pre">
-            {SLOTS.filter((k) => info.editSlots[k])
-              .map((k) => `/* ${SLOT_NAMES[k]} */\n${Object.entries(info.editSlots[k]!).map(([p, v]) => `${p}: ${v};`).join('\n')}`)
-              .join('\n\n')}
-          </pre>
-        </>
-      )}
-      <h3>From the theme (written by Whimsy Web, read-only)</h3>
-      {info.themeRules.length ? <pre className="ed-pre">{info.themeRules.join('\n\n')}</pre> : <p className="hint">The theme has no rules for this element.</p>}
-      <h3>HTML (read-only)</h3>
-      <pre className="ed-pre">{info.html}</pre>
-      <p className="hint">Edits never change the website’s own code: they are drawn over it in your browser.</p>
-      <details className="ed-details">
-        <summary>Current styles</summary>
-        <pre className="ed-pre">{Object.entries(info.computed).filter(([, v]) => v && v !== 'none' && v !== 'normal' && v !== 'auto').map(([k, v]) => `${k}: ${v};`).join('\n')}</pre>
-      </details>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------------------------------- AI
 
 type AiContext = { text: string; refs: Record<string, EditBase> };
@@ -4831,7 +4960,7 @@ function versionAt(c: Conversation, at: number): string | undefined {
 }
 
 /** Two lists of element edits are the same (an edit changed and changed back is the same again). */
-function sameEdits(a: VisualEdit[], b: VisualEdit[]): boolean {
+export function sameEdits(a: VisualEdit[], b: VisualEdit[]): boolean {
   const key = (e: VisualEdit) => JSON.stringify({ ...e, updatedAt: 0, by: undefined, colourBy: undefined });
   return a.length === b.length && a.every((e, i) => e === b[i] || key(e) === key(b[i]));
 }

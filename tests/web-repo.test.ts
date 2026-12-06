@@ -55,6 +55,11 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   await throwsStatus('duplicate email (case-insensitive) is rejected', 500, () => { try { return accounts.createUser(db, { email: 'ALICE@example.com' }); } catch (e) { throw new AppError(500, String(e)); } });
   await throwsStatus('invalid email is rejected', 400, () => accounts.createUser(db, { email: 'not-an-email' }));
   ok('moderators are synced case-insensitively from config', accounts.getUserById(db, mod.id)!.role === 'moderator' && accounts.getUserById(db, alice.id)!.role === 'user');
+  accounts.syncModerators(db, ['mod@example.com', 'bob@example.com']);
+  accounts.syncModerators(db, ['mod@example.com']);
+  ok('someone taken off the moderator list is a moderator no longer', accounts.getUserById(db, bob.id)!.role === 'user' && accounts.getUserById(db, mod.id)!.role === 'moderator');
+  accounts.syncModerators(db, []);
+  ok('an empty list (unset on the server) removes nobody', accounts.getUserById(db, mod.id)!.role === 'moderator');
 
   const up = accounts.updateProfile(db, alice.id, { username: 'Alice_Art', displayName: 'Alice', bio: 'I like paper.' });
   ok('profile update normalizes username to lowercase', up.username === 'alice_art' && up.displayName === 'Alice');
@@ -67,7 +72,8 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('control/bidi characters are stripped and the bio is capped', ctl.displayName === 'Bob' && ctl.bio.length === 280, ctl);
 
   // =================================================================== drafts are private
-  const d = await themes.createDraft(db, alice.id, meta(), ver());
+  // its own CSS: a moderator takes this theme down later, and its owner may not publish that CSS again
+  const d = await themes.createDraft(db, alice.id, meta(), ver({ css: 'body{background:#f4ecdc;color:#3b2f3f}' }));
   ok('a new draft is created in draft status with a valid version 1', d.status === 'draft' && d.draft?.version === 1 && d.draft.validationStatus === 'valid', d);
   ok('slug derives from the title', d.slug === 'paper-trail');
   const d2 = await themes.createDraft(db, alice.id, meta(), ver());
@@ -198,22 +204,28 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('a repeat open report by the same user is idempotent', r1.id === r1b.id && r1b.duplicate);
   const r2 = moderation.createReport(db, null, d.id, 'broken', '');
   ok('anonymous reports are allowed', !!r2.id && !r2.duplicate);
+  const anon = Array.from({ length: moderation.ANON_OPEN_PER_THEME + 3 }, () => moderation.createReport(db, null, d.id, 'broken', 'spam'));
+  ok('past a handful of open anonymous reports on one theme, more are merged (no flooding the queue)', anon.filter((r) => !r.duplicate).length === moderation.ANON_OPEN_PER_THEME - 1, anon.map((r) => r.duplicate));
   await throwsStatus('regular users cannot list reports', 403, () => moderation.listReports(db, alice.id));
   await throwsStatus('anonymous cannot list reports', 401, () => moderation.listReports(db, null));
   await throwsStatus('regular users cannot resolve reports', 403, () => moderation.resolveReport(db, alice.id, r1.id, 'unpublish', ''));
   await throwsStatus('regular users cannot read the moderation log', 403, () => moderation.listModerationLog(db, bob.id));
   const open = moderation.listReports(db, mod.id);
-  ok('moderators see open reports with usernames and no emails', open.length === 2 && open[0].ownerUsername === 'alice_art' && !JSON.stringify(open).includes('@example.com'), open);
+  ok('moderators see open reports with usernames and no emails', open.length === 1 + moderation.ANON_OPEN_PER_THEME && open[0].ownerUsername === 'alice_art' && !JSON.stringify(open).includes('@example.com'), open);
   moderation.resolveReport(db, mod.id, r1.id, 'unpublish', 'Hides navigation');
   ok('actioning a report unpublishes the theme by moderation and closes every open report on it', themes.getThemeForOwner(db, alice.id, d.id).status === 'unpublished' && themes.getThemeForOwner(db, alice.id, d.id).unpublishedBy === 'moderation' && moderation.listReports(db, mod.id).length === 0, moderation.listReports(db, mod.id, 'all').map((r) => r.status));
   ok('the action is written to the audit log', moderation.listModerationLog(db, mod.id).some((l) => l.action === 'unpublish' && l.themeTitle === 'Paper Trail' && l.note === 'Hides navigation' && l.actor === accounts.getProfile(db, mod.id)!.username));
   ok('a moderated theme can no longer be installed', (await themes.getVersionPayload(db, d.id)) === null);
   await throwsStatus('the owner cannot republish a moderated theme', 403, () => themes.republishByOwner(db, alice.id, d.id));
   await throwsStatus('...and publish checks say so', 400, () => themes.publish(db, alice.id, d.id, { permissionConfirmed: true }));
+  const copy = await themes.createDraft(db, alice.id, meta({ title: 'Paper Trail again' }), ver({ css: 'body{background:#f4ecdc;color:#3b2f3f}' }));
+  themes.addPreview(db, alice.id, copy.id, ownMedia.id, 'after', '');
+  await throwsStatus('…nor can its owner publish the same CSS again as a new theme', 400, () => themes.publish(db, alice.id, copy.id, { permissionConfirmed: true }));
+  themes.deleteTheme(db, alice.id, copy.id);
   await throwsStatus('handling an already-handled report is a 409', 409, () => moderation.resolveReport(db, mod.id, r2.id, 'dismiss', ''));
   ok('the saver still sees it in their library, now marked unavailable', themes.listSaved(db, bob.id).some((t) => t.id === d.id && t.status === 'unpublished'));
   // a fresh theme: dismiss path
-  const d3 = await themes.createDraft(db, alice.id, meta({ title: 'Quiet Focus', hostname: 'en.wikipedia.org' }), ver());
+  const d3 = await themes.createDraft(db, alice.id, meta({ title: 'Quiet Focus', hostname: 'en.wikipedia.org' }), ver({ css: 'body{background:#eef2f6}' }));
   themes.addPreview(db, alice.id, d3.id, ownMedia.id, 'after', '');
   themes.publish(db, alice.id, d3.id, { permissionConfirmed: true });
   const r3 = moderation.createReport(db, bob.id, d3.id, 'other', 'meh');

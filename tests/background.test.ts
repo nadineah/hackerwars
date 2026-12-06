@@ -56,11 +56,17 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   await import('../src/background/index');
   // the page needs no moment to settle in these tests
   (await import('../src/background/versions')).settle.ms = 0;
+  const { saveModelSettings, getSettings: readSettings } = await import('../src/shared/storage');
+  /** The settings (keys and model) as if saved in the panel. */
+  const useSettings = async (st: any) => {
+    mem.settings = { ...st };
+    await saveModelSettings({ apiKey: st.apiKey ?? '', openaiKey: st.openaiKey ?? '', model: st.model });
+  };
   await tick();
   ok('old designs pick up the known (five-step) intensity from their chat without changing their version', mem['site:old.example'][0].intensity === 2 && mem['site:old.example'][0].updatedAt === 1);
   delete mem['site:old.example'];
   delete mem['convo:old'];
-  mem.settings = { apiKey: 'k', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'k', model: 'claude-sonnet-5-5' });
   mem['site:a.com'] = [{ id: 'A1', host: 'a.com', scope: 'site', name: 'Forest', prompt: 'forest', css: 'body{background:green}', ops: [], enabled: true, createdAt: 1, updatedAt: 1 }];
   mem['site:b.com'] = [{ id: 'B1', host: 'b.com', scope: 'site', name: 'Existing', prompt: 'x', css: 'h1{color:blue}', ops: [], enabled: true, createdAt: 1, updatedAt: 1 }];
 
@@ -99,15 +105,6 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   (deferred as any)?.resolve(); const g3 = await pending;
   ok('deleted design is NOT resurrected', !g3.ok && /deleted/i.test(g3.error) && !sites().some((d) => d.id === g2.design.id), g3);
   ok('deleting a design deletes its chat too', !convos().some((c) => c.id === convoId), convos().map((c) => c.designId));
-  // an all-sites copy that is only stopped hands its chat to the design it came from (when that one has none)
-  mem['convo:heir1'] = { id: 'heir1', host: 'b.com', title: 'x', createdAt: 1, updatedAt: 1, designId: 'gcopy', messages: [] };
-  mem['convo:heir2'] = { id: 'heir2', host: 'b.com', title: 'y', createdAt: 1, updatedAt: 1, designId: 'gcopy2', messages: [] };
-  mem['convo:taken'] = { id: 'taken', host: 'b.com', title: 'z', createdAt: 1, updatedAt: 1, designId: 'orig2', messages: [] };
-  await send({ type: 'ww:mutate', host: '*', action: 'delete', id: 'gcopy', chatTo: 'orig1' });
-  await send({ type: 'ww:mutate', host: '*', action: 'delete', id: 'gcopy2', chatTo: 'orig2' });
-  ok('…its chat moves to the original; one that has a chat already keeps only its own', convos().find((c) => c.id === 'heir1')?.designId === 'orig1' && !convos().some((c) => c.id === 'heir2') && convos().some((c) => c.id === 'taken'), convos().map((c) => c.id + ':' + c.designId));
-  for (const k of ['convo:heir1', 'convo:taken']) delete mem[k];
-
   // 5. delete the conversation while generating
   deferred = null; (globalThis as any).__hold = false;
   const g4 = await send({ type: 'ww:generate', tabId: 1, prompt: 'again', scope: 'site', requestId: 'r4' });
@@ -192,106 +189,57 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const r13 = await g13;
   ok('a restore during generation makes the in-flight result stale', !r13.ok && /changed while Whimsy Web was working/i.test(r13.error), r13);
 
-  // ================= all-sites scope =================
+  // ================= copying a design to a site =================
   for (const k of Object.keys(mem)) if (k.startsWith('site:') || k.startsWith('convo:')) delete mem[k];
   mem['site:a.com'] = [{ id: 'A1', host: 'a.com', scope: 'site', name: 'Forest', prompt: 'forest', css: 'body{background:green}', ops: [{ op: 'hide', selector: '.ad' }], enabled: true, createdAt: 1, updatedAt: 1 }];
   mem['site:b.com'] = [{ id: 'BS', host: 'b.com', scope: 'site', name: 'BSite', prompt: 'x', css: 'h1{color:blue}', ops: [], enabled: true, createdAt: 1, updatedAt: 1 }];
   PAGE.host = 'b.com'; PAGE.path = '/p';
   (globalThis as any).__hold = false; deferred = null;
-  const glob = () => (mem['site:*'] ?? []) as any[];
+  const bSite = () => (mem['site:b.com'] ?? []) as any[];
+  const cp1 = await send({ type: 'ww:mutate', host: 'b.com', action: 'copyDesign', sourceHost: 'a.com', sourceId: 'A1', scope: 'site', path: '/p' });
+  const first = bSite().find((d) => d.id !== 'BS');
+  ok('copied to a site: stored there, with its page changes, switched on in place of the one before', cp1.ok && first?.host === 'b.com' && first.ops.length === 1 && first.enabled && !bSite().find((d) => d.id === 'BS').enabled, bSite());
+  ok('…under its own name when the site has none like it', first?.name === 'Forest', first?.name);
+  await send({ type: 'ww:mutate', host: 'b.com', action: 'copyDesign', sourceHost: 'a.com', sourceId: 'A1', scope: 'site', path: '/p' });
+  await send({ type: 'ww:mutate', host: 'b.com', action: 'copyDesign', sourceHost: 'a.com', sourceId: 'A1', scope: 'site', path: '/p' });
+  ok('copied again: numbered, never the same name as one already there', bSite().map((d) => d.name).filter((n) => n.startsWith('Forest')).sort().join() === 'Forest,Forest 2,Forest 3', bSite().map((d) => d.name));
+  ok('…and its chat says the name it got', convos().some((c) => c.title === 'Applied “Forest 3”' && /as “Forest 3”/.test(c.messages[0].text)), convos().map((c) => c.title));
 
-  const gc = await send({ type: 'ww:mutate', host: 'b.com', action: 'copyDesign', sourceHost: 'a.com', sourceId: 'A1', scope: 'global', path: '/p' });
-  ok('copy to all sites is stored under site:* with host "*"', gc.ok && glob().length === 1 && glob()[0].host === '*' && glob()[0].scope === 'global' && glob()[0].enabled, glob());
-  ok('all-sites copy is CSS-only (ops dropped)', glob()[0].ops.length === 0, glob()[0].ops);
-  ok('all-sites copy does not displace the site design', mem['site:b.com'][0].enabled === true);
-  const gconv = convos().find((c) => c.id === gc.conversationId);
-  ok('its chat belongs to the site it was made on, scope global', gconv?.host === 'b.com' && gconv?.scope === 'global', gconv);
-
-  const gc2 = await send({ type: 'ww:mutate', host: 'b.com', action: 'copyDesign', sourceHost: 'a.com', sourceId: 'A1', scope: 'global', path: '/p' });
-  ok('a second all-sites design displaces the first (one per slot)', glob().length === 2 && glob().filter((d) => d.enabled).length === 1, glob().map((d) => d.enabled));
-
-  const gid = glob().find((d) => d.enabled).id;
-  await send({ type: 'ww:mutate', host: '*', action: 'excludeHost', id: gid, siteHost: 'b.com', excluded: true });
-  ok('excluding a site is recorded on the design', glob().find((d) => d.id === gid).excludedHosts.includes('b.com'));
-  ok('...and the design stays enabled elsewhere', glob().find((d) => d.id === gid).enabled === true);
-  await send({ type: 'ww:mutate', host: '*', action: 'excludeHost', id: gid, siteHost: 'b.com', excluded: false });
-  ok('re-including the site removes the exclusion', !glob().find((d) => d.id === gid).excludedHosts.includes('b.com'));
-
-  // a chat about an all-sites design continues from another site, editing the SAME design
-  PAGE.host = 'c.com';
-  const cont = await send({ type: 'ww:generate', tabId: 1, prompt: 'tweak', conversationId: gc2.conversationId, requestId: 'g1' });
-  ok('chat about an all-sites design continues from another site', cont.ok && cont.design.host === '*', cont);
-  ok('...and edits the same design (no new one created)', glob().length === 2 && glob().some((d) => d.id === cont.design?.id));
-  ok('...its request told the model the design is for EVERY website', JSON.stringify(lastBody.messages).includes('EVERY website'));
-
-  // a normal chat stays tied to its own site
-  PAGE.host = 'b.com';
+  // a chat stays tied to its own site
   const sc = await send({ type: 'ww:generate', tabId: 1, prompt: 'make site theme', scope: 'site', requestId: 'g2' });
   PAGE.host = 'c.com';
   const refused = await send({ type: 'ww:generate', tabId: 1, prompt: 'x', conversationId: sc.conversation.id, requestId: 'g3' });
-  ok('a normal chat is still refused on a different site', !refused.ok && /for b\.com/.test(refused.error), refused);
-
-  // a NEW all-sites chat: ops from the model are dropped
-  (globalThis as any).__replyExtra = { ops: [{ op: 'hide', selector: '.x' }, { op: 'insert', target: 'body', position: 'beforeend', tag: 'div', text: 'hi' }] };
-  PAGE.host = 'd.com';
-  const ng = await send({ type: 'ww:generate', tabId: 1, prompt: 'dark academia everywhere', scope: 'global', requestId: 'g4' });
-  (globalThis as any).__replyExtra = undefined;
-  ok('new all-sites design is stored under site:* and is CSS-only', ng.ok && ng.design.host === '*' && ng.design.ops.length === 0 && glob().some((d) => d.id === ng.design.id), ng);
-  ok('its chat belongs to the site where it started', ng.conversation.host === 'd.com' && ng.conversation.scope === 'global');
-
-  // the applied all-sites design is described to the model on another site's new chat
-  PAGE.host = 'e.com';
-  await send({ type: 'ww:generate', tabId: 1, prompt: 'new look here', scope: 'site', requestId: 'g5' });
-  ok('applied all-sites design is sent as context on another site', JSON.stringify(lastBody.messages).includes('All sites'), JSON.stringify(lastBody.messages).slice(0, 200));
-  // ...but not on a site where it is switched off
-  const ngid = ng.design.id;
-  await send({ type: 'ww:mutate', host: '*', action: 'excludeHost', id: ngid, siteHost: 'f.com', excluded: true });
-  PAGE.host = 'f.com';
-  await send({ type: 'ww:generate', tabId: 1, prompt: 'look', scope: 'site', requestId: 'g6' });
-  ok('an excluded site does not get that all-sites design as context', !JSON.stringify(lastBody.messages).includes('All sites'), JSON.stringify(lastBody.messages).slice(0, 200));
-
-  // moving a design between a site and all sites
-  PAGE.host = 'b.com';
-  const mv = await send({ type: 'ww:generate', tabId: 1, prompt: 'movable', scope: 'site', requestId: 'g7' });
-  await send({ type: 'ww:mutate', host: 'b.com', action: 'setScope', id: mv.design.id, scope: 'global', path: '/p' });
-  ok('site -> all sites moves the design into site:*', glob().some((d) => d.id === mv.design.id && d.host === '*' && d.scope === 'global') && !(mem['site:b.com'] ?? []).some((d: any) => d.id === mv.design.id), mem['site:b.com']);
-  ok('...and the chat badge follows', convos().find((c) => c.id === mv.conversation.id).scope === 'global');
-  await send({ type: 'ww:mutate', host: 'b.com', action: 'setScope', id: mv.design.id, scope: 'site', path: '/p' });
-  ok('all sites -> site moves it back to that site', (mem['site:b.com'] ?? []).some((d: any) => d.id === mv.design.id && d.host === 'b.com' && d.scope === 'site') && !glob().some((d) => d.id === mv.design.id), glob().map((d) => d.id));
-
-  // restore works on a design that lives in the all-sites bucket
-  const gcv = convos().find((c) => c.id === cont.conversation.id);
-  gcv.messages[0].snapshot.css = 'p{color:green}';
-  mem['convo:' + gcv.id] = gcv;
-  const rs = await send({ type: 'ww:mutate', host: 'c.com', action: 'restore', conversationId: gcv.id, messageId: gcv.messages[0].id });
-  ok('restore works for an all-sites design', rs.ok && glob().find((d) => d.id === cont.design.id).css.includes('green'), rs);
+  ok('a chat is refused on a different site', !refused.ok && /for b.com/.test(refused.error), refused);
+  // an old panel asking for "all sites" gets a design for this site
+  const old = await send({ type: 'ww:generate', tabId: 1, prompt: 'everywhere', scope: 'global', requestId: 'g4' });
+  ok('a request for the removed "all sites" makes a whole-site design here', old.ok && old.design.host === 'c.com' && old.design.scope === 'site' && !mem['site:*'], old.design);
 
   // ================= provider routing =================
-  const savedSettings = mem.settings;
+  const savedSettings = await readSettings();
   PAGE.host = 'b.com'; PAGE.path = '/p';
   (globalThis as any).__hold = false; deferred = null;
-  mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'gpt-5.5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'gpt-5.5' });
   const noKey = await send({ type: 'ww:generate', tabId: 1, prompt: 'hi', scope: 'site', requestId: 'p1' });
   ok('a GPT model with no OpenAI key asks for the OpenAI key', !noKey.ok && /OpenAI API key/.test(noKey.error), noKey);
-  mem.settings = { apiKey: '', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: '', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   const noKey2 = await send({ type: 'ww:generate', tabId: 1, prompt: 'hi', scope: 'site', requestId: 'p2' });
   ok('a Claude model with no Anthropic key asks for the Anthropic key', !noKey2.ok && /Anthropic API key/.test(noKey2.error), noKey2);
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'gpt-5.5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   const viaOpenAI = await send({ type: 'ww:generate', tabId: 1, prompt: 'cozy', scope: 'site', requestId: 'p3' });
   ok('a GPT model is sent to OpenAI with the OpenAI key (not the Anthropic key)', viaOpenAI.ok && lastUrl.includes('api.openai.com') && lastHeaders.authorization === 'Bearer sk-oai' && !JSON.stringify(lastHeaders).includes('sk-ant'), [lastUrl, lastHeaders]);
   ok('...and the design is saved like any other', viaOpenAI.design.css === 'a{color:red}' && viaOpenAI.conversation.messages.length === 2);
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'cozy again', scope: 'site', requestId: 'p4' });
   ok('a Claude model is sent to Anthropic with the Anthropic key (not the OpenAI key)', lastUrl.includes('api.anthropic.com') && lastHeaders['x-api-key'] === 'sk-ant' && !JSON.stringify(lastHeaders).includes('sk-oai'), [lastUrl, lastHeaders]);
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'my-custom-model' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'my-custom-model' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'custom', scope: 'site', requestId: 'p5' });
   ok('a custom non-Claude model id goes to OpenAI', lastUrl.includes('api.openai.com') && lastBody.model === 'my-custom-model', [lastUrl, lastBody.model]);
   // images are allowed for an OpenAI model and reach the request as image_url parts
-  mem.settings = { apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' };
+  await useSettings({ apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'with image', scope: 'site', requestId: 'p6', images: [{ mediaType: 'image/jpeg', data: 'QUJD', label: 'reference' }] });
   ok('images attached on an OpenAI model are sent as image parts (input_image on the Responses API)', JSON.stringify(lastBody.input ?? lastBody.messages).includes('input_image') && JSON.stringify(lastBody.input ?? lastBody.messages).includes('data:image/jpeg;base64,QUJD'));
   // ================= honest self-check =================
-  mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });
   PAGE.host = 'b.com'; PAGE.path = '/p';
   (globalThis as any).__replyExtra = { reply: 'Made it neon.', checklist: [{ requirement: 'Neon colours', status: 'done' }, { requirement: 'A moving robot mascot', status: 'not_done', note: 'needs JavaScript' }] };
   const hon = await send({ type: 'ww:generate', tabId: 1, prompt: 'neon with a moving robot mascot', scope: 'site', requestId: 'h1' });
@@ -305,7 +253,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   for (const c of convos()) await send({ type: 'ww:mutate', host: c.host, action: 'deleteConversation', id: c.id });
 
   // ================= several screenshots and images in one message =================
-  mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });
   PAGE.host = 'b.com'; PAGE.path = '/p';
   (globalThis as any).__log = [];
   const pics = [
@@ -323,21 +271,9 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   for (const d of sites()) await send({ type: 'ww:mutate', host: d.host, action: 'delete', id: d.id });
   for (const c of convos()) await send({ type: 'ww:mutate', host: c.host, action: 'deleteConversation', id: c.id });
 
-  // ================= undo "all sites": the design goes back to its own site =================
-  {
-    const t = Date.now();
-    mem['site:*'] = [{ id: 'g1', host: '*', scope: 'global', name: 'Everywhere', prompt: 'x', css: 'a{color:red}', ops: [], enabled: true, excludedHosts: ['c.com'], createdAt: t, updatedAt: t }];
-    mem['convo:gc1'] = { id: 'gc1', host: 'b.com', scope: 'global', designId: 'g1', title: 'x', messages: [], createdAt: t, updatedAt: t };
-    await send({ type: 'ww:mutate', host: 'b.com', action: 'setScope', id: 'g1', scope: 'site', path: '/' });
-    const back = (mem['site:b.com'] ?? []).find((d: any) => d.id === 'g1');
-    ok('undo all sites: the design now lives on its own site only, and the chat follows', !!back && back.scope === 'site' && back.host === 'b.com' && back.excludedHosts === undefined && !(mem['site:*'] ?? []).some((d: any) => d.id === 'g1') && mem['convo:gc1'].scope === 'site' && mem['convo:gc1'].host === 'b.com', { back, global: mem['site:*'], convo: mem['convo:gc1'] });
-    for (const d of sites()) await send({ type: 'ww:mutate', host: d.host, action: 'delete', id: d.id });
-    for (const c of convos()) await send({ type: 'ww:mutate', host: c.host, action: 'deleteConversation', id: c.id });
-  }
-
   // ================= design sessions and linear Back / Forward =================
   {
-    mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+    await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
     const log = () => ((globalThis as any).__log ??= []) as any[];
     const turn = async (prompt: string, css: string, extra: any = {}) => {
       (globalThis as any).__antQueue = [['submit_design', { name: 'Garden', plan: 'p', reply: `Did ${prompt}.`, css, checklist: [] }]];
@@ -540,7 +476,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     for (const c of convos()) await send({ type: 'ww:mutate', host: c.host, action: 'deleteConversation', id: c.id });
   }
 
-  mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });
   PAGE.host = 'b.com'; PAGE.path = '/p';
 
   // ================= generated illustrations (OpenAI only) =================
@@ -549,7 +485,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const log = () => (globalThis as any).__log as Array<{ u: string; body: any }>;
   const artKeys = () => Object.keys(mem).filter((k) => k.startsWith('art:'));
   const HERO = { name: 'Pond', reply: 'Painted it.', css: 'body{background:url("ww-asset-hero") center/cover} .x{background:url("ww-asset-nope")}', illustrations: [{ id: 'hero', prompt: 'a moonlit lily pond at night with fireflies, painterly storybook style', shape: 'wide', transparent: false }] };
-  mem.settings = { apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' };
+  await useSettings({ apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   (globalThis as any).__oaiExtra = HERO;
   log().length = 0;
   const art1 = await send({ type: 'ww:generate', tabId: 1, prompt: 'frog pond', scope: 'site', requestId: 'a1', illustrations: true });
@@ -583,12 +519,12 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ok('a CSS-only reply that still asks for pictures never reaches the image service', !sites().some((d) => d.name === 'Pond' && /ww-asset-hero/.test(d.css) && d.prompt === 'plain look'));
 
   // Claude + illustrations: Claude, as an agent, has the image model paint a picture, sees it, and designs with it
-  mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });
   log().length = 0;
   const artNoKey = await send({ type: "ww:generate", tabId: 1, prompt: "claude look", scope: "site", requestId: "a4", illustrations: true });
   const noKeyTools = (log().find((c) => c.u.includes('anthropic.com'))?.body.tools ?? []).map((t: any) => t.name);
   ok('Allow images without an OpenAI key: the design is made without painting', artNoKey.ok && !noKeyTools.includes('paint_picture') && !log().some((c) => c.u.includes('/images/generations')), noKeyTools);
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   log().length = 0;
   (globalThis as any).__antQueue = [
     ['paint_picture', { id: 'moon', prompt: 'Soft gouache: a small crescent moon ornament with gold leaf edges, plum #2a1442 and gold #d4af37', shape: 'square', transparent: true, doing: 'Painting a moon' }],
@@ -755,14 +691,14 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const odd = await sysFor(9 as any, false, 'i9');
   ok('an out-of-range level is clamped (9 becomes Bold)', /The user chose Intensity: Bold\./.test(odd.sys));
   (globalThis as any).__antQueue = undefined;
-  mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });
   log().length = 0;
   await send({ type: 'ww:generate', tabId: 1, prompt: 'claude look', scope: 'site', requestId: 'a7', illustrations: false });
   const cl = log().find((c) => c.u.includes('anthropic.com'))!;
   ok('Claude, illustrations off: the standard instructions, no painting, and a design tool without pictures', /design engine/.test(cl.body.system[0].text) && !cl.body.tools.some((t: any) => t.name === 'paint_picture') && !cl.body.tools.find((t: any) => t.name === 'submit_design')?.input_schema.properties.illustrations);
 
   // failure: the design still applies, with a short note
-  mem.settings = { apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' };
+  await useSettings({ apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   const realFetch = (globalThis as any).fetch;
   (globalThis as any).fetch = async (u: string, init: any) => (u.includes('/images/generations') ? { ok: false, status: 403, json: async () => ({ error: { message: 'Your organization must be verified to use the model gpt-image-2.5-flare.' } }) } : realFetch(u, init));
   (globalThis as any).__oaiExtra = HERO;
@@ -770,38 +706,42 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   (globalThis as any).fetch = realFetch;
   ok('image service refuses: the design still saves, and the reply explains why', art5.ok && /couldn.t make some of the illustrations/.test(art5.conversation.messages.at(-1).text) && /must be verified/.test(art5.conversation.messages.at(-1).text) && !/ww-asset-art/.test(sites().find((d) => d.id === art5.design.id).css), art5.error ?? art5.conversation?.messages.at(-1).text);
 
-  // cleaning up: deleting every design that used the picture removes it
+  // cleaning up: deleting every design that used the picture removes it (once it is no longer fresh: for its first
+  // minutes an editor's undo may still bring it back, so the deletions happen a while later here)
+  const realNow = Date.now;
+  Date.now = () => realNow() + 11 * 60_000;
   for (const d of sites()) await send({ type: 'ww:mutate', host: d.host, action: 'delete', id: d.id });
   for (const c of convos()) await send({ type: 'ww:mutate', host: c.host, action: 'deleteConversation', id: c.id });
+  Date.now = realNow;
   ok('stored pictures nobody uses any more are deleted', artKeys().length === 0, artKeys());
   delete (globalThis as any).__oaiExtra;
-  mem.settings = savedSettings;
+  await useSettings(savedSettings);
 
   // ================= token usage =================
-  const savedSettings2 = mem.settings;
+  const savedSettings2 = await readSettings();
   const sumTok = (t: any) => t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
   PAGE.host = 'b.com'; PAGE.path = '/p';
   (globalThis as any).__hold = false; deferred = null;
-  await send({ type: 'ww:mutate', host: '*', action: 'resetUsage' });
+  await send({ type: 'ww:mutate', host: '', action: 'resetUsage' });
   ok('reset removes all counters', mem.usage === undefined, mem.usage);
 
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u1', scope: 'site', requestId: 'u1' });
   ok('a Claude request is counted under anthropic only (input 1, output 1; its design, then its last words: 2 calls)', mem.usage.anthropic.requests === 2 && mem.usage.anthropic.inputTokens === 1 && mem.usage.anthropic.outputTokens === 1 && mem.usage.openai.requests === 0, mem.usage);
   ok('...and under its model, labelled with the provider', mem.usage.byModel['claude-sonnet-5-5']?.provider === 'anthropic' && mem.usage.byModel['claude-sonnet-5-5'].requests === 2);
   ok('...and counting started now', typeof mem.usage.since === 'number');
 
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'gpt-5.5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u2', scope: 'site', requestId: 'u2' });
   ok('a GPT request is counted under openai only (mock reports 5 in / 2 out)', mem.usage.openai.requests === 1 && mem.usage.openai.inputTokens === 5 && mem.usage.openai.outputTokens === 2 && mem.usage.anthropic.requests === 2, mem.usage);
 
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'my-custom-model' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'my-custom-model' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u3', scope: 'site', requestId: 'u3' });
   ok('a custom OpenAI model id gets its own row and adds to the OpenAI total', mem.usage.openai.requests === 2 && mem.usage.byModel['my-custom-model']?.provider === 'openai' && mem.usage.byModel['gpt-5.5'].requests === 1, mem.usage.byModel);
   ok('totals are the sum of the per-model rows', Object.values(mem.usage.byModel).filter((m: any) => m.provider === 'openai').reduce((a: number, m: any) => a + sumTok(m), 0) === sumTok(mem.usage.openai));
 
   // a reply that is unusable (no design) still spent tokens, so it is counted
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   const before2 = mem.usage.anthropic.inputTokens;
   (globalThis as any).__noTool = true;
   const bad = await send({ type: 'ww:generate', tabId: 1, prompt: 'u4', scope: 'site', requestId: 'u4' });
@@ -810,63 +750,61 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ok('...but its tokens are still counted (7 more input, 3 more output)', mem.usage.anthropic.inputTokens === before2 + 7 && mem.usage.anthropic.outputTokens >= 3 && mem.usage.anthropic.requests === 3, mem.usage.anthropic);
 
   // a request that fails BEFORE reaching the provider (no key) adds nothing
-  mem.settings = { apiKey: '', openaiKey: '', model: 'gpt-5.5' };
+  await useSettings({ apiKey: '', openaiKey: '', model: 'gpt-5.5' });
   const snapshotUsage = JSON.stringify(mem.usage);
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u5', scope: 'site', requestId: 'u5' });
   ok('a request refused for a missing key is not counted', JSON.stringify(mem.usage) === snapshotUsage);
 
   // addUsage handles cache fields and missing values
   const { addUsage, getUsage } = await import('../src/shared/storage');
-  await send({ type: 'ww:mutate', host: '*', action: 'resetUsage' });
+  await send({ type: 'ww:mutate', host: '', action: 'resetUsage' });
   await addUsage('anthropic', 'claude-x', { inputTokens: 100, outputTokens: 50, cacheReadTokens: 800, cacheWriteTokens: 25 });
   await addUsage('anthropic', 'claude-x', { inputTokens: 1, outputTokens: 1 } as any);
   const gu = await getUsage();
   ok('cache read/write tokens are summed into the total (100+50+800+25 + 1+1 = 977)', sumTok(gu.anthropic) === 977 && gu.anthropic.cacheReadTokens === 800 && gu.anthropic.cacheWriteTokens === 25 && gu.anthropic.requests === 2, gu.anthropic);
-  await send({ type: 'ww:mutate', host: '*', action: 'resetUsage' });
+  await send({ type: 'ww:mutate', host: '', action: 'resetUsage' });
   const empty = await getUsage();
   ok('after reset getUsage returns zeros and no start date', sumTok(empty.anthropic) === 0 && sumTok(empty.openai) === 0 && empty.since === null && Object.keys(empty.byModel).length === 0, empty);
-  mem.settings = savedSettings2;
+  await useSettings(savedSettings2);
 
   // ================= round-6 regressions =================
   for (const k of Object.keys(mem)) if (k.startsWith('site:') || k.startsWith('convo:')) delete mem[k];
-  mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+  await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   (globalThis as any).__hold = false; deferred = null; failSetFor = null;
 
-  // a global chat made on a.test
+  // a site chat made on a.test
   PAGE.host = 'a.test'; PAGE.path = '/'; PAGE.context = 'OUTLINE-OF-A';
-  const gA = await send({ type: 'ww:generate', tabId: 1, prompt: 'everywhere look', scope: 'global', requestId: 'r6a' });
-  ok('setup: global chat created on a.test', gA.ok && gA.design.host === '*' && gA.conversation.host === 'a.test', gA);
+  const gA = await send({ type: 'ww:generate', tabId: 1, prompt: 'site look', scope: 'site', requestId: 'r6a' });
+  ok('setup: site chat created on a.test', gA.ok && gA.design.host === 'a.test' && gA.conversation.host === 'a.test', gA);
 
-  // #4: continued on c.test it must send C's outline, not A's
-  PAGE.host = 'c.test'; PAGE.context = 'OUTLINE-OF-C';
-  const cont6 = await send({ type: 'ww:generate', tabId: 1, prompt: 'tweak on c', conversationId: gA.conversation.id, requestId: 'r6b' });
+  // #4: continued on another page of the site it sends THAT page's outline
+  PAGE.path = '/other'; PAGE.context = 'OUTLINE-OF-OTHER';
+  const cont6 = await send({ type: 'ww:generate', tabId: 1, prompt: 'tweak here', conversationId: gA.conversation.id, requestId: 'r6b' });
   const sent6 = JSON.stringify(lastBody.messages);
-  ok('an all-sites chat continued on another site sends THAT site\'s page outline', cont6.ok && sent6.includes('OUTLINE-OF-C') && !sent6.includes('OUTLINE-OF-A'), sent6.slice(0, 300));
-  // ...but on the same site and page it still reuses the stored outline (cache stability)
-  PAGE.host = 'a.test'; PAGE.context = 'OUTLINE-OF-A-CHANGED';
+  ok('a chat continued on another page sends THAT page’s outline', cont6.ok && sent6.includes('OUTLINE-OF-OTHER') && !sent6.includes('OUTLINE-OF-A'), sent6.slice(0, 300));
+  // ...but on the same page it still reuses the stored outline (cache stability)
+  PAGE.path = '/'; PAGE.context = 'OUTLINE-OF-A-CHANGED';
   const sameSite = await send({ type: 'ww:generate', tabId: 1, prompt: 'again on a', conversationId: gA.conversation.id, requestId: 'r6c' });
   ok('same site + page still reuses the first outline', sameSite.ok && JSON.stringify(lastBody.messages).includes('OUTLINE-OF-A') && !JSON.stringify(lastBody.messages).includes('OUTLINE-OF-A-CHANGED'));
 
-  // #2: a failing storage write during a cross-bucket move leaves exactly one copy, in the ORIGINAL place
-  PAGE.host = 'b.test';
+  // #2: a failing storage write while moving it to one page leaves it as it was
   failSetFor = 'site:';
-  const mvFail = await send({ type: 'ww:mutate', host: 'b.test', action: 'setScope', id: gA.design.id, scope: 'site', path: '/' });
+  const mvFail = await send({ type: 'ww:mutate', host: 'a.test', action: 'setScope', id: gA.design.id, scope: 'page', path: '/' });
   failSetFor = null;
   ok('a failed move reports an error', !mvFail.ok, mvFail);
   const allCopies = () => Object.entries(mem).filter(([k]) => k.startsWith('site:')).flatMap(([, v]) => v as any[]).filter((d) => d.id === gA.design.id);
-  ok('...and leaves exactly ONE copy of the design, still all-sites', allCopies().length === 1 && allCopies()[0].scope === 'global' && allCopies()[0].host === '*', allCopies());
+  ok('...and leaves the design as it was', allCopies().length === 1 && allCopies()[0].scope === 'site', allCopies());
 
-  // #1: moving it to a single site takes its conversation along; the chat keeps working there
-  const mvOk = await send({ type: 'ww:mutate', host: 'b.test', action: 'setScope', id: gA.design.id, scope: 'site', path: '/' });
+  // #1: moving it to one page: its chat follows, and keeps working
+  const mvOk = await send({ type: 'ww:mutate', host: 'a.test', action: 'setScope', id: gA.design.id, scope: 'page', path: '/' });
   ok('the move succeeds when storage works', mvOk.ok, mvOk);
-  ok('after the move there is still exactly one copy, stored under b.test', allCopies().length === 1 && allCopies()[0].host === 'b.test' && allCopies()[0].scope === 'site', allCopies());
+  ok('after the move there is still exactly one copy, for that page', allCopies().length === 1 && allCopies()[0].scope === 'page' && allCopies()[0].path === '/', allCopies());
   const movedConvo = convos().find((c) => c.id === gA.conversation.id);
-  ok('its conversation moved to b.test and is no longer all-sites', movedConvo.host === 'b.test' && movedConvo.scope === 'site', movedConvo);
-  PAGE.host = 'b.test'; PAGE.context = 'OUTLINE-OF-B';
+  ok('its conversation follows (page scope)', movedConvo.host === 'a.test' && movedConvo.scope === 'page', movedConvo);
   const afterMove = await send({ type: 'ww:generate', tabId: 1, prompt: 'continue after move', conversationId: gA.conversation.id, requestId: 'r6d' });
-  ok('the chat continues on b.test after the move', afterMove.ok && afterMove.design.id === gA.design.id && afterMove.design.host === 'b.test', afterMove);
+  ok('the chat continues after the move', afterMove.ok && afterMove.design.id === gA.design.id, afterMove);
   const cMsg = convos().find((c) => c.id === gA.conversation.id).messages.find((m: any) => m.snapshot);
-  const rst = await send({ type: 'ww:mutate', host: 'b.test', action: 'restore', conversationId: gA.conversation.id, messageId: cMsg.id });
+  const rst = await send({ type: 'ww:mutate', host: 'a.test', action: 'restore', conversationId: gA.conversation.id, messageId: cMsg.id });
   ok('restore works for the moved design', rst.ok, rst);
   failSetFor = null;
 
@@ -878,7 +816,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     let nextId = 9000;
     (globalThis as any).setInterval = (fn: () => void, ms: number) => { const id = nextId++; started.push({ fn, ms, id }); return id; };
     (globalThis as any).clearInterval = (id: number) => { cleared.push(id); };
-    mem.settings = { apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' };
+    await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });
     PAGE.host = 'b.com'; PAGE.path = '/p';
     deferred = null; (globalThis as any).__hold = true;
     const pendingA = send({ type: 'ww:generate', tabId: 1, prompt: 'ka1', scope: 'site', requestId: 'ka1' });
@@ -911,18 +849,32 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     (deferred as any)?.resolve();
     await stopped;
     ok('a stopped generation also releases the keepalive', cleared.length === 2 && cleared[1] === started[1].id, cleared);
-    const noKey = (mem.settings = { apiKey: '', openaiKey: '', model: 'claude-sonnet-5-5' });
-    void noKey;
+    await useSettings({ apiKey: '', openaiKey: '', model: 'claude-sonnet-5-5' });
     await send({ type: 'ww:generate', tabId: 1, prompt: 'ka4', scope: 'site', requestId: 'ka4' });
     ok('a request that fails immediately never leaves a timer running', cleared.length === started.length, [started.length, cleared.length]);
     (globalThis as any).setInterval = realSet;
     (globalThis as any).clearInterval = realClear;
-    mem.settings = { apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' };
+    await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   }
 
   // 7. untrusted sender (content script) is ignored
   const ignored = await Promise.race([new Promise((res) => { const r = listener({ type: 'ww:mutate', host: 'b.com', action: 'delete', id: 'x' }, { id: 'me', tab: { id: 9 } }, res); if (!r) res('ignored'); }), tick().then(() => 'ignored')]);
   ok('content-script sender is ignored', ignored === 'ignored');
+
+  // 8. two attaches to the same tab at once put in ONE page script (two copies would both stay live)
+  {
+    const tabs = (globalThis as any).chrome.tabs;
+    const realSend = tabs.sendMessage;
+    const realGet = tabs.get;
+    let injected = 0;
+    tabs.sendMessage = async (id: number, m: any) => (id === 7 && m?.type === 'ww:getState' && !injected ? Promise.reject(new Error('no script')) : realSend(id, m));
+    tabs.get = async (id: number) => (id === 7 ? { id: 7, windowId: 1, status: 'complete', url: 'https://c.com/' } : realGet(id));
+    (globalThis as any).chrome.scripting = { executeScript: async () => { await tick(); injected++; } };
+    const both = await Promise.all([send({ type: 'ww:attach', tabId: 7 }), send({ type: 'ww:attach', tabId: 7 })]);
+    ok('two attaches at once: the script is put in once, and both hear it is there', injected === 1 && both.every((r) => r.attached), { injected, both });
+    tabs.sendMessage = realSend;
+    tabs.get = realGet;
+  }
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

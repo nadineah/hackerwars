@@ -139,8 +139,11 @@ export function startEditor(p: chrome.runtime.Port): void {
 
 /** What was selected (or selected before the normal mouse was switched on) when Edit Mode last closed, for its design. */
 let lastSession: { designId: string; sel: ReturnType<typeof lostNow> } | null = null;
+/** Bumped by every begin and stop: work a session left waiting does nothing in a later one (or after it ended). */
+let session = 0;
 
 function begin(id: string, list: VisualEdit[]): void {
+  const gen = ++session;
   designId = id;
   edits = list;
   picking = true;
@@ -151,7 +154,7 @@ function begin(id: string, list: VisualEdit[]): void {
   const back = lastSession?.designId === id ? lastSession.sel : null;
   lastSession = null;
   void setWorkingEdits(designId, edits).then(() => {
-    if (!back || sel || designId !== id) return;
+    if (!back || sel || gen !== session) return;
     lostSel = back;
     selectLostAgain();
     lostSel = null;
@@ -178,6 +181,10 @@ export function stopEditor(): void {
   // kept for coming back (the normal mouse may have been on: then what was selected before it)
   const keep = sel ? lostNow() : pickedBefore;
   lastSession = designId && keep ? { designId, sel: keep } : null;
+  session++;
+  // Whimsy Web acting on the page ends with it: typing stops, what it typed or opened goes back, and what was allowed
+  // for the request (or a permission box still open) is forgotten
+  interactLeave(true);
   pickedBefore = null;
   held = false;
   shotDone();
@@ -204,6 +211,20 @@ export function stopEditor(): void {
   sel = null;
   selTarget = null;
   lostSel = null;
+  // nothing of the page is kept alive by what Edit Mode remembered
+  extra = [];
+  group = null;
+  leftOut = [];
+  hoverTrail = [];
+  recentHover = [];
+  roundingWas = null;
+  decoMeasure = null;
+  dragMemo = null;
+  keepCache.clear();
+  reachStyle?.remove();
+  reachStyle = null;
+  probeStyle?.remove();
+  probeStyle = null;
   lastSeen = null;
   hoverOnly = false;
   holdRoot = null; // nothing selected: no hover-only element is being worked in
@@ -218,6 +239,8 @@ export function stopEditor(): void {
   restyled = new Set();
   const p = port;
   port = null;
+  designId = '';
+  edits = [];
   void setWorkingEdits(null);
   try {
     p?.disconnect();
@@ -1033,7 +1056,8 @@ function holdHover(e: Event): void {
 }
 
 function guard(e: Event): void {
-  if (isOurs(e) || !picking) return;
+  // events the page's own scripts make up are theirs: only the person picks, moves or deletes
+  if (!e.isTrusted || isOurs(e) || !picking) return;
   if (ui?.pagePointer(e)) {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -1211,7 +1235,7 @@ function probeDecoration(el: Element, pseudo: Pseudo): DOMRect | null {
 }
 
 /** The selected decoration's measured box, kept as a place inside its element (so scrolling needs no new measure). */
-let decoMeasure: { el: Element; pseudo: Pseudo; dx: number; dy: number; w: number; h: number; at: number } | null = null;
+let decoMeasure: { el: Element; pseudo: Pseudo; box: { dx: number; dy: number; w: number; h: number } | null; at: number } | null = null;
 /** Something changed that may move or resize it (a change, a preview, the page): measured again when next asked. */
 function remeasureDecoration(): void {
   decoMeasure = null;
@@ -1220,9 +1244,10 @@ function remeasureDecoration(): void {
 function selectedDecorationRect(el: Element, pseudo: Pseudo): DOMRect | null {
   const host = el.getBoundingClientRect();
   const m = decoMeasure;
-  if (m && m.el === el && m.pseudo === pseudo && Date.now() - m.at < 2000) return new DOMRect(host.left + m.dx, host.top + m.dy, m.w, m.h);
+  if (m && m.el === el && m.pseudo === pseudo && Date.now() - m.at < 2000) return m.box ? new DOMRect(host.left + m.box.dx, host.top + m.box.dy, m.box.w, m.box.h) : null;
   const r = probeDecoration(el, pseudo) ?? decorationRect(el, pseudo);
-  decoMeasure = r ? { el, pseudo, dx: r.left - host.left, dy: r.top - host.top, w: r.width, h: r.height, at: Date.now() } : null;
+  // one that cannot be measured is remembered too (else the stand-in would go in and out of the page every frame)
+  decoMeasure = { el, pseudo, box: r ? { dx: r.left - host.left, dy: r.top - host.top, w: r.width, h: r.height } : null, at: Date.now() };
   return r;
 }
 
@@ -1599,7 +1624,7 @@ async function interact(action: string, el: Element, what: string, text = ''): P
     el.setAttribute('data-ww-tried', '');
   }
   showTrying(el, action === 'hover' ? '✦ Whimsy Web is pointing here' : '✦ Whimsy Web focused this');
-  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 120))));
+  await afterPaint(120);
   return `${action === 'hover' ? 'Pointing at' : 'Focused'} ${what} (${compoundOf(el, false)}). Take a screenshot to see its look now; "leave" ends it.`;
 }
 
@@ -1732,7 +1757,8 @@ function undoTried(): void {
         if (c.details.open !== c.wasOpen) c.details.open = c.wasOpen;
       } else if (c.tab) {
         if (c.tab.isConnected && c.tab.getAttribute('aria-selected') !== 'true') fakeClick(c.tab);
-      } else if (c.expanded !== null) {
+      } else if (c.expanded !== null || c.control.hasAttribute('aria-expanded')) {
+        // (also one that only says it is expanded since the click: what it opened is closed the same way)
         const now = c.control.getAttribute('aria-expanded');
         if (now === c.expanded) {
           // as it was: nothing to put back
@@ -1757,7 +1783,7 @@ function interactLeave(requestDone = false): string {
   undoTried();
   endActing(requestDone);
   if (tryingFor) {
-    clearFakeHover();
+    clearFakeHover(!port); // outside Edit Mode (the chat) nothing else uses the copy of the hover rules
     clearFakeFocus();
   }
   for (const n of document.querySelectorAll('[data-ww-tried]')) {
@@ -1782,7 +1808,7 @@ function designText(input: Record<string, unknown>): string {
   const from = Math.max(0, Number(input.from) || 0);
   const SIZE = 12_000;
   const head = [
-    layers.length ? `Designs applied: ${layers.map((l) => `${l.id} (${l.rank ? 'this page' : 'site or all sites'}, ${Math.round(l.css.length / 100) / 10}k characters of CSS)`).join('; ')}.` : 'No design is applied here.',
+    layers.length ? `Designs applied: ${layers.map((l) => `${l.id} (${l.rank ? 'this page' : 'whole site'}, ${Math.round(l.css.length / 100) / 10}k characters of CSS)`).join('; ')}.` : 'No design is applied here.',
     `Element edits (the editor's, and yours from this box): ${mine.length}.`,
   ].join('\n');
   const editsCss = mine
@@ -2069,16 +2095,34 @@ function inspectAll(els: Element[]): string {
 
 /** The overlay is hidden while a screenshot is taken (until shotDone), so the picture shows only the page. */
 let shotHidden = false;
+let shotTimer = 0;
+function hideForShot(): void {
+  if (ui) ui.host.style.visibility = 'hidden';
+  if (tryingMark) tryingMark.style.visibility = 'hidden';
+  shotHidden = true;
+  // the screenshot may never come (a hidden tab draws nothing, the panel gives up): the marks come back on their own
+  window.clearTimeout(shotTimer);
+  shotTimer = window.setTimeout(shotDone, 10_000);
+}
+/** After the page has drawn (two frames); a hidden tab draws no frames, so it goes on after a while anyway. */
+function afterPaint(ms: number): Promise<void> {
+  return new Promise((res) => {
+    const go = () => {
+      window.clearTimeout(cap);
+      res();
+    };
+    const cap = window.setTimeout(go, 500);
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, ms)));
+  });
+}
 /** Gets an element ready for a screenshot: on screen, the editor's marks hidden, the page drawn. */
 async function shotPrep(el: Element, selector: string): Promise<{ text: string; shot?: ShotArea }> {
   const vw = document.documentElement.clientWidth;
   const vh = innerHeight;
   if (el === document.documentElement) {
     // the whole window, as the user sees it (without the editor's marks)
-    if (ui) ui.host.style.visibility = 'hidden';
-    if (tryingMark) tryingMark.style.visibility = 'hidden';
-    shotHidden = true;
-    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 60))));
+    hideForShot();
+    await afterPaint(60);
     return { text: `Screenshot of the window the user sees (${vw}x${vh}, half size):`, shot: { x: 0, y: 0, w: vw, h: vh, dpr: devicePixelRatio || 1, fine: false } };
   }
   let r = el.getBoundingClientRect();
@@ -2087,10 +2131,8 @@ async function shotPrep(el: Element, selector: string): Promise<{ text: string; 
     el.scrollIntoView({ block: 'center', inline: 'nearest' });
     r = el.getBoundingClientRect();
   }
-  if (ui) ui.host.style.visibility = 'hidden';
-  if (tryingMark) tryingMark.style.visibility = 'hidden';
-  shotHidden = true;
-  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 60))));
+  hideForShot();
+  await afterPaint(60);
   r = el.getBoundingClientRect();
   const pad = 8;
   const x = Math.max(0, r.left - pad);
@@ -2119,6 +2161,7 @@ export async function pageLookup(name: string, input: Record<string, unknown>): 
 
 /** After a screenshot: the editor's marks show again. */
 function shotDone(): void {
+  window.clearTimeout(shotTimer);
   if (ui && shotHidden) ui.host.style.visibility = '';
   if (tryingMark && shotHidden) tryingMark.style.visibility = '';
   shotHidden = false;
@@ -2198,6 +2241,7 @@ function onKeyUp(_e: KeyboardEvent): void {
 }
 
 function onKey(e: KeyboardEvent): void {
+  if (!e.isTrusted) return; // keys the page makes up never delete, move or undo
   if (e.key === 'Escape' && ui?.cancelLayoutDrag()) {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -2559,6 +2603,22 @@ function clearSelection(): void {
   syncForced();
   ui?.hide();
   post({ t: 'cleared' });
+}
+
+/**
+ * The page went to another address without loading (a single-page app): what was selected, and a hover held for it,
+ * belong to the page before (no pointer events at its old spot, no look-alike on the new page selected in its place).
+ * While Whimsy Web works on the selection, only the hover goes.
+ */
+export function editorNavigated(): void {
+  if (!port) return;
+  holdRoot = null;
+  holdTrigger = null;
+  lastSeen = null;
+  clearFakeHover();
+  lostSel = null;
+  pickedBefore = null;
+  if (sel && !held) clearSelection(); // tells the panel ('cleared')
 }
 
 /**
@@ -3017,7 +3077,9 @@ function applyEach(fn: (s: Sel) => Record<string, string | null>, preview = fals
     const patch = fn(sel);
     const base = bases()[0];
     const before = base.editId ? edits.find((e) => e.id === base.editId) : undefined;
-    return settleGroupChange(upsertEdit(edits, base, patch).edits, before, patch, undefined, groupScope(), { preview });
+    const memo = dragMemoNow();
+    const scope = memo ? (memo.scope ??= groupScope()) : groupScope();
+    return settleGroupChange(upsertEdit(edits, base, patch).edits, before, patch, undefined, scope, { preview });
   }
   const all = allSelected();
   if (!all.every((x) => canKeep(x, true))) return null;
@@ -3242,7 +3304,7 @@ function repeatingParts(): { el: Element; count: number }[] {
   const seen = new Set<string>();
   const out: { el: Element; count: number; area: number }[] = [];
   let looks = 0;
-  const all = document.body.querySelectorAll('*');
+  const all = (document.body ?? document.documentElement).querySelectorAll('*'); // a frameset or XML page has no body
   for (let i = 0; i < all.length && i < 5000 && looks < 40; i++) {
     const el = all[i];
     if (!isEditable(el) || el.hasAttribute(ADD_ATTR) || el.closest(`[${ADD_ATTR}]`)) continue;
@@ -3282,7 +3344,7 @@ const OUTLINE_MAX = 40;
 function pageOutline(): { text: string; refs: Record<string, string>; bases: Record<string, EditBase> } {
   const vh = innerHeight;
   const found: Element[] = [];
-  for (const el of document.body.querySelectorAll('*')) {
+  for (const el of (document.body ?? document.documentElement).querySelectorAll('*')) {
     if (!OUTLINE_TAGS.test(el.tagName) && !el.hasAttribute(ADD_ATTR) && !/^(banner|navigation|main|contentinfo|region)$/.test(el.getAttribute('role') ?? '')) continue;
     if (!isEditable(el)) continue;
     const r = el.getBoundingClientRect();
@@ -3684,9 +3746,26 @@ function withWords(t: EditTarget, s: Sel): EditTarget {
   return !s.pseudo && !t.words && WORDS_KINDS.includes(labelOf(s.el).kind) ? { ...t, words: true } : t;
 }
 
-function baseFor(s: Sel) {
+function baseFor(s: Sel): EditBase {
+  const memo = dragMemoNow();
+  const key = s.pseudo ?? '';
+  const known = memo?.bases.get(s.el)?.[key];
+  if (known) return known;
   const e = editOf(s);
-  return { editId: e?.id, target: withWords(e?.target ?? (sel && same(s, sel) ? selTarget : null) ?? buildTarget(s.el, s.pseudo), s), label: s.pseudo ? 'Decoration' : labelOf(s.el).label, origin: s.pseudo ? decoOrigin(s.el, s.pseudo) : originOf(s.el) };
+  const base = { editId: e?.id, target: withWords(e?.target ?? (sel && same(s, sel) ? selTarget : null) ?? buildTarget(s.el, s.pseudo), s), label: s.pseudo ? 'Decoration' : labelOf(s.el).label, origin: s.pseudo ? decoOrigin(s.el, s.pseudo) : originOf(s.el) };
+  if (memo) memo.bases.set(s.el, { ...memo.bases.get(s.el), [key]: base });
+  return base;
+}
+
+/**
+ * While a handle is dragged on the page: what each step is written to (each element's base, the group's scope) is
+ * worked out once, not on every pointer move (finding an element's selector searches the page). The kept edits do
+ * not change during a drag; if they do (the panel), it is worked out afresh. Dropped before the drag is kept.
+ */
+let dragMemo: { edits: VisualEdit[]; bases: Map<Element, Partial<Record<string, EditBase>>>; scope?: GroupScope } | null = null;
+const dragMemoNow = () => (dragMemo && dragMemo.edits === edits ? dragMemo : null);
+function memoDrag(on: boolean): void {
+  dragMemo = on ? { edits, bases: new Map() } : null;
 }
 
 function currentTranslate(s: Sel): [number, number] {
@@ -3799,10 +3878,11 @@ let designChanged = false;
 const isDesignStyle = (n: Node) => n instanceof Element && n.tagName === 'STYLE' && n.hasAttribute('data-whimsyweb');
 let changeTimer: number | undefined;
 function onMutations(records: MutationRecord[]): void {
+  ui?.keepOnPage();
   for (const r of records) {
     const t = r.target as Element;
     if (!(t instanceof Element) || t.tagName === 'WW-EDITOR' || (t as HTMLElement).id === 'ww-edits-style') continue;
-    const ours = (n: Node) => n instanceof Element && (n.hasAttribute(PROBE_ATTR) || n.id === 'ww-probe-style');
+    const ours = (n: Node) => n instanceof Element && (n.hasAttribute(PROBE_ATTR) || n.id === 'ww-probe-style' || n.tagName === 'WW-EDITOR');
     if (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].length && [...r.addedNodes, ...r.removedNodes].every(ours)) continue;
     if (isDesignStyle(t) || [...r.addedNodes, ...r.removedNodes].some(isDesignStyle)) designChanged = true;
     if (r.type === 'childList') {
@@ -3958,7 +4038,7 @@ class Overlay {
     this.host = document.createElement('ww-editor');
     this.host.setAttribute('data-ww', 'editor');
     this.host.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;';
-    this.root = this.host.attachShadow({ mode: 'open' });
+    this.root = this.host.attachShadow({ mode: 'closed' }); // closed: the page's scripts can't reach in and press things
     const style = document.createElement('style');
     style.textContent = STYLE;
     this.box = document.createElement('div');
@@ -4120,12 +4200,20 @@ class Overlay {
     }
   }
 
+  /** A site that swaps its whole <body> (Turbo, pjax) takes the overlay with it: it is put back. */
+  keepOnPage(): void {
+    if (!this.host.isConnected) (document.body ?? document.documentElement).append(this.host);
+  }
+
   destroy(): void {
     this.cornersLive = null;
     this.host.classList.remove('cornering');
     cancelAnimationFrame(this.cornersRaf);
     this.cancelDrag();
     window.clearTimeout(this.sayTimer);
+    window.clearTimeout(this.holdTimer);
+    window.clearTimeout(this.quietTimer);
+    window.clearTimeout(this.cornersTimer);
     document.documentElement.classList.remove('ww-move-here');
     cancelAnimationFrame(this.raf);
     this.loopGen++;
@@ -4260,10 +4348,13 @@ class Overlay {
 
   /** The dashed outlines of the other selected elements (or of a hovered style); ones off screen are not drawn. */
   drawOthers(rest: { el: Element }[]): void {
+    // every box measured first, then drawn: a measure after a style write would lay the page out again each time
+    const vh = innerHeight;
+    const vw = innerWidth;
+    const rects = rest.map((one) => one.el.getBoundingClientRect()).filter((rr) => !(rr.bottom < -40 || rr.top > vh + 40 || rr.right < 0 || rr.left > vw)); // off screen: not drawn
+    const c = this.box.style.getPropertyValue('--c');
     let used = 0;
-    for (const one of rest) {
-      const rr = one.el.getBoundingClientRect();
-      if (rr.bottom < -40 || rr.top > innerHeight + 40 || rr.right < 0 || rr.left > innerWidth) continue; // off screen: not drawn
+    for (const rr of rects) {
       let b = this.others[used];
       if (!b) {
         b = document.createElement('div');
@@ -4271,7 +4362,7 @@ class Overlay {
         this.root.append(b);
         this.others.push(b);
       }
-      b.style.setProperty('--c', this.box.style.getPropertyValue('--c'));
+      b.style.setProperty('--c', c);
       Object.assign(b.style, { display: 'block', left: `${rr.left - 2}px`, top: `${rr.top - 2}px`, width: `${Math.max(4, rr.width + 4)}px`, height: `${Math.max(4, rr.height + 4)}px` });
       used++;
     }
@@ -4293,6 +4384,7 @@ class Overlay {
 
   /** Keeps everything on the element as it scrolls, resizes or moves, and the toolbar inside the window. */
   place(): void {
+    this.keepOnPage();
     if (this.held) return;
     const s = this.shown;
     if (!s) {
@@ -4410,6 +4502,7 @@ class Overlay {
       this.placeEdges(s, boxOf(s.el));
     };
     const up = (cancelled: boolean) => {
+      memoDrag(false);
       this.rounding = false;
       handle.classList.remove('on');
       if (cancelled) {
@@ -4417,6 +4510,7 @@ class Overlay {
       } else if (fn) commitEach(fn, 'Corners');
     };
     this.follow(e, move, up);
+    if (this.endDrag) memoDrag(true);
   }
 
   /** Esc while dragging in the layout: nothing moves. Returns whether a drag was cancelled. */
@@ -4523,6 +4617,7 @@ class Overlay {
     this.starts = new Map(allSelected().map((one) => [one.el, currentTranslate(one)]));
     const move = (ev: PointerEvent) => this.onDrag(ev);
     const up = (cancelled: boolean) => {
+      memoDrag(false); // what is kept is worked out as for any change
       const fn = this.dragFn;
       const d = this.drag;
       this.drag = null;
@@ -4533,6 +4628,7 @@ class Overlay {
       this.endTap(!cancelled && !fn);
     };
     this.follow(e, move, up);
+    if (this.endDrag) memoDrag(true); // after follow, which ends a drag still going on (and its memo), and only while this one is
   }
 
   /**
@@ -4667,24 +4763,7 @@ class Overlay {
       };
     } else {
       const h = d.h ?? 'se';
-      let w = d.w;
-      let hh = d.hgt;
-      let tx = d.tx;
-      let ty = d.ty;
-      if (h.includes('e')) w = d.w + dx;
-      if (h.includes('w')) {
-        w = d.w - dx;
-        tx = d.tx + dx;
-      }
-      if (h.includes('s')) hh = d.hgt + dy;
-      if (h.includes('n')) {
-        hh = d.hgt - dy;
-        ty = d.ty + dy;
-      }
-      // pictures keep their proportions when a corner is dragged
-      if (h.length === 2 && infoKindIsImage(s)) hh = w / d.ratio;
-      w = Math.max(8, w);
-      hh = Math.max(8, hh);
+      const { w, h: hh, tx, ty } = resizeBox(h, { w: d.w, h: d.hgt, tx: d.tx, ty: d.ty }, dx, dy, infoKindIsImage(s) ? d.ratio : 0);
       const patch: Record<string, string> = {};
       if (h.includes('e') || h.includes('w')) patch.width = `${Math.round(w - d.pad[0])}px`;
       if (h.includes('n') || h.includes('s') || (h.length === 2 && infoKindIsImage(s))) patch.height = `${Math.round(hh - d.pad[1])}px`;
@@ -4700,6 +4779,20 @@ class Overlay {
     }
     previewEach(this.dragFn);
   }
+}
+
+/**
+ * A box (its size and translate) after a resize handle (n, ne, e, … sw, w) is dragged by dx, dy: never under 8px, and
+ * a picture (ratio: its width / height; 0 for anything else) keeps its proportions when a corner is dragged. A handle
+ * on the left or top moves the box by as much as it grew, so the opposite edge stays where it was.
+ */
+export function resizeBox(h: string, b: { w: number; h: number; tx: number; ty: number }, dx: number, dy: number, ratio = 0): { w: number; h: number; tx: number; ty: number } {
+  let w = h.includes('e') ? b.w + dx : h.includes('w') ? b.w - dx : b.w;
+  let hh = h.includes('s') ? b.h + dy : h.includes('n') ? b.h - dy : b.h;
+  if (h.length === 2 && ratio) hh = w / ratio;
+  w = Math.max(8, w);
+  hh = Math.max(8, hh);
+  return { w, h: hh, tx: h.includes('w') ? b.tx + b.w - w : b.tx, ty: h.includes('n') ? b.ty + b.h - hh : b.ty };
 }
 
 const infoKindIsImage = (s: Sel) => !s.pseudo && /^(IMG|VIDEO|PICTURE|SVG|CANVAS)$/i.test(s.el.tagName);

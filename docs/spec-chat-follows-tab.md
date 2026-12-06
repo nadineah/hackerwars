@@ -16,35 +16,32 @@ Checked in this order, first match wins:
    "Continue your last chat" link, a toast's "Go to tab", or the chat a message was just sent from). It holds until
    the tab moves to another site or page, or another chat is opened. A brand new tab that is still loading keeps it,
    and a redirect while loading does not cancel it.
-2. **A theme is on for this page**: the chat of the most specific theme. *This page* beats *Whole site* beats
-   *All sites*. Two themes at the same level: the one switched on or edited most recently. A theme with no chat is
+2. **A theme is on for this page**: the chat of the most specific theme. *This page* beats *Whole site*.
+   Two themes at the same level: the one switched on or edited most recently. A theme with no chat is
    skipped.
 3. **Nothing**: a fresh chat. If this site has an earlier chat, a small link at the top says
    "Continue your last chat for this site".
 
-An All Sites theme skipped on this site does not count here. The chat toolbar has **Turn off** / **Turn on** for the open
-chat's theme (it replaced "Show original"). Turning off really switches the theme off (an All Sites theme is skipped on
-this site), and the chat stays on screen with the "This theme is off" note.
+The chat toolbar has **Turn off** / **Turn on** for the open chat's theme (it replaced "Show original"). Turning off
+really switches the theme off, and the chat stays on screen with the "This theme is off" note.
 
 Two tabs on the same site show the same chat. "New chat" on a tab shows a fresh chat on that tab (rule 1).
 
 ## 2. Opening a chat from History or the Library
 
 Opening a chat also brings up its tab: a tab already on that page (This page) or site (Whole site) is switched to,
-otherwise the page is opened in a new tab. An All Sites chat stays on the current tab when it is a website, otherwise
-the site it was made on opens.
+otherwise the page is opened in a new tab.
 
 Opening a chat never switches its theme on. If the theme is not on this page, a calm note sits above the message box:
 
 > This theme is off on this page. Sending a message turns it back on. **[Turn it on]**
 
-"Turn it on" applies the chat's current version (the version buttons in the chat can pick another). For an All Sites
-theme skipped on this site, sending (or Turn it on) stops skipping it here.
+"Turn it on" applies the chat's current version (the version buttons in the chat can pick another).
 
 ## 3. Scope label
 
 The scope note under "Apply to" is the size of the chat text and full contrast, with the place in bold:
-"Only **youtube.com/watch**", "Every page on **youtube.com**", "**Every website**". No flashing or motion when the
+"Only **youtube.com/watch**", "Every page on **youtube.com**". No flashing or motion when the
 chat changes.
 
 When more than one theme applies to the page, a row at the top of the chat lists the others ("Also on this page:")
@@ -74,25 +71,7 @@ pill. Clicking a toast opens it to show the full reply text and details; it neve
 If the tab was closed, the page is reopened. Toasts are announced politely to screen readers, keyboard reachable,
 and never steal focus.
 
-## 6. All Sites warning
-
-The first time a message is sent to an All Sites chat in each panel session (closing and reopening the panel starts a
-new session), an inline panel appears above the message box instead of sending:
-
-> This changes your theme on **every website**.
-> **[Send to all sites]** **[New theme for this site instead]**
-
-The message stays in the box. Enter does not confirm; one of the buttons must be clicked. "New theme for this site
-instead" starts a fresh Whole site chat on this tab with the same text. Choosing All sites for a NEW chat no longer
-asks a separate question when the button is pressed (the send warning covers it). Moving an existing design to all
-sites still confirms straight away, because that changes live pages immediately.
-
-## 7. All Sites menu items
-
-"Skip on this site" and "Stop using on all sites" are disabled (with the hint "Turn the theme on first") while the
-All Sites theme is switched off. "Use on this site" (undoing a skip) always stays enabled.
-
-## 8. Tabs the extension cannot reach
+## 6. Tabs the extension cannot reach
 
 - The panel checks every tab when it is shown, instead of waiting for an action to fail.
 - Tabs opened before the extension was installed or updated are attached automatically (the `scripting`

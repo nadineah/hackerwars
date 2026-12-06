@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { GLOBAL_HOST, scopeLabel, scopeOf } from '../shared/scope';
+import { scopeLabel, scopeOf } from '../shared/scope';
 import type { Conversation, Design } from '../shared/types';
-import { ArrowRightIcon, CalendarIcon, GlobeIcon, SearchIcon, TrashIcon } from './Icons';
+import { ArrowRightIcon, CalendarIcon, SearchIcon, TrashIcon } from './Icons';
 import { RowMenu, type MenuItem } from './Menu';
 import { CheckIcon } from './Icons';
 
@@ -18,7 +18,6 @@ const KNOWN: Record<string, string> = {
 };
 /** A friendly site name for a hostname: "www.youtube.com" -> "YouTube", "en.wikipedia.org" -> "Wikipedia". */
 export function siteName(host: string): string {
-  if (host === GLOBAL_HOST) return 'All sites';
   const labels = host.replace(/^www\./, '').split('.');
   if (labels.length < 2) return host;
   let i = labels.length - 2;
@@ -76,7 +75,6 @@ const snippet = (t: string, n: number) => {
 // ------------------------------------------------------------------------------------------ pieces
 
 export function Favicon({ host, favicons }: { host: string; favicons: Record<string, string> }) {
-  if (host === GLOBAL_HOST) return <span className="favicon" aria-hidden="true"><GlobeIcon size={18} /></span>;
   const src = favicons[host];
   // ✦ when no icon could be saved for the site
   return src ? <img className="favicon" src={src} alt="" aria-hidden="true" /> : <span className="favicon" aria-hidden="true">✦</span>;
@@ -93,7 +91,6 @@ export function Search({ value, onChange, label }: { value: string; onChange: (v
 
 export interface RowActions {
   activate: (d: Design, enabled: boolean) => void;
-  excludeHere: (d: Design, excluded: boolean) => void;
   copyHere: (d: Design) => void;
   /** A copy next to the original ("Name 2"), switched on, with its own chat. */
   duplicate: (d: Design) => void;
@@ -102,9 +99,6 @@ export interface RowActions {
   /** The cleared chat comes back (offered until something new is asked in it). */
   undoClearChat: (d: Design) => void;
   canUndoClear: (d: Design) => boolean;
-  tryEverywhere: (d: Design) => void;
-  /** Takes an all-sites design back to the one site it came from. */
-  undoAllSites: (d: Design) => void;
   share: (d: Design) => void;
   rename: (d: Design) => void;
   remove: (d: Design) => void;
@@ -139,26 +133,19 @@ export function Thumb({ design, fallbackSrc }: { design: Design; fallbackSrc: st
 
 export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   const { host, act } = ctx;
-  const isGlobal = scopeOf(d) === 'global';
-  const excludedHere = isGlobal && !!host && (d.excludedHosts ?? []).includes(host);
   const convo = ctx.convoByDesign.get(d.id);
   const colors = useMemo(() => paletteOf(d.css), [d.css]);
-  const on = d.enabled && !excludedHere;
-  const sameSite = !!host && (isGlobal || d.host === host);
+  const on = d.enabled;
+  const sameSite = !!host && d.host === host;
   const sub = d.descriptor ?? (d.community ? `Community · by ${d.community.creator}` : snippet(d.prompt, 42));
-  const where = scopeOf(d) === 'page' ? scopeLabel(d) : isGlobal ? 'All sites' : '';
+  const where = scopeOf(d) === 'page' ? scopeLabel(d) : '';
 
   const items: MenuItem[] = [];
   if (convo) items.push({ label: 'Open chat', onSelect: () => act.openChat(convo) });
   if (convo) items.push({ label: 'Clear chat', onSelect: () => act.clearChat(d), disabled: ctx.busy });
   if (act.canUndoClear(d)) items.push({ label: 'Undo clear chat', onSelect: () => act.undoClearChat(d), disabled: ctx.busy });
-  if (!isGlobal) items.push({ label: 'Open site', onSelect: () => act.openSite(d.host) });
+  items.push({ label: 'Open site', onSelect: () => act.openSite(d.host) });
   if (host && !d.community && !(sameSite && ctx.fits(d))) items.push({ label: sameSite ? 'Use on this page' : 'Copy to this site', onSelect: () => act.copyHere(d), disabled: ctx.busy });
-  if (host && !isGlobal && !d.community) items.push({ label: 'Try on all sites', onSelect: () => act.tryEverywhere(d), disabled: ctx.busy });
-  // An All Sites theme that is switched off has nothing to skip or stop; undoing a skip always stays possible.
-  const offEverywhere = isGlobal && !d.enabled;
-  if (isGlobal && host) items.push(excludedHere ? { label: 'Use on this site', onSelect: () => act.excludeHere(d, false) } : { label: 'Skip on this site', onSelect: () => act.excludeHere(d, true), disabled: offEverywhere });
-  if (isGlobal && !d.community) items.push({ label: 'Stop using on all sites', onSelect: () => act.undoAllSites(d), disabled: ctx.busy || offEverywhere });
   if (d.community) {
     // Someone else's theme: you can make your own editable copy (no AI call yet; a chat opens), or see it on the website.
     items.push({ label: sameSite ? 'Customize with AI' : 'Customize with AI (open the site first)', onSelect: () => act.copyHere(d), disabled: ctx.busy || !sameSite });
@@ -186,10 +173,10 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
         <button
           className={`apply-btn${on ? ' active' : ''}`}
           aria-pressed={on}
-          title={on ? 'On. Click to turn it off.' : excludedHere ? 'Off on this site. Click to use it here.' : 'Turn this design on'}
-          onClick={() => (excludedHere ? act.excludeHere(d, false) : act.activate(d, !d.enabled))}
+          title={on ? 'On. Click to turn it off.' : 'Turn this design on'}
+          onClick={() => act.activate(d, !d.enabled)}
         >
-          {on ? <><CheckIcon size={15} /> Active</> : excludedHere ? 'Use here' : 'Apply'}
+          {on ? <><CheckIcon size={15} /> Active</> : 'Apply'}
         </button>
         <RowMenu label={`More for ${d.name}`} items={items} />
       </div>
@@ -201,7 +188,7 @@ export function GroupHead({ host, count, favicons }: { host: string; count: numb
   return (
     <h3 className="group-head">
       <Favicon host={host} favicons={favicons} />
-      <span className="group-name" title={host === GLOBAL_HOST ? undefined : host}>{siteName(host)}</span>
+      <span className="group-name" title={host}>{siteName(host)}</span>
       <span className="count" aria-label={`${count} ${count === 1 ? 'design' : 'designs'}`}>· {count}</span>
       <span className="rule" aria-hidden="true" />
     </h3>
@@ -211,8 +198,8 @@ export function GroupHead({ host, count, favicons }: { host: string; count: numb
 // ------------------------------------------------------------------------------------------ Library
 
 function SiteGroups({ list, ctx }: { list: Design[]; ctx: LibCtx }) {
-  // Alphabetical by the name people see, "All sites" first, and stable: editing something never moves it.
-  const hosts = [...new Set(list.map((d) => d.host))].sort((a, b) => Number(b === GLOBAL_HOST) - Number(a === GLOBAL_HOST) || byText(siteName(a), siteName(b)) || byText(a, b));
+  // Alphabetical by the name people see, and stable: editing something never moves it.
+  const hosts = [...new Set(list.map((d) => d.host))].sort((a, b) => byText(siteName(a), siteName(b)) || byText(a, b));
   return (
     <>
       {hosts.map((h) => {

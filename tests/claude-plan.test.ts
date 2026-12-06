@@ -110,6 +110,8 @@ ok('scripts, event handlers, outside links and foreign content are taken out', !
 ok('…references inside the picture, CSS and SMIL animation stay', /href="#c"/.test(dirty.svg) && /url\(#g\)/.test(dirty.svg) && /<animate/.test(dirty.svg) && /animation:spin/.test(dirty.svg), dirty.svg);
 ok('people who ask for less motion: CSS animation stops, and a still version without SMIL is kept', /prefers-reduced-motion/.test(dirty.svg) && !!dirty.still && !/<animate/.test(dirty.still));
 ok('its size comes from the viewBox', dirty.w === 20 && dirty.h === 10);
+const sneaky = cleanSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><a href="#c"><set attributeName="href" to="https://x.y"/><circle id="c" r="3" style="fill:u\\72l(https://x.y/a)"/></a><rect width="2" height="2"><animate attributeName="width" values="2;3" dur="1s"/></rect><style>rect{fill:u\\72l(https://x.y/b)}</style></svg>`)!;
+ok('an animation that changes a link, and CSS escapes that spell url(, are taken out; other animation stays', !/<set|x\.y/.test(sneaky.svg) && /<animate/.test(sneaky.svg), sneaky.svg);
 ok('a picture that draws nothing, or is not an SVG, is not used', cleanSvg('<svg viewBox="0 0 5 5"><script>x</script></svg>') === null && cleanSvg('<div>hi</div>') === null && cleanSvg('not svg') === null);
 ok('…and is shown as a picture (a data address), never as markup', svgDataUrl(cleanSvg(SVG)!.svg).startsWith('data:image/svg+xml;base64,'));
 

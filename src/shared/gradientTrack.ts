@@ -102,6 +102,8 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
     showPicking();
     pop = colourPop({
       start: hexOf(g.stops[i]),
+      // a see-through stop opens on white: picking white there is still a change
+      ...(/^transparent$/i.test(g.stops[i].trim()) ? { none: true } : {}),
       anchor: () => circle(i),
       ignore: track,
       host: el,

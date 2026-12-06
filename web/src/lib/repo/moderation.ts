@@ -3,6 +3,9 @@ import { AppError, cleanText, notFound, validateReportReason } from '../validati
 import { requireModerator } from './accounts';
 import { unpublishByModerator } from './themes';
 
+/** Open anonymous reports one theme can have; more are merged into them. */
+export const ANON_OPEN_PER_THEME = 5;
+
 export interface ReportView {
   id: string;
   themeId: string;
@@ -28,6 +31,11 @@ export function createReport(db: Db, reporterId: string | null, themeId: string,
   if (reporterId) {
     const existing = get<{ id: string }>(db, "SELECT id FROM reports WHERE theme_id = ? AND reporter_id = ? AND status = 'open'", themeId, reporterId);
     if (existing) return { id: existing.id, duplicate: true };
+  } else {
+    // anonymous reports cannot be told apart: past a handful open on one theme, more add nothing for a moderator (and
+    // could bury other reports), so they count as the same report
+    const open = all<{ id: string }>(db, "SELECT id FROM reports WHERE theme_id = ? AND reporter_id IS NULL AND status = 'open' ORDER BY created_at DESC LIMIT ?", themeId, ANON_OPEN_PER_THEME);
+    if (open.length >= ANON_OPEN_PER_THEME) return { id: open[0].id, duplicate: true };
   }
   const id = newId();
   run(db, 'INSERT INTO reports (id, theme_id, reporter_id, reason, detail, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', id, themeId, reporterId, reason, detail, 'open', Date.now());

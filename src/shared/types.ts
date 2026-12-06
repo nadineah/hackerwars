@@ -18,7 +18,7 @@ export type DomOp =
       src?: string;
     };
 
-export type DesignScope = 'site' | 'page' | 'global';
+export type DesignScope = 'site' | 'page';
 
 export interface Usage {
   inputTokens: number;
@@ -54,13 +54,8 @@ export interface Design {
   id: string;
   /** Hostname the design applies to (e.g. "www.youtube.com"). */
   host: string;
-  /**
-   * 'site' (default, also for older designs) applies to every page of `host`; 'page' only to `path`;
-   * 'global' to every website (stored under host "*"), except the hosts in `excludedHosts`.
-   */
+  /** 'site' (default, also for older designs) applies to every page of `host`; 'page' only to `path`. */
   scope?: DesignScope;
-  /** All-sites designs only: sites where the user turned this design off. */
-  excludedHosts?: string[];
   /** Pathname for page-scoped designs, e.g. "/watch". */
   path?: string;
   name: string;
@@ -267,8 +262,6 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   | { action: 'setScope'; id: string; scope: DesignScope; path: string }
   /** Clears the token usage counters. */
   | { action: 'resetUsage' }
-  /** Turns an all-sites design off (or back on) for one site without disabling it everywhere. */
-  | { action: 'excludeHost'; id: string; siteHost: string; excluded: boolean }
   /** Copies a saved design onto `host` (the target) with no AI call, and starts a conversation about it. */
   /** asCopy: a copy kept next to the original on the same site, named "Name 2". */
   | { action: 'copyDesign'; sourceHost: string; sourceId: string; scope: DesignScope; path: string; asCopy?: boolean }
@@ -276,8 +269,8 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   | { action: 'clearChat'; id: string }
   /** Brings a cleared chat back as it was (within a day, while nothing new was asked in it). */
   | { action: 'undoClearChat'; id: string }
-  /** Deletes a design and its chat; chatTo: the design its chat goes to instead (an all-sites copy that is only stopped). */
-  | { action: 'delete'; id: string; chatTo?: string }
+  /** Deletes a design and its chat. */
+  | { action: 'delete'; id: string }
   /** Prepares a design's CSS for the website's publishing flow; the response carries the URL to open. */
   | { action: 'exportDraft'; id: string }
   /** Stores a small PNG favicon (data URL) for `host`, shown in the library next to its designs. */
@@ -321,6 +314,8 @@ export type AiChange = { target: string; state: 'normal' | 'hover' | 'focus'; cs
 export type ClaudeMessage = {
   type: 'ww:claude';
   prompt: string;
+  /** Lets the panel stop this request with a `ww:cancel` message. */
+  requestId?: string;
   /** The selection (absent when nothing is selected), with what can be done to it. */
   el?: unknown;
   added?: boolean;
@@ -364,7 +359,7 @@ export type PaintResponse = { ok: true; token: string; image: string; w: number;
  */
 export type ClaudeResponse =
   | { ok: true; transcript: unknown[]; calls: { id: string; name: string; input: Record<string, unknown> }[]; plan?: { id: string; plan: ClaudePlan }; text: string; more: boolean; tokens: { in: number; out: number } }
-  | { ok: false; error: string };
+  | { ok: false; error: string; cancelled?: true };
 
 export type GenerateResponse =
   | { ok: true; conversation: Conversation; design: Design }

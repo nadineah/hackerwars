@@ -1,5 +1,5 @@
 import { watchActivation } from '../shared/tabguard';
-import { GLOBAL_HOST, appliesOn, copyName, isAutoName, layerOf, nextHandName, normalizePath, scopeLabel, scopeOf } from '../shared/scope';
+import { appliesOn, copyName, isAutoName, layerOf, nextHandName, normalizePath, scopeLabel, scopeOf } from '../shared/scope';
 import {
   activateDesign,
   addUsage,
@@ -21,7 +21,7 @@ import {
   saveFavicon,
   clearAllThumbs,
   setDesignScope,
-  setHostExclusion,
+  retireAllSitesDesigns,
   upsertDesign,
   setDesignEdits,
   markArtFresh,
@@ -64,6 +64,8 @@ import { designAgentStart, generateDesign, readSubmitted, type GenerateInput } f
 import { generateIllustrations, IMAGE_MODEL } from './images';
 import { bindArtNames, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { capturePreview } from './preview';
+import { isPrivateHost } from '../shared/network';
+import { ACT_KEY, applyActChange, pageMayChange, type ActChange, type ActPrefs } from '../shared/act';
 
 // Serializes every write so concurrent saves/deletes/toggles can't clobber each other.
 let queue: Promise<unknown> = Promise.resolve();
@@ -77,6 +79,7 @@ enqueue(async () => {
   await migrateLegacy();
   await migrateDesignIntensities();
   await migrateDropFolders();
+  await retireAllSitesDesigns();
 }).catch(() => undefined);
 const community = initCommunity(enqueue);
 
@@ -115,7 +118,6 @@ function generationFinished(): void {
 }
 
 /** Fetches a stylesheet for the page's content script (the browser will not show a page the rules of another origin's CSS). */
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|0\.0\.0\.0)/i;
 async function fetchSheetText(url: string, pageUrl: string | undefined): Promise<{ ok: boolean; text?: string }> {
   try {
     const u = new URL(url);
@@ -127,12 +129,17 @@ async function fetchSheetText(url: string, pageUrl: string | undefined): Promise
     } catch {
       /* unknown page */
     }
-    if (PRIVATE_HOST.test(u.hostname) && u.hostname !== pageHost) return { ok: false };
+    const off = (host: string) => isPrivateHost(host) && host !== pageHost;
+    if (off(u.hostname)) return { ok: false };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
     try {
       const res = await fetch(u.href, { credentials: 'omit', signal: ctl.signal, cache: 'force-cache' });
       if (!res.ok) return { ok: false };
+      // nor by being sent there on the way, and only a stylesheet (or plain text, as some servers label CSS) is read
+      if (res.url && off(new URL(res.url).hostname)) return { ok: false };
+      const type = (res.headers.get('content-type') ?? '').toLowerCase();
+      if (type && !/^text\/(css|plain)\b/.test(type)) return { ok: false };
       const text = await res.text();
       return text.length > 3_000_000 ? { ok: false } : { ok: true, text };
     } finally {
@@ -158,6 +165,24 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
   // never cropped elsewhere), and only while that tab is the one showing (capture checks it)
   if ((msg as { type?: string })?.type === 'ww:capture' && sender.id === chrome.runtime.id && typeof sender.tab?.id === 'number' && !sender.url?.startsWith(chrome.runtime.getURL(''))) {
     void capture({ type: 'ww:capture', tabId: sender.tab.id }).then(sendResponse);
+    return true;
+  }
+  // Clicking and typing prefs: a page may only allow its own site (the one the browser says it is on); the side panel
+  // may turn it off or clear the sites. One change at a time, so none is lost.
+  if ((msg as { type?: string })?.type === 'ww:act' && sender.id === chrome.runtime.id) {
+    const change = (msg as { change?: ActChange }).change;
+    const fromPage = !!sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''));
+    let site: string | undefined;
+    try {
+      site = fromPage ? new URL(sender.tab?.url ?? '').hostname : undefined;
+    } catch {
+      /* no site */
+    }
+    if (!change || typeof change !== 'object' || (fromPage && (!pageMayChange(change) || !site))) return;
+    void enqueue(async () => {
+      const cur = ((await chrome.storage.local.get(ACT_KEY))[ACT_KEY] as ActPrefs | undefined) ?? {};
+      await chrome.storage.local.set({ [ACT_KEY]: applyActChange(cur, change, site) });
+    }).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
     return true;
   }
   // Only our own extension pages (the side panel) may drive generation or writes.
@@ -268,11 +293,7 @@ if (typeof __WW_E2E__ !== 'undefined' && __WW_E2E__) (globalThis as unknown as {
 const snapshotOf = (d: Pick<Design, 'css' | 'ops' | 'edits'>): NonNullable<ChatMessage['snapshot']> => ({ css: d.css, ops: d.ops, edits: d.edits ?? [] });
 
 async function findDesign(host: string, id: string): Promise<Design | undefined> {
-  for (const h of [host, GLOBAL_HOST]) {
-    const d = (await getDesignsForHost(h)).find((x) => x.id === id);
-    if (d) return d;
-  }
-  return undefined;
+  return (await getDesignsForHost(host)).find((x) => x.id === id);
 }
 
 /** The chat of a design (the latest, if there ever were several). */
@@ -387,43 +408,32 @@ async function versionChat(msg: { conversationId?: string; designId?: string }):
 }
 
 async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: string; preview?: string; reason?: string; cleared?: number; designId?: string; token?: string; version?: number; conflict?: unknown; name?: string } & Partial<EditsNow>) | void> {
+  // token counts and previews belong to no site; everything else is about one
+  if (msg.action === 'resetUsage') return resetUsage();
+  if (msg.action === 'clearThumbs') return { cleared: await clearAllThumbs() };
   if (typeof msg.host !== 'string' || !msg.host) throw new Error('Missing host');
   switch (msg.action) {
     case 'activate':
       return activateDesign(msg.host, msg.id, msg.enabled ?? true);
     case 'setScope': {
-      if (msg.scope !== 'site' && msg.scope !== 'page' && msg.scope !== 'global') throw new Error('Invalid scope.');
+      if (msg.scope !== 'site' && msg.scope !== 'page') throw new Error('Invalid scope.');
       const path = normalizePath(String(msg.path || '/'));
       await setDesignScope(msg.host, msg.id, msg.scope, path);
       // Keep the conversation list's scope badge in sync.
       for (const c of await getAllConversations()) {
         if (c.designId !== msg.id) continue;
-        // The design now lives under `msg.host` (unless it went to all sites), so its chat moves with it;
-        // otherwise the chat would point at a site the design is no longer stored under.
         await putConversation({
           ...c,
-          host: msg.scope === 'global' ? c.host : msg.host,
           scope: msg.scope,
           path: msg.scope === 'page' ? path : undefined,
         });
       }
       return;
     }
-    case 'resetUsage':
-      return resetUsage();
-    case 'excludeHost':
-      return setHostExclusion(msg.id, String(msg.siteHost), !!msg.excluded);
     case 'delete': {
       await removeDesign(msg.host, msg.id);
-      // its chat goes with it (one chat per design); a copy that is only stopped hands it to the design it came from,
-      // unless that one has a chat of its own
-      const all = await getAllConversations();
-      const chats = all.filter((c) => c.designId === msg.id);
-      const heir = msg.chatTo && !all.some((c) => c.designId === msg.chatTo) ? msg.chatTo : undefined;
-      for (const [i, c] of chats.entries()) {
-        if (heir && i === 0) await putConversation({ ...c, designId: heir, updatedAt: Date.now() });
-        else await deleteConversation(c.id);
-      }
+      // its chat goes with it (one chat per design)
+      for (const c of await getAllConversations()) if (c.designId === msg.id) await deleteConversation(c.id);
       await chrome.storage.local.remove(CHAT_UNDO + msg.id); // a cleared chat's backup
       await gcArt().catch(() => undefined);
       return;
@@ -436,8 +446,6 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       await patchDesign(msg.host, msg.id, { thumb: r.dataUrl });
       return { preview: 'saved' };
     }
-    case 'clearThumbs':
-      return { cleared: await clearAllThumbs() };
     case 'saveFavicon':
       return saveFavicon(msg.host, msg.dataUrl);
     case 'exportDraft': {
@@ -456,14 +464,11 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       const edits = validateEdits(msg.edits);
       if (msg.id) {
         const expect = typeof msg.expectVersion === 'number' ? msg.expectVersion : undefined;
-        for (const h of [msg.host, GLOBAL_HOST]) {
-          const r = await setDesignEdits(h, msg.id, edits, expect);
-          if (!r.found) continue;
-          if (r.conflict) return { designId: msg.id, conflict: r.conflict, version: r.version };
-          if (h !== GLOBAL_HOST) await ensureChatFor(h, msg.id);
-          return { designId: msg.id, version: r.version };
-        }
-        throw new Error('That design no longer exists.');
+        const r = await setDesignEdits(msg.host, msg.id, edits, expect);
+        if (!r.found) throw new Error('That design no longer exists.');
+        if (r.conflict) return { designId: msg.id, conflict: r.conflict, version: r.version };
+        await ensureChatFor(msg.host, msg.id);
+        return { designId: msg.id, version: r.version };
       }
       if (!msg.create || !edits.length) return {};
       // No design applies on this page yet: the edits get one of their own (it does not switch any other design off)
@@ -472,7 +477,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
     }
     case 'clearChat': {
       // the design's chat starts over from its current version (older versions can no longer be gone back to)
-      const d = [...(await getDesignsForHost(msg.host)), ...(await getDesignsForHost(GLOBAL_HOST))].find((x) => x.id === msg.id);
+      const d = (await getDesignsForHost(msg.host)).find((x) => x.id === msg.id);
       if (!d) throw new Error('That design no longer exists.');
       const chats = (await getAllConversations()).filter((c) => c.designId === d.id).sort((a, b) => b.updatedAt - a.updatedAt);
       const now = Date.now();
@@ -485,7 +490,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       const alreadyCleared = !chats.some((c) => c.messages.some((m) => m.role === 'user'));
       if (chats.length && !(kept && alreadyCleared && now - (kept.at ?? 0) < CHAT_UNDO_MS)) await chrome.storage.local.set({ [undoKey]: { at: now, chats } });
       const convo: Conversation = {
-        ...(keep ?? { id: newId(), host: d.host === GLOBAL_HOST ? msg.host : d.host, createdAt: now, scope: scopeOf(d), path: d.path }),
+        ...(keep ?? { id: newId(), host: d.host, createdAt: now, scope: scopeOf(d), path: d.path }),
         title: d.name.slice(0, 60),
         designId: d.id,
         updatedAt: now,
@@ -532,7 +537,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       if (!isArtRecord(rec)) throw new Error('That image is too large or not a picture.');
       const token = newArtToken();
       await chrome.storage.local.set({ [artKey(token)]: rec });
-      markArtFresh(artKey(token)); // its edit is saved a moment later: not cleaned up meanwhile
+      await markArtFresh(artKey(token)); // its edit is saved a moment later: not cleaned up meanwhile
       return { token };
     }
     case 'restore':
@@ -550,30 +555,34 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       // so the user can say what to change. msg.host is the target site.
       const src = (await getDesignsForHost(String(msg.sourceHost))).find((d) => d.id === msg.sourceId);
       if (!src) throw new Error('That design no longer exists.');
-      const scope: DesignScope = msg.scope === 'page' ? 'page' : msg.scope === 'global' ? 'global' : 'site';
+      const scope: DesignScope = msg.scope === 'page' ? 'page' : 'site';
       const path = normalizePath(String(msg.path || '/'));
       const now = Date.now();
       const css = sanitizeCss(src.css);
-      const ops = scope === 'global' ? [] : sanitizeOps(src.ops); // all-sites designs are CSS-only
+      const ops = sanitizeOps(src.ops);
+      // never the same name as a design already on that site: the copy is numbered ("Bamboo 2", "Bamboo 3", …)
+      const taken = (await getDesignsForHost(msg.host)).map((d) => d.name);
+      const nameTaken = taken.some((n) => n.trim().toLowerCase() === src.name.trim().toLowerCase());
       const design: Design = {
         id: newId(),
-        host: scope === 'global' ? GLOBAL_HOST : msg.host,
+        host: msg.host,
         scope,
         level: src.level,
         intensity: src.intensity,
         path: scope === 'page' ? path : undefined,
-        name: msg.asCopy ? copyName(src.name, (await getDesignsForHost(scope === 'global' ? GLOBAL_HOST : msg.host)).map((d) => d.name)) : src.name.slice(0, 60),
+        name: msg.asCopy || nameTaken ? copyName(src.name, taken) : src.name.slice(0, 60),
         prompt: src.prompt,
         css,
         ops,
         enabled: true,
         copiedFrom: { host: src.host, path: src.path, name: src.name },
         // the manual layer comes along (elements that do not exist on the new page are simply not matched)
-        ...(scope !== 'global' && src.edits?.length ? { edits: validateEdits(src.edits), editsUpdatedAt: now } : {}),
+        ...(src.edits?.length ? { edits: validateEdits(src.edits), editsUpdatedAt: now } : {}),
         createdAt: now,
         updatedAt: now,
       };
-      const where = scope === 'page' ? 'this page' : scope === 'global' ? 'all sites' : 'this whole site';
+      const where = scope === 'page' ? 'this page' : 'this whole site';
+      const renamed = design.name !== src.name ? ` as “${design.name}”` : '';
       if (msg.asCopy) {
         // a copy next to the original, with a copy of its chat (the conversation and its versions, Back and Forward
         // included); a design without a chat gets one that starts from the copy as it is
@@ -586,15 +595,13 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
         return { conversationId: convo.id, designId: design.id, name: design.name };
       }
       const intro =
-        scope === 'global'
-          ? `I applied “${src.name}” to all sites exactly as it was, with no AI changes. It was made for ${src.host === GLOBAL_HOST ? 'another scope' : src.host}, so some parts may not fit every site. You can switch it off for any site from the “This site” tab. Want to change anything?`
-          : src.host === msg.host
-          ? `I copied “${src.name}” to ${where} exactly as it was, with no AI changes. Want to change anything?`
-          : `I applied “${src.name}” from ${src.host} to ${where} exactly as it was, with no AI changes, so some parts may not fit here. Want to change anything? Tell me what to tweak, or ask me to adapt it to this site.`;
+        src.host === msg.host
+          ? `I copied “${src.name}” to ${where}${renamed} exactly as it was, with no AI changes. Want to change anything?`
+          : `I applied “${src.name}” from ${src.host} to ${where}${renamed} exactly as it was, with no AI changes, so some parts may not fit here. Want to change anything? Tell me what to tweak, or ask me to adapt it to this site.`;
       const convo: Conversation = {
         id: newId(),
         host: msg.host,
-        title: `Applied “${src.name}”`.slice(0, 60),
+        title: `Applied “${design.name}”`.slice(0, 60),
         createdAt: now,
         updatedAt: now,
         designId: design.id,
@@ -719,7 +726,24 @@ function multiOf(raw: unknown): { multi?: { count: number; group?: string; left?
  * The Claude box (docs/spec-claude-box.md): one model call that changes the selection, adds elements, or both; its
  * painted pictures are painted and stored here. The panel applies the answer.
  */
+/** A Claude box request, stoppable by its requestId (`ww:cancel`), keeping this worker awake while it runs. */
 async function claudeBox(msg: ClaudeMessage): Promise<ClaudeResponse> {
+  const controller = new AbortController();
+  const requestId = typeof msg.requestId === 'string' ? msg.requestId : undefined;
+  if (requestId) inflight.set(requestId, controller);
+  generationStarted();
+  try {
+    return await claudeBoxStep(msg, controller.signal);
+  } catch (e) {
+    if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return { ok: false, error: 'Stopped.', cancelled: true };
+    throw e;
+  } finally {
+    if (requestId) inflight.delete(requestId);
+    generationFinished();
+  }
+}
+
+async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<ClaudeResponse> {
   const prompt = String(msg.prompt ?? '').trim().slice(0, 1000);
   if (!prompt) return { ok: false, error: 'Write what to change or add first.' };
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -757,8 +781,11 @@ async function claudeBox(msg: ClaudeMessage): Promise<ClaudeResponse> {
   const targets = (Array.isArray(msg.targets) ? msg.targets : []).slice(0, 200).map((t) => String(t).slice(0, 40)).filter((t) => /^(similar|page|[re]\d{1,4})$/.test(t));
   const names = (Array.isArray(msg.names) ? msg.names : []).filter((n): n is string => typeof n === 'string' && /^a\d{1,4}$/.test(n)).slice(0, 2000);
   // continuing: the messages so far come back as this worker sent them; the panel adds what each call gave
-  const transcript = Array.isArray(msg.transcript) && JSON.stringify(msg.transcript).length < 12_000_000 ? msg.transcript : undefined;
-  const results = (Array.isArray(msg.results) ? msg.results : []).slice(0, 40).map((r) => {
+  // too big to send again: said, rather than quietly starting the conversation over
+  if (Array.isArray(msg.transcript) && JSON.stringify(msg.transcript).length >= 12_000_000) return { ok: false, error: 'This conversation has grown too long (many screenshots). Start a new one to go on.' };
+  const transcript = Array.isArray(msg.transcript) && msg.transcript.length ? msg.transcript : undefined;
+  // every call Claude made needs its answer back, however many there were
+  const results = (Array.isArray(msg.results) ? msg.results : []).map((r) => {
     const x = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
     return { id: str(x.id, 100), text: str(x.text, 40_000), ...(typeof x.image === 'string' ? { image: x.image } : {}), ...(x.error === true ? { error: true } : {}) };
   });
@@ -779,11 +806,12 @@ async function claudeBox(msg: ClaudeMessage): Promise<ClaudeResponse> {
       transcript, results: transcript ? results : undefined,
       known: (Array.isArray(msg.known) ? msg.known : []).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,30}$/.test(k)).slice(0, 40),
       spent: Math.max(0, Number(msg.spent) || 0),
+      signal,
     });
     const plan = step.plan?.plan;
     if (plan && painting === 'on') {
       const imageUsage = (u: Usage) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
-      const { pictures, problems } = await paintPictures(plan.pictures, imageKey, imageUsage);
+      const { pictures, problems } = await paintPictures(plan.pictures, imageKey, imageUsage, signal);
       plan.pictures = pictures;
       if (problems.length) plan.limits = [plan.limits, `A picture could not be painted: ${problems[0]}`].filter(Boolean).join(' ');
     }
@@ -958,20 +986,19 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   }
   const existing = msg.conversationId ? await getConversation(msg.conversationId) : undefined;
   if (msg.conversationId && !existing) return { ok: false, error: 'That conversation no longer exists.' };
-  // A conversation about an ALL-SITES design can be continued from any site; others only from their own.
-  if (existing && existing.scope !== 'global' && existing.host !== page.host) {
+  // A conversation is continued on its own site only.
+  if (existing && existing.host !== page.host) {
     return { ok: false, error: `This conversation is for ${existing.host}. Open that site to continue it.` };
   }
 
-  const [siteDesigns, globalDesigns] = await Promise.all([getDesignsForHost(page.host), getDesignsForHost(GLOBAL_HOST)]);
-  const designs = [...siteDesigns, ...globalDesigns];
+  const designs = await getDesignsForHost(page.host);
   const base = existing?.designId ? designs.find((d) => d.id === existing.designId) : undefined;
   if (existing?.designId && !base) {
     return { ok: false, error: 'This conversation’s design was deleted. Start a new chat to make another.' };
   }
 
   // The design's own scope is authoritative once it exists; `msg.scope` only picks it for a new design.
-  const scope: DesignScope = base ? scopeOf(base) : msg.scope === 'global' ? 'global' : msg.scope === 'page' ? 'page' : 'site';
+  const scope: DesignScope = base ? scopeOf(base) : msg.scope === 'page' ? 'page' : 'site';
   if (base && scopeOf(base) === 'page' && normalizePath(base.path ?? '/') !== page.path) {
     return {
       ok: false,
@@ -987,7 +1014,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     .map((d) => ({ label: `${scopeLabel(d)}: “${d.name}”`, css: d.css, ops: d.ops }));
 
   const baseNote = base?.copiedFrom
-    ? `The current design was copied from ${base.copiedFrom.host === GLOBAL_HOST ? 'the all-sites theme' : base.copiedFrom.host}${base.copiedFrom.path ?? ''} and applied here exactly as it was, without adapting it to this page. Selectors written for the other ${base.copiedFrom.host === page.host ? 'page' : 'site'} may not match anything here: adapt them to this page's structure while keeping the look.`
+    ? `The current design was copied from ${base.copiedFrom.host}${base.copiedFrom.path ?? ''} and applied here exactly as it was, without adapting it to this page. Selectors written for the other ${base.copiedFrom.host === page.host ? 'page' : 'site'} may not match anything here: adapt them to this page's structure while keeping the look.`
     : undefined;
 
   const shotCount = images.filter((i) => i.label === 'screenshot').length;
@@ -1008,7 +1035,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 
   // Reuse the first turn's outline for the same page so the cached prefix doesn't change each turn.
   const stored = existing?.pageContext;
-  // Same SITE and page only: an all-sites chat continued on another site must not send the old site's outline.
+  // Same page only: the outline of another page is not this one's.
   const contextText =
     stored && (stored.host ?? existing?.host) === page.host && stored.path === page.path ? stored.text : page.context;
 
@@ -1108,7 +1135,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   // Claude's rules for element edits are taken out of its stylesheet; they change the edits instead (when saving)
   const forEdits = takeEditRules(rawCss, base?.edits);
   let css = sanitizeCss(forEdits.css);
-  let ops = scope === 'global' ? [] : sanitizeOps(rawOps); // all-sites designs are CSS-only
+  let ops = sanitizeOps(rawOps);
   // an answer that only gives elements behaviours (a clock, a closable banner) is not empty
   // the behaviours of its behavior calls, and any it gave in its answer
   const wanted = [...desk.queued, ...out.behaviors];
@@ -1181,7 +1208,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
       : {
           id: newId(),
-          host: scope === 'global' ? GLOBAL_HOST : page.host,
+          host: page.host,
           scope,
           level,
           path: scope === 'page' ? page.path : undefined,
@@ -1360,7 +1387,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const behaved = behaviorEdits(out.behaviors, await pageTargets(ctx.tabId, selectorsOf(out.behaviors)), routed.edits);
     logBehaviors(out.raw.behaviors, behaved.problems);
     const css = sanitizeCss(routed.css);
-    const ops = scope === 'global' ? [] : sanitizeOps(out.ops);
+    const ops = sanitizeOps(out.ops);
     const edits = editChanges(design.edits ?? [], behaved.edits).length ? behaved.edits : undefined;
     if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: `That is the design as it is now: nothing changed.${notSaved(behaved.problems)}` };
     if (out.reply) reply = withNotes(out.reply);
@@ -1386,8 +1413,21 @@ export function cannotAttach(url: string): boolean {
   }
 }
 
-/** Puts the page script into a tab that has none (it answers `ww:getState` when it is there). True when it is there now. */
-async function attachTab(tabId: number): Promise<boolean> {
+/**
+ * Puts the page script into a tab that has none (it answers `ww:getState` when it is there). True when it is there now.
+ * One attach per tab at a time: two at once (the worker starting while the panel opens) would both find no script and
+ * put in two copies, and a copy that still reaches the extension never stands down for another (the page could send
+ * that signal too).
+ */
+const attaching = new Map<number, Promise<boolean>>();
+function attachTab(tabId: number): Promise<boolean> {
+  const running = attaching.get(tabId);
+  if (running) return running;
+  const run = attachTabNow(tabId).finally(() => attaching.delete(tabId));
+  attaching.set(tabId, run);
+  return run;
+}
+async function attachTabNow(tabId: number): Promise<boolean> {
   if (!Number.isInteger(tabId) || tabId < 0) return false;
   const answers = () => chrome.tabs.sendMessage(tabId, { type: 'ww:getState' }).then(() => true, () => false);
   if (await answers()) return true;

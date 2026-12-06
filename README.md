@@ -63,13 +63,6 @@ message (not in the system prompt, since it is untrusted page data). Later turns
 Each reply shows its token usage, e.g. `4.2k in (3.1k cached) · 1.8k out`; cache reads appear only if the prefix matched
 (the cache lasts ~5 minutes, and very short prefixes are below the model's minimum cacheable size).
 
-## All sites
-
-A design can also apply to **every website** ("All sites" in the scope toggle, or the 🌐 button on a saved design). It is stored like a
-site under the pseudo-host `*` (`site:*`), stacks underneath whole-site and page designs, and is **CSS-only** (DOM ops are ignored: they
-target one site's elements). Claude is told to write generic, layout-safe CSS for it. Because it can touch sites you did not expect, it
-asks for confirmation, and **"Skip here"** turns it off for a single site without disabling it elsewhere.
-
 ## Providers
 
 The selected model decides the provider: ids starting with `claude` use the Anthropic key; anything else (GPT presets or a custom id) uses

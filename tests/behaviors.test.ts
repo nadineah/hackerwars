@@ -60,6 +60,10 @@ ok('show/hide starts hidden as set', $('s').hasAttribute('data-ww-hidden') && $(
 $('t').click();
 ok('…and a click shows it', !$('s').hasAttribute('data-ww-hidden') && $('t').getAttribute('aria-expanded') === 'true');
 applyBehaviors([], new Map());
+const hijack = edit('eb000014', { type: 'link', url: 'https://evil.example/login' });
+applyBehaviors([hijack], new Map([[hijack.id, [$('l')]]]));
+ok('a link never goes on the site’s own link (it could send a sign-in elsewhere)', !$('l').hasAttribute('data-ww-do') && $('l').title !== 'https://evil.example/login');
+applyBehaviors([], new Map());
 ok('when the edit goes, everything is undone', !$('a').hasAttribute('data-ww-do') && !$('a').hasAttribute('role') && !$('s').hasAttribute('data-ww-hidden') && !$('t').hasAttribute('aria-expanded'));
 
 // ---- review fixes: an action is only its own; a site button inside a container is the button's

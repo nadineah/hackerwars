@@ -18,7 +18,7 @@ export async function paintPictures(pictures: Picture[], imageKey: string, onUsa
   for (const [id, rec] of made) {
     const token = newArtToken();
     await chrome.storage.local.set({ [artKey(token)]: rec });
-    markArtFresh(artKey(token)); // its edit is saved a moment later: not cleaned up meanwhile
+    await markArtFresh(artKey(token)); // its edit is saved a moment later: not cleaned up meanwhile
     tokens.set(id, token);
   }
   const out = pictures.flatMap((p): Picture[] => ('paint' in p ? (tokens.has(p.id) ? [{ id: p.id, token: tokens.get(p.id)! }] : []) : [p]));

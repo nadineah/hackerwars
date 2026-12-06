@@ -16,7 +16,7 @@ Letting Claude write JavaScript is not the way:
 - Chrome's store rules (Manifest V3) forbid running code that is not part of the extension. Code a model writes at
   runtime is "remotely hosted code". The one sanctioned route (`chrome.userScripts`) needs every user to switch on a
   special browser setting.
-- An added element is kept in a design and runs on every visit, possibly on every page of a site or on all sites,
+- An added element is kept in a design and runs on every visit, possibly on every page of a site,
   including ones the person is logged in to. Claude reads text from the page, which may carry planted instructions.
   Code written that way, then run unattended, is the shape of attack the store rule is there for.
 

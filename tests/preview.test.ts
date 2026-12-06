@@ -119,14 +119,9 @@ const reset = () => { for (const k of Object.keys(mem)) delete mem[k]; tabs = [t
   r = await capturePreview(design());
   ok('if you switch tabs during the capture, the result is thrown away', !r.ok && r.reason === 'tab-changed');
   reset();
-  const global = design({ host: '*', scope: 'global' });
   tabs = [tab({ url: 'https://news.ycombinator.com/' })];
-  captureImpl = async () => { throw new Error('stop here'); };
-  r = await capturePreview(global);
-  ok('an all-sites design may be previewed on any website', r.reason === 'capture-failed' && sent[0].type === 'ww:previewBegin');
-  reset(); const excl = design({ host: '*', scope: 'global', excludedHosts: ['www.youtube.com'] });
-  r = await capturePreview(excl);
-  ok('...but not on a site the user switched it off for', !r.ok && r.reason === 'not-here');
+  r = await capturePreview(design({ host: '*', scope: 'global' as never }));
+  ok('a design left from the removed "all sites" is not previewed on another website', !r.ok && r.reason === 'not-here', r);
 
   // ---------------------------------------------------------------- storage
   reset();

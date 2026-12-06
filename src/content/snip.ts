@@ -87,8 +87,11 @@ export function snip(marks: { hide?: () => Promise<unknown> | void; show?: () =>
     let sy = 0;
     let countdown: ReturnType<typeof setInterval> | undefined;
 
+    // in a closed shadow root: the frozen screenshot (which can show other sites' frames) stays out of the page's reach
+    const host = document.createElement('div');
+    host.setAttribute('data-ww-snip', '');
     const root = document.createElement('div');
-    root.setAttribute('data-ww-snip', '');
+    host.attachShadow({ mode: 'closed' }).append(root);
     root.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;user-select:none;touch-action:none;font:600 13px system-ui,sans-serif';
     const shot = document.createElement('img');
     shot.alt = '';
@@ -199,7 +202,7 @@ export function snip(marks: { hide?: () => Promise<unknown> | void; show?: () =>
       clearInterval(countdown);
       cancelActive = null;
       removeEventListener('keydown', onKey, true);
-      root.remove();
+      host.remove();
       badge.remove();
       resolve(result);
     }
@@ -229,6 +232,7 @@ export function snip(marks: { hide?: () => Promise<unknown> | void; show?: () =>
     };
 
     const onKey = (e: KeyboardEvent) => {
+      if (!e.isTrusted) return; // the page's own scripts can't take or cancel a snip
       if (e.key === 'Escape') finish(null);
       else if (e.key === 'Enter' && phase === 'mark') take();
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && phase === 'mark') {
@@ -334,7 +338,7 @@ export function snip(marks: { hide?: () => Promise<unknown> | void; show?: () =>
       root.style.cursor = inside ? 'crosshair' : 'default';
     });
 
-    document.documentElement.append(root);
+    document.documentElement.append(host);
     void freezeNow();
   });
 }

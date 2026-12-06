@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { GLOBAL_HOST, appliesOn, appliesTo, isAutoName, normalizePath, scopeOf } from '../shared/scope';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { appliesOn, appliesTo, isAutoName, normalizePath, scopeOf } from '../shared/scope';
 import { SITE_URL } from '../shared/site';
 import { pickIdeas } from './ideas';
 import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
@@ -31,7 +31,9 @@ import {
   saveTheme,
   siteKey,
 } from '../shared/storage';
-import { ACT_KEY, type ActPrefs } from '../content/acting';
+import { ACT_KEY, applyActChange, type ActChange, type ActPrefs } from '../shared/act';
+import { isPrivateHost } from '../shared/network';
+import { mutate as sendMutate } from './mutate';
 import {
   DEFAULT_MODEL,
   MAX_ATTACHMENTS,
@@ -45,7 +47,6 @@ import {
   type Design,
   type DesignScope,
   type GenerateResponse,
-  type MutateMessage,
   type Provider,
   type Settings,
   type UsageStats,
@@ -64,9 +65,8 @@ type MutateAction =
   | { action: 'copyDesign'; sourceHost: string; sourceId: string; scope: DesignScope; path: string; asCopy?: boolean }
   | { action: 'clearChat'; id: string }
   | { action: 'undoClearChat'; id: string }
-  | { action: 'excludeHost'; id: string; siteHost: string; excluded: boolean }
-  /** Deletes a design and its chat; chatTo: the design its chat goes to instead (an all-sites copy that is only stopped). */
-  | { action: 'delete'; id: string; chatTo?: string }
+  /** Deletes a design and its chat. */
+  | { action: 'delete'; id: string }
   | { action: 'exportDraft'; id: string }
   | { action: 'saveFavicon'; dataUrl: string }
   | { action: 'capturePreview'; id: string }
@@ -79,20 +79,10 @@ type MutateAction =
   | { action: 'newTheme'; scope: 'site' | 'page'; path: string }
   | { action: 'dropIfEmpty'; id: string };
 
-/** All writes go through the background worker's serialized queue. */
-async function mutate(host: string, m: MutateAction): Promise<{ conversationId?: string; preview?: string; reason?: string; cleared?: number; designId?: string; name?: string }> {
-  const msg = { type: 'ww:mutate', host, ...m } as MutateMessage;
-  const res = await chrome.runtime.sendMessage(msg);
-  if (!res?.ok) throw new Error(res?.error ?? 'Could not save changes.');
-  return res;
-}
-
-const GLOBAL_WARNING =
-  'Apply this design to ALL websites?\n\n' +
-  '• It was written for one site, so parts of it may not fit others.\n' +
-  '• It could change sites you did not expect (banking, email, work tools).\n' +
-  '• You can switch it off for any single site from the “This site” tab.\n\n' +
-  'Apply to all sites?';
+/** The panel's writes (see ./mutate), limited to the actions it makes. */
+const mutate = (host: string, m: MutateAction) => sendMutate(host, m);
+/** The host for writes that belong to no site (token counts, all previews). */
+const NO_SITE = '';
 
 /** Which chat was last open for each site, so coming back to a site (or reopening the panel) brings its chat back. */
 const CHAT_MEMORY_KEY = 'ww.chatByHost';
@@ -143,7 +133,7 @@ const MAX_JOBS = 3;
  * (most recent first). Designs saved before this was recorded fall back to when they were last changed.
  */
 const byLastActive = (host: string) => (a: Design, b: Design) => {
-  const onHere = (d: Design) => (d.enabled && !(d.excludedHosts ?? []).includes(host) ? 1 : 0);
+  const onHere = (d: Design) => (d.enabled ? 1 : 0);
   const when = (d: Design) => d.lastActiveAt ?? d.updatedAt ?? d.createdAt ?? 0;
   return onHere(b) - onHere(a) || when(b) - when(a) || a.name.localeCompare(b.name);
 };
@@ -356,14 +346,14 @@ export function App() {
       return true;
     }
   });
-  const chooseImages = (on: boolean) => {
+  const chooseImages = useCallback((on: boolean) => {
     setAllowImages(on);
     try {
       localStorage.setItem('ww.images', on ? '1' : '0');
     } catch {
       /* not remembered */
     }
-  };
+  }, []);
   // What each job is doing right now (Claude's own few words, and the tokens so far), shown in its waiting bubble.
   useEffect(() => {
     const onMsg = (m: { type?: string; requestId?: string; text?: string }) => {
@@ -413,11 +403,10 @@ export function App() {
     chrome.storage.onChanged.addListener(onChange);
     return () => chrome.storage.onChanged.removeListener(onChange);
   }, []);
-  const saveAct = async (patch: Partial<ActPrefs>) => {
-    const cur = ((await chrome.storage.local.get(ACT_KEY))[ACT_KEY] as ActPrefs | undefined) ?? {};
-    const next = { ...cur, ...patch };
-    setAct(next);
-    await chrome.storage.local.set({ [ACT_KEY]: next });
+  /** Shown at once; stored by the background, one change at a time (a page may be adding its site meanwhile). */
+  const saveAct = async (change: ActChange) => {
+    setAct((cur) => applyActChange(cur, change));
+    await chrome.runtime.sendMessage({ type: 'ww:act', change }).catch(() => undefined);
   };
   const chatByHost = useRef<Record<string, string>>(loadChatMemory());
   const [usage, setUsage] = useState<UsageStats | null>(null);
@@ -476,23 +465,15 @@ export function App() {
   const viewKey = current ? `c:${current.id}` : `t:${tab?.id ?? 0}`;
   const drafts = useRef<Record<string, { input: string; attachments: Attachment[] }>>({});
   const prevViewKey = useRef(viewKey);
-  /** Set right before a view change that should START a design from the original site (New chat). */
-  /** Set right before a view change that should take the draft along (New theme for this site instead). */
-  const carryDraft = useRef(false);
-  const [globalAsk, setGlobalAsk] = useState(false);
-  /** Sending to an All Sites chat was confirmed once since the panel opened. */
-  const [globalOk, setGlobalOk] = useState(false);
 
   const hostConvos = convos.filter((c) => c.host === host);
-  // All-sites designs apply everywhere, so they show up in every site's "This site" list.
-  const globalDesigns = allDesigns.filter((d) => d.host === GLOBAL_HOST);
-  const pageDesigns = [...designs, ...globalDesigns];
+  const pageDesigns = designs;
   const visionOk = supportsImages(settings.model);
   const currentDesign = current?.designId ? allDesigns.find((d) => d.id === current.designId) : undefined;
   // ---- the File: the one design this page is working on, the same in the chat and in Edit Mode: the open chat's
   // design, else the most specific design switched on here, else (so it can be turned back on) one switched off here
   const [offFile, setOffFile] = useState<Record<string, string>>({});
-  const onHere = (d: Design) => !!host && !!tab && d.enabled && (scopeOf(d) !== 'global' || !(d.excludedHosts ?? []).includes(host)) && appliesTo(d, tab.path);
+  const onHere = (d: Design) => !!host && !!tab && d.enabled && d.host === host && appliesTo(d, tab.path);
   const autoFile = currentDesign ?? (tab && host ? themesOn(allDesigns, host, tab.path)[0] : undefined);
   const file = autoFile ?? (host ? allDesigns.find((d) => d.id === offFile[host]) : undefined) ?? null;
   const fileOn = !!file && onHere(file);
@@ -556,13 +537,10 @@ export function App() {
   };
   /** Library → Make a copy: "Name 2" where the original is, switched on instead of it, with its own chat. */
   const duplicate = async (d: Design) => {
-    const global = scopeOf(d) === 'global';
-    const where = global ? host : d.host;
-    if (!where) return;
     try {
-      const res = await mutate(where, { action: 'copyDesign', sourceHost: d.host, sourceId: d.id, scope: scopeOf(d), path: d.path ?? '/', asCopy: true });
+      const res = await mutate(d.host, { action: 'copyDesign', sourceHost: d.host, sourceId: d.id, scope: scopeOf(d), path: d.path ?? '/', asCopy: true });
       // the chat follows when the copy shows on the tab you are on
-      if (res.conversationId && tab && (global || d.host === host) && appliesTo(d, tab.path)) pinTab(tab.id, res.conversationId, tab);
+      if (res.conversationId && tab && d.host === host && appliesTo(d, tab.path)) pinTab(tab.id, res.conversationId, tab);
       flash(`Made “${res.name ?? 'a copy'}”`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -616,8 +594,7 @@ export function App() {
   const toggleFile = async () => {
     if (!file || !host) return;
     if (fileOn) setOffFile((m) => ({ ...m, [host]: file.id }));
-    if (scopeOf(file) === 'global') await run(GLOBAL_HOST, { action: 'excludeHost', id: file.id, siteHost: host, excluded: fileOn });
-    else await run(file.host, { action: 'activate', id: file.id, enabled: !fileOn });
+    await run(file.host, { action: 'activate', id: file.id, enabled: !fileOn });
   };
   /** A new design session: no chat yet. Only then is Intensity offered (Allow images is per message). */
   // a chat with nothing asked in it yet (a new design from the File menu or Edit Mode) still starts its session
@@ -627,7 +604,7 @@ export function App() {
   const activeRev = current ? activeIndex(current) : -1;
   const revIds = new Map(revisions.map((m, i) => [m.id, i]));
   // Once a chat exists, where it applies is fixed by where it was SENT: it comes from the chat itself, not from the tab you are on now.
-  // (a new design nothing has happened to yet can still be moved: this page, the whole site or all sites)
+  // (a new design nothing has happened to yet can still be moved: this page or the whole site)
   const chatLocked = !!current && !blankNew;
   const chatScope: DesignScope = current ? ((blankNew && currentDesign ? scopeOf(currentDesign) : current.scope ?? (currentDesign ? scopeOf(currentDesign) : 'site')) as DesignScope) : newScope;
   // while a new chat's first design is being made, the note stays on where it was sent from
@@ -643,29 +620,37 @@ export function App() {
   // A saved design that is switched on for this page counts as applied straight away, without waiting for the page to report back.
   // A tab the page script cannot reach (until reloaded) or may never reach (Chrome's own pages) cannot be sent from.
   const unreachable = reach === 'reload' || reach === 'never';
-  const canType = !!tab && !!host && !unreachable && (!current || current.host === host || current.scope === 'global') && !wrongPage;
+  const canType = !!tab && !!host && !unreachable && (!current || current.host === host) && !wrongPage;
   // Still checking whether the page script answers (a tab just switched to, or still loading): a draft can be typed,
   // but nothing is sent until the page is known to be reachable, so a request never starts on a tab that then needs a reload.
   const checking = !!host && reach === 'pending';
   const canSend = canType && !checking;
   const { attachments, setAttachments, addFiles, addScreenshot, snipping } = useAttachments({ tab, tabIdRef, hostRef, visionOk, canSend, setError });
 
+  // A closed tab's pinned chat and unsent draft go with it.
+  useEffect(() => {
+    const onRemoved = (id: number) => {
+      setPins((p) => {
+        if (!(id in p)) return p;
+        const n = { ...p };
+        delete n[id];
+        return n;
+      });
+      delete drafts.current[`t:${id}`];
+    };
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    return () => chrome.tabs.onRemoved.removeListener(onRemoved);
+  }, []);
+
   // Switching chats (another tab, another chat opened): put the old draft away and bring this chat's back.
   useLayoutEffect(() => {
     const prev = prevViewKey.current;
     if (prev === viewKey) return;
     prevViewKey.current = viewKey;
-    if (carryDraft.current) {
-      carryDraft.current = false;
-      drafts.current[prev] = { input: '', attachments: [] };
-      drafts.current[viewKey] = { input, attachments };
-    } else {
-      drafts.current[prev] = { input, attachments };
-    }
+    drafts.current[prev] = { input, attachments };
     const d = drafts.current[viewKey];
     setInput(d?.input ?? '');
     setAttachments(d?.attachments ?? []);
-    setGlobalAsk(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
 
@@ -675,14 +660,12 @@ export function App() {
   );
 
   // Once a chat has a design, the note describes WHERE THAT DESIGN LIVES, and stays the same however you move around.
-  const noteHost = chatLocked && chatScope !== 'global' && current ? current.host : sentFrom ? sentFrom.host : host ?? '';
+  const noteHost = chatLocked && current ? current.host : sentFrom ? sentFrom.host : host ?? '';
 
   const chooseScope = (s: DesignScope) => {
     if (!tab || !host) return;
     if (currentDesign) {
       if (s !== scopeOf(currentDesign) || (s === 'page' && wrongPage)) {
-        // Moving an existing design to all sites changes live pages right away: always confirm.
-        if (s === 'global' && !window.confirm(GLOBAL_WARNING)) return;
         run(host, { action: 'setScope', id: currentDesign.id, scope: s, path: tab.path });
       }
     } else {
@@ -707,8 +690,11 @@ export function App() {
     if (seq === convosSeq.current) setConvos(list); // an older read finishing late is thrown away
   }, []);
 
+  const allDesignsSeq = useRef(0);
   const refreshAllDesigns = useCallback(async () => {
-    setAllDesigns(await getAllDesigns());
+    const seq = ++allDesignsSeq.current;
+    const list = await getAllDesigns();
+    if (seq === allDesignsSeq.current) setAllDesigns(list); // an older read finishing late is thrown away
   }, []);
 
   useEffect(() => {
@@ -787,16 +773,21 @@ export function App() {
       try {
         const url = (await chrome.tabs.get(id)).favIconUrl;
         if (!url || !/^(https?:|data:image\/)/.test(url)) return;
-        const blob = await (await fetch(url)).blob();
-        if (blob.size > 300_000) return;
+        // the page names its icon: never one on a private network (this panel can reach those), unless the page is there too
+        if (url.startsWith('http') && isPrivateHost(new URL(url).hostname) && new URL(url).hostname !== h) return;
+        const blob = await (await fetch(url, { credentials: 'omit' })).blob();
+        if (blob.size > 300_000 || !blob.type.startsWith('image/')) return;
         const objectUrl = URL.createObjectURL(blob);
-        const img = new Image();
-        img.src = objectUrl;
-        await img.decode();
         const c = document.createElement('canvas');
-        c.width = c.height = 32;
-        c.getContext('2d')!.drawImage(img, 0, 0, 32, 32);
-        URL.revokeObjectURL(objectUrl);
+        try {
+          const img = new Image();
+          img.src = objectUrl;
+          await img.decode();
+          c.width = c.height = 32;
+          c.getContext('2d')!.drawImage(img, 0, 0, 32, 32);
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
         await mutate(h, { action: 'saveFavicon', dataUrl: c.toDataURL('image/png') });
       } catch {
         /* no icon available: the library shows a ✦ */
@@ -808,7 +799,7 @@ export function App() {
   useEffect(() => {
     if (!currentId) return;
     const c = convos.find((x) => x.id === currentId);
-    const h = c ? (c.scope === 'global' ? host : c.host) : null;
+    const h = c ? c.host : null;
     if (h && chatByHost.current[h] !== currentId) {
       chatByHost.current[h] = currentId;
       saveChatMemory(chatByHost.current);
@@ -985,11 +976,10 @@ export function App() {
     if (id) chrome.runtime.sendMessage({ type: 'ww:cancel', requestId: id }).catch(() => undefined);
   };
 
-  /** Turns the open chat's theme back on here: its current version, and an All Sites theme stops being skipped on this site. */
+  /** Turns the open chat's theme back on here: its current version. */
   const turnThemeOn = async (d: Design) => {
     if (!host) return;
     try {
-      if (scopeOf(d) === 'global' && (d.excludedHosts ?? []).includes(host)) await mutate(GLOBAL_HOST, { action: 'excludeHost', id: d.id, siteHost: host, excluded: false });
       if (!d.enabled) await mutate(d.host, { action: 'activate', id: d.id, enabled: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -1001,15 +991,14 @@ export function App() {
   };
 
   /**
-   * Turns the open chat's theme off here (it really stops applying, nothing is hidden): a page or site theme is switched
-   * off, an All Sites theme is skipped on this site. The chat stays on screen (pinned) and shows "This theme is off".
+   * Turns the open chat's theme off here (it really stops applying, nothing is hidden). The chat stays on screen
+   * (pinned) and shows "This theme is off".
    */
   const turnThemeOff = async (d: Design) => {
     if (!host || !tab) return;
     if (current) pinTab(tab.id, current.id, tab);
     try {
-      if (scopeOf(d) === 'global') await mutate(GLOBAL_HOST, { action: 'excludeHost', id: d.id, siteHost: host, excluded: true });
-      else await mutate(d.host, { action: 'activate', id: d.id, enabled: false });
+      await mutate(d.host, { action: 'activate', id: d.id, enabled: false });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       return;
@@ -1023,19 +1012,18 @@ export function App() {
   // shows up in state. This lock closes that window synchronously. It is per chat (or per tab for a fresh chat):
   // one chat runs one job at a time anyway, and other chats must stay free to send (up to MAX_JOBS at once).
   const sendLocks = useRef(new Set<string>());
-  /** `confirmedGlobal`: the All Sites warning was just answered with "Send to all sites". */
-  const send = async (confirmedGlobal = false) => {
+  const send = async () => {
     const key = viewKey;
     if (sendLocks.current.has(key) || navBusy) return;
     sendLocks.current.add(key);
     try {
-      await sendOnce(confirmedGlobal);
+      await sendOnce();
     } finally {
       sendLocks.current.delete(key);
     }
   };
 
-  const sendOnce = async (confirmedGlobal: boolean) => {
+  const sendOnce = async () => {
     if (!tab || !canSend || busy) return;
     const text = input.trim();
     if (!text && !attachments.length) return;
@@ -1043,13 +1031,6 @@ export function App() {
       setError(`${MAX_JOBS} designs are already being made. Send this when one of them is done.`);
       return;
     }
-    // Sending to every website: asked once per panel session, inline (Enter never confirms it).
-    if (scopeValue === 'global' && !globalOk && !confirmedGlobal) {
-      setGlobalAsk(true);
-      return;
-    }
-    if (confirmedGlobal) setGlobalOk(true);
-    setGlobalAsk(false);
 
     // Never send a screenshot taken on a different tab or site (it could show another site's private
     // content). Re-read the LIVE tab: panel state can lag a navigation by a moment.
@@ -1101,10 +1082,6 @@ export function App() {
     const sentIds = new Set(sentImages.map((a) => a.id));
     setInput('');
     setAttachments((a) => a.filter((x) => !sentIds.has(x.id)));
-    // A theme that was off here comes back on with this message (an All Sites theme stops being skipped here).
-    if (continuing && currentDesign && host && scopeOf(currentDesign) === 'global' && (currentDesign.excludedHosts ?? []).includes(host)) {
-      await mutate(GLOBAL_HOST, { action: 'excludeHost', id: currentDesign.id, siteHost: host, excluded: false }).catch(() => undefined);
-    }
     let restore = true;
     let failure: string | null = null;
     try {
@@ -1130,10 +1107,8 @@ export function App() {
         if (!res.cancelled) failure = res.error;
       } else {
         restore = false;
-        if (res.conversation.scope !== 'global') {
-          chatByHost.current[res.conversation.host] = res.conversation.id;
-          saveChatMemory(chatByHost.current);
-        }
+        chatByHost.current[res.conversation.host] = res.conversation.id;
+        saveChatMemory(chatByHost.current);
         // The tab it came from now shows this chat (unless another chat was opened there meanwhile).
         setPins((p) => {
           const pin = p[startTab.id];
@@ -1203,16 +1178,14 @@ export function App() {
 
   /**
    * Opening a chat from History or the Library brings up its tab: a tab already on its page (This page) or site
-   * (Whole site), or the page in a new tab. An All Sites chat stays on this tab when it is a website. Its theme is NOT
-   * switched on; the chat says so if it is off.
+   * (Whole site), or the page in a new tab. Its theme is NOT switched on; the chat says so if it is off.
    */
   const openConvo = async (c: Conversation) => {
     setView('chat');
     setError(null);
     const target = chatTarget(c, c.designId ? allDesigns.find((d) => d.id === c.designId) : undefined);
     const live = await readActiveTab();
-    const isGlobal = (c.scope ?? 'site') === 'global';
-    const here = !!live?.host && (isGlobal || (live.host === target.host && (!target.exact || live.path === target.path)));
+    const here = !!live?.host && live.host === target.host && (!target.exact || live.path === target.path);
     if (here && live) {
       pinTab(live.id, c.id, live);
       return;
@@ -1306,7 +1279,7 @@ export function App() {
   );
 
   /** Back/Forward/"go to this version": the background applies and saves it; the chat list refreshes from storage. */
-  const onThisSite = !!current && (current.host === host || current.scope === 'global');
+  const onThisSite = !!current && current.host === host;
   /** The chat's design is switched on here (it may have been turned off, or another design took its place). */
   const designOnHere = !!currentDesign && !!host && !!tab && currentDesign.enabled && appliesOn(currentDesign, host, tab.path);
   /** The open chat's theme is not on this page (switched off, skipped here, or replaced); sending turns it back on. */
@@ -1397,7 +1370,7 @@ export function App() {
         .map((d) => ({ d, c: convoOf(d.id) }))
         .filter((x): x is { d: Design; c: Conversation } => !!x.c && x.c.id !== currentId)
     : [];
-  const levelName = (d: Design) => (scopeOf(d) === 'global' ? 'All sites' : scopeOf(d) === 'page' ? 'This page' : 'Whole site');
+  const levelName = (d: Design) => (scopeOf(d) === 'page' ? 'This page' : 'Whole site');
 
   const reachBar =
     reach === 'reload' && tab ? (
@@ -1536,14 +1509,6 @@ export function App() {
             <button className={scopeValue === 'site' ? 'seg active' : 'seg'} disabled={busy || !host || chatLocked} onClick={() => chooseScope('site')}>
               Whole site
             </button>
-            <button
-              className={scopeValue === 'global' ? 'seg active' : 'seg'}
-              disabled={busy || !host || chatLocked}
-              onClick={() => chooseScope('global')}
-              title={currentDesign ? undefined : 'Try this design on every website'}
-            >
-              All sites
-            </button>
           </div>
           {/* Where this chat's theme lives, said plainly and big enough to notice. */}
           <p className="scope-place" title={scopeValue === 'page' ? `${noteHost}${scopePath}` : undefined}>
@@ -1555,8 +1520,6 @@ export function App() {
                   {scopePath === '/' ? '/ (home page)' : scopePath}
                 </strong>
               </>
-            ) : scopeValue === 'global' ? (
-              <strong>Every website</strong>
             ) : (
               <>
                 Every page on <strong>{noteHost}</strong>
@@ -1602,17 +1565,15 @@ export function App() {
             ) : (
               <button
                 className="ghost"
-                disabled={!currentDesign || busy || !host || (!designOnHere && !(current?.host === host || current?.scope === 'global'))}
+                disabled={!currentDesign || busy || !host || (!designOnHere && current?.host !== host)}
                 onClick={() => currentDesign && void (designOnHere ? turnThemeOff(currentDesign) : turnThemeOn(currentDesign))}
                 title={
                   !currentDesign
                     ? 'This chat has no theme yet'
                     : designOnHere
-                      ? scopeOf(currentDesign) === 'global'
-                        ? `Turn this theme off on ${host} (it stays on for other sites)`
-                        : scopeOf(currentDesign) === 'page'
-                          ? 'Turn this theme off on this page'
-                          : `Turn this theme off on ${host}`
+                      ? scopeOf(currentDesign) === 'page'
+                        ? 'Turn this theme off on this page'
+                        : `Turn this theme off on ${host}`
                       : 'Turn this theme on here'
                 }
               >
@@ -1689,31 +1650,10 @@ export function App() {
               }}
             />
           </div>
-          {themeOff && currentDesign && !globalAsk && (
+          {themeOff && currentDesign && (
             <div className="calm-note" role="status">
               <span>This theme is off on this page. Sending a message turns it back on.</span>
               <button className="calm-btn" onClick={() => void turnThemeOn(currentDesign)}>Turn it on</button>
-            </div>
-          )}
-          {globalAsk && (
-            <div className="global-ask" role="alertdialog" aria-label="Change every website?">
-              <p>This changes your theme on <strong>every website</strong>.</p>
-              <div className="global-ask-actions">
-                <button className="primary" onClick={() => void send(true)}>Send to all sites</button>
-                <button
-                  className="ghost"
-                  onClick={() => {
-                    setGlobalAsk(false);
-                    setNewScope('site');
-                    if (tab && current) {
-                      carryDraft.current = true; // the message goes along to the new chat
-                      pinTab(tab.id, null, tab);
-                    }
-                  }}
-                >
-                  New theme for this site instead
-                </button>
-              </div>
             </div>
           )}
           <textarea
@@ -1741,11 +1681,6 @@ export function App() {
                 stop();
                 return;
               }
-              if (e.key === 'Escape' && globalAsk) {
-                e.preventDefault();
-                setGlobalAsk(false);
-                return;
-              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 send();
@@ -1758,7 +1693,7 @@ export function App() {
               Stop
             </button>
           ) : (
-            <button className="primary" disabled={!canSend || navBusy || globalAsk || (!input.trim() && !attachments.length)} onClick={() => void send()} title={checking ? 'Connecting to this page…' : undefined}>
+            <button className="primary" disabled={!canSend || navBusy || (!input.trim() && !attachments.length)} onClick={() => void send()} title={checking ? 'Connecting to this page…' : undefined}>
               {current ? 'Send ✦' : 'Transform ✦'}
             </button>
           )}
@@ -1804,59 +1739,16 @@ export function App() {
 
   const copyHere = (d: Design) => copyTo(d, scopeOf(d));
 
-  /** "Try on all sites": copies the design into the all-sites slot (CSS only), after a warning. */
-  const tryEverywhere = (d: Design) => {
-    if (window.confirm(GLOBAL_WARNING)) copyTo(d, 'global');
-  };
-
-  /**
-   * Undoes "all sites". A design copied from a site whose original still exists: the all-sites copy is removed and the
-   * original keeps working there. Otherwise the design itself moves back to its site (the one it came from, or where its
-   * chat started), so nothing is lost.
-   */
-  const undoAllSites = async (d: Design) => {
-    const origin = d.copiedFrom && d.copiedFrom.host !== GLOBAL_HOST ? d.copiedFrom : null;
-    const home = origin?.host ?? convos.find((c) => c.designId === d.id)?.host ?? host;
-    if (!home || home === GLOBAL_HOST) {
-      setError('Open the website this design should stay on, then try again.');
-      return;
-    }
-    const original = origin ? allDesigns.find((x) => x.id !== d.id && x.host === origin.host && x.name === origin.name) : undefined;
-    try {
-      if (original) {
-        if (!window.confirm(`Stop using “${d.name}” on all sites? It stays on ${siteName(home)}.`)) return;
-        await run(GLOBAL_HOST, { action: 'delete', id: d.id, chatTo: original.id });
-      } else {
-        if (!window.confirm(`Stop using “${d.name}” on all sites? It will apply only to ${siteName(home)}.`)) return;
-        await run(home, { action: 'setScope', id: d.id, scope: 'site', path: '/' });
-      }
-      flash(`Now only on ${siteName(home)}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  /** Turns off everything affecting this site, including all-sites designs (for this site only). */
+  /** Turns off everything on this site. */
   const turnAllOffHere = async () => {
-    if (!host) return;
-    await run(host, { action: 'activate', id: null });
-    for (const d of globalDesigns) {
-      if (d.enabled && !(d.excludedHosts ?? []).includes(host)) {
-        await run(GLOBAL_HOST, { action: 'excludeHost', id: d.id, siteHost: host, excluded: true });
-      }
-    }
+    if (host) await run(host, { action: 'activate', id: null });
   };
 
   const convoByDesign = new Map(convos.filter((c) => c.designId).map((c) => [c.designId as string, c]));
   const designsById = new Map(allDesigns.map((d) => [d.id, d]));
   const libCtx: LibCtx = {
     host,
-    fits: (d) => {
-      const isGlobal = scopeOf(d) === 'global';
-      const sameSite = !!host && (isGlobal || d.host === host);
-      const excludedHere = isGlobal && !!host && (d.excludedHosts ?? []).includes(host);
-      return sameSite && !!tab && !excludedHere && appliesTo(d, tab.path);
-    },
+    fits: (d) => !!host && d.host === host && !!tab && appliesTo(d, tab.path),
     busy,
     favicons,
     convoByDesign,
@@ -1866,18 +1758,15 @@ export function App() {
       activate: (d, enabled) =>
         void run(d.host, { action: 'activate', id: d.id, enabled }).then(() => {
           // switched on here from the Library: the File (and the chat) move to it
-          if (enabled && tab && host && (d.host === host || scopeOf(d) === 'global') && appliesTo(d, tab.path)) showChatOf(d.id);
+          if (enabled && tab && host && d.host === host && appliesTo(d, tab.path)) showChatOf(d.id);
           if (enabled && !d.thumb) window.setTimeout(() => void refreshPreview(d, true), 1100);
         }),
       refreshPreview: (d) => void refreshPreview(d),
-      excludeHere: (d, excluded) => void (host && run(GLOBAL_HOST, { action: 'excludeHost', id: d.id, siteHost: host, excluded })),
       copyHere: (d) => void copyHere(d),
       duplicate: (d) => void duplicate(d),
       clearChat: (d) => void clearChatOf(d),
       undoClearChat: (d) => void undoClearChat(d),
       canUndoClear,
-      tryEverywhere,
-      undoAllSites: (d) => void undoAllSites(d),
       share: (d) => void run(d.host, { action: 'exportDraft', id: d.id }),
       rename: (d) => void rename(d),
       remove: (d) => void removeDesign(d),
@@ -1915,7 +1804,7 @@ export function App() {
               ))}
             </ul>
           )}
-          {pageDesigns.some((d) => d.enabled && !(d.excludedHosts ?? []).includes(host)) && (
+          {pageDesigns.some((d) => d.enabled) && (
             <button className="ghost block" onClick={turnAllOffHere}>
               Something broke? Turn everything off on this site
             </button>
@@ -1953,16 +1842,36 @@ export function App() {
 
   const resetUsageCounts = async () => {
     if (!window.confirm('Reset all token counts to zero?')) return;
-    await run(GLOBAL_HOST, { action: 'resetUsage' });
+    await run(NO_SITE, { action: 'resetUsage' });
   };
 
   const modelsDirty = !!savedModels && (settings.apiKey !== savedModels.apiKey || settings.openaiKey !== savedModels.openaiKey || settings.model !== savedModels.model);
 
-  const flash = (text: string) => {
+  const flash = useCallback((text: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast(text);
     toastTimer.current = setTimeout(() => setToast(null), 2200);
-  };
+  }, []);
+
+  // The editor's props stay the same object from render to render (it is big: it redraws only when they change)
+  const editModeRef = useRef(editMode);
+  editModeRef.current = editMode;
+  const showChatRef = useRef(showChatOf);
+  showChatRef.current = showChatOf;
+  const editorImages = useMemo(() => ({ allowed: allowImages, can: imageKeyOn, set: chooseImages }), [allowImages, imageKeyOn, chooseImages]);
+  const editorTarget = useCallback((id: string | null) => {
+    editorDesign.current = id;
+    setEditorDesignId(id);
+  }, []);
+  const editorExit = useCallback(
+    (why?: string) => {
+      setEditMode(false);
+      showChatRef.current(editorDesign.current);
+      if (why) flash(why);
+    },
+    [flash],
+  );
+  const editorExiting = useCallback(() => !editModeRef.current, []);
 
   /** The theme is its own setting: choosing one saves it straight away. */
   const chooseTheme = async (theme: Settings['theme']) => {
@@ -1989,7 +1898,7 @@ export function App() {
   };
   const clearPreviews = async () => {
     if (!window.confirm('Delete every saved design preview? They are made again when you apply a design.')) return;
-    const r = await mutate(GLOBAL_HOST, { action: 'clearThumbs' });
+    const r = await mutate(NO_SITE, { action: 'clearThumbs' });
     flash(`Cleared ${r.cleared ?? 0} ${r.cleared === 1 ? 'preview' : 'previews'}`);
   };
 
@@ -2123,7 +2032,7 @@ export function App() {
           <div className="set-actions">
             <button
               onClick={() => {
-                void saveAct({ sites: [] });
+                void saveAct({ clearSites: true });
                 flash('Sites forgotten');
               }}
             >
@@ -2254,14 +2163,7 @@ export function App() {
         </div>
       )}
       {settingsOpen ? settingsScreen : editMode && tab?.host ? (
-        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} images={{ allowed: allowImages, can: imageKeyOn, set: chooseImages }} claudeTurns={boxTurns} setClaudeTurns={setBoxTurns} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn && scopeOf(file) !== 'global' ? file.id : undefined} allSitesFile={file && fileOn && scopeOf(file) === 'global' ? file.name : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={(id) => {
-          editorDesign.current = id;
-          setEditorDesignId(id);
-        }} onExit={(why) => {
-          setEditMode(false);
-          showChatOf(editorDesign.current);
-          if (why) flash(why);
-        }} />
+        <Editor key={`${tab.id}|${tab.host}|${tab.path}`} images={editorImages} claudeTurns={boxTurns} setClaudeTurns={setBoxTurns} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn ? file.id : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={editorTarget} onExit={editorExit} exiting={editorExiting} />
       ) : view === 'chat' ? chatView : view === 'page' ? pageView : view === 'library' ? libraryView : historyView}
     </div>
   );

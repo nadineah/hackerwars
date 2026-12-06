@@ -68,12 +68,6 @@ export const TrashIcon = (p: P) => (
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
   </Base>
 );
-export const GlobeIcon = (p: P) => (
-  <Base {...p}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
-  </Base>
-);
 export const CalendarIcon = (p: P) => (
   <Base {...p}>
     <rect x="3.5" y="5" width="17" height="15.5" rx="3" />

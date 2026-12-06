@@ -1,4 +1,4 @@
-import { GLOBAL_HOST, appliesOn, layerOf, normalizePath } from '../shared/scope';
+import { appliesOn, layerOf, normalizePath } from '../shared/scope';
 import { getDesignsForHost, normalizePrefs, PREFS_KEY, siteKey } from '../shared/storage';
 import type { ContentMessage, ContentState, Design } from '../shared/types';
 import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance } from './apply';
@@ -10,7 +10,7 @@ import { cancelSnip, snip } from './snip';
 import { loadArt } from './art';
 import { hasEdits, render as renderEdits, setAppliedEdits } from './editLayer';
 import { editClaims } from './claims';
-import { pageLookup, startEditor, stopEditor } from './editor';
+import { editorNavigated, pageLookup, startEditor, stopEditor } from './editor';
 import { targetsFor } from './identity';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
 
@@ -49,8 +49,11 @@ const canWork = (epoch: number): boolean => !document.hidden && epoch === visibi
 const TAKEOVER = 'whimsyweb:takeover';
 let retired = false;
 document.dispatchEvent(new (document.defaultView?.Event ?? Event)(TAKEOVER));
-const LEFTOVERS = 'style[data-ww-rank], #ww-media-inheritance, #ww-shared-contrast, #ww-contrast-style, #ww-edits-style, [data-ww]:not([data-ww="editor"])';
+const LEFTOVERS = 'style[data-ww-rank], #ww-media-inheritance, #ww-shared-contrast, #ww-contrast-style, #ww-edits-style';
 document.querySelectorAll(LEFTOVERS).forEach((el) => el.remove());
+// what a design added carries its id (a uuid), the click/type notice "act": a site's own data-ww is left alone
+const OURS = /^act$|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+document.querySelectorAll('[data-ww]').forEach((el) => OURS.test(el.getAttribute('data-ww') ?? '') && el.remove());
 
 /** The page after a design is applied: first the colours the site adds are put on the theme, doubled borders are drawn once, then text readability. */
 let polishing = false;
@@ -147,12 +150,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 async function sync(): Promise<void> {
-  // This site's designs plus the all-sites designs. Stacked bottom to top: all sites, whole site, page.
-  // Re-evaluated on every navigation.
-  const [siteDesigns, globalDesigns] = await Promise.all([getDesignsForHost(host), getDesignsForHost(GLOBAL_HOST)]);
+  // This site's designs, stacked bottom to top: whole site, then page. Re-evaluated on every navigation.
+  const siteDesigns = await getDesignsForHost(host);
   const applicable = original
     ? []
-    : [...siteDesigns, ...globalDesigns]
+    : siteDesigns
         .filter((d) => d.enabled && appliesOn(d, host, location.pathname))
         .sort((a, b) => layerOf(a) - layerOf(b));
   // Designs can edit the same elements (a site design, then a page design on top), so each one's
@@ -208,9 +210,8 @@ function queueSync(): void {
 
 queueSync();
 
-const globalKey = siteKey(GLOBAL_HOST);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes[key] || changes[globalKey])) queueSync();
+  if (area === 'local' && changes[key]) queueSync();
 });
 
 // SPAs: re-check on DOM changes. Throttled (not debounced) so a constantly-updating
@@ -220,6 +221,7 @@ let lastPath = location.pathname;
 const checkNavigation = () => {
   if (location.pathname === lastPath) return;
   lastPath = location.pathname;
+  editorNavigated(); // Edit Mode lets go of what was selected on the page before
   queueSync(); // a page-scoped design may now apply (or stop applying)
 };
 const ownMutation = (r: MutationRecord): boolean => {
@@ -228,7 +230,8 @@ const ownMutation = (r: MutationRecord): boolean => {
   if (el?.closest('style, #ww-editor-cursor, ww-editor')) return true;
   // a design's own <style> taken off the page is not ignored: refresh() has to put it back
   if (r.type === 'childList' && [...r.removedNodes].some((n) => n.nodeType === Node.ELEMENT_NODE && (n as Element).matches('style[data-whimsyweb]'))) return false;
-  return r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every((n) => ['STYLE', 'WW-EDITOR'].includes((n as Element).tagName) || (n as Element).id === 'ww-editor-cursor');
+  // (Edit Mode's stand-in measured for a decoration is put in and taken out again at once: data-ww-probe)
+  return r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every((n) => ['STYLE', 'WW-EDITOR'].includes((n as Element).tagName) || (n as Element).id === 'ww-editor-cursor' || (n.nodeType === Node.ELEMENT_NODE && (n as Element).hasAttribute('data-ww-probe')));
 };
 
 function rememberChangedRoot(el: Element): void {
@@ -359,8 +362,10 @@ observer.observe(document.documentElement, {
 });
 
 // A newer copy of this script arrived (see TAKEOVER above): take everything this copy drew off the page and go quiet.
+// Only a copy cut off from the extension (it was updated or reloaded: chrome.runtime.id is gone) stands down; the page
+// can send this event too, and a copy that still reaches the extension ignores it.
 document.addEventListener(TAKEOVER, () => {
-  if (retired) return;
+  if (retired || chrome.runtime?.id) return;
   retired = true;
   observer.disconnect();
   window.clearTimeout(contrastTimer);

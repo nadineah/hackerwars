@@ -2,13 +2,20 @@ import { build, context } from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const watch = process.argv.includes('--watch');
+// A release build (for the Chrome Web Store) must talk to the real website: it refuses localhost and http.
+const release = process.argv.includes('--release');
 // Normal builds go to dist/. The end-to-end tests build to another folder with a test hook switched on (never shipped).
 const OUT = process.env.WW_OUTDIR || 'dist';
 const E2E = process.env.WHIMSYWEB_E2E === '1';
 
 // The community website this build talks to. Set WHIMSYWEB_SITE_URL for production (https only); extra allowed
-// origins can be listed in WHIMSYWEB_SITE_ORIGINS (comma separated). Defaults suit local development.
+// origins can be listed in WHIMSYWEB_SITE_ORIGINS (comma separated). Without it: local development (localhost:3000).
 const SITE_URL = (process.env.WHIMSYWEB_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+if (release && new URL(SITE_URL).protocol !== 'https:') {
+  console.error(`A release build needs WHIMSYWEB_SITE_URL set to the website (https), not ${SITE_URL}.`);
+  process.exit(1);
+}
+if (!process.env.WHIMSYWEB_SITE_URL && !watch && !E2E) console.warn('⚠ Development build: it trusts http://localhost:3000. Use npm run build:release to ship.');
 const ORIGINS = [
   ...new Set([
     new URL(SITE_URL).origin,
@@ -44,11 +51,11 @@ async function copyStatic() {
   // Only exact https origins (or localhost, for development) may message the extension.
   for (const o of ORIGINS) {
     const u = new URL(o);
-    if (u.protocol !== 'https:' && u.hostname !== 'localhost') throw new Error('Refusing non-https site origin ' + o);
+    if (u.protocol !== 'https:' && (release || u.hostname !== 'localhost')) throw new Error('Refusing non-https site origin ' + o);
   }
-  const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8'));
+  const manifest = JSON.parse(await readFile(`${OUT}/manifest.json`, 'utf8'));
   manifest.externally_connectable = { matches: ORIGINS.map((o) => o + '/*') };
-  await writeFile('dist/manifest.json', JSON.stringify(manifest, null, 2));
+  await writeFile(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2));
 }
 
 if (watch) {

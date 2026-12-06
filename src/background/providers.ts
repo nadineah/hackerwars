@@ -53,6 +53,33 @@ const DESIGN_EFFORT = 'medium';
 export const supportsClaudeEffort = (model: string): boolean => /^claude-(fable|mythos|opus|sonnet|haiku)-5/i.test(model);
 export const supportsOpenAIReasoningEffort = (model: string): boolean => /^(gpt-5|o3|o4)/i.test(model);
 
+/** Answers that mean "busy, try again soon": rate limited, overloaded (529) or a passing server fault. */
+const BUSY = new Set([429, 500, 502, 503, 504, 529]);
+/** How long to wait before each new try when the API says nothing (it may say, with retry-after). */
+export const RETRY_WAITS_MS = [1_000, 4_000];
+
+/** Waits, unless the request is stopped first. */
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => (clearTimeout(t), reject(new DOMException('Aborted', 'AbortError'))), { once: true });
+  });
+}
+
+/**
+ * Posts to a provider, trying again a couple of times when it is busy, before anything has been read: one brief
+ * overload in a long run does not throw away the work and tokens spent so far.
+ */
+async function post(url: string, init: RequestInit & { signal?: AbortSignal }): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await fetch(url, init);
+    if (!BUSY.has(res.status) || i >= RETRY_WAITS_MS.length) return res;
+    const asked = Number(res.headers?.get?.('retry-after'));
+    await wait(asked > 0 ? Math.min(asked * 1000, 30_000) : RETRY_WAITS_MS[i], init.signal ?? undefined);
+  }
+}
+
 async function errorDetail(res: Response): Promise<string> {
   try {
     const body = await res.json();
@@ -65,14 +92,14 @@ async function errorDetail(res: Response): Promise<string> {
 // ---------------------------------------------------------------------------------------- Anthropic
 
 export async function sendAnthropic(a: SendArgs): Promise<Raw> {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await post('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     signal: a.signal,
     headers: {
       'content-type': 'application/json',
       'x-api-key': a.apiKey,
       'anthropic-version': '2023-06-01',
-      // Required for browser-origin requests. DEV ONLY: production must use a backend proxy.
+      // Required for requests from a browser. Each person brings their own key, which never leaves their device.
       'anthropic-dangerous-direct-browser-access': 'true',
     },
     body: JSON.stringify({
@@ -120,6 +147,10 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
   const told = new Set<number>();
   let usage: Record<string, number> = {};
   let stop = '';
+  /** message_stop came: the whole answer is here. */
+  let ended = false;
+  /** A tool call was cut off mid-input (the output limit). */
+  let cutOff = false;
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buf = '';
@@ -129,6 +160,7 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
     const d = JSON.parse(line.slice(5).trim()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
     if (d.type === 'error') throw new Error(`Anthropic API error: ${d.error?.message ?? 'stream error'}`);
     if (d.type === 'message_start') usage = { ...(d.message?.usage ?? {}) };
+    else if (d.type === 'message_stop') ended = true;
     else if (d.type === 'message_delta') {
       stop = d.delta?.stop_reason ?? stop;
       usage = { ...usage, ...(d.usage ?? {}) };
@@ -158,7 +190,14 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
       }
     } else if (d.type === 'content_block_stop') {
       const b = blocks[d.index];
-      if (b?.type === 'tool_use') b.input = json[d.index] ? JSON.parse(json[d.index]) : {};
+      if (b?.type !== 'tool_use') return;
+      try {
+        b.input = json[d.index] ? JSON.parse(json[d.index]) : {};
+      } catch {
+        // cut off mid-call: the stop reason that follows says why; the call is never made
+        b.input = {};
+        cutOff = true;
+      }
     }
   };
   for (;;) {
@@ -171,7 +210,11 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
     }
     if (done) break;
   }
+  buf += decoder.decode();
   if (buf.trim()) onEvent(buf.replace(/\r/g, ''));
+  if (cutOff) return { content: [], stop_reason: stop || 'max_tokens', usage };
+  // a connection that closed early is not a whole answer (its tool calls would have no input)
+  if (!ended) throw new Error('The connection to Anthropic closed before the answer was finished. Try again.');
   return { content: blocks.filter(Boolean), stop_reason: stop, usage };
 }
 
@@ -184,14 +227,14 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
     content[content.length - 1] = { ...(content[content.length - 1] as object), cache_control: { type: 'ephemeral' } };
     return { ...msg, content };
   });
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await post('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     signal: a.signal,
     headers: {
       'content-type': 'application/json',
       'x-api-key': a.apiKey,
       'anthropic-version': '2023-06-01',
-      // Required for browser-origin requests. DEV ONLY: production must use a backend proxy.
+      // Required for requests from a browser. Each person brings their own key, which never leaves their device.
       'anthropic-dangerous-direct-browser-access': 'true',
     },
     body: JSON.stringify({
@@ -275,17 +318,17 @@ async function sendOpenAIResponses(a: SendArgs): Promise<Raw> {
     // strict is off because the design schema has optional fields (strict mode needs every field required).
     tools: [{ type: 'function', name: a.tool.name, description: a.tool.description, parameters: a.tool.input_schema, strict: false }],
   };
-  const post = (extra: Record<string, unknown>) =>
-    fetch('https://api.openai.com/v1/responses', {
+  const send = (extra: Record<string, unknown>) =>
+    post('https://api.openai.com/v1/responses', {
       method: 'POST',
       signal: a.signal,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${a.apiKey}` },
       body: JSON.stringify({ ...base, ...extra }),
     });
-  let res = await post({ tool_choice: { type: 'function', name: a.tool.name } });
+  let res = await send({ tool_choice: { type: 'function', name: a.tool.name } });
   if (res.status === 400) {
     const detail = await errorDetail(res.clone());
-    if (/tool_choice/i.test(detail)) res = await post({});
+    if (/tool_choice/i.test(detail)) res = await send({});
   }
   if (!res.ok) {
     const detail = await errorDetail(res);
@@ -324,8 +367,8 @@ export async function sendOpenAI(a: SendArgs): Promise<Raw> {
     messages: toOpenAIMessages(a.system, a.messages),
     tools: [{ type: 'function', function: { name: a.tool.name, description: a.tool.description, parameters: a.tool.input_schema } }],
   };
-  const post = (extra: Record<string, unknown>) =>
-    fetch('https://api.openai.com/v1/chat/completions', {
+  const send = (extra: Record<string, unknown>) =>
+    post('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       signal: a.signal,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${a.apiKey}` },
@@ -333,10 +376,10 @@ export async function sendOpenAI(a: SendArgs): Promise<Raw> {
     });
 
   // Force the design tool; if a model rejects forced tool choice, retry letting it choose.
-  let res = await post({ tool_choice: { type: 'function', function: { name: a.tool.name } } });
+  let res = await send({ tool_choice: { type: 'function', function: { name: a.tool.name } } });
   if (res.status === 400) {
     const detail = await errorDetail(res.clone());
-    if (/tool_choice/i.test(detail)) res = await post({});
+    if (/tool_choice/i.test(detail)) res = await send({});
   }
   if (!res.ok) {
     const detail = await errorDetail(res);

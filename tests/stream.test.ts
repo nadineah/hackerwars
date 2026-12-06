@@ -1,6 +1,6 @@
 // Claude's answer streamed (server-sent events): put back together exactly as the plain answer (thinking with its
 // signature, text, tool calls with their input), and a tool call's "doing" words heard as soon as they are written.
-import { sendAnthropicTurn } from '../src/background/providers';
+import { RETRY_WAITS_MS, sendAnthropicTurn } from '../src/background/providers';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -60,6 +60,28 @@ let sent = '';
   };
   const plain = await sendAnthropicTurn({ apiKey: 'k', model: 'claude-opus-5-5', system: 's', tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] });
   ok('no listener: not streamed', !('stream' in JSON.parse(sent)) && (plain.content[0] as { text: string }).text === 'Done.');
+
+  // ---- streams that do not end well
+  const streamOf = (text: string) => async () => new Response(new TextEncoder().encode(text), { headers: { 'content-type': 'text/event-stream' } });
+  const turn = () => sendAnthropicTurn({ apiKey: 'k', model: 'claude-opus-5-5', system: 's', tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }], onDoing: () => undefined });
+  const start = [ev('message_start', { message: { usage: { input_tokens: 1 } } }), ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 't9', name: 'submit_design', input: {} } }), ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: '{"css": "a{col' } })];
+  (globalThis as unknown as { fetch: unknown }).fetch = streamOf([...start, ev('content_block_stop', { index: 0 }), ev('message_delta', { delta: { stop_reason: 'max_tokens' } }), ev('message_stop', {})].join(''));
+  const cut = await turn();
+  ok('cut off mid tool call: told as too long, and the half call is never made', cut.stop === 'max_tokens' && cut.content.length === 0, cut);
+  (globalThis as unknown as { fetch: unknown }).fetch = streamOf(start.join(''));
+  const early = await turn().then(() => 'no error', (e: Error) => e.message);
+  ok('a connection that closes early is an error, not an empty answer', /closed before/.test(early), early);
+
+  // ---- busy: tried again
+  RETRY_WAITS_MS.splice(0, RETRY_WAITS_MS.length, 1, 1);
+  let tries = 0;
+  (globalThis as unknown as { fetch: unknown }).fetch = async () => (++tries < 3 ? new Response('{}', { status: 529 }) : new Response(JSON.stringify({ content: [], stop_reason: 'end_turn', usage: {} }), { status: 200 }));
+  const busy = await sendAnthropicTurn({ apiKey: 'k', model: 'claude-opus-5-5', system: 's', tools: [], messages: [] });
+  ok('overloaded twice, then answered: tried again', tries === 3 && busy.stop === 'end_turn', tries);
+  tries = 0;
+  (globalThis as unknown as { fetch: unknown }).fetch = async () => (++tries, new Response('{}', { status: 401 }));
+  await sendAnthropicTurn({ apiKey: 'k', model: 'claude-opus-5-5', system: 's', tools: [], messages: [] }).catch(() => undefined);
+  ok('a wrong key is not tried again', tries === 1, tries);
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

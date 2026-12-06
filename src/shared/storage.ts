@@ -1,6 +1,7 @@
-import { GLOBAL_HOST, slotOf } from './scope';
+import { slotOf } from './scope';
 import { CLOSED_KEY, KEPT_KEY, keptEditId } from './behaviors';
 import { artKey, isArtKey, isArtRecord, tokensIn, type ArtRecord } from './art';
+import { KEY_FIELDS, readKeys, writeKeys, type Keys } from './secrets';
 import {
   DEFAULT_MODEL,
   emptyTotals,
@@ -41,7 +42,7 @@ export async function getDesignsForHost(host: string): Promise<Design[]> {
   return ((res[key] as Design[] | undefined) ?? []).slice().sort(byNewest);
 }
 
-/** Every saved design across all sites. Called from trusted contexts only (panel, background). */
+/** Every saved design, on every site. Called from trusted contexts only (panel, background). */
 export async function getAllDesigns(): Promise<Design[]> {
   const all = await chrome.storage.local.get(null);
   return Object.entries(all)
@@ -109,20 +110,56 @@ export async function loadArtRecords(tokens: string[]): Promise<Map<string, ArtR
   return out;
 }
 
-/** Deletes stored pictures that no design and no saved chat version refers to any more. Returns how many. */
-/** Pictures stored in the last few minutes, by key: a design that will use one may not be saved yet. */
+/**
+ * Pictures stored in the last few minutes, by key: a design that will use one may not be saved yet. Kept in
+ * chrome.storage.session too, so a worker that was stopped and started again still knows them.
+ */
 const freshArt = new Map<string, number>();
 const FRESH_ART_MS = 10 * 60_000;
-export function markArtFresh(key: string): void {
+const FRESH_ART_KEY = 'freshArt';
+const saveFreshArt = () => chrome.storage.session?.set({ [FRESH_ART_KEY]: Object.fromEntries(freshArt) }).catch(() => undefined);
+/** What an earlier run of this worker kept, added to what this one knows (a restarted worker starts empty). */
+async function loadFreshArt(): Promise<void> {
+  const kept = (await chrome.storage.session?.get(FRESH_ART_KEY).catch(() => undefined))?.[FRESH_ART_KEY];
+  for (const [k, at] of Object.entries(kept && typeof kept === 'object' ? kept : {})) if (typeof at === 'number' && !freshArt.has(k)) freshArt.set(k, at);
+}
+/** Protects a picture just stored; done (awaited) before its token is handed out. */
+export async function markArtFresh(key: string): Promise<void> {
+  await loadFreshArt(); // never write over an earlier run's list with only this one's
   freshArt.set(key, Date.now());
+  await saveFreshArt();
 }
 
+/**
+ * Pictures an open editor may bring back with undo or redo (its steps are not stored, so nothing else refers to them):
+ * each editor keeps its own list under its own key here, renewed while it is open (one that went away without taking
+ * it back stops counting after FRESH_ART_MS).
+ */
+const HELD_ART = 'heldArt:';
+export function holdArt(holder: string, tokens: string[]): Promise<void> {
+  const key = HELD_ART + holder;
+  const done = tokens.length ? chrome.storage.session?.set({ [key]: { at: Date.now(), keys: tokens.map(artKey) } }) : chrome.storage.session?.remove(key);
+  return (done ?? Promise.resolve()).catch(() => undefined);
+}
+async function heldArt(now: number): Promise<Set<string>> {
+  const all = (await chrome.storage.session?.get(null).catch(() => undefined)) ?? {};
+  const out = new Set<string>();
+  for (const [k, v] of Object.entries(all)) {
+    const h = v as { at?: unknown; keys?: unknown };
+    if (k.startsWith(HELD_ART) && typeof h?.at === 'number' && now - h.at <= FRESH_ART_MS && Array.isArray(h.keys)) for (const a of h.keys) if (typeof a === 'string') out.add(a);
+  }
+  return out;
+}
+
+/** Deletes stored pictures that no design and no saved chat version refers to any more. Returns how many. */
 export async function gcArt(): Promise<number> {
+  await loadFreshArt();
   const all = await chrome.storage.local.get(null);
   await gcKept(all).catch(() => undefined);
   const now = Date.now();
   for (const [k, at] of freshArt) if (now - at > FRESH_ART_MS) freshArt.delete(k);
-  const used = new Set<string>();
+  // what an open editor's undo or redo may bring back counts as used
+  const used = await heldArt(now);
   // a cleared chat kept for Undo (a day) still needs the pictures of its versions; an older one is let go
   const staleUndo = Object.entries(all)
     .filter(([k, v]) => k.startsWith(CHAT_UNDO) && !(now - Number((v as { at?: unknown })?.at ?? 0) < CHAT_UNDO_MS))
@@ -132,8 +169,9 @@ export async function gcArt(): Promise<number> {
     if (k.startsWith('site:') || isConvoKey(k) || (k.startsWith(CHAT_UNDO) && !stale.has(k))) for (const t of tokensIn(JSON.stringify(v))) used.add(artKey(t));
   }
   if (staleUndo.length) await chrome.storage.local.remove(staleUndo);
-  // a picture a saved design or chat uses is no longer waiting to be saved: once nothing uses it, it can go
-  for (const k of used) freshArt.delete(k);
+  // a fresh picture stays so for its whole time, also once a design uses it: an undo may take it out of the design
+  // again before a redo brings it back
+  await saveFreshArt();
   const dead = Object.keys(all).filter((k) => isArtKey(k) && !used.has(k) && !freshArt.has(k));
   if (dead.length) await chrome.storage.local.remove(dead);
   return dead.length;
@@ -264,55 +302,44 @@ export async function activateDesign(host: string, id: string | null, enabled = 
   await writeSite(host, next);
 }
 
-/**
- * Moves a design between "all sites", "whole site" and "this page". `host` is the site being looked
- * at; the design may currently live in that site's list or in the all-sites list, and moving it to or
- * from "all sites" changes which list it is stored in. Both lists are written in one call.
- */
+/** Moves a design of `host` between "whole site" and "this page". */
 export async function setDesignScope(host: string, id: string, scope: DesignScope, path: string): Promise<void> {
   const now = Date.now();
-  const lists = new Map<string, Design[]>([
-    [host, await getDesignsForHost(host)],
-    [GLOBAL_HOST, host === GLOBAL_HOST ? [] : await getDesignsForHost(GLOBAL_HOST)],
-  ]);
-  const target = [...lists.values()].flat().find((d) => d.id === id);
+  const list = await getDesignsForHost(host);
+  const target = list.find((d) => d.id === id);
   if (!target) return;
-  const destHost = scope === 'global' ? GLOBAL_HOST : host;
-  const updated: Design = {
-    ...target,
-    host: destHost,
-    scope,
-    path: scope === 'page' ? path : undefined,
-    excludedHosts: scope === 'global' ? target.excludedHosts : undefined,
-    updatedAt: now,
-  };
-  for (const [h, list] of lists) lists.set(h, list.filter((d) => d.id !== id));
-  let dest = lists.get(destHost) ?? [];
-  dest = [...dest, updated];
-  if (updated.enabled) dest = disableSlotMates(dest, updated, now);
-  lists.set(destHost, dest);
-  // ONE write for both buckets, so a failure can never leave the design in both (a leftover copy would
-  // ignore the all-sites exclusions). An emptied bucket is written as [] and tidied up afterwards.
-  const all: Record<string, Design[]> = {};
-  for (const [h, list] of lists) all[siteKey(h)] = list;
-  await chrome.storage.local.set(all);
-  const emptied = Object.entries(all).filter(([, list]) => list.length === 0).map(([k]) => k);
-  if (emptied.length) await chrome.storage.local.remove(emptied).catch(() => undefined);
+  const updated: Design = { ...target, scope, path: scope === 'page' ? path : undefined, updatedAt: now };
+  let next = list.map((d) => (d.id === id ? updated : d));
+  if (updated.enabled) next = disableSlotMates(next, updated, now);
+  await writeSite(host, next);
 }
 
-/** Turns an all-sites design off (or back on) for ONE site, without touching it anywhere else. */
-export async function setHostExclusion(id: string, siteHost: string, excluded: boolean): Promise<void> {
-  const list = await getDesignsForHost(GLOBAL_HOST);
-  await writeSite(
-    GLOBAL_HOST,
-    list.map((d) => {
-      if (d.id !== id) return d;
-      const set = new Set(d.excludedHosts ?? []);
-      if (excluded) set.add(siteHost);
-      else set.delete(siteHost);
-      return { ...d, excludedHosts: [...set], updatedAt: Date.now() };
-    }),
-  );
+/**
+ * One-time move of the designs once made for "all sites" (stored under the pseudo-host "*", a feature since removed):
+ * each becomes a whole-site design on its own site (where it was copied from, or where its chat began), switched on
+ * only if nothing else is on there, and its chat goes with it. (Every design has a chat, so each has a site to go to;
+ * one that somehow has none is let go.)
+ */
+export async function retireAllSitesDesigns(): Promise<void> {
+  const OLD = siteKey('*');
+  const old = ((await chrome.storage.local.get(OLD))[OLD] as Design[] | undefined) ?? [];
+  if (!old.length) return;
+  const chats = await getAllConversations();
+  for (const { excludedHosts, ...d } of old as (Design & { excludedHosts?: string[] })[]) {
+    const chat = chats.find((c) => c.designId === d.id);
+    const home = d.copiedFrom?.host && d.copiedFrom.host !== '*' ? d.copiedFrom.host : chat?.host && chat.host !== '*' ? chat.host : null;
+    if (!home) continue;
+    const list = await getDesignsForHost(home);
+    // moved already by a run that was cut short: not again (that copy keeps the state it was given)
+    if (!list.some((x) => x.id === d.id)) {
+      // stays off where it was skipped, or where another design is on
+      const skipped = Array.isArray(excludedHosts) && excludedHosts.includes(home);
+      const on = d.enabled && !skipped && !list.some((x) => x.enabled && slotOf(x) === 'site');
+      await writeSite(home, [...list, { ...d, host: home, scope: 'site', path: undefined, enabled: on }]);
+    }
+    if (chat) await putConversation({ ...chat, host: home, scope: 'site', path: undefined });
+  }
+  await chrome.storage.local.remove(OLD);
 }
 
 /** One-time migration from the v0 single-map layout (`designs`). */
@@ -336,7 +363,7 @@ export async function migrateDesignIntensities(): Promise<void> {
   const marker = 'migrated:design-intensity';
   if ((await chrome.storage.local.get(marker))[marker]) return;
   const levels = new Map<string, number>();
-  const hosts = new Set([GLOBAL_HOST]);
+  const hosts = new Set<string>();
   for (const chat of await getAllConversations()) {
     const intensity = chat.session?.intensity;
     if (!chat.designId || intensity === undefined || !Number.isInteger(intensity) || intensity < 1 || intensity > 5) continue;
@@ -468,11 +495,27 @@ export async function savePrefs(patch: Partial<Prefs>): Promise<void> {
 
 // ---- Settings ------------------------------------------------------------
 
-export async function getSettings(): Promise<Settings> {
+/** Settings as kept in chrome.storage.local: everything but the API keys (shared/secrets.ts). */
+type StoredSettings = Partial<Omit<Settings, keyof Keys>>;
+
+/**
+ * What chrome.storage.local holds. Keys found there (saved before they moved, or put there by hand) are moved to
+ * their own store first, so they never stay where content scripts can read them.
+ */
+async function storedSettings(): Promise<StoredSettings> {
   const { settings } = await chrome.storage.local.get('settings');
-  const s = (settings as Partial<Settings> | undefined) ?? {};
-  const theme = normalizeTheme(s.theme);
-  return { apiKey: s.apiKey ?? '', openaiKey: s.openaiKey ?? '', model: s.model || DEFAULT_MODEL, theme, previews: s.previews !== false };
+  const s = (settings && typeof settings === 'object' ? settings : {}) as Record<string, unknown>;
+  if (!KEY_FIELDS.some((k) => k in s)) return s as StoredSettings;
+  await writeKeys(Object.fromEntries(KEY_FIELDS.filter((k) => typeof s[k] === 'string').map((k) => [k, s[k]])), { onlyUnset: true });
+  const rest = Object.fromEntries(Object.entries(s).filter(([k]) => !(KEY_FIELDS as readonly string[]).includes(k)));
+  await chrome.storage.local.set({ settings: rest });
+  return rest as StoredSettings;
+}
+
+export async function getSettings(): Promise<Settings> {
+  const s = await storedSettings();
+  const keys = await readKeys();
+  return { ...keys, model: s.model || DEFAULT_MODEL, theme: normalizeTheme(s.theme), previews: s.previews !== false };
 }
 
 // Every settings write reads the stored value and changes only its own fields, one write at a time, so quick changes
@@ -480,8 +523,10 @@ export async function getSettings(): Promise<Settings> {
 let settingsChain: Promise<unknown> = Promise.resolve();
 function updateSettings(patch: Partial<Settings>): Promise<void> {
   const run = settingsChain.then(async () => {
-    const cur = await getSettings();
-    await chrome.storage.local.set({ settings: { ...cur, ...patch } });
+    const { apiKey, openaiKey, ...rest } = patch;
+    const cur = await storedSettings();
+    if (apiKey !== undefined || openaiKey !== undefined) await writeKeys({ ...(apiKey !== undefined ? { apiKey } : {}), ...(openaiKey !== undefined ? { openaiKey } : {}) });
+    await chrome.storage.local.set({ settings: { ...cur, ...rest } });
   });
   settingsChain = run.catch(() => undefined);
   return run;
@@ -520,8 +565,4 @@ export async function clearAllThumbs(): Promise<number> {
   }
   if (Object.keys(writes).length) await chrome.storage.local.set(writes);
   return n;
-}
-
-export async function saveSettings(settings: Settings): Promise<void> {
-  await chrome.storage.local.set({ settings });
 }

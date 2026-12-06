@@ -151,4 +151,16 @@ CREATE TABLE rate_limits (
 );
 `,
   },
+  {
+    // CSS a moderator took down, by its owner: they cannot publish it again as a new theme (others may use the same CSS)
+    id: '002_moderated_css',
+    sql: `
+CREATE TABLE moderated_css (
+  owner_id   TEXT NOT NULL,
+  hash       TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, hash)
+);
+`,
+  },
 ];

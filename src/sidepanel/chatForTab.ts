@@ -4,7 +4,7 @@ import type { Conversation, Design } from '../shared/types';
 /**
  * Which chat the panel shows for the tab on screen (docs/spec-chat-follows-tab.md, section 1):
  *  1. a chat opened on purpose for this tab (a "pin"), until the tab moves to another site or page;
- *  2. the chat of the most specific theme on this page (This page > Whole site > All sites, then most recent);
+ *  2. the chat of the most specific theme on this page (This page > Whole site, then most recent);
  *  3. otherwise a fresh chat, with the site's last chat offered as "Continue your last chat".
  */
 
@@ -37,7 +37,7 @@ export function confirmPin(pin: Pin, tab: TabRef): Pin | null {
 
 const recency = (d: Design): number => d.lastActiveAt ?? d.updatedAt ?? d.createdAt ?? 0;
 
-/** The themes switched on for this page, most specific first (This page, Whole site, All sites), then most recent. */
+/** The themes switched on for this page, most specific first (This page, Whole site), then most recent. */
 export function themesOn(designs: Design[], host: string | null, path: string): Design[] {
   if (!host) return [];
   return designs
@@ -78,23 +78,19 @@ export function chatForTab(args: {
   return { kind: 'fresh', continueId: lastChatFor(tab, convos, memory), why: 'nothing' };
 }
 
-/** This site's last chat (All Sites chats are not "this site's"): the one remembered for it, else the newest. */
+/** This site's last chat: the one remembered for it, else the newest. */
 export function lastChatFor(tab: TabRef, convos: Conversation[], memory: Record<string, string>): string | null {
   if (!tab.host) return null;
-  const own = convos.filter((c) => c.host === tab.host && scopeOf({ scope: c.scope }) !== 'global');
+  const own = convos.filter((c) => c.host === tab.host);
   const mem = memory[tab.host];
   if (mem && own.some((c) => c.id === mem)) return mem;
   const newest = own.sort((a, b) => b.updatedAt - a.updatedAt)[0];
   return newest?.id ?? null;
 }
 
-/** Where a chat lives, to bring up its tab: a page (exact path), a site (any page), or all sites (any website). */
+/** Where a chat lives, to bring up its tab: a page (exact path), or a site (any page). */
 export function chatTarget(c: Conversation, design: Design | undefined): { host: string | null; path: string; exact: boolean } {
-  const scope = c.scope ?? (design ? scopeOf(design) : 'site');
-  if (scope === 'global') {
-    const home = c.pageContext?.host ?? design?.copiedFrom?.host ?? null;
-    return { host: home && home !== '*' ? home : null, path: '/', exact: false };
-  }
+  const scope = c.scope ? scopeOf({ scope: c.scope }) : design ? scopeOf(design) : 'site';
   if (scope === 'page') return { host: c.host, path: normalizePath(c.path ?? design?.path ?? '/'), exact: true };
   return { host: c.host, path: '/', exact: false };
 }

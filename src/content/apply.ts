@@ -305,8 +305,8 @@ function makeRunner(op: Exclude<DomOp, { op: 'hide' }>, designId: string, bounda
   }
 }
 
-/** All-sites designs are CSS-only: ops target one site's elements and make no sense everywhere. */
-const designOps = (design: Pick<Design, 'scope' | 'ops'>): DomOp[] => (design.scope === 'global' ? [] : sanitizeOps(design.ops));
+/** A design's page changes, checked again before they touch the page. */
+const designOps = (design: Pick<Design, 'ops'>): DomOp[] => sanitizeOps(design.ops);
 
 function compileCss(design: Pick<Design, 'css' | 'scope' | 'ops'>, boundary: string): string {
   const hides = designOps(design)

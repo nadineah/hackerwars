@@ -22,8 +22,11 @@ const DRAWS = 'path,circle,rect,ellipse,line,polyline,polygon,text,use';
 const SMIL = 'animate,animateTransform,animateMotion,set';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Only references inside the picture itself: url(#id). Anything else (a web address, data, another file) goes. */
-const outsideUrl = (v: string) => /url\(\s*(?!['"]?#)/i.test(v) || /@import|expression\(|javascript:/i.test(v);
+/**
+ * Only references inside the picture itself: url(#id). Anything else (a web address, data, another file) goes, and so
+ * does a CSS escape (a backslash), which could spell url( without this check seeing it.
+ */
+const outsideUrl = (v: string) => /url\(\s*(?!['"]?#)/i.test(v) || /@import|expression\(|javascript:|\\/i.test(v);
 
 /** For people whose system asks for less motion: CSS animation stops (SMIL is handled by the still version). */
 const STILL_FOR_REDUCED_MOTION = '@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}';
@@ -49,6 +52,8 @@ export function cleanSvg(text: string): CleanSvg | null {
   if (!root || root.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) return null;
   for (const el of [...root.querySelectorAll('*')].reverse()) {
     if (el.namespaceURI !== SVG_NS || !ALLOWED.has(el.localName.toLowerCase())) el.remove();
+    // an animation of a link could set it to an address (its to and values are not links to the check below)
+    else if (el.matches(SMIL) && /href/i.test(el.getAttribute('attributeName') ?? '')) el.remove();
   }
   for (const el of [root, ...root.querySelectorAll('*')]) {
     for (const a of [...el.attributes]) {

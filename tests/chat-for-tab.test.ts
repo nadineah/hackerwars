@@ -14,23 +14,22 @@ const tab = (host: string | null, path = '/', id = 1): TabRef => ({ id, host, pa
 
 const site = design('site', { scope: 'site', updatedAt: 5 });
 const page = design('page', { scope: 'page', path: '/watch', updatedAt: 2 });
-const global = design('global', { host: '*', scope: 'global', updatedAt: 9 });
-const convos = [convo('c-site', 'site'), convo('c-page', 'page', { scope: 'page', path: '/watch' }), convo('c-global', 'global', { host: '*', scope: 'global' })];
-const all = [site, page, global];
+const other = design('other', { host: 'b.com', scope: 'site', updatedAt: 9 });
+const convos = [convo('c-site', 'site'), convo('c-page', 'page', { scope: 'page', path: '/watch' }), convo('c-other', 'other', { host: 'b.com' })];
+const all = [site, page, other];
 const show = (t: TabRef, pin: Pin | null = null, designs = all, cs = convos, memory: Record<string, string> = {}) => chatForTab({ tab: t, pin, convos: cs, designs, memory });
 
 // most specific theme wins
-ok('This page beats Whole site and All sites', JSON.stringify(show(tab('a.com', '/watch'))) === JSON.stringify({ kind: 'convo', id: 'c-page', why: 'theme' }));
-ok('Whole site beats All sites on other pages', (show(tab('a.com', '/home')) as { id?: string }).id === 'c-site');
-ok('All sites shows on a site with no theme of its own', (show(tab('b.com')) as { id?: string }).id === 'c-global');
-ok('order list: page, site, global', themesOn(all, 'a.com', '/watch').map((d) => d.id).join() === 'page,site,global');
+ok('This page beats Whole site', JSON.stringify(show(tab('a.com', '/watch'))) === JSON.stringify({ kind: 'convo', id: 'c-page', why: 'theme' }));
+ok('Whole site on other pages', (show(tab('a.com', '/home')) as { id?: string }).id === 'c-site');
+ok('another site has its own', (show(tab('b.com')) as { id?: string }).id === 'c-other');
+ok('order list: page, site (never another site’s)', themesOn(all, 'a.com', '/watch').map((d) => d.id).join() === 'page,site');
 const site2 = design('site2', { scope: 'site', updatedAt: 1, lastActiveAt: 50 });
 ok('same level: the one switched on or used most recently first', themesOn([site, site2], 'a.com', '/').map((d) => d.id).join() === 'site2,site');
 
 // what does not count
-ok('a theme that is off does not count', (show(tab('a.com', '/home'), null, [{ ...site, enabled: false }, global]) as { id?: string }).id === 'c-global');
-ok('an All Sites theme skipped on this site does not count', show(tab('b.com'), null, [{ ...global, excludedHosts: ['b.com'] }]).kind === 'fresh');
-ok('a theme without a chat is skipped', (show(tab('a.com', '/home'), null, all, convos.filter((c) => c.id !== 'c-site')) as { id?: string }).id === 'c-global');
+ok('a theme that is off does not count', show(tab('a.com', '/home'), null, [{ ...site, enabled: false }, other]).kind === 'fresh');
+ok('a theme without a chat is skipped', show(tab('a.com', '/home'), null, all, convos.filter((c) => c.id !== 'c-site')).kind === 'fresh');
 ok('not a website: a fresh chat', show(tab(null)).kind === 'fresh');
 
 // nothing on: fresh, with the last chat offered
@@ -39,11 +38,11 @@ const fresh = show(tab('a.com', '/home'), null, off, [...convos, convo('c-old', 
 ok('no theme on: a fresh chat', fresh.kind === 'fresh' && fresh.why === 'nothing');
 ok('...offering the newest chat for this site', fresh.kind === 'fresh' && fresh.continueId === 'c-old', fresh);
 ok('...or the one remembered for it', lastChatFor(tab('a.com'), convos, { 'a.com': 'c-site' }) === 'c-site');
-ok('All Sites chats are not offered as "this site\'s" chat', lastChatFor(tab('b.com'), convos, {}) === null);
+ok('another site’s chats are not offered as this site’s', lastChatFor(tab('c.com'), convos, {}) === null);
 
 // pins: a chat opened on purpose
-const pin: Pin = { convoId: 'c-global', host: 'a.com', path: '/watch' };
-ok('a pin beats the theme rule', (show(tab('a.com', '/watch'), pin) as { id?: string }).id === 'c-global');
+const pin: Pin = { convoId: 'c-other', host: 'a.com', path: '/watch' };
+ok('a pin beats the theme rule', (show(tab('a.com', '/watch'), pin) as { id?: string }).id === 'c-other');
 ok('a pin ends when the tab moves to another page', (show(tab('a.com', '/other'), pin) as { id?: string }).id === 'c-site');
 ok('...or another site', !pinHolds(pin, tab('b.com', '/watch')));
 ok('a fresh pin (New chat) shows a fresh chat even with themes on', JSON.stringify(show(tab('a.com', '/watch'), { convoId: null, host: 'a.com', path: '/watch' })) === JSON.stringify({ kind: 'fresh', continueId: null, why: 'pinned' }));
@@ -55,8 +54,7 @@ ok('...and is confirmed where the tab lands (redirects allowed)', JSON.stringify
 // where a chat's tab is
 ok('page chat: that exact page', JSON.stringify(chatTarget(convos[1], page)) === JSON.stringify({ host: 'a.com', path: '/watch', exact: true }));
 ok('site chat: any page on the site', JSON.stringify(chatTarget(convos[0], site)) === JSON.stringify({ host: 'a.com', path: '/', exact: false }));
-ok('All Sites chat: the site it was made on', chatTarget(convo('g', 'global', { host: '*', scope: 'global', pageContext: { host: 'made.com', path: '/', text: '' } }), global).host === 'made.com');
-ok('All Sites chat with no known home: no particular site', chatTarget(convos[2], global).host === null);
+ok('a chat left from the old "all sites" goes to its own site', JSON.stringify(chatTarget(convo('g', 'x', { scope: 'global' as never }), undefined)) === JSON.stringify({ host: 'a.com', path: '/', exact: false }));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

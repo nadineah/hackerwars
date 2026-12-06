@@ -1,14 +1,15 @@
 /**
  * Behaviours on the page (docs/spec-behaviours.md): each element whose edit has one is wired up here, by the
  * extension's own code. Settings are plain values checked before (shared/behaviors.ts); text is always set as text.
- * The site's own links, buttons and fields never get one (they already do something). When the edit goes, so does
- * what was wired up.
+ * Fields never get one, and the site's own links and buttons never get a link (they already go somewhere: another
+ * destination there would be a trap). When the edit goes, so does what was wired up.
  */
 import type { VisualEdit } from '../shared/edits';
 import { CLOSED_KEY, FIELDS, INTERACTIVE, KEPT_KEY, LIVE_TYPES, type Behavior } from '../shared/behaviors';
 import { resolveTarget } from './identity';
 
-/** Things that already do something when clicked: a behaviour there would fight with it. */
+/** The site's own controls that already go somewhere when clicked. */
+const GOES_SOMEWHERE = 'a[href],button,summary,[role="button"],[role="link"]';
 const STYLE_ID = 'ww-behaviors';
 const HIDDEN_ATTR = 'data-ww-hidden';
 const CLOSED_ATTR = 'data-ww-closed';
@@ -32,7 +33,7 @@ export function applyBehaviors(edits: VisualEdit[], els: Map<string, Element[]>)
   const want = new Map<Element, VisualEdit>();
   for (const e of edits) {
     if (!e.behavior) continue;
-    for (const el of els.get(e.id) ?? []) if (e.insert || !el.closest(FIELDS)) want.set(el, e);
+    for (const el of els.get(e.id) ?? []) if (allowed(el, e)) want.set(el, e);
   }
   if (want.size) ensureStyle();
   for (const [el, b] of bound) {
@@ -43,6 +44,13 @@ export function applyBehaviors(edits: VisualEdit[], els: Map<string, Element[]>)
     }
   }
   for (const [el, e] of want) if (!bound.has(el)) bound.set(el, { key: keyOf(e), off: bind(el as HTMLElement, e) });
+}
+
+/** Whether an element may have its edit's behaviour: what Whimsy Web added may have any. */
+function allowed(el: Element, e: VisualEdit): boolean {
+  if (e.insert) return true;
+  if (el.closest(FIELDS)) return false;
+  return e.behavior!.type !== 'link' || !el.closest(GOES_SOMEWHERE);
 }
 
 const keyOf = (e: VisualEdit) => `${e.id}|${JSON.stringify(e.behavior)}`;

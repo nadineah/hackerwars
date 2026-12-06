@@ -4,10 +4,11 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sqliteAdapter } from './auth-adapter';
-import { dataDir } from './db';
+import { dataDir, run } from './db';
 import { isProduction, sendMail, signInEmail } from './mail';
 import { syncModerators } from './repo/accounts';
 import { enforceRateLimit, POLICY } from './ratelimit';
+import { clientKey } from './action-utils';
 import { db, moderatorEmails } from './server';
 
 /** Production must provide AUTH_SECRET. In development a random one is created once and kept in the data dir. */
@@ -34,7 +35,11 @@ const emailProvider = {
   maxAge: 15 * 60,
   options: {},
   async sendVerificationRequest({ identifier, url }: { identifier: string; url: string }) {
+    // per address (no inbox is flooded), per visitor (no one sends to endless addresses), and for the whole site
     enforceRateLimit(db(), `signin:${identifier.trim().toLowerCase()}`, POLICY.signInEmail.limit, POLICY.signInEmail.windowMs);
+    enforceRateLimit(db(), `signin-from:${await clientKey()}`, POLICY.signInEmailSender.limit, POLICY.signInEmailSender.windowMs);
+    enforceRateLimit(db(), 'signin-all', POLICY.signInEmailAll.limit, POLICY.signInEmailAll.windowMs);
+    run(db(), 'DELETE FROM verification_tokens WHERE expires < ?', Date.now()); // links nobody used
     await sendMail(signInEmail(identifier, url));
   },
 };

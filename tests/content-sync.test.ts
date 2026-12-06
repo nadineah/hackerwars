@@ -54,36 +54,25 @@ const D = (id: string, host: string, scope: string, css: string, extra: any = {}
   await tick();
   ok('nothing applied initially', styles().length === 0);
 
-  // all-sites design applies on any host, ops ignored (CSS-only), hide ops compile to nothing
-  await set('site:*', [D('G', '*', 'global', 'h1{color:teal}', { ops: [{ op: 'hide', selector: '.ad' }, { op: 'setText', selector: '#h', text: 'HACKED' }] })]);
-  ok('all-sites design is applied on b.com', styles().some((s) => s.id === 'G' && s.css!.includes('teal')), styles());
-  ok('all-sites design is CSS-only: setText ignored', document.querySelector('#h')!.textContent === 'Title');
-  ok('all-sites design is CSS-only: hide ops ignored', !styles().find((s) => s.id === 'G')!.css!.includes('display:none'));
+  // a design left from the removed "all sites" (stored under "*") is never applied
+  await set('site:*', [D('G', '*', 'global', 'h1{color:teal}')]);
+  ok('an old all-sites design is not applied', !styles().some((s) => s.id === 'G'), styles());
 
-  // layering order in the DOM: global (0) < site (1) < page (2)
+  // layering order in the DOM: site (1) < page (2)
   await set('site:b.com', [
     D('P', 'b.com', 'page', 'h1{color:red}', { path: '/p' }),
     D('S', 'b.com', 'site', 'h1{color:blue}'),
   ]);
   const order = styles().map((s) => s.id);
-  ok('stacking order bottom-to-top is all sites, site, page', order.join() === 'G,S,P', order);
+  ok('stacking order bottom-to-top is site, page', order.join() === 'S,P', order);
 
   // a page design for a different page does not apply
   await set('site:b.com', [D('P2', 'b.com', 'page', 'h1{color:pink}', { path: '/other' }), D('S', 'b.com', 'site', 'h1{color:blue}')]);
   ok('page design for another path is not applied', !styles().some((s) => s.id === 'P2') && styles().some((s) => s.id === 'S'), styles().map((s) => s.id));
 
-  // per-site exclusion removes ONLY the all-sites design here
-  await set('site:*', [D('G', '*', 'global', 'h1{color:teal}', { excludedHosts: ['b.com'], updatedAt: 2 })]);
-  ok('excluded site: all-sites design is removed', !styles().some((s) => s.id === 'G'), styles().map((s) => s.id));
-  ok('...but the site design stays', styles().some((s) => s.id === 'S'));
-  await set('site:*', [D('G', '*', 'global', 'h1{color:teal}', { excludedHosts: [], updatedAt: 3 })]);
-  ok('un-excluding brings it back, still below the site design', styles().map((s) => s.id).join() === 'G,S', styles().map((s) => s.id));
-
-  // disabling the all-sites design removes it; a global design excluded for ANOTHER host still applies here
-  await set('site:*', [D('G', '*', 'global', 'h1{color:teal}', { excludedHosts: ['zzz.com'], updatedAt: 4 })]);
-  ok('exclusion of a different host does not affect this site', styles().some((s) => s.id === 'G'));
-  await set('site:*', [D('G', '*', 'global', 'h1{color:teal}', { enabled: false, updatedAt: 5 })]);
-  ok('disabled all-sites design is removed', !styles().some((s) => s.id === 'G'));
+  // a site design that is switched off is removed
+  await set('site:b.com', [D('S', 'b.com', 'site', 'h1{color:blue}', { enabled: false, updatedAt: 5 })]);
+  ok('a design switched off is removed', !styles().some((s) => s.id === 'S'));
 
   const oldText = document.createElement('p');
   oldText.className = 'muted';

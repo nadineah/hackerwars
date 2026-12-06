@@ -74,6 +74,11 @@ const fromState = (st: ContentState): PageState => ({
   themeAdjusted: (st.theme?.rules ?? 0) + (st.theme?.borders ?? 0),
 });
 
+/** The state as it was when nothing changed: the panel is not redrawn by a poll every 2 seconds that finds the same. */
+export const samePageOr = (next: PageState) => (p: PageState): PageState =>
+  p.applied === next.applied && p.showOriginal === next.showOriginal && p.contrastFixed === next.contrastFixed && p.themeAdjusted === next.themeAdjusted ? p : next;
+const notApplied = (p: PageState): PageState => (p.applied ? { ...p, applied: false } : p);
+
 /** `onReachable` runs when the page answered (e.g. to clear a "reload this tab" message). */
 export function useActiveTab(onReachable: () => void) {
   const [tab, setTab] = useState<TabInfo | null>(null);
@@ -131,7 +136,7 @@ export function useActiveTab(onReachable: () => void) {
     }
     if (seq !== reachSeq.current || tabIdRef.current !== (t?.id ?? null)) return; // a newer check, or another tab
     ++stateSeq.current; // this answer is newer than any poll still on its way
-    setPage(next);
+    setPage(samePageOr(next));
     reachRef.current = r;
     setReach(r);
     if (r === 'ok') reachable.current();
@@ -159,19 +164,19 @@ export function useActiveTab(onReachable: () => void) {
     if (id !== tabIdRef.current) return;
     const seq = ++stateSeq.current;
     if (!tab?.id || !host) {
-      setPage((p) => ({ ...p, applied: false }));
+      setPage(notApplied);
       return;
     }
     try {
       const st: ContentState = await chrome.tabs.sendMessage(tab.id, { type: 'ww:getState' });
       if (seq !== stateSeq.current || id !== tabIdRef.current) return; // the tab changed meanwhile
-      setPage(fromState(st));
+      setPage(samePageOr(fromState(st)));
       reachRef.current = 'ok';
       setReach('ok');
       reachable.current();
     } catch {
       if (seq !== stateSeq.current || id !== tabIdRef.current) return;
-      setPage((p) => ({ ...p, applied: false }));
+      setPage(notApplied);
       // The page stopped answering (its script was removed, or it went to a page we could not attach to): check
       // again, which attaches it or shows the reload notice. Only from "ok", so a tab already known to need a
       // reload is not re-attached every 2 seconds.

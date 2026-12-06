@@ -13,7 +13,10 @@ export interface ColourPop {
 }
 
 export interface ColourPopOptions {
+  /** Where the picker opens (a colour that is none opens on white). */
   start: string;
+  /** The colour is none (clear) now: choosing any colour, white too, is a change. */
+  none?: boolean;
   /** What it opens under (it points at it); asked again when the window changes size. */
   anchor: () => Element | null;
   /** Presses here do not close it (the caller handles them: the gradient bar and its circles). */
@@ -23,6 +26,11 @@ export interface ColourPopOptions {
   label: string;
   /** Each step while the colour changes (not kept). */
   onInput: (hex: string) => void;
+  /**
+   * Cancelled (Esc): the caller puts back exactly what was there (a colour that was none or see-through has no hex to
+   * send back). Without it, `start` is sent through onInput.
+   */
+  onCancel?: () => void;
   /** It closed: the colour to keep, or null for none (cancelled, or unchanged). */
   onClose: (hex: string | null) => void;
   /** Offer "transparent" too (a gradient's colour): picking it sends "transparent" and closes. */
@@ -86,6 +94,8 @@ export function colourPop(o: ColourPopOptions): ColourPop {
   const start = cleanHex(o.start) ?? '#ffffff';
   let [h, s, v] = hexToHsv(start);
   let hex = start;
+  /** A colour was chosen (dragged, typed or picked), not just looked at. */
+  let touched = false;
   const pop = div('cp');
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-label', o.label);
@@ -166,6 +176,7 @@ export function colourPop(o: ColourPopOptions): ColourPop {
     if (!fromField) field.value = hex;
   };
   const changed = (fromField = false) => {
+    touched = true;
     draw(fromField);
     o.onInput(hex);
   };
@@ -266,8 +277,13 @@ export function colourPop(o: ColourPopOptions): ColourPop {
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
     pop.remove();
-    if (!keep) o.onInput(start);
-    o.onClose(keep && hex !== start ? hex : null);
+    if (!keep) {
+      if (o.onCancel) o.onCancel();
+      else o.onInput(start);
+    }
+    // from none, `start` is only where the picker opened: any colour chosen is new, even that one
+    const kept = o.none ? touched : hex !== start;
+    o.onClose(keep && kept ? hex : null);
   }
 
   draw();

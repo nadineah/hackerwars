@@ -170,7 +170,7 @@ const SHARED = `${FOLLOW_UP}
 
 Existing designs on the page: a design may already be applied to this page, shown in <applied_designs> (when the user starts a new conversation, or when other layers are applied alongside the one you are editing). Use it as your starting point when the user's message is about adjusting what is there, such as "make it warmer," "bigger headings," "add a footer," or "fix the sidebar": keep what they did not mention. If they ask for something clearly different, such as a new theme or aesthetic, or say "start over," ignore the existing design and write a fresh one that replaces it. If it is unclear, lean toward keeping the current look and adjusting it. Then say in your reply whether you built on the current design or started fresh, so the user can correct you.
 
-Layers: designs stack from the bottom: an all-sites design, then a site-wide design, then a page design on top. If several are applied, the page design sits on top of the site design. A new design only replaces one in its own scope, so account for whatever is underneath or above it.
+Layers: a page design sits on top of the site-wide design. A new design only replaces one in its own scope, so account for whatever is underneath or above it.
 
 Image tokens: very large embedded images in the <current_design> are replaced by short tokens that start with ww-asset-, for example url("ww-asset-1a2b3c4d:1"). Keep a token exactly as written wherever that image should stay; the real image is restored automatically. Never invent new tokens. Artwork generated earlier appears as tokens like ww-asset-art:0123456789ab; keep those exactly as written wherever the picture should stay.
 
@@ -500,9 +500,7 @@ export interface GenerateOutput {
 /** The <scope> note that tells the model where the design will apply. */
 export function scopeNoteFor(scope: DesignScope, host: string, path: string): string {
   return (
-    scope === 'global'
-      ? `<scope>This design will be applied to EVERY website, not just ${host}. The page outline is only one example of one site. Write ONLY generic, site-independent CSS: base typography, colors, backgrounds, links, buttons, inputs, headings, selection color, scrollbars and decoration, using element selectors (html, body, a, button, input, textarea, h1-h6, p, li, blockquote, code, ::selection) and semantic or ARIA attributes. Do NOT use selectors, ids or classes that belong to this particular site. Be conservative so you do not break other sites: do not change layout (no display, position, float, width, height or flex/grid changes on generic containers), keep text readable on both light and dark pages, and do not hide anything. Do not use ops (hide, setText, move, insert, addClass): they target one site's elements.</scope>`
-      : scope === 'site'
+    scope === 'site'
       ? `<scope>This design will be applied to EVERY page of ${host}, not just this one. The page outline is only one example page. Favor selectors for site-wide structure and chrome (html, body, headings, links, buttons, header, nav, footer, cards, inputs) and avoid selectors that only exist for this page's specific content.</scope>`
       : `<scope>This design applies ONLY to the page ${path} on ${host}. You may target this page's specific content freely.</scope>`
   );

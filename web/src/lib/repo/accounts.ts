@@ -120,10 +120,18 @@ export function deleteAccount(db: Db, userId: string): string[] {
 }
 
 /** Makes the listed emails moderators (called at sign-in from MODERATOR_EMAILS). */
+/**
+ * MODERATOR_EMAILS is the list of moderators: people on it become one, people taken off it stop being one. An empty
+ * list changes nobody (an unset variable on a misconfigured server must not remove every moderator); take moderators
+ * away by hand in the database in that case.
+ */
 export function syncModerators(db: Db, emails: string[]): void {
-  for (const e of emails.map((x) => x.trim().toLowerCase()).filter(Boolean)) {
-    run(db, "UPDATE users SET role = 'moderator' WHERE email = ?", e);
-  }
+  const list = emails.map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (!list.length) return;
+  tx(db, () => {
+    for (const e of list) run(db, "UPDATE users SET role = 'moderator' WHERE email = ?", e);
+    run(db, `UPDATE users SET role = 'user' WHERE role = 'moderator' AND email NOT IN (${list.map(() => '?').join(', ')})`, ...list);
+  });
 }
 
 export function requireUser(db: Db, userId: string | null | undefined): User {

@@ -72,15 +72,20 @@ async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; 
 
 /**
  * Runs Claude until it submits (`submit`, the tool that changes the design) or ends with words. Every other call is
- * answered by `answer`; the same look asked again before anything changed is answered without asking (twice in a row
- * ends the loop). With `onSubmit`, a submission is answered too and the loop goes on; without it, the loop returns it
- * (its answer is added to run.pending by the caller).
+ * answered by `answer`; the same look asked again before anything changed is answered without asking. Two steps in a
+ * row with nothing new since the last submission (only calls already made, even with a hover or a scroll between)
+ * end the loop. With `onSubmit`, a submission is answered too and the loop goes on, until Claude submits a design it
+ * already submitted (it is going round in circles); without it, the loop returns it (its answer is added to
+ * run.pending by the caller).
  */
 export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, answer: (c: ToolCall) => Promise<ToolAnswer>, onSubmit?: (c: ToolCall) => Promise<ToolAnswer>): Promise<{ submitted?: ToolCall; text: string }> {
+  /** Looks whose answer is still current (a hover, a scroll or a behaviour changes the page: they start again). */
   const seen = new Set<string>();
+  /** Every call since the last submission, whatever happened between: only one not in here is progress. */
+  const made = new Set<string>();
   let repeats = 0;
-  /** The last submission: the same one again means Claude is stuck, and ends the loop. */
-  let lastSubmit = '';
+  /** Every design submitted in this run: one of them again means Claude is going round in circles, and ends the loop. */
+  const submissions = new Set<string>();
   for (;;) {
     if (s.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const { calls, text } = await step(s, run);
@@ -91,10 +96,16 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
     let fresh = 0;
     for (const c of calls) {
       if (c.name === submit) {
-        submitted = c;
+        // every tool call needs an answer: a second submission in the same reply is turned down
+        if (submitted) run.pending.push({ id: c.id, text: 'Only one submission per reply: this one was not used.', error: true });
+        else submitted = c;
         continue;
       }
       const key = `${c.name}|${JSON.stringify({ ...c.input, doing: undefined })}`;
+      if (!made.has(key)) {
+        made.add(key);
+        fresh++;
+      }
       // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
       if (c.name === 'interact' || c.name === 'behavior') seen.clear(); // a behaviour saved changes the page too
       else if (seen.has(key)) {
@@ -102,7 +113,6 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         continue;
       }
       seen.add(key);
-      fresh++;
       try {
         run.pending.push(await answer(c));
       } catch (e) {
@@ -112,10 +122,14 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
     if (submitted) {
       if (!onSubmit) return { submitted, text };
       const key = JSON.stringify({ ...submitted.input, doing: undefined, reply: undefined });
-      if (key === lastSubmit) return { text };
-      lastSubmit = key;
+      if (submissions.has(key)) {
+        run.pending.push({ id: submitted.id, text: 'This design was already submitted: nothing changed.' });
+        return { text };
+      }
+      submissions.add(key);
       run.pending.push(await onSubmit(submitted));
       seen.clear(); // the page changed: looking again is new
+      made.clear();
       repeats = 0;
       continue;
     }

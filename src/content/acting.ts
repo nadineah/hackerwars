@@ -5,9 +5,7 @@
  * the tab's title is marked. Settings can turn it off.
  */
 
-/** What is stored: turned off in Settings, the sites always allowed, and whether the warning was seen. */
-export const ACT_KEY = 'act';
-export type ActPrefs = { off?: boolean; sites?: string[]; warned?: boolean };
+import { ACT_KEY, type ActChange, type ActPrefs } from '../shared/act';
 
 const COLOR = '#8a63d2';
 let host: HTMLElement | null = null;
@@ -45,7 +43,8 @@ function mount(): ShadowRoot {
   host = document.createElement('ww-act');
   host.setAttribute('data-ww', 'act');
   host.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;';
-  root = host.attachShadow({ mode: 'open' });
+  // closed, and only real clicks count (below): the page's own scripts can't press Allow or Stop
+  root = host.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
   style.textContent = STYLE;
   root.append(style);
@@ -60,9 +59,9 @@ async function prefs(): Promise<ActPrefs> {
     return {};
   }
 }
-async function savePrefs(patch: Partial<ActPrefs>): Promise<void> {
-  const cur = await prefs();
-  await chrome.storage.local.set({ [ACT_KEY]: { ...cur, ...patch } }).catch(() => undefined);
+/** Changed by the background, one change at a time (see shared/act.ts). */
+async function savePrefs(change: ActChange): Promise<void> {
+  await chrome.runtime.sendMessage({ type: 'ww:act', change }).catch(() => undefined);
 }
 
 /** The person is asked on the page; resolves with their answer (no answer in 3 minutes: not allowed). */
@@ -109,9 +108,9 @@ function ask(site: string, warn: boolean): Promise<'once' | 'always' | 'no'> {
     };
     answerAsk = done;
     const timer = setTimeout(() => done('no'), 180_000);
-    no.onclick = () => done('no');
-    onceB.onclick = () => done('once');
-    always.onclick = () => done('always');
+    no.onclick = (e) => e.isTrusted && done('no');
+    onceB.onclick = (e) => e.isTrusted && done('once');
+    always.onclick = (e) => e.isTrusted && done('always');
   });
 }
 
@@ -137,7 +136,7 @@ export async function mayAct(): Promise<true | string> {
     denied = true;
     return 'Not done: the user did not allow clicking and typing on this site. Do not try again in this request.';
   }
-  if (answer === 'always') await savePrefs({ sites: [...new Set([...(p.sites ?? []), site])], warned: true });
+  if (answer === 'always') await savePrefs({ allowSite: true });
   else {
     once = true;
     await savePrefs({ warned: true });
@@ -172,7 +171,7 @@ export function showActing(onStop: () => void): void {
     t.textContent = '✦ Whimsy Web is clicking and typing to test the design';
     const b = document.createElement('button');
     b.textContent = 'Stop';
-    b.onclick = () => stop();
+    b.onclick = (e) => e.isTrusted && stop();
     bar.append(t, b);
     r.append(frame, bar);
     window.addEventListener('keydown', onKey, true);

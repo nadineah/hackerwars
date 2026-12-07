@@ -807,6 +807,22 @@ textarea { scrollbar-gutter: auto; }
 .scope-place { margin: 2px 2px 0; font-size: 15px; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
 .scope-place strong { font-weight: 700; }
 
+/* "Finish this page", and its one-time tip just above it */
+.finish { position: relative; align-self: center; width: fit-content; max-width: 100%; }
+.finish-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--rose); background: var(--accent-soft); color: var(--ink); font-size: 14px; font-weight: 600; }
+.finish-btn:hover:not(:disabled) { background: var(--row-active); border-color: var(--plum); }
+.finish-btn svg { color: var(--plum); }
+.finish-tip {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px); z-index: 20; width: 270px; max-width: calc(100vw - 40px);
+  padding: 12px 14px; border-radius: 14px; border: 1px solid var(--rose); background: var(--card); color: var(--ink);
+  box-shadow: 0 10px 30px var(--shadow), 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+.finish-tip::after {
+  content: ''; position: absolute; left: calc(50% - 6px); bottom: -7px; width: 12px; height: 12px; transform: rotate(45deg);
+  background: var(--card); border: solid var(--rose); border-width: 0 1px 1px 0;
+}
+.finish-tip p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+
 /* other themes on this page, each with its own chat */
 .also-here { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 .also-chip {

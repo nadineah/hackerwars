@@ -112,6 +112,23 @@ void (async () => {
   ok('opacity on a group inside the icon counts too', /^if-/.test(mark('gp') ?? ''));
   ok('an outline icon gets a stroke fix', /^is-/.test(mark('sp') ?? '') && rules().some((r) => r.cssText.includes('stroke:')));
   ok('a readable icon, a multicolour logo and a big picture are left as they are', !mark('dp') && !mark('l1') && !mark('l2') && !mark('bp'));
+  // a see-through panel over a layer it is not inside of (Twitch: black behind the channel's details)
+  const stage = document.createElement('div');
+  stage.innerHTML = '<div id="under" aria-hidden="true" style="background-color:rgb(0,0,0)"></div><section id="panel"><p id="onblack" style="color:rgb(27,26,46)">Dark words</p></section><div id="front" style="background-color:rgb(0,0,0)"></div><div id="solid" style="background-color:rgb(251,243,226)"><p id="oncard" style="color:rgb(27,26,46)">On a card</p></div><video id="film"></video>';
+  document.body.append(stage);
+  const stack = (...ids: string[]) => (document.elementsFromPoint = () => [...ids.map(el), document.body, document.documentElement]);
+  stack('front', 'onblack', 'panel');
+  await runContrast({ apply: true, roots: [el('panel')] });
+  ok('what lies in front of text is not its background', !mark('onblack'));
+  stack('onblack', 'panel', 'under');
+  await runContrast({ apply: true, roots: [el('panel')] });
+  ok('dark text over a black layer it is not inside of is made readable', /^t-/.test(mark('onblack') ?? ''));
+  stack('onblack', 'panel', 'film');
+  const film = await runContrast({ apply: true, roots: [el('panel')] });
+  ok('text over a video cannot be judged, and is left alone', !mark('onblack') && film.unknown > 0);
+  stack('oncard', 'solid', 'under');
+  await runContrast({ apply: true, roots: [el('solid')] });
+  ok('text on its own solid card is judged on the card', !mark('oncard'));
   clearContrast();
   window.close();
   process.exit(fails ? 1 : 0);

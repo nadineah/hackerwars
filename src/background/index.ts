@@ -21,6 +21,7 @@ import {
   saveFavicon,
   clearAllThumbs,
   setDesignScope,
+  dropLearnedColours,
   retireAllSitesDesigns,
   upsertDesign,
   setDesignEdits,
@@ -50,7 +51,6 @@ import type {
 import { MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
-import { learnedKey, validateLearned } from '../shared/learned';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
@@ -60,11 +60,10 @@ import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { exportDraftFor, initCommunity } from '../community';
-import { designAgentStart, generateDesign, readSubmitted, type GenerateInput } from './anthropic';
+import { designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
 import { bindArtNames, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { capturePreview } from './preview';
-import { isPrivateHost } from '../shared/network';
 import { ACT_KEY, applyActChange, pageMayChange, type ActChange, type ActPrefs } from '../shared/act';
 
 // Serializes every write so concurrent saves/deletes/toggles can't clobber each other.
@@ -80,6 +79,7 @@ enqueue(async () => {
   await migrateDesignIntensities();
   await migrateDropFolders();
   await retireAllSitesDesigns();
+  await dropLearnedColours();
 }).catch(() => undefined);
 const community = initCommunity(enqueue);
 
@@ -117,50 +117,7 @@ function generationFinished(): void {
   }
 }
 
-/** Fetches a stylesheet for the page's content script (the browser will not show a page the rules of another origin's CSS). */
-async function fetchSheetText(url: string, pageUrl: string | undefined): Promise<{ ok: boolean; text?: string }> {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false };
-    // a page may not use the extension to read private network addresses (unless it IS served from that address)
-    let pageHost = '';
-    try {
-      pageHost = new URL(pageUrl ?? '').hostname;
-    } catch {
-      /* unknown page */
-    }
-    const off = (host: string) => isPrivateHost(host) && host !== pageHost;
-    if (off(u.hostname)) return { ok: false };
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 8000);
-    try {
-      const res = await fetch(u.href, { credentials: 'omit', signal: ctl.signal, cache: 'force-cache' });
-      if (!res.ok) return { ok: false };
-      // nor by being sent there on the way, and only a stylesheet (or plain text, as some servers label CSS) is read
-      if (res.url && off(new URL(res.url).hostname)) return { ok: false };
-      const type = (res.headers.get('content-type') ?? '').toLowerCase();
-      if (type && !/^text\/(css|plain)\b/.test(type)) return { ok: false };
-      const text = await res.text();
-      return text.length > 3_000_000 ? { ok: false } : { ok: true, text };
-    } finally {
-      clearTimeout(timer);
-    }
-  } catch {
-    return { ok: false };
-  }
-}
-
-chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | CaptureMessage | CancelMessage | ClaudeMessage | { type: 'ww:fetchSheet'; url: string }, sender, sendResponse) => {
-  // The page script may save the theme corrections it learned on its own site (validated: theme colours only).
-  if ((msg as { type?: string })?.type === 'ww:learnTheme' && sender.id === chrome.runtime.id && sender.tab?.url) {
-    void saveLearnedFor(sender.tab.url, msg).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-    return true;
-  }
-  // The page script (and only it) may ask for a stylesheet to be fetched; everything else is for the side panel.
-  if ((msg as { type?: string })?.type === 'ww:fetchSheet' && sender.id === chrome.runtime.id && sender.tab) {
-    void fetchSheetText(String((msg as { url?: unknown }).url ?? ''), sender.tab.url).then(sendResponse);
-    return true;
-  }
+chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | CaptureMessage | CancelMessage | ClaudeMessage, sender, sendResponse) => {
   // The snip tool runs in the page script: it may photograph its own tab, and only that one (never a tab it names,
   // never cropped elsewhere), and only while that tab is the one showing (capture checks it)
   if ((msg as { type?: string })?.type === 'ww:capture' && sender.id === chrome.runtime.id && typeof sender.tab?.id === 'number' && !sender.url?.startsWith(chrome.runtime.getURL(''))) {
@@ -821,22 +778,6 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
   }
 }
 
-/** Stores a site's learned theme corrections under that site (the sender tab's own host, never one it names). */
-async function saveLearnedFor(tabUrl: string, raw: unknown): Promise<void> {
-  let host = '';
-  try {
-    const u = new URL(tabUrl);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
-    host = u.hostname;
-  } catch {
-    return;
-  }
-  const r = raw as { designKey?: unknown; rules?: unknown };
-  const set = validateLearned({ designKey: r.designKey, rules: r.rules, updatedAt: Date.now() });
-  if (!set) return;
-  await enqueue(() => chrome.storage.local.set({ [learnedKey(host)]: set }));
-}
-
 async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse> {
   const controller = new AbortController();
   const requestId = typeof msg.requestId === 'string' ? msg.requestId : undefined;
@@ -1339,6 +1280,13 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
   };
 }
 
+/** How much of the design's background picture shows, for Claude (after a moment for the page to settle). */
+async function pictureNote(tabId: number): Promise<string> {
+  await new Promise((r) => setTimeout(r, 500));
+  const note: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:pictureShows' }).catch(() => '');
+  return typeof note === 'string' && note ? ` ${neutralize(note.slice(0, 700))}` : '';
+}
+
 /**
  * After the chat's design is saved, Claude's conversation goes on: it may check the page and submit again (each saved
  * as this turn's version, never over something that changed meanwhile), and ends with a short sentence.
@@ -1364,7 +1312,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     await waitForVersion(ctx, stamp).catch(() => false);
     return `Saved: ${behaviourWords(items)}. The page shows it now.`;
   };
-  agent.run.pending.push({ id: agent.submitId, text: `Saved and applied: the page shows it now.${notSaved(firstProblems)} Check it if it needs checking, submit_design again to change it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.` });
+  agent.run.pending.push({ id: agent.submitId, text: `Saved and applied: the page shows it now.${notSaved(firstProblems)}${await pictureNote(ctx.tabId)} Check it if it needs checking, submit_design again to change it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.` });
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -1395,7 +1343,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     lastCss = css;
     await waitForVersion(ctx, stamp).catch(() => false);
-    return { id: call.id, text: `Saved and applied.${notSaved(behaved.problems)}` };
+    return { id: call.id, text: `Saved and applied.${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}` };
   });
   if (end.text && end.text.length > 3) await setReply(ctx, withNotes(end.text));
 }

@@ -8,7 +8,7 @@ for (const k of ['window', 'document', 'Node', 'Element', 'HTMLElement', 'HTMLIm
 g.window = w;
 
 const mem: Record<string, any> = {};
-mem.prefs = { contrastFix: true, themeFix: false };
+mem.prefs = { contrastFix: true, borderFix: true };
 let hidden = false;
 Object.defineProperty(w.document, 'hidden', { configurable: true, get: () => hidden });
 const setHidden = (value: boolean) => {
@@ -21,14 +21,15 @@ g.getComputedStyle = (el: Element, pseudo?: string) => {
   observed.set(el, (observed.get(el) ?? 0) + 1);
   return w.getComputedStyle(el, pseudo);
 };
-let changed: ((c: any, area: string) => void) | null = null;
+const listeners: ((c: any, area: string) => void)[] = [];
+const changed = (c: any, area: string) => listeners.forEach((fn) => fn(c, area));
 g.chrome = {
   runtime: { id: 'me', onMessage: { addListener() {} }, onConnect: { addListener() {} } },
   storage: {
     local: {
       get: async (k: any) => (k === null ? { ...mem } : { [k]: JSON.parse(JSON.stringify(mem[k] ?? null)) ?? undefined }),
     },
-    onChanged: { addListener: (fn: any) => (changed = fn) },
+    onChanged: { addListener: (fn: any) => listeners.push(fn) },
   },
 };
 
@@ -46,7 +47,7 @@ async function until(check: () => boolean): Promise<boolean> {
   return false;
 }
 const styles = () => Array.from(document.querySelectorAll('style[data-whimsyweb]')).map((e) => ({ id: e.getAttribute('data-whimsyweb'), rank: e.getAttribute('data-ww-rank'), css: e.textContent }));
-const set = async (key: string, val: any) => { mem[key] = val; changed?.({ [key]: {} }, 'local'); await tick(); };
+const set = async (key: string, val: any) => { mem[key] = val; changed({ [key]: {} }, 'local'); await tick(); };
 const D = (id: string, host: string, scope: string, css: string, extra: any = {}): any => ({ id, host, scope, css, ops: [], name: id, prompt: '', enabled: true, createdAt: 1, updatedAt: 1, ...extra });
 
 (async () => {
@@ -105,6 +106,40 @@ const D = (id: string, host: string, scope: string, css: string, extra: any = {}
   document.head.append(lateStylesheet);
   lateStylesheet.dispatchEvent(new w.Event('load'));
   ok('a late page-wide stylesheet schedules a fresh full scan', await until(() => (observed.get(oldText) ?? 0) > (initialReads ?? 0)));
+
+  // automatic corrections change text and lines, never a background (a saved one once spread over the whole of Twitch)
+  await set('site:b.com', [D('N', 'b.com', 'site', 'body{background-color:#101828}.card{color:#eee}.double{border:2px solid #f0c060}', { updatedAt: 9 })]);
+  const card = document.createElement('div');
+  card.className = 'card double';
+  card.style.backgroundColor = 'rgb(255, 255, 255)';
+  card.innerHTML = '<div class="double"><span>Pale text on a white card</span></div>';
+  document.body.append(card);
+  const label = card.querySelector('span')!;
+  ok('pale text on a white card is made readable', await until(() => label.hasAttribute('data-ww-fix')));
+  ok('...and the card keeps its background', w.getComputedStyle(card).backgroundColor === 'rgb(255, 255, 255)');
+  card.style.backgroundColor = 'rgb(0, 0, 0)';
+  w.history.pushState({}, '', '/elsewhere');
+  document.body.append(document.createElement('i'));
+  ok('on another page, its text is measured again on what is behind it now', await until(() => !label.hasAttribute('data-ww-fix')));
+  ok('a doubled border is drawn once', await until(() => card.firstElementChild!.hasAttribute('data-ww-nb')));
+  card.style.backgroundColor = 'rgb(255, 255, 255)';
+  card.click();
+  ok('clicking something checks its text too', await until(() => label.hasAttribute('data-ww-fix')));
+  w.history.pushState({}, '', '/p');
+  document.body.append(document.createElement('i'));
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  ok('checking again keeps the doubled border hidden', card.firstElementChild!.hasAttribute('data-ww-nb'));
+  const ours = [...document.querySelectorAll('[id^="ww-"]')].map((e) => e.textContent).join('');
+  ok('no automatic correction sets a background', !/background/.test(ours), ours);
+
+  // the two settings are independent
+  await set('prefs', { contrastFix: false, borderFix: true });
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  const late = card.cloneNode(true) as Element;
+  late.querySelectorAll('[data-ww-nb],[data-ww-fix]').forEach((e) => (e.removeAttribute('data-ww-nb'), e.removeAttribute('data-ww-fix')));
+  document.body.append(late);
+  ok('with text fixes off, a doubled border added later is still drawn once', await until(() => late.firstElementChild!.hasAttribute('data-ww-nb')));
+  ok('...and text is left alone', !late.querySelector('[data-ww-fix]'));
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

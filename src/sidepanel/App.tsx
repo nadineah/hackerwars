@@ -6,7 +6,7 @@ import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
 import { useAttachments, type Attachment } from './useAttachments';
 import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
-import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon } from './Icons';
+import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
@@ -298,9 +298,28 @@ function LevelChoice({ label, levels, value, onChange, disabled }: { label: stri
   );
 }
 
+/** What "Finish this page" asks for. */
+const FINISH_PAGE = 'Finish this page: apply the theme to anything here it missed, in the same look. Keep everything else as it is.';
+
+const FINISH_TIP_KEY = 'ww.finishTip';
+function finishTipSeen(): boolean {
+  try {
+    return localStorage.getItem(FINISH_TIP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function rememberFinishTip(): void {
+  try {
+    localStorage.setItem(FINISH_TIP_KEY, '1');
+  } catch {
+    /* not remembered */
+  }
+}
+
 export function App() {
   const { tab, host, page, reach, tabIdRef, hostRef, refreshApplied, setShowOriginal } = useActiveTab(() => setError((e) => (e && e.startsWith('Reload this tab') ? null : e)));
-  const { applied, showOriginal, contrastFixed, themeAdjusted } = page;
+  const { applied, showOriginal, contrastFixed, bordersFixed } = page;
   const [designs, setDesigns] = useState<Design[]>([]);
   /** Saved designs across every site (for the All tab). */
   const [allDesigns, setAllDesigns] = useState<Design[]>([]);
@@ -379,6 +398,12 @@ export function App() {
   /** What is saved right now, to tell whether the keys/model have unsaved edits. */
   const [savedModels, setSavedModels] = useState<Pick<Settings, 'apiKey' | 'openaiKey' | 'model'> | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  /** The one-time tip about "Finish this page", after the first whole-site design. */
+  const [finishTip, setFinishTip] = useState(false);
+  const closeFinishTip = () => {
+    setFinishTip(false);
+    rememberFinishTip();
+  };
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, theme: cachedTheme(), previews: true });
   const imageKeyOn = !!(savedModels?.openaiKey ?? settings.openaiKey).trim();
@@ -386,13 +411,13 @@ export function App() {
   const [dragOver, setDragOver] = useState(false);
   const [newScope, setNewScope] = useState<DesignScope>('site');
   const [contrastFix, setContrastFix] = useState(true);
-  const [themeFix, setThemeFix] = useState(true);
+  const [borderFix, setBorderFix] = useState(true);
   /** Clicking and typing on the page to test a design: on or off, and the sites always allowed. */
   const [act, setAct] = useState<ActPrefs>({});
   useEffect(() => {
     void getPrefs().then((p) => {
       setContrastFix(p.contrastFix);
-      setThemeFix(p.themeFix);
+      setBorderFix(p.borderFix);
     });
     const readAct = () => void chrome.storage.local.get(ACT_KEY).then((r) => setAct((r[ACT_KEY] as ActPrefs | undefined) ?? {}));
     readAct();
@@ -1012,21 +1037,23 @@ export function App() {
   // shows up in state. This lock closes that window synchronously. It is per chat (or per tab for a fresh chat):
   // one chat runs one job at a time anyway, and other chats must stay free to send (up to MAX_JOBS at once).
   const sendLocks = useRef(new Set<string>());
-  const send = async () => {
+  /** Sends the message box, or a ready-made message (what is in the box then stays there). */
+  const send = async (ready?: string) => {
     const key = viewKey;
     if (sendLocks.current.has(key) || navBusy) return;
     sendLocks.current.add(key);
     try {
-      await sendOnce();
+      await sendOnce(ready);
     } finally {
       sendLocks.current.delete(key);
     }
   };
 
-  const sendOnce = async () => {
+  const sendOnce = async (ready?: string) => {
     if (!tab || !canSend || busy) return;
-    const text = input.trim();
-    if (!text && !attachments.length) return;
+    const text = ready ?? input.trim();
+    const sentImages = ready ? [] : attachments;
+    if (!text && !sentImages.length) return;
     if (jobsRef.current.length >= MAX_JOBS) {
       setError(`${MAX_JOBS} designs are already being made. Send this when one of them is done.`);
       return;
@@ -1034,9 +1061,9 @@ export function App() {
 
     // Never send a screenshot taken on a different tab or site (it could show another site's private
     // content). Re-read the LIVE tab: panel state can lag a navigation by a moment.
-    if (attachments.some((a) => a.label === 'screenshot')) {
+    if (sentImages.some((a) => a.label === 'screenshot')) {
       const live = await readActiveTab();
-      const mismatch = attachments.some(
+      const mismatch = sentImages.some(
         (a) => a.label === 'screenshot' && (a.tabId !== live?.id || a.host !== (live?.host ?? null)),
       );
       if (mismatch) {
@@ -1063,8 +1090,8 @@ export function App() {
       convoId: continuing,
       key: continuing ? `c:${continuing}` : `t:${tab.id}`,
       text,
-      shot: attachments.filter((a) => a.label === 'screenshot').length,
-      images: attachments.filter((a) => a.label !== 'screenshot').length,
+      shot: sentImages.filter((a) => a.label === 'screenshot').length,
+      images: sentImages.filter((a) => a.label !== 'screenshot').length,
       stage: '',
       newSession,
       illustrations,
@@ -1074,15 +1101,16 @@ export function App() {
     setJobs((js) => [...js, job]);
     // This tab now shows the chat being worked on (a new chat: its waiting bubble) until the tab moves on.
     pinTab(tab.id, continuing, tab);
-    delete drafts.current[job.key]; // an older draft of this chat must not come back while it is being worked on
+    if (!ready) delete drafts.current[job.key]; // an older draft of this chat must not come back while it is being worked on
     const sentInput = input;
-    const sentImages = attachments;
     // Clear the box as soon as the message is on its way (the waiting bubble shows what was sent). If the request
     // fails or is stopped, the text and images come back, unless you have already started typing something new.
     const sentIds = new Set(sentImages.map((a) => a.id));
-    setInput('');
-    setAttachments((a) => a.filter((x) => !sentIds.has(x.id)));
-    let restore = true;
+    if (!ready) {
+      setInput('');
+      setAttachments((a) => a.filter((x) => !sentIds.has(x.id)));
+    }
+    let restore = !ready;
     let failure: string | null = null;
     try {
       const msg: BackgroundMessage = {
@@ -1120,8 +1148,10 @@ export function App() {
         window.setTimeout(() => {
           if (tabIdRef.current === startTab.id) void refreshPreview(res.design, true);
         }, 1400);
-        if (tabIdRef.current === startTab.id) setShowOriginal(false);
-        else {
+        if (tabIdRef.current === startTab.id) {
+          setShowOriginal(false);
+          if (newSession && scopeOf(res.design) === 'site') setFinishTip(!finishTipSeen());
+        } else {
           const reply = [...res.conversation.messages].reverse().find((m) => m.role === 'assistant')?.text ?? '';
           addNotice({ id: `done:${requestId}`, kind: 'done', host: job.host, path: job.path, tabId: startTab.id, convoId: res.conversation.id, title: `Done on ${siteName(job.host)}`, detail: reply });
         }
@@ -1281,6 +1311,8 @@ export function App() {
   /** Back/Forward/"go to this version": the background applies and saves it; the chat list refreshes from storage. */
   const onThisSite = !!current && current.host === host;
   /** The chat's design is switched on here (it may have been turned off, or another design took its place). */
+  /** A whole-site design that is on here: the AI can be asked to finish the page that is open. */
+  const canFinish = !!currentDesign?.css.trim() && scopeOf(currentDesign) === 'site' && !newSession;
   const designOnHere = !!currentDesign && !!host && !!tab && currentDesign.enabled && appliesOn(currentDesign, host, tab.path);
   /** The open chat's theme is not on this page (switched off, skipped here, or replaced); sending turns it back on. */
   const themeOff = !!current && !!currentDesign && canSend && !busy && !designOnHere;
@@ -1526,6 +1558,28 @@ export function App() {
               </>
             )}
           </p>
+          {canFinish && designOnHere && (
+            <div className="finish">
+              {finishTip && (
+                <div className="finish-tip" role="status">
+                  <p>Your theme covers the whole site. If another page looks unfinished, open it and click <strong>Finish this page</strong>.</p>
+                  <button className="small-btn" onClick={closeFinishTip}>Got it</button>
+                </div>
+              )}
+              <button
+                className="finish-btn"
+                disabled={!canSend || busy || navBusy}
+                title="Applies the theme to anything on this page it missed"
+                onClick={() => {
+                  if (finishTip) closeFinishTip();
+                  void send(FINISH_PAGE);
+                }}
+              >
+                <SparkleIcon size={16} />
+                Finish this page
+              </button>
+            </div>
+          )}
           {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={level} onChange={chooseLevel} disabled={busy} />}
           <label
             className="art-check"
@@ -1785,9 +1839,9 @@ export function App() {
       ) : (
         <section className="group">
           <GroupHead host={host} count={pageDesigns.length} favicons={favicons} />
-          {(contrastFixed > 0 || themeAdjusted > 0) && (
+          {(contrastFixed > 0 || bordersFixed > 0) && (
             <p className="hint">
-              {[themeAdjusted > 0 ? `${themeAdjusted} colour or border rule${themeAdjusted === 1 ? '' : 's'} matched to the theme` : '', contrastFixed > 0 ? `${contrastFixed} text colour${contrastFixed === 1 ? '' : 's'} made readable` : '']
+              {[bordersFixed > 0 ? `${bordersFixed} doubled border${bordersFixed === 1 ? '' : 's'} removed` : '', contrastFixed > 0 ? `${contrastFixed} text colour${contrastFixed === 1 ? '' : 's'} made readable` : '']
                 .filter(Boolean)
                 .join(' · ')}{' '}
               on this page.
@@ -1881,10 +1935,10 @@ export function App() {
   };
 
   /** The previews switch saves straight away, like the theme. */
-  const setThemePref = async (on: boolean) => {
-    setThemeFix(on);
-    await savePrefs({ themeFix: on });
-    flash(on ? 'Theme matching on' : 'Theme matching off');
+  const setBorderPref = async (on: boolean) => {
+    setBorderFix(on);
+    await savePrefs({ borderFix: on });
+    flash(on ? 'Border cleanup on' : 'Border cleanup off');
   };
   const setContrastPref = async (on: boolean) => {
     setContrastFix(on);
@@ -1996,19 +2050,19 @@ export function App() {
 
       <section className="set-card" aria-labelledby="set-readability">
         <div className="set-head">
-          <h2 id="set-readability">Readability and colours</h2>
+          <h2 id="set-readability">Readability and borders</h2>
           <p className="set-sub">Applies as soon as you change it.</p>
         </div>
         <label className="check-row">
           <input type="checkbox" checked={contrastFix} onChange={(e) => void setContrastPref(e.target.checked)} />
           <span>Fix text that is hard to read</span>
         </label>
-        <p className="hint">Text that does not stand out from its background is nudged darker or lighter.</p>
+        <p className="hint">Text and icons that do not stand out are nudged darker or lighter. Backgrounds stay as they are.</p>
         <label className="check-row">
-          <input type="checkbox" checked={themeFix} onChange={(e) => void setThemePref(e.target.checked)} />
-          <span>Keep site colours on the theme</span>
+          <input type="checkbox" checked={borderFix} onChange={(e) => void setBorderPref(e.target.checked)} />
+          <span>Remove doubled borders</span>
         </label>
-        <p className="hint">Hover, focus and pop-up colours the site adds are matched to your design, and doubled borders are drawn once.</p>
+        <p className="hint">A border drawn twice around the same thing is drawn once.</p>
       </section>
 
       <section className="set-card" aria-labelledby="set-act">

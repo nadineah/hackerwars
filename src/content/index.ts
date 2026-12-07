@@ -3,7 +3,9 @@ import { getDesignsForHost, normalizePrefs, PREFS_KEY, siteKey } from '../shared
 import type { ContentMessage, ContentState, Design } from '../shared/types';
 import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance } from './apply';
 import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureContrast, restoreRememberedFixes, runContrast } from './contrast';
-import { dedupeBorders, getThemeStats, noteAddedNodes, pauseThemeRepairs, resumeThemeRepairs, startTheme, stopTheme } from './theme';
+import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
+import { checkPopups, clearPopups, syncPopups } from './popups';
+import { pictureShows } from './pictureShows';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
 import { cancelSnip, snip } from './snip';
@@ -27,7 +29,9 @@ let appliedKey = ''; // which designs (and versions) are currently applied
 
 // ---- readable text: after a design is applied, nudge unreadable text colours (no AI). Needs the preference on.
 let contrastOn = true;
-let themeOn = true;
+let bordersOn = true;
+/** What changes on the page is looked at again for either of them. */
+const repairsOn = (): boolean => contrastOn || bordersOn;
 let shownDesigns: Design[] = [];
 let readabilityKey = '';
 let contrastTimer: number | undefined;
@@ -49,13 +53,13 @@ const canWork = (epoch: number): boolean => !document.hidden && epoch === visibi
 const TAKEOVER = 'whimsyweb:takeover';
 let retired = false;
 document.dispatchEvent(new (document.defaultView?.Event ?? Event)(TAKEOVER));
-const LEFTOVERS = 'style[data-ww-rank], #ww-media-inheritance, #ww-shared-contrast, #ww-contrast-style, #ww-edits-style';
+const LEFTOVERS = 'style[data-ww-rank], #ww-media-inheritance, #ww-shared-contrast, #ww-contrast-style, #ww-edits-style, #ww-border-style, #ww-popup-style, #ww-theme-style, #ww-theme-live-style, #ww-theme-learned';
 document.querySelectorAll(LEFTOVERS).forEach((el) => el.remove());
 // what a design added carries its id (a uuid), the click/type notice "act": a site's own data-ww is left alone
 const OURS = /^act$|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 document.querySelectorAll('[data-ww]').forEach((el) => OURS.test(el.getAttribute('data-ww') ?? '') && el.remove());
 
-/** The page after a design is applied: first the colours the site adds are put on the theme, doubled borders are drawn once, then text readability. */
+/** The page after a design is applied: doubled borders are drawn once, then text and icons are made readable. Backgrounds are never changed (an open pop-up's is the design's: popups.ts). */
 let polishing = false;
 async function polish(): Promise<void> {
   if (polishing || document.hidden) return;
@@ -67,13 +71,9 @@ async function polish(): Promise<void> {
     const measuredKey = readabilityKey;
     const epoch = visibilityEpoch;
     const canRun = () => canWork(epoch) && measuredKey === readabilityKey && !fullPending;
-    const designs = shownDesigns;
     const on = !original && hasActive() && shownDesigns.length > 0;
-    if (on && themeOn) {
-      await startTheme(designs);
-      if (!canRun()) return;
-      await dedupeBorders(canRun);
-    } else stopTheme();
+    if (on && bordersOn) await dedupeBorders(canRun);
+    else clearBorders();
     if (!canRun()) return;
     if (on && contrastOn) await runContrast({ apply: true, canRun });
     else clearContrast();
@@ -102,12 +102,12 @@ function scheduleContrast(): void {
 }
 
 function scheduleChangedContrast(): void {
-  if (!contrastOn || original || !hasActive() || document.hidden || fullPending || polishing || changedRunning || changedTimer !== undefined) return;
+  if (!repairsOn() || original || !hasActive() || document.hidden || fullPending || polishing || changedRunning || changedTimer !== undefined) return;
   if (!changedRoots.size && !removedNodes) return;
   changedTimer = window.setTimeout(() => {
     changedTimer = undefined;
     if (document.hidden || fullPending) return;
-    if (!contrastOn || original || !hasActive()) {
+    if (!repairsOn() || original || !hasActive()) {
       changedRoots.clear();
       removedNodes = false;
       return;
@@ -119,9 +119,14 @@ function scheduleChangedContrast(): void {
     removedNodes = false;
     changedRunning = true;
     const epoch = visibilityEpoch;
-    void runContrast({ apply: true, roots, removed, canRun: () => canWork(epoch) && !fullPending }).finally(() => {
+    const canRun = () => canWork(epoch) && !fullPending;
+    const check = async () => {
+      if (bordersOn) await dedupeBorders(canRun, roots);
+      if (contrastOn) await runContrast({ apply: true, roots, removed, canRun });
+    };
+    void check().finally(() => {
       changedRunning = false;
-      if (epoch !== visibilityEpoch && !fullPending && contrastOn && !original && hasActive()) {
+      if (epoch !== visibilityEpoch && !fullPending && repairsOn() && !original && hasActive()) {
         for (const root of roots) rememberChangedRoot(root);
         removedNodes ||= removed;
       }
@@ -131,20 +136,20 @@ function scheduleChangedContrast(): void {
 }
 chrome.storage.local.get(PREFS_KEY).then((r) => {
   const p = normalizePrefs(r[PREFS_KEY]);
-  const changed = contrastOn !== p.contrastFix || themeOn !== p.themeFix;
+  const changed = contrastOn !== p.contrastFix || bordersOn !== p.borderFix;
   contrastOn = p.contrastFix;
-  themeOn = p.themeFix;
+  bordersOn = p.borderFix;
   if (changed && hasActive()) scheduleContrast();
 }).catch(() => undefined);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes[PREFS_KEY]) {
     const p = normalizePrefs(changes[PREFS_KEY].newValue);
     contrastOn = p.contrastFix;
-    themeOn = p.themeFix;
+    bordersOn = p.borderFix;
     if (original || !hasActive()) return;
     if (!contrastOn) clearContrast();
     else remeasureContrast();
-    if (!themeOn) stopTheme();
+    if (!bordersOn) clearBorders();
     scheduleContrast();
   }
 });
@@ -187,11 +192,15 @@ async function sync(): Promise<void> {
   // the visual editor's edits sit on top of the designs
   setAppliedEdits(applicable);
   shownDesigns = applicable;
+  if (layersChanged) {
+    if (applicable.length) syncPopups();
+    else clearPopups();
+  }
   if (changed) {
     readabilityKey = nextReadabilityKey;
     if (applicable.length) scheduleContrast();
     else {
-      stopTheme();
+      clearBorders();
       clearContrast();
       changedRoots.clear();
       removedNodes = false;
@@ -218,11 +227,23 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // feed can't postpone recovery forever.
 let scheduled = false;
 let lastPath = location.pathname;
+const SETTLED_MS = 3000;
+let settledTimer: number | undefined;
 const checkNavigation = () => {
   if (location.pathname === lastPath) return;
   lastPath = location.pathname;
   editorNavigated(); // Edit Mode lets go of what was selected on the page before
   queueSync(); // a page-scoped design may now apply (or stop applying)
+  // the site may paint its bars and cards differently on this page: their text is measured again
+  if (!original && hasActive()) {
+    remeasureContrast();
+    scheduleContrast();
+    // and once more when the page has loaded: what lies behind its text may come last
+    window.clearTimeout(settledTimer);
+    settledTimer = window.setTimeout(() => {
+      if (!retired && !original && hasActive()) scheduleContrast();
+    }, SETTLED_MS);
+  }
 };
 const ownMutation = (r: MutationRecord): boolean => {
   const t = r.target;
@@ -234,6 +255,12 @@ const ownMutation = (r: MutationRecord): boolean => {
   return r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every((n) => ['STYLE', 'WW-EDITOR'].includes((n as Element).tagName) || (n as Element).id === 'ww-editor-cursor' || (n.nodeType === Node.ELEMENT_NODE && (n as Element).hasAttribute('data-ww-probe')));
 };
 
+/** A class the site switches counts only right after the person did something (not its timers and animations). */
+const ACTION_WINDOW_MS = 1500;
+let lastAction = 0;
+const actedRecently = (): boolean => Date.now() - lastAction < ACTION_WINDOW_MS;
+const isRoot = (n: Node): boolean => n === document.body || n === document.documentElement;
+
 function rememberChangedRoot(el: Element): void {
   if (fullPending || !el.isConnected || changedRoots.has(el)) return;
   if (document.hidden && changedRoots.size >= MAX_DEFERRED_ROOTS) {
@@ -244,7 +271,7 @@ function rememberChangedRoot(el: Element): void {
 }
 
 function queueChangedText(records: MutationRecord[]): void {
-  if ((!contrastOn && !(document.hidden && themeOn)) || original || !hasActive() || fullPending) return;
+  if (!repairsOn() || original || !hasActive() || fullPending) return;
   for (const r of records) {
     if (fullPending) break;
     if (r.type === 'childList') {
@@ -261,7 +288,7 @@ function queueChangedText(records: MutationRecord[]): void {
       rememberChangedRoot(r.target.parentElement);
     } else if (r.attributeName === 'open' || r.attributeName === 'hidden' || r.attributeName === 'aria-hidden') {
       rememberChangedRoot(r.target as Element);
-    } else if (document.hidden && (r.attributeName === 'class' || r.attributeName === 'style')) {
+    } else if ((document.hidden && (r.attributeName === 'class' || r.attributeName === 'style')) || (r.attributeName === 'class' && actedRecently() && !isRoot(r.target))) {
       rememberChangedRoot(r.target as Element);
     } else if (r.attributeName === 'aria-expanded') {
       const control = r.target as Element;
@@ -273,6 +300,17 @@ function queueChangedText(records: MutationRecord[]): void {
     }
   }
   scheduleChangedContrast();
+}
+
+// Something used may now sit on another background (a search box in use, a tab picked): its text is measured again.
+for (const type of ['focusin', 'focusout', 'click', 'keydown']) {
+  document.addEventListener(type, (event) => {
+    lastAction = Date.now();
+    const target = event.target;
+    if (retired || type === 'keydown' || !contrastOn || original || !hasActive() || !(target instanceof Element) || isRoot(target)) return;
+    rememberChangedRoot(target);
+    scheduleChangedContrast();
+  }, { capture: true, passive: true });
 }
 
 document.addEventListener('input', (event) => {
@@ -294,7 +332,6 @@ document.addEventListener('visibilitychange', () => {
     window.clearTimeout(contrastTimer);
     window.clearTimeout(changedTimer);
     contrastTimer = changedTimer = undefined;
-    pauseThemeRepairs();
     return;
   }
   checkNavigation();
@@ -306,10 +343,9 @@ document.addEventListener('visibilitychange', () => {
     deferredRefresh = false;
     refreshPage();
   }
-  if (themeOn) resumeThemeRepairs(fullPending ? [] : [...changedRoots]);
   if (fullPending) scheduleContrast();
   else scheduleChangedContrast();
-  if (!contrastOn) {
+  if (!repairsOn()) {
     changedRoots.clear();
     removedNodes = false;
   }
@@ -317,7 +353,7 @@ document.addEventListener('visibilitychange', () => {
 
 // A stylesheet can change the colours of existing text anywhere on the page.
 document.addEventListener('load', (event) => {
-  if (original || !hasActive() || (!themeOn && !contrastOn)) return;
+  if (original || !hasActive() || !repairsOn()) return;
   if (!(event.target instanceof Element) || !event.target.matches('link[rel~="stylesheet"]')) return;
   remeasureContrast();
   scheduleContrast();
@@ -336,11 +372,11 @@ const schedule = (records: MutationRecord[] = []) => {
     queueChangedText(changes);
     return;
   }
-  if (changes.length && themeOn && hasActive()) noteAddedNodes(changes);
   const added = changes.flatMap((r) => r.attributeName === 'controls'
     ? [r.target as Element]
     : [...r.addedNodes].filter((node): node is Element => node.nodeType === Node.ELEMENT_NODE));
   if (added.length && hasActive()) refreshMediaInheritance(added);
+  checkPopups(changes); // before the text check: it reads what is behind the text
   // text fixed before that the site built again (a dropdown opened again): its fix now, before it is drawn
   if (added.length && contrastOn && !original && hasActive()) restoreRememberedFixes(added);
   queueChangedText(changes);
@@ -379,7 +415,8 @@ document.addEventListener(TAKEOVER, () => {
   try {
     for (const id of [...activeIds()].reverse()) deactivate(id);
     setAppliedEdits([]);
-    stopTheme();
+    clearBorders();
+    clearPopups();
     clearContrast();
   } catch {
     /* the new copy removes what is left */
@@ -434,6 +471,9 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
     case 'ww:targets':
       sendResponse(targetsFor(Array.isArray(msg.selectors) ? msg.selectors.filter((s): s is string => typeof s === 'string') : []));
       return;
+    case 'ww:pictureShows':
+      sendResponse(original ? '' : pictureShows());
+      return;
     case 'ww:editClaims':
       sendResponse(original ? [] : editClaims(msg.designId, msg.css));
       return;
@@ -442,7 +482,7 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       void pageLookup(msg.name, msg.input ?? {}).then(sendResponse, (e: unknown) => sendResponse({ text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}` }));
       return true;
     case 'ww:getState': {
-      const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), theme: getThemeStats() };
+      const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), borders: getBordersFixed() };
       sendResponse(state);
       return;
     }

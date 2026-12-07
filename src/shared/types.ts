@@ -200,6 +200,8 @@ export type ContentMessage =
   /** Which element-edit values this new stylesheet for design `designId` changes on the page (answers EditClaim[]). */
   | { type: 'ww:editClaims'; designId: string; css: string }
   | { type: 'ww:targets'; selectors: string[] }
+  /** How much of the design's background picture can be seen now (words for the AI, '' without one). */
+  | { type: 'ww:pictureShows' }
   /** The chat's Claude looks at or tries the page (docs/spec-claude-agent.md); shotDone after a screenshot. */
   | { type: 'ww:look'; name: string; input?: Record<string, unknown> };
 
@@ -219,16 +221,16 @@ export interface ContentState {
   applied: boolean;
   /** Readability check: how many text colours were adjusted on this page. */
   contrast?: { fixed: number; checked: number; unknown: number };
-  /** Theme conformance: site-style overrides, live corrections and doubled borders removed on this page. */
-  theme?: { rules: number; marked: number; borders: number; unreadable: number };
+  /** How many doubled borders are drawn once on this page. */
+  borders?: number;
 }
 
 /** Preferences that hold no secrets (the page scripts may read these; they never read the API keys). */
 export interface Prefs {
   /** Nudge unreadable text darker or lighter after a design is applied. */
   contrastFix: boolean;
-  /** Keep colours the site adds (hover, focus, pop-ups) on the design's theme, and draw doubled borders once. */
-  themeFix: boolean;
+  /** Draw doubled borders once. */
+  borderFix: boolean;
 }
 
 export type BackgroundMessage = {

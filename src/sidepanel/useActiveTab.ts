@@ -45,10 +45,10 @@ export interface PageState {
   /** The before/after toggle shows the original site. */
   showOriginal: boolean;
   contrastFixed: number;
-  themeAdjusted: number;
+  bordersFixed: number;
 }
 
-const NONE: PageState = { applied: false, showOriginal: false, contrastFixed: 0, themeAdjusted: 0 };
+const NONE: PageState = { applied: false, showOriginal: false, contrastFixed: 0, bordersFixed: 0 };
 
 export async function readActiveTab(): Promise<TabInfo | null> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -71,12 +71,12 @@ const fromState = (st: ContentState): PageState => ({
   applied: st.applied,
   showOriginal: st.original,
   contrastFixed: st.contrast?.fixed ?? 0,
-  themeAdjusted: (st.theme?.rules ?? 0) + (st.theme?.borders ?? 0),
+  bordersFixed: st.borders ?? 0,
 });
 
 /** The state as it was when nothing changed: the panel is not redrawn by a poll every 2 seconds that finds the same. */
 export const samePageOr = (next: PageState) => (p: PageState): PageState =>
-  p.applied === next.applied && p.showOriginal === next.showOriginal && p.contrastFixed === next.contrastFixed && p.themeAdjusted === next.themeAdjusted ? p : next;
+  p.applied === next.applied && p.showOriginal === next.showOriginal && p.contrastFixed === next.contrastFixed && p.bordersFixed === next.bordersFixed ? p : next;
 const notApplied = (p: PageState): PageState => (p.applied ? { ...p, applied: false } : p);
 
 /** `onReachable` runs when the page answered (e.g. to clear a "reload this tab" message). */

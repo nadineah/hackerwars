@@ -31,10 +31,16 @@ export interface IllustrationSpec {
 }
 
 const SIZES: Record<Shape, string> = { wide: '1536x1024', tall: '1024x1536', square: '1024x1024' };
+/** High quality (a page background): as large as the image model paints reliably, so it stays sharp across a whole window. */
+const HIGH_SIZES: Record<Shape, string> = { wide: '2560x1440', tall: '1440x2560', square: '1536x1536' };
+export const paintSize = (shape: Shape, quality?: Quality): string => (quality === 'high' ? HIGH_SIZES : SIZES)[shape];
+/** How lightly OpenAI compresses what it sends (it is compressed once more to be stored). */
+const RECEIVED_QUALITY = 95;
 /** The long edge a stored picture is shrunk to, by shape. */
-const MAX_EDGE: Record<Shape, number> = { wide: 1280, tall: 1280, square: 1024 };
-const SIZE_EDGE: Record<DisplaySize, number> = { small: 512, medium: 1024, large: 1280 };
-const edgeFor = (shape: Shape, size?: DisplaySize) => Math.min(size ? SIZE_EDGE[size] : Infinity, MAX_EDGE[shape]);
+const MAX_EDGE: Record<Shape, number> = { wide: 1536, tall: 1536, square: 1024 };
+/** The same when the design model says how large it shows (large: all that was painted). */
+const SIZE_EDGE: Record<DisplaySize, number> = { small: 512, medium: 1024, large: 2560 };
+const edgeFor = (shape: Shape, size?: DisplaySize, quality?: Quality) => (size ? SIZE_EDGE[size] : quality === 'high' ? SIZE_EDGE.large : MAX_EDGE[shape]);
 
 /** Cleans what the model asked for: valid names only, at most MAX_ART_PER_DESIGN, plain-text prompts. */
 export function cleanSpecs(raw: unknown, max: number = MAX_ART_PER_DESIGN): IllustrationSpec[] {
@@ -66,10 +72,10 @@ const toBase64 = (buf: ArrayBuffer): string => {
 };
 
 /** Shrinks and re-encodes the picture as WebP (keeping transparency) so it stays small enough to store. */
-export async function shrinkArt(b64: string, shape: Shape, size?: DisplaySize): Promise<{ data: string; w: number; h: number }> {
+export async function shrinkArt(b64: string, shape: Shape, size?: DisplaySize, quality?: Quality): Promise<{ data: string; w: number; h: number }> {
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const bmp = await createImageBitmap(new Blob([bin]));
-  const scale = Math.min(1, edgeFor(shape, size) / Math.max(bmp.width, bmp.height));
+  const scale = Math.min(1, edgeFor(shape, size, quality) / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * scale));
   const h = Math.max(1, Math.round(bmp.height * scale));
   const canvas = new OffscreenCanvas(w, h);
@@ -77,7 +83,7 @@ export async function shrinkArt(b64: string, shape: Shape, size?: DisplaySize): 
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bmp, 0, 0, w, h);
   bmp.close();
-  for (const q of [0.82, 0.68, 0.5, 0.35]) {
+  for (const q of [0.92, 0.85, 0.75, 0.62, 0.45]) {
     const blob = await canvas.convertToBlob({ type: 'image/webp', quality: q });
     const data = `data:image/webp;base64,${toBase64(await blob.arrayBuffer())}`;
     if (data.length <= MAX_ART_DATA_CHARS) return { data, w, h };
@@ -105,11 +111,11 @@ interface MadeImage {
   type: 'image/webp' | 'image/jpeg';
 }
 
-/** What OpenAI documents per image by quality and shape, used only if a response carries no usage of its own. */
+/** What OpenAI documents per image by quality and shape (high: scaled up to the size it is painted at), used only if a response carries no usage of its own. */
 const FALLBACK_OUTPUT_TOKENS: Record<Quality, Record<Shape, number>> = {
   low: { square: 272, wide: 408, tall: 408 },
   medium: { square: 1056, wide: 1584, tall: 1584 },
-  high: { square: 4160, wide: 6240, tall: 6240 },
+  high: { square: 9360, wide: 14600, tall: 14600 },
 };
 
 /** Token usage of one image response: what OpenAI reported, or the documented size when it reported nothing. */
@@ -158,12 +164,12 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
     fd.append('model', IMAGE_MODEL);
     fd.append('image[]', new Blob([bin], { type: baseMatch[1] }), baseMatch[1] === 'image/webp' ? 'picture.webp' : baseMatch[1] === 'image/png' ? 'picture.png' : 'picture.jpg');
     fd.append('prompt', `${style}Edit this picture. Keep what is not mentioned. The change: ${spec.prompt}\n\n${NO_TEXT}`);
-    fd.append('size', SIZES[spec.shape]);
+    fd.append('size', paintSize(spec.shape, spec.quality));
     fd.append('quality', spec.quality ?? 'medium');
     fd.append('n', '1');
     fd.append('background', spec.transparent ? 'transparent' : 'auto');
     fd.append('output_format', fmt.output_format);
-    fd.append('output_compression', '85');
+    fd.append('output_compression', String(RECEIVED_QUALITY));
     const r = await f('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { authorization: `Bearer ${apiKey}` }, body: fd });
     if (!r.ok) throw await failure(r, 'OpenAI image edit');
     res = r;
@@ -174,12 +180,12 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
     fd.append('model', IMAGE_MODEL);
     fd.append('image[]', new Blob([bin], { type: ref.type }), ref.type === 'image/webp' ? 'reference.webp' : 'reference.jpg');
     fd.append('prompt', `${style}Create a NEW, separate asset in exactly the same art style, palette, materials, lighting and level of detail as the reference image. Do not copy its composition or scene. The new asset: ${spec.prompt}\n\n${NO_TEXT}`);
-    fd.append('size', SIZES[spec.shape]);
+    fd.append('size', paintSize(spec.shape, spec.quality));
     fd.append('quality', spec.quality ?? 'medium');
     fd.append('n', '1');
     fd.append('background', spec.transparent ? 'transparent' : 'auto');
     fd.append('output_format', fmt.output_format);
-    fd.append('output_compression', '85');
+    fd.append('output_compression', String(RECEIVED_QUALITY));
     const r = await f('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { authorization: `Bearer ${apiKey}` }, body: fd });
     if (r.ok) res = r;
     // otherwise fall back to a plain generation that still carries the shared style text
@@ -192,12 +198,12 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
       body: JSON.stringify({
         model: IMAGE_MODEL,
         prompt: `${style}${spec.prompt}\n\n${NO_TEXT}`,
-        size: SIZES[spec.shape],
+        size: paintSize(spec.shape, spec.quality),
         quality: spec.quality ?? 'medium',
         n: 1,
         background: spec.transparent ? 'transparent' : 'auto',
         output_format: fmt.output_format,
-        output_compression: 85,
+        output_compression: RECEIVED_QUALITY,
       }),
     });
   }
@@ -207,7 +213,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
   deps.onUsage?.(imageUsage(body, spec.shape, spec.quality));
   const b64 = body?.data?.[0]?.b64_json;
   if (typeof b64 !== 'string' || !b64) throw new Error('OpenAI returned no image.');
-  const small = await (deps.shrink ?? shrinkArt)(b64, spec.shape, spec.size);
+  const small = await (deps.shrink ?? shrinkArt)(b64, spec.shape, spec.size, spec.quality);
   return { record: { ...small, prompt: spec.prompt.slice(0, 200) }, b64, type: fmt.type };
 }
 

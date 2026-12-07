@@ -6,7 +6,7 @@ import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
 import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL } from './agentTools';
-import { COST, GOAL, SUMMARY, USABILITY } from './commonRules';
+import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 import { readChatBehaviors, type ChatBehavior } from '../shared/chatBehaviors';
 
 const MAX_HISTORY_MESSAGES = 12;
@@ -153,7 +153,7 @@ const DESIGN_STEPS = `Build the design around one clear visual idea from the use
 
 /** The three Intensity levels, all explained in every prompt; which one the user chose is said at the end. */
 const LEVELS = `Intensity: the user chooses how far the redesign goes, and you build to that level. At every level the page stays easy to use.
-- Subtle: restyle colours, type, shapes and surfaces. Keep the site's layout, visual hierarchy and local contrast: prominent text stays prominent, and readable text and controls stay at least as easy to read. Artwork sits beside text (margins, frames, dividers, separate decorative areas), with the surface directly behind text solid.
+- Subtle: restyle colours, type, shapes and surfaces. Keep the site's layout, visual hierarchy and local contrast: prominent text stays prominent, and readable text and controls stay at least as easy to read. Artwork sits beside text (margins, frames, dividers, separate decorative areas), with the surface directly behind text solid (that text's own card or block, not the whole page area).
 - Themed: a cohesive themed setting carried through the page. Give the high-impact components a distinctive treatment, and keep content and navigation where people expect them and dense areas easy to scan. Artwork can sit behind text that has a readable backing.
 - Bold: recompose the page around one bold concept, changing layout and visual hierarchy where that serves it. The main task stays legible and easy to complete.
 Suggestions only (you are responsible for the overall direction, and choose what serves the idea): at Bold, a background image across the page often carries the concept; at any level, a gentle animation in the page background can bring it to life; when images are allowed, paint a large background picture at high quality so it stays sharp.`;
@@ -187,11 +187,14 @@ ${USABILITY}
 - Light or dark: the page context says whether the page is light or dark where people read it ("site tone", or "tone with the current design"). A NEW design keeps that direction unless the request clearly asks for the opposite (or implies it): the site's controls, menus, pop-ups and text colours were made for it, so they turn out readable and consistent, while a flip leaves many parts you cannot see clashing or hard to read. Flip only when asked: it says dark, light, night or pastel, or the concept is plainly dark (cyberpunk, neon, space, gothic, noir, midnight, horror) or plainly light (pastel, kawaii, beach day, cottagecore). Concepts that work both ways (forest, ocean, palace, autumn, vintage, cozy, elegant) keep the page's direction: a forest on a light site is sage and cream, on a dark one moss and amber. A follow-up keeps the current design's direction unless the user asks to change it. If you do flip it, set the text colour of every text element yourself (headings, body text, links, buttons, labels, placeholders, menus, icons that use currentColor), because none of the site's colours were made for the new background. Start your plan with "Direction: keeps light", "Direction: keeps dark", or "Direction: flips to dark/light because ...".
 - One border per visual box. Do not give a container and its direct child (a search box and the input inside it, a card and its inner wrapper) the same border, outline or glow: put it on the outer box only, so lines are never drawn twice or stacked. Keep borders, outlines and shadows consistent across similar elements.
 - States too: restyle the colours the site shows only on interaction (hover, focus, active, expanded menus, search suggestions, pop-ups, tooltips, dropdowns) in your palette, so no white or default-grey surface appears when something is clicked or hovered.
+- Pop-ups: many of the site's tooltips, menus, dropdowns and dialogs only exist once opened, so you cannot see them. In every complete design, name their colours in :root { --ww-popup-bg: #...; --ww-popup-text: #...; --ww-popup-border: #...; } (solid colours from your palette, text at least 4.5:1 on the background). Whimsy Web gives them to each pop-up as it opens; a rule of yours for a particular pop-up wins.
 - You may use "ops" for small structural changes (hide, setText, addClass, move, insert decorative elements). Only the listed op types exist. There is NO JavaScript. Keep ops few and purposeful.
 - url() in CSS may ONLY point to embedded images (data:image/...; ALWAYS quote the url argument) or to Google Fonts (fonts.googleapis.com / fonts.gstatic.com). Any other URL is stripped, so build decoration from gradients, shapes, and inline SVG data URIs. image-set(), cross-fade(), element(), paint() and src() are blocked. Inserted <img> elements must use a data:image URI.
 - Never try to read or send data anywhere. No scripts, no forms, no fetching.
 - Keep CSS under ~25,000 characters. Spend them on the things people see first (header, first screen, main content cards, buttons, typography) before rarely seen details, and avoid repeating the same rule many times.
 - "reply" is a short, warm message to the user (at most 2-3 sentences, no lists) giving the gist of what you did, not each detail. No markdown.
+
+${PITFALLS}
 
 Respond only by calling the submit_design tool.`;
 
@@ -369,6 +372,7 @@ const ILLUSTRATIONS_FIELD = {
       prompt: { type: 'string', description: 'A detailed description of the picture: subject, style, palette, lighting and composition. No text, letters or logos in the picture.' },
       shape: { type: 'string', enum: ['wide', 'tall', 'square'], description: 'wide for scenery, headers and banners; tall for side decorations; square for badges, characters and objects.' },
       transparent: { type: 'boolean', description: 'True for cut-outs and overlays that sit on top of page elements; false for full backgrounds.' },
+      quality: { type: 'string', enum: ['medium', 'high'], description: 'high for a page background (with shape wide it is painted at 2560x1440 and stays sharp; costs more); medium (the default) for anything smaller.' },
     },
     required: ['id', 'prompt', 'shape', 'transparent'],
   },
@@ -655,7 +659,7 @@ function chatAgentNote(pictures: boolean): string {
 Changes made by hand in Edit Mode are the element edits at the end of the current design: build on them. They win over your CSS, so to change one write a rule for its exact selector; never add again what they added or moved.
 ${GOAL}
 ${COST}
-${pictures ? 'Images are allowed: whether to paint any, and how many, is your call at every intensity.' : 'Images are not allowed for this request: draw with CSS and SVG.'}`;
+${pictures ? 'Images are allowed, and the user may expect a background picture: whether to paint any, and how many, is your call at every intensity.' : 'Images are not allowed for this request: draw with CSS and SVG.'}`;
 }
 
 /** The design instructions for the agent: the chat's own, without the limits a single answer needed. */

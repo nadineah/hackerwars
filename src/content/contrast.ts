@@ -106,34 +106,77 @@ function surfaceOf(el: Element, cache: Map<Element, Surface>): Surface {
   return surface;
 }
 
+type Backdrop = { bg: Rgba | null; opacity: number; source?: Element; backing?: Element };
+
+/**
+ * What is painted behind an element: what it is inside of, and layers that only lie behind it (a site's black player
+ * area under a see-through panel). Those are looked for only where they can show: on screen, with nothing solid of the
+ * element's own close behind it.
+ */
+function backdrop(el: Element, cache: Map<Element, Surface>): Backdrop {
+  const inside = composite(el, cache);
+  if (inside.backing && !fillsWindow(inside.backing)) return inside;
+  const layers = layersBehind(el);
+  return layers.some((n) => !n.contains(el)) ? composite(el, cache, layers) : inside;
+}
+
+function fillsWindow(el: Element): boolean {
+  if (el === document.body || el === document.documentElement) return true;
+  const r = el.getBoundingClientRect();
+  return r.width * r.height >= window.innerWidth * window.innerHeight * 0.4;
+}
+
+/** The elements under the middle of this one, front to back (empty off screen). */
+function layersBehind(el: Element): Element[] {
+  const r = el.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  if (!document.elementsFromPoint || x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return [];
+  const stack = document.elementsFromPoint(x, y);
+  // what is in front of it (or only might be) does not count
+  const own = stack.findIndex((n) => n.contains(el));
+  return own < 0 ? [] : stack.slice(own).filter((n) => (n === el || !el.contains(n)) && !n.closest(ICON_OVERLAYS));
+}
+
+const PICTURES = 'img,video,canvas,iframe,picture,object,embed';
+
 /** Composites each background and its contents as a group before applying its opacity. */
-function backdrop(el: Element, cache: Map<Element, Surface>): { bg: Rgba | null; opacity: number; source?: Element; backing?: Element } {
+function composite(el: Element, cache: Map<Element, Surface>, layers: readonly Element[] = []): Backdrop {
   let bg: Rgba = { r: 0, g: 0, b: 0, a: 0 };
   let unknown = false;
   let opacity = 1;
   let source: Element | undefined;
   let backing: Element | undefined;
+  const paint = (under: Rgba | null, image: boolean): void => {
+    if (image && bg.a < 1) unknown = true;
+    if (unknown || !under || bg.a >= 1) return;
+    const underWeight = under.a * (1 - bg.a);
+    const alpha = bg.a + underWeight;
+    if (alpha <= 0) return;
+    bg = {
+      r: (bg.r * bg.a + under.r * underWeight) / alpha,
+      g: (bg.g * bg.a + under.g * underWeight) / alpha,
+      b: (bg.b * bg.a + under.b * underWeight) / alpha,
+      a: alpha,
+    };
+  };
+  let next = 0;
   for (let node: Element | null = el; node; node = node.parentElement) {
+    // layers in front of this one that the element is not inside of
+    const at = layers.indexOf(node);
+    for (; next < at; next++) {
+      const layer = layers[next];
+      if (layer.contains(el)) continue;
+      const s = surfaceOf(layer, cache);
+      paint(s.colour && { ...s.colour, a: s.colour.a * s.opacity }, (s.image || layer.matches(PICTURES)) && s.opacity > 0);
+    }
     const surface = surfaceOf(node, cache);
     if (surface.opacity < 1) {
       opacity *= surface.opacity;
       source ??= node;
     }
-    if (surface.image && bg.a < 1) unknown = true;
-    if (!unknown && surface.colour && bg.a < 1) {
-      const under = surface.colour;
-      if (bg.a === 0 && under.a === 1) backing = node;
-      const underWeight = under.a * (1 - bg.a);
-      const alpha = bg.a + underWeight;
-      if (alpha > 0) {
-        bg = {
-          r: (bg.r * bg.a + under.r * underWeight) / alpha,
-          g: (bg.g * bg.a + under.g * underWeight) / alpha,
-          b: (bg.b * bg.a + under.b * underWeight) / alpha,
-          a: alpha,
-        };
-      }
-    }
+    if (!unknown && bg.a === 0 && !surface.image && surface.colour?.a === 1) backing = node;
+    paint(surface.colour, surface.image);
     bg.a *= surface.opacity;
   }
   return { bg: unknown ? null : over(bg, { r: 255, g: 255, b: 255, a: 1 }), opacity, source, backing };

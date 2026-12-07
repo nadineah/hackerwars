@@ -482,7 +482,7 @@ export const isUsageKey = (k: string) => k === USAGE_KEY;
 export const PREFS_KEY = 'prefs';
 export function normalizePrefs(v: unknown): Prefs {
   const p = (v ?? {}) as Partial<Prefs>;
-  return { contrastFix: p.contrastFix !== false, themeFix: p.themeFix !== false };
+  return { contrastFix: p.contrastFix !== false, borderFix: p.borderFix !== false };
 }
 export async function getPrefs(): Promise<Prefs> {
   const res = await chrome.storage.local.get(PREFS_KEY);
@@ -565,4 +565,10 @@ export async function clearAllThumbs(): Promise<number> {
   }
   if (Object.keys(writes).length) await chrome.storage.local.set(writes);
   return n;
+}
+
+/** Removes the background colours older versions saved for each site (backgrounds are no longer corrected). */
+export async function dropLearnedColours(): Promise<void> {
+  const keys = Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('learned:'));
+  if (keys.length) await chrome.storage.local.remove(keys);
 }

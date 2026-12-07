@@ -22,7 +22,7 @@ const ART_TOKEN_EXACT = new RegExp(`^${ART_PREFIX}${ART_ID}$`);
 
 /** Most pictures one design may ask for, and the size limits of a stored picture. */
 export const MAX_ART_PER_DESIGN = 4;
-export const MAX_ART_DATA_CHARS = 700_000;
+export const MAX_ART_DATA_CHARS = 2_000_000;
 
 export const isArtToken = (s: string): boolean => ART_TOKEN_EXACT.test(s.trim());
 export const artKey = (token: string): string => `art:${token.slice(ART_PREFIX.length)}`;

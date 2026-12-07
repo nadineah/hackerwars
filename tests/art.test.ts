@@ -1,6 +1,6 @@
 // Generated illustrations: tokens, the sanitizer's rule for them, and cleaning what the model asks for.
 import { bindArtNames, isArtToken, newArtToken, resolveArtTokens, stripArtTokens, tokensIn, TRANSPARENT_PIXEL } from '../src/shared/art';
-import { cleanSpecs, generateIllustrations, imageUsage } from '../src/background/images';
+import { cleanSpecs, generateIllustrations, imageUsage, shrinkArt } from '../src/background/images';
 import { isAllowedCssUrl, isAllowedImgSrc, sanitizeCss, sanitizeOps } from '../src/shared/validate';
 
 let fails = 0;
@@ -67,6 +67,18 @@ ok('cleanSpecs honours a larger limit when asked', cleanSpecs(Array.from({ lengt
   calls.length = 0;
   await generateIllustrations(specs, 'k', undefined, { shrink, fetch: (async (url: string, init: any) => { calls.push({ url, body: init.body }); return okImg; }) as any });
   ok('without reference mode both pictures are plain generations, and with no style spec nothing extra is added', calls.length === 2 && calls.every((c) => c.url.endsWith('/images/generations')) && !JSON.parse(calls[0].body).prompt.includes('Art direction shared'));
+
+  calls.length = 0;
+  await generateIllustrations([{ ...specs[0], quality: 'high' }, specs[0]], 'k', undefined, { shrink, fetch: (async (url: string, init: any) => { calls.push({ url, body: init.body }); return okImg; }) as any });
+  ok('a high-quality background is painted large, others at the usual size', calls.map((c) => JSON.parse(c.body).size).join() === '2560x1440,1536x1024', calls.map((c) => JSON.parse(c.body).size));
+  const kept = async (w: number, h: number, ...a: [any?, any?]) => {
+    (globalThis as any).createImageBitmap = async () => ({ width: w, height: h, close() {} });
+    (globalThis as any).OffscreenCanvas = class { constructor(public width: number, public height: number) {} getContext() { return { drawImage() {} }; } async convertToBlob() { return new Blob([new Uint8Array(300)]); } };
+    const r = await shrinkArt('QUJD', 'wide', ...a);
+    return `${r.w}x${r.h}`;
+  };
+  ok('pictures keep every pixel that was painted', (await kept(2560, 1440, 'large', 'high')) === '2560x1440' && (await kept(2560, 1440, undefined, 'high')) === '2560x1440' && (await kept(1536, 1024)) === '1536x1024');
+  ok('...a small decoration is still stored small', (await kept(1536, 1024, 'medium', 'medium')) === '1024x683');
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

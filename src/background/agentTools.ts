@@ -143,7 +143,7 @@ export const PAINT_TOOL: ToolDef = {
       prompt: { type: 'string', description: 'The picture, fully described: subject, style, colours (hex), background or transparent. No text in it.' },
       shape: { type: 'string', enum: ['square', 'wide', 'tall'] },
       transparent: { type: 'boolean' },
-      quality: { type: 'string', enum: ['medium', 'high'], description: 'high for a large picture seen across a big area (a page background); medium (the default) for anything smaller.' },
+      quality: { type: 'string', enum: ['medium', 'high'], description: 'high for a large picture seen across a big area (a page background: with shape wide it is painted at 2560x1440 and stays sharp); medium (the default) for anything smaller.' },
       doing: DOING,
     },
     required: ['id', 'prompt'],

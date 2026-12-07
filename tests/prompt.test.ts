@@ -1,7 +1,7 @@
 // The click-target rule lives in every prompt, and the outline tells the model the real sizes.
 import { systemPromptFor } from '../src/background/anthropic';
 import { BOX_SYSTEM } from '../src/background/elementAi';
-import { COST, GOAL, SUMMARY, USABILITY } from '../src/background/commonRules';
+import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from '../src/background/commonRules';
 import { levelOf } from '../src/shared/types';
 
 let fails = 0;
@@ -33,7 +33,9 @@ ok('OpenAI with images gets the art director and how to ask for pictures; withou
 
 ok('old five-step levels map to the three: 1-2 Subtle, 3-4 Themed, 5 Bold; a new level wins; unknown stays unknown', [1, 2, 3, 4, 5].map((i) => levelOf({ intensity: i })).join() === '1,1,2,2,3' && levelOf({ level: 2, intensity: 5 }) === 2 && levelOf({}) === undefined && levelOf(undefined) === undefined);
 
-ok('the chat and the Add or modify box share the same rules: usability, goal, cost and the one summary', systemPromptFor('anthropic', false).includes(USABILITY) && [USABILITY, GOAL, COST, SUMMARY].every((r) => BOX_SYSTEM.includes(r)));
+ok('the chat and the Add or modify box share the same rules: usability, goal, cost and the one summary', [USABILITY, PITFALLS].every((r) => systemPromptFor('anthropic', false).includes(r)) && [USABILITY, PITFALLS, GOAL, COST, SUMMARY].every((r) => BOX_SYSTEM.includes(r)));
+
+ok('a design names the colours of pop-ups it cannot see', /--ww-popup-bg[^\n]*--ww-popup-text[^\n]*--ww-popup-border/.test(systemPromptFor('anthropic', false)));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

@@ -152,6 +152,15 @@ export const MODEL_OPTIONS: { id: string; label: string; vision: boolean; provid
   // (GPT models are not offered for the chats for now; the OpenAI key is for generated images only)
 ];
 
+/** The Add or modify box's own choice of model, in plain words (the chat's model is in Settings). */
+export type Speed = 'fast' | 'best';
+export const SPEEDS: { id: Speed; name: string; hint: string; model: string }[] = [
+  { id: 'fast', name: 'Fast', hint: 'Uses less of your allowance', model: 'claude-sonnet-5-5' },
+  { id: 'best', name: 'Best', hint: 'For trickier changes', model: 'claude-opus-5-5' },
+];
+/** The model behind a choice; anything else is Fast. */
+export const speedOf = (v: unknown) => SPEEDS.find((s) => s.id === v) ?? SPEEDS[0];
+
 /** Which provider serves a model id. Anything that is not a Claude id is treated as an OpenAI model. */
 export const providerOf = (modelId: string): Provider => (/^claude/i.test(modelId.trim()) ? 'anthropic' : 'openai');
 
@@ -329,6 +338,8 @@ export type ClaudeMessage = {
   look?: string;
   lang?: string;
   today?: string;
+  /** Fast or Best: the model for this request. */
+  speed?: Speed;
   /** Paint pictures with the image model (the Paint pictures switch). */
   paint?: boolean;
   /** This selection's conversation so far, the names of what it added (a1, …), and what the selection was added for. */

@@ -876,6 +876,17 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     tabs.get = realGet;
   }
 
+  // the Add or modify box: Fast or Best picks its own model, the chat's stays
+  await useSettings({ apiKey: 'k', model: 'claude-haiku-5-5' });
+  const boxModel = async (speed?: string) => {
+    lastBody = null;
+    await send({ type: 'ww:claude', prompt: 'rounder buttons', requestId: 'sp' + speed, speed });
+    return lastBody?.model;
+  };
+  const boxModels = [await boxModel('fast'), await boxModel('best'), await boxModel(), await boxModel('claude-anything')];
+  ok('the box uses the model behind Fast or Best (Fast unless it is one of them)', boxModels.join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-sonnet-5-5,claude-sonnet-5-5', boxModels);
+  ok('...and the chat keeps its own', (await readSettings()).model === 'claude-haiku-5-5');
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

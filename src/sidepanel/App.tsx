@@ -2015,7 +2015,7 @@ export function App() {
           <p className="set-sub">Pick the model that writes your designs, then add its API key. Press Save to apply changes here.</p>
         </div>
         <label>
-          Model
+          Model for the chat
           <select value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })}>
             {MODEL_OPTIONS.map((m) => (
               <option key={m.id} value={m.id}>

@@ -48,7 +48,7 @@ import type {
   PaintMessage,
   PaintResponse,
 } from '../shared/types';
-import { MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
+import { MAX_ATTACHMENTS, providerOf, speedOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { claudeStep } from './elementAi';
@@ -729,7 +729,9 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       }
     : undefined;
   const settings = await getSettings();
-  const provider = providerOf(settings.model);
+  // the box has its own model (Fast or Best): changing it leaves the chat's alone
+  const { model } = speedOf(msg.speed);
+  const provider = providerOf(model);
   const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
   if (!apiKey) return { ok: false, error: `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.` };
   // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
@@ -752,10 +754,10 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
     const onUsage = (u: Usage) => {
       tokens.in += u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
       tokens.out += u.outputTokens;
-      writes.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
+      writes.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
     };
     const step = await claudeStep({
-      provider, apiKey, model: settings.model, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
+      provider, apiKey, model, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
       // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),

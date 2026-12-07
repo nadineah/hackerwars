@@ -142,9 +142,12 @@ export interface Settings {
   previews: boolean;
 }
 
-export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+/** Whimsy Web chooses the model for each request (router.ts). */
+export const AUTO_MODEL = 'auto';
+export const DEFAULT_MODEL = AUTO_MODEL;
 
 export const MODEL_OPTIONS: { id: string; label: string; vision: boolean; provider: Provider }[] = [
+  { id: AUTO_MODEL, label: 'Default (Whimsy Web chooses)', vision: true, provider: 'anthropic' },
   { id: 'claude-fable-5-1', label: 'Fable 5.1 (most capable)', vision: true, provider: 'anthropic' },
   { id: 'claude-opus-5-5', label: 'Opus 5.5', vision: true, provider: 'anthropic' },
   { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (balanced)', vision: true, provider: 'anthropic' },
@@ -152,17 +155,8 @@ export const MODEL_OPTIONS: { id: string; label: string; vision: boolean; provid
   // (GPT models are not offered for the chats for now; the OpenAI key is for generated images only)
 ];
 
-/** The Add or modify box's own choice of model, in plain words (the chat's model is in Settings). */
-export type Speed = 'fast' | 'best';
-export const SPEEDS: { id: Speed; name: string; hint: string; model: string }[] = [
-  { id: 'fast', name: 'Fast', hint: 'Uses less of your allowance', model: 'claude-sonnet-5-5' },
-  { id: 'best', name: 'Best', hint: 'For trickier changes', model: 'claude-opus-5-5' },
-];
-/** The model behind a choice; anything else is Fast. */
-export const speedOf = (v: unknown) => SPEEDS.find((s) => s.id === v) ?? SPEEDS[0];
-
-/** Which provider serves a model id. Anything that is not a Claude id is treated as an OpenAI model. */
-export const providerOf = (modelId: string): Provider => (/^claude/i.test(modelId.trim()) ? 'anthropic' : 'openai');
+/** Which provider serves a model id. Anything that is not a Claude id (or the default) is treated as an OpenAI model. */
+export const providerOf = (modelId: string): Provider => (/^(claude|auto$)/i.test(modelId.trim()) ? 'anthropic' : 'openai');
 
 /**
  * Whether the selected model accepts image input. Listed models say so; an unlisted Claude id is
@@ -252,6 +246,8 @@ export type BackgroundMessage = {
   scope?: DesignScope;
   /** Lets the panel cancel this request with a `ww:cancel` message. */
   requestId?: string;
+  /** Work on a whole page ("Finish this page"): for the best model, when Whimsy Web chooses it. */
+  whole?: boolean;
   /** Allow images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
   /** How far the redesign goes, 1-3 (see INTENSITY_LEVELS): the first message of a chat only. */
@@ -338,8 +334,8 @@ export type ClaudeMessage = {
   look?: string;
   lang?: string;
   today?: string;
-  /** Fast or Best: the model for this request. */
-  speed?: Speed;
+  /** This request was handed over to the best model (Default model only). */
+  handed?: boolean;
   /** Paint pictures with the image model (the Paint pictures switch). */
   paint?: boolean;
   /** This selection's conversation so far, the names of what it added (a1, …), and what the selection was added for. */

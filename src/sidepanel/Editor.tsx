@@ -18,7 +18,8 @@ import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decoratio
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import { applySvgEdits, colorsOf, hasLines, NO_EDITS, PART_MARK, partColorsOf, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
 import { artKey, isArtRecord, tokensIn } from '../shared/art';
-import { SPEEDS, speedOf, type Speed } from '../shared/types';
+import { HAND_OVER, handOver, modelFor } from '../shared/router';
+import { AUTO_MODEL } from '../shared/types';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, PaintResponse } from '../shared/types';
 import { mutate } from './mutate';
 import type { SnipResult } from '../shared/snip';
@@ -3383,42 +3384,6 @@ type PageOutline = { text: string; refs: Record<string, string>; bases: Record<s
 export type ImagesSetting = { allowed: boolean; can: boolean; set: (on: boolean) => void };
 type Painting = { can: boolean; on: boolean; checked: boolean; set: (on: boolean) => void };
 
-const SPEED_KEY = 'ww.boxSpeed';
-/** Fast or Best, for this box only; remembered. */
-function useSpeed(): [Speed, (s: Speed) => void] {
-  const [speed, setSpeed] = useState<Speed>(() => {
-    try {
-      return speedOf(localStorage.getItem(SPEED_KEY)).id;
-    } catch {
-      return speedOf(null).id;
-    }
-  });
-  const choose = (s: Speed) => {
-    setSpeed(s);
-    try {
-      localStorage.setItem(SPEED_KEY, s);
-    } catch {
-      /* not remembered */
-    }
-  };
-  return [speed, choose];
-}
-
-function SpeedSwitch({ value, onChange, disabled }: { value: Speed; onChange: (s: Speed) => void; disabled: boolean }) {
-  return (
-    <div className="ed-speed">
-      <div className="level-seg" role="radiogroup" aria-label="AI model">
-        {SPEEDS.map((s) => (
-          <button key={s.id} type="button" role="radio" aria-checked={s.id === value} className={s.id === value ? 'on' : ''} disabled={disabled} title={s.hint} onClick={() => onChange(s.id)}>
-            {s.name}
-          </button>
-        ))}
-      </div>
-      <span className="hint">{speedOf(value).hint}</span>
-    </div>
-  );
-}
-
 /** Allow images, as in the chat (the same setting). */
 function PaintSwitch({ painting }: { painting: Painting }) {
   return (
@@ -3588,7 +3553,6 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
 }) {
   const mine = turns;
   const [text, setText] = useState('');
-  const [speed, setSpeed] = useSpeed();
   const box = useRef<HTMLElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState('');
@@ -3750,7 +3714,6 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
           : {}),
         ...(outline ? { outline: outline.text, look: outline.look, lang: outline.lang } : {}),
         today: new Date().toString(),
-        speed,
         paint: painting.on,
         ...(attached.length ? { attached } : {}),
         ...(conversation ? { conversation: conversation.text, names: Object.keys(conversation.names) } : {}),
@@ -3766,6 +3729,8 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       let repeats = 0;
       /** Pictures painted in this request (Claude saw them), by id: their stored tokens. */
       const painted: Record<string, string> = {};
+      /** The request was handed over (the best model goes on with it). */
+      let handed = false;
       setBusy('Thinking');
       setDoing('Thinking');
       let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
@@ -3827,6 +3792,11 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
             made.add(key);
             fresh++;
           }
+          if (c.name === HAND_OVER.name) {
+            results.push({ id: c.id, text: handOver(modelFor(AUTO_MODEL, handed)).text });
+            handed = true;
+            continue;
+          }
           // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
           if (c.name === 'interact') seen.clear();
           else if (seen.has(key) && !applied) {
@@ -3849,7 +3819,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
           break;
         }
         setBusy(res.plan ? 'Checking' : 'Thinking');
-        res = await ask<ClaudeResponse>({ ...request, ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
+        res = await ask<ClaudeResponse>({ ...request, handed, ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
       }
       record();
     } catch (e) {
@@ -3945,7 +3915,6 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       )}
       {error && <p className="hint ed-reply" role="alert">{error}</p>}
       <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
-      <SpeedSwitch value={speed} onChange={setSpeed} disabled={!!busy} />
       {/* as in the chat: Allow images first, then what goes with the message, then Screenshot | Snip */}
       <PaintSwitch painting={painting} />
       {shots.length > 0 && (

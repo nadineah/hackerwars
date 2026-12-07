@@ -726,7 +726,7 @@ export function App() {
     refreshConvos();
     refreshAllDesigns();
     getSettings().then((s) => {
-      // only Claude models write designs now: a GPT (or other) model chosen before becomes the default Claude model
+      // only Claude models write designs now: a GPT (or other) model chosen before becomes the default
       if (!MODEL_OPTIONS.some((m) => m.id === s.model)) {
         s = { ...s, model: DEFAULT_MODEL };
         void saveModelSettings({
@@ -1122,6 +1122,7 @@ export function App() {
         requestId,
         // the session settings go with the first design only; later messages are refinements
         ...(newSession ? { level } : {}),
+        ...(ready === FINISH_PAGE ? { whole: true } : {}),
         // Allow images (and an OpenAI key): the model may have pictures painted
         illustrations,
         images: sentImages.map(({ mediaType, data, label }) => ({
@@ -2012,10 +2013,10 @@ export function App() {
       <section className="set-card" aria-labelledby="set-models">
         <div className="set-head">
           <h2 id="set-models">AI models</h2>
-          <p className="set-sub">Pick the model that writes your designs, then add its API key. Press Save to apply changes here.</p>
+          <p className="set-sub">Default picks the right model for each request. Choose another to always use that one. Press Save to apply changes here.</p>
         </div>
         <label>
-          Model for the chat
+          Model
           <select value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })}>
             {MODEL_OPTIONS.map((m) => (
               <option key={m.id} value={m.id}>

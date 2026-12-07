@@ -1,4 +1,5 @@
 import type { Usage } from '../shared/types';
+import { HAND_OVER, handOver } from '../shared/router';
 import { toolResults } from './agentTools';
 import { sendAnthropicTurn, type ToolDef } from './providers';
 
@@ -31,11 +32,12 @@ export interface AgentRun {
 
 export interface AgentSetup {
   apiKey: string;
+  /** The model now (a hand-over changes it). */
   model: string;
   system: string;
   tools: ToolDef[];
   signal?: AbortSignal;
-  onUsage?: (u: Usage) => void;
+  onUsage?: (u: Usage, model: string) => void;
   /** Claude's own few words about what it is doing (every tool call carries them), and the tokens so far. */
   progress?: (doing: string, tokens: number) => void;
 }
@@ -59,7 +61,7 @@ async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; 
   // its own words as soon as it writes them (a whole design takes a while to write); meanwhile, what it is at
   s.progress?.(run.messages.length > 1 ? 'Thinking about what it saw' : 'Reading the page', total(run.usage));
   const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage)) } : {}) });
-  s.onUsage?.(res.usage);
+  s.onUsage?.(res.usage, s.model);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');
   if (res.stop === 'refusal') throw new Error('Whimsy Web declined this request.');
@@ -99,6 +101,13 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         // every tool call needs an answer: a second submission in the same reply is turned down
         if (submitted) run.pending.push({ id: c.id, text: 'Only one submission per reply: this one was not used.', error: true });
         else submitted = c;
+        continue;
+      }
+      if (c.name === HAND_OVER.name) {
+        const { model, text: told } = handOver(s.model);
+        if (model !== s.model) fresh++;
+        s.model = model;
+        run.pending.push({ id: c.id, text: told });
         continue;
       }
       const key = `${c.name}|${JSON.stringify({ ...c.input, doing: undefined })}`;

@@ -1024,10 +1024,6 @@ body .cp { width: 244px; }
 .thumbs.ed-shots { margin: 6px 0; }
 .ed-paint { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .ed-paint .hint { margin-left: auto; }
-/* Fast | Best, for the Add or modify box */
-.ed-speed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 4px; }
-.ed-speed .level-seg { flex: none; }
-.editor .ed-speed .level-seg button { min-width: 64px; }
 
 /* a behaviour's settings: label above the field */
 .ed-bfield { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }

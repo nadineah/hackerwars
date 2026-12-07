@@ -48,9 +48,10 @@ import type {
   PaintMessage,
   PaintResponse,
 } from '../shared/types';
-import { MAX_ATTACHMENTS, providerOf, speedOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
+import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
+import { modelFor } from '../shared/router';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
@@ -729,8 +730,7 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       }
     : undefined;
   const settings = await getSettings();
-  // the box has its own model (Fast or Best): changing it leaves the chat's alone
-  const { model } = speedOf(msg.speed);
+  const model = modelFor(settings.model, msg.handed === true);
   const provider = providerOf(model);
   const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
   if (!apiKey) return { ok: false, error: `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.` };
@@ -757,7 +757,7 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       writes.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
     };
     const step = await claudeStep({
-      provider, apiKey, model, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
+      provider, apiKey, model, auto: settings.model === AUTO_MODEL, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
       // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
@@ -984,8 +984,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 
   // Count tokens per provider/model the moment a response reports them (even if the reply is unusable).
   const usageWrites: Promise<unknown>[] = [];
-  const onUsage = (u: Usage) => {
-    usageWrites.push(enqueue(() => addUsage(provider, settings.model, u)).catch(() => undefined));
+  const onUsage = (u: Usage, model = settings.model) => {
+    usageWrites.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
   };
 
   // A chat is one design session. The first turn uses the Intensity the user chose; later turns keep it (Claude scopes
@@ -1006,7 +1006,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const designInput = {
     provider,
     apiKey,
-    model: settings.model,
+    // a first design, or finishing a whole page, is for the best model
+    model: modelFor(settings.model, fresh1 || msg.whole === true),
+    auto: settings.model === AUTO_MODEL,
     prompt,
     host: page.host,
     path: page.path,

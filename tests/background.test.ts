@@ -876,16 +876,38 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     tabs.get = realGet;
   }
 
-  // the Add or modify box: Fast or Best picks its own model, the chat's stays
-  await useSettings({ apiKey: 'k', model: 'claude-haiku-5-5' });
-  const boxModel = async (speed?: string) => {
+  // the model: Default has the balanced one make the call; one chosen in Settings is always used
+  const boxBody = async (handed?: unknown) => {
     lastBody = null;
-    await send({ type: 'ww:claude', prompt: 'rounder buttons', requestId: 'sp' + speed, speed });
-    return lastBody?.model;
+    await send({ type: 'ww:claude', prompt: 'rounder buttons', requestId: 'box' + handed, handed });
+    return lastBody;
   };
-  const boxModels = [await boxModel('fast'), await boxModel('best'), await boxModel(), await boxModel('claude-anything')];
-  ok('the box uses the model behind Fast or Best (Fast unless it is one of them)', boxModels.join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-sonnet-5-5,claude-sonnet-5-5', boxModels);
-  ok('...and the chat keeps its own', (await readSettings()).model === 'claude-haiku-5-5');
+  const offers = (body: any) => body.tools.some((t: any) => t.name === 'hand_over');
+  await useSettings({ apiKey: 'k', model: 'auto' });
+  const boxed = [await boxBody(), await boxBody(true), await boxBody('yes')];
+  ok('box, Default: the balanced model, or the best once handed over', boxed.map((b) => b.model).join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-sonnet-5-5' && boxed.every(offers), boxed.map((b) => b.model));
+  await useSettings({ apiKey: 'k', model: 'claude-haiku-5-5' });
+  const fixed = await boxBody(true);
+  ok('box, a chosen model: always that one, with nothing to hand over', fixed.model === 'claude-haiku-5-5' && !offers(fixed), fixed.model);
+  await useSettings({ apiKey: 'k', model: 'auto' });
+  const chatRun = async (queue: any[], msg: any) => {
+    log().length = 0;
+    (globalThis as any).__antQueue = [...queue, ['__end', 'Done.']];
+    const r = await send({ type: 'ww:generate', tabId: 1, scope: 'site', ...msg });
+    const ran = log().filter((c) => c.u.includes('anthropic'));
+    return { r, ran, models: ran.map((c) => c.body.model) };
+  };
+  const firstRun = await chatRun([['submit_design', { name: 'First', reply: 'R', css: 'a{color:green}' }]], { prompt: 'a theme', requestId: 'ho0' });
+  ok('chat, Default: a first design is made by the best model', firstRun.r.ok && firstRun.models.length > 0 && firstRun.models.every((m: string) => m === 'claude-opus-5-5'), firstRun.models);
+  const sameChat = { conversationId: firstRun.r.conversation.id };
+  const edit = { change: 'edit', name: 'First', reply: 'R' };
+  const small = await chatRun([['submit_design', { ...edit, css: 'b{color:red}' }]], { ...sameChat, prompt: 'red bold', requestId: 'ho2' });
+  ok('...a follow-up is the balanced model\'s call: it may do it itself', small.r.ok && small.models.every((m: string) => m === 'claude-sonnet-5-5') && /b\s*\{color:\s*red/.test(small.r.design.css), [small.models, small.r.design?.css]);
+  const over = await chatRun([['hand_over', { doing: 'Planning' }], ['submit_design', { ...edit, css: 'a{color:blue}' }]], { ...sameChat, prompt: 'all gothic', requestId: 'ho1' });
+  ok('...or hand it over: the best model goes on with the same conversation', over.r.ok && over.models[0] === 'claude-sonnet-5-5' && over.models.slice(1).every((m: string) => m === 'claude-opus-5-5') && over.models.length > 1 && JSON.stringify(over.ran[1].body.messages).includes('you are the more capable model now') && JSON.stringify(over.ran[0].body.tools) === JSON.stringify(over.ran[1].body.tools), over.models);
+  const finish = await chatRun([['submit_design', { ...edit, css: 'u{color:red}' }]], { ...sameChat, prompt: 'finish', whole: true, requestId: 'ho4' });
+  ok('...finishing a page is the best model\'s', finish.models.length > 0 && finish.models.every((m: string) => m === 'claude-opus-5-5'), finish.models);
+  ok('tokens are counted under the model that used them, never "auto"', !!mem.usage.byModel['claude-opus-5-5'] && !mem.usage.byModel.auto, Object.keys(mem.usage.byModel));
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

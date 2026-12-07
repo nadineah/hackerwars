@@ -43,7 +43,13 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   document.documentElement.append(design);
   syncPopups();
   ok('a labelled tooltip gets them, and its text', kind(tip) === 'box' && kind(tip.firstElementChild!) === 'text');
-  ok('our style sits before the design, so the design wins', document.getElementById('ww-popup-style')!.nextElementSibling === design);
+  const ours = [...(document.getElementById('ww-popup-style') as HTMLStyleElement).sheet!.cssRules].map((r) => (r as CSSStyleRule).selectorText);
+  ok('our rules win against the !important colours of a site, and reach marked elements only', ours.length === 3 && ours.every((s) => s.includes('#ww-popup-style') && s.startsWith('[data-ww-popup')), ours);
+  design.textContent = css + '.mine{background-color:rgb(240,240,240)!important}';
+  const mine = add('<div role="tooltip" class="mine" style="position:absolute;background-color:rgb(255,255,255)">Already coloured</div>');
+  added(mine);
+  ok('a pop-up the design coloured itself is left alone', kind(mine) === null);
+  mine.remove();
 
   const twin = add(`<div class="box" style="${WHITE}">Same class, part of the page</div>`, document.querySelector('main')!);
   added(twin);
@@ -63,7 +69,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   added(modal);
   const q = (s: string) => modal.querySelector(s)!;
   ok('a dialog: its panel, not its backdrop', kind(modal) === null && kind(q('#panel')) === 'box');
-  ok('...its inner layer shows the panel, its text is readable, its button is kept', kind(q('#layer')) === 'clear text' && kind(q('p')) === 'text' && kind(q('button')) === null && kind(q('b')) === null);
+  ok('...its inner layer matches the panel, its text is readable, its button is kept', kind(q('#layer')) === 'layer text' && kind(q('p')) === 'text' && kind(q('button')) === null && kind(q('b')) === null);
   const late = add('<p style="color:rgb(0,0,0)">Loaded later</p>', q('#layer'));
   added(late);
   ok('what loads into it later too', kind(late) === 'text' && kind(q('#panel')) === 'box');
@@ -96,6 +102,31 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   tip.setAttribute('data-size', '200x100');
   checkPopups();
   ok('...and recognised again when it opens', kind(tip) === 'box');
+
+  // a chat beside a video (Twitch): a tall plain column at the window's edge
+  w.Element.prototype.getBoundingClientRect = function (this: Element) {
+    const [x, y, l] = (this.getAttribute('data-size') ?? '200x100').split('x').map(Number);
+    return { x: l ?? 0, y: 0, left: l ?? 0, top: 0, right: (l ?? 0) + x, bottom: y, width: x, height: y };
+  };
+  const side = (size: string, style: string, inner = '') => add(`<div data-size="${size}" style="${style}">${inner}</div>`);
+  const chat = side('300x700x724', 'background-color:rgb(247,247,248)', `<div class="cream" style="background-color:rgb(251,243,200)"><section data-size="300x700x724" style="${WHITE}"><p style="color:rgb(20,20,20)">Hello</p><b style="color:rgb(255,0,130)">name</b></section></div>`);
+  const middle = side('300x700x300', WHITE);
+  const wide = side('900x700x124', WHITE);
+  const clearSide = side('300x700x724', '');
+  const film = side('300x700x724', 'background-color:rgb(0,0,0)', '<video data-size="300x600"></video>');
+  const purple = side('300x700x0', 'background-color:rgb(60,20,120)');
+  document.elementsFromPoint = () => [chat.querySelector('section')!, chat.querySelector('.cream')!, chat, middle, wide, clearSide, film, purple, document.body];
+  await new Promise((r) => setTimeout(r, 600));
+  checkPopups();
+  const room = chat.querySelector('section')!;
+  ok('a plain side panel gets the colours, with a plain one inside what the design already coloured', kind(chat) === 'box' && kind(room) === 'box' && kind(chat.querySelector('.cream')!) === null && kind(room.querySelector('p')!) === 'text' && kind(room.querySelector('b')!) === null, [kind(chat), kind(room)]);
+  ok('not something in the middle, wide, see-through, holding a video, or in a colour', [middle, wide, clearSide, film, purple].every((e) => kind(e) === null), [middle, wide, clearSide, film, purple].map(kind));
+  const message = add('<div><span style="color:rgb(30,30,30)">New message</span></div>', room);
+  added(message);
+  ok('a new message in it is read on its own', kind(message.firstElementChild!) === 'text' && kind(room) === 'box');
+  const onCream = add('<i style="color:rgb(0,0,0)">On the design\u2019s colour</i>', chat.querySelector('.cream')!);
+  added(onCream);
+  ok('...one on a colour of its own is left alone', kind(onCream) === null);
 
   clearPopups();
   ok('turning the design off puts everything back', !document.querySelector('[data-ww-popup]') && !document.getElementById('ww-popup-style'));

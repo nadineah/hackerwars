@@ -4,6 +4,7 @@ import type { Provider, Usage } from '../shared/types';
 import { neutralize } from './anthropic';
 import { sendAnthropicTurn, sendOpenAI, type Block, type ToolDef } from './providers';
 import { BEHAVIOR_PROP, DOING, LOOKUPS, PAINT_TOOL, toolResults } from './agentTools';
+import { HAND_OVER } from '../shared/router';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 
 /**
@@ -313,6 +314,8 @@ export async function claudeStep(a: {
   known?: string[];
   spent?: number;
   signal?: AbortSignal;
+  /** The model may hand the request to a more capable one (Default model). */
+  auto?: boolean;
   onUsage?: (u: Usage) => void;
   /** Claude's few words about what it is doing, as soon as it writes them (the answer is streamed). */
   onDoing?: (words: string) => void;
@@ -335,7 +338,7 @@ export async function claudeStep(a: {
   }
   const messages: unknown[] = Array.isArray(a.transcript) && a.transcript.length ? [...a.transcript] : [{ role: 'user', content: firstContent(a) }];
   if (a.results?.length) messages.push({ role: 'user', content: toolResults(a.results.map((r) => ({ ...r, id: String(r.id).slice(0, 100), image: isJpeg(r.image) ? r.image : undefined })), a.spent ?? 0) });
-  const res = await sendAnthropicTurn({ apiKey: a.apiKey, model: a.model, system: SYSTEM, tools: [...LOOKUPS, ...(a.painting === 'on' ? [PAINT_TOOL] : []), EDIT_TOOL], messages, signal: a.signal, ...(a.onDoing ? { onDoing: a.onDoing } : {}) });
+  const res = await sendAnthropicTurn({ apiKey: a.apiKey, model: a.model, system: SYSTEM, tools: [...(a.auto ? [HAND_OVER] : []), ...LOOKUPS, ...(a.painting === 'on' ? [PAINT_TOOL] : []), EDIT_TOOL], messages, signal: a.signal, ...(a.onDoing ? { onDoing: a.onDoing } : {}) });
   a.onUsage?.(res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was cut off. Try a shorter request, or fewer things at once.');
   if (res.stop === 'refusal') throw new Error('Whimsy Web declined this request.');

@@ -7,10 +7,12 @@ import { isProtectedMedia } from './media';
  * colours in its CSS (:root { --ww-popup-bg, --ww-popup-text, --ww-popup-border }), so they are saved with it; one that
  * does not leaves pop-ups alone. WHICH elements get them is never saved and never becomes a rule about classes: each
  * pop-up is recognised when it shows and only that element is marked. A wrong guess is one box, gone when it closes.
+ * Side panels too (a chat beside a video): a tall column at the window's edge the design left plain white, grey or black.
+ * Only what is solid already is recoloured, so nothing covers more of the page (or its background picture) than before.
  */
 
 const STYLE_ID = 'ww-popup-style';
-/** box: the pop-up itself; clear: a layer inside painted the same; text: plain text in it. */
+/** box: the pop-up itself; layer: one inside painted the same; text: plain text in it. */
 const ATTR = 'data-ww-popup';
 const DIALOG = '[role="dialog"],[role="alertdialog"],dialog[open],[popover]';
 const LABELLED = `[role="tooltip"],[role="menu"],[role="listbox"],${DIALOG}`;
@@ -19,6 +21,9 @@ const OURS = 'ww-editor,ww-act,[data-ww],[data-ww-add],[data-ww-preview],[data-w
 const PAGE_PARTS = 'main,nav,header,footer,aside,[role="main"],[role="navigation"],[role="banner"]';
 const MEDIA = 'video,audio,iframe';
 const MAX_INSIDE = 400;
+const MAX_INSIDE_PANEL = 2500;
+/** How often side panels are looked for on a busy page. */
+const PANEL_GAP_MS = 500;
 /** A pop-up without a label has to follow something the person did. */
 const ACTION_WINDOW_MS = 1500;
 
@@ -28,8 +33,9 @@ interface Colours {
   border: string;
 }
 let colours: Colours | null = null;
-/** Each pop-up's painted box, and everything marked with it (the box included). */
-const boxes = new Map<Element, Element[]>();
+/** Each painted box: the site's own colour of it, and whether it is a side panel. */
+const boxes = new Map<Element, { surface: Rgba; panel: boolean }>();
+let lastPanels = 0;
 let lastAction = 0;
 let frameQueued = false;
 
@@ -46,7 +52,7 @@ function designColours(): Colours | null {
 }
 
 const isNeutral = (c: Rgba): boolean => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) <= 26;
-const near = (a: Rgba, b: Rgba): boolean => Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= 6;
+const near = (a: Rgba, b: Rgba): boolean => Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= 10;
 const floats = (cs: CSSStyleDeclaration): boolean => cs.position === 'fixed' || cs.position === 'absolute';
 
 /** As big as a part of the page (a bar, a column, a full-screen view). One the site calls a pop-up may be a tall menu. */
@@ -64,6 +70,25 @@ function plainSurface(el: Element): Rgba | null {
   if (!bg || bg.a < 0.9 || !isNeutral(bg)) return null;
   const r = el.getBoundingClientRect();
   return r.width >= 24 && r.height >= 16 ? bg : null;
+}
+
+/** The design (or a hand edit) gave this box the very colour it has: that is how it should look. */
+function designed(el: Element): boolean {
+  const now = getComputedStyle(el).backgroundColor;
+  const gives = (rules: CSSRuleList): boolean =>
+    Array.from(rules).some((rule) => {
+      if ('selectorText' in rule) {
+        const { selectorText, style } = rule as CSSStyleRule;
+        if (style.backgroundColor !== now) return false;
+        try {
+          return el.matches(selectorText);
+        } catch {
+          return false; // a selector that cannot be matched from here
+        }
+      }
+      return 'cssRules' in rule && gives((rule as CSSGroupingRule).cssRules);
+    });
+  return [...document.querySelectorAll<HTMLStyleElement>('style[data-whimsyweb], #ww-edits-style')].some((s) => !!s.sheet && gives(s.sheet.cssRules));
 }
 
 const allowed = (el: Element, labelled = false): boolean => !isLarge(el, labelled) && !el.closest(OURS) && !isProtectedMedia(el) && !el.matches(MEDIA) && !el.querySelector(MEDIA);
@@ -126,59 +151,91 @@ function unlabelledBox(shown: Element): Element | null {
 }
 
 function unmark(box: Element): void {
-  for (const el of boxes.get(box) ?? []) el.removeAttribute(ATTR);
-  boxes.delete(box);
+  for (const b of [...boxes.keys()]) if (box.contains(b)) boxes.delete(b);
+  for (const el of [box, ...box.querySelectorAll(`[${ATTR}]`)]) el.removeAttribute(ATTR);
 }
 
-/** Marks one pop-up: its box, layers inside painted the same, and its plain text (not what sits on its own colour, like a button). */
-function mark(box: Element): void {
-  const surface = plainSurface(box);
-  if (!surface) return;
-  const marks: [Element, string][] = [[box, 'box']];
+/**
+ * What to mark in a box, from these elements down: layers painted like it, and plain text (not what sits on its own
+ * colour, like a button). Read first, marked after, so the page's styles are worked out once.
+ */
+function marksIn(roots: Iterable<Element>, surface: Rgba, max: number): [Element, string][] {
+  const marks: [Element, string][] = [];
   let seen = 0;
   const walk = (el: Element): void => {
-    for (const child of el.children) {
-      if (++seen > MAX_INSIDE) return;
-      if (child.matches('svg,img,picture,canvas,script,style') || child.hasAttribute(HAND_COLOUR_ATTR)) continue;
-      const cs = getComputedStyle(child);
-      const bg = parseColor(cs.backgroundColor);
-      const painted = !!bg && bg.a > 0.15;
-      const same = painted && bg.a >= 0.9 && near(bg, surface) && cs.backgroundImage === 'none';
-      if (painted && !same) continue; // its own colour: it and what is on it stay as they are
-      const colour = parseColor(cs.color);
-      if (same) marks.push([child, colour && isNeutral(colour) ? 'clear text' : 'clear']);
-      else if (colour && isNeutral(colour)) marks.push([child, 'text']);
-      walk(child);
-    }
+    if (++seen > max || el.hasAttribute(HAND_COLOUR_ATTR) || el.matches('svg,img,picture,canvas,script,style')) return;
+    const cs = getComputedStyle(el);
+    const bg = parseColor(cs.backgroundColor);
+    const painted = !!bg && bg.a > 0.15;
+    const same = painted && bg.a >= 0.9 && near(bg, surface) && (!cs.backgroundImage || cs.backgroundImage === 'none');
+    if (painted && !same) return; // its own colour: it and what is on it stay as they are
+    const colour = parseColor(cs.color);
+    const kind = [same ? 'layer' : '', colour && isNeutral(colour) ? 'text' : ''].filter(Boolean).join(' ');
+    if (kind) marks.push([el, kind]);
+    for (const child of el.children) walk(child);
   };
-  walk(box);
-  for (const [el, kind] of marks) el.setAttribute(ATTR, kind);
-  boxes.set(box, marks.map(([el]) => el));
+  for (const el of roots) walk(el);
+  return marks;
 }
 
-function consider(box: Element | null): void {
-  if (!box || boxes.has(box) || box.closest(`[${ATTR}]`)) return;
-  mark(box);
+function mark(box: Element, panel: boolean): void {
+  const surface = plainSurface(box);
+  if (!surface) return;
+  const marks = marksIn(box.children, surface, panel ? MAX_INSIDE_PANEL : MAX_INSIDE);
+  box.setAttribute(ATTR, 'box');
+  for (const [el, kind] of marks) el.setAttribute(ATTR, kind);
+  boxes.set(box, { surface, panel });
+}
+
+function consider(box: Element | null, panel = false): void {
+  // (one inside a marked box that is not marked with it is a box of its own, in another colour)
+  if (!box || box.hasAttribute(ATTR) || designed(box)) return;
+  mark(box, panel);
+}
+
+/** A tall column at the left or right edge of the window (a chat, a side bar), not one mostly filled by a video. */
+function isPanel(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.height < window.innerHeight * 0.5 || r.width < 160 || r.width > window.innerWidth * 0.45) return false;
+  if (r.left > 8 && r.right < window.innerWidth - 24) return false;
+  if (el.closest(OURS) || isProtectedMedia(el) || el.matches(MEDIA)) return false;
+  return ![...el.querySelectorAll(MEDIA)].some((m) => {
+    const b = m.getBoundingClientRect();
+    return b.width * b.height > r.width * r.height * 0.3;
+  });
+}
+
+/** The side panels the design left plain: what lies under a few points near the window's edges. */
+function checkPanels(): void {
+  if (!document.elementsFromPoint || Date.now() - lastPanels < PANEL_GAP_MS) return;
+  lastPanels = Date.now();
+  const found = new Set<Element>();
+  for (const x of [30, window.innerWidth - 40]) {
+    for (const y of [0.3, 0.5, 0.7]) {
+      // outermost first: a layer inside one is marked with it
+      for (const el of document.elementsFromPoint(x, window.innerHeight * y).reverse()) if (el !== document.body && el !== document.documentElement) found.add(el);
+    }
+  }
+  for (const el of found) if (!el.hasAttribute(ATTR) && isPanel(el) && plainSurface(el)) consider(el, true);
 }
 
 /** Boxes that closed, or turned into something else (grew into a page part, got a video), are let go. */
 function prune(): void {
-  for (const box of [...boxes.keys()]) {
+  for (const [box, { panel }] of [...boxes]) {
     const r = box.isConnected ? box.getBoundingClientRect() : null;
-    if (!r || r.width < 2 || r.height < 2 || !allowed(box, true)) unmark(box);
+    if (!r || r.width < 2 || r.height < 2 || !(panel ? isPanel(box) : allowed(box, true))) unmark(box);
   }
 }
 
-/** What the site added or rebuilt inside a pop-up that is already marked: it is read again as a whole. */
-function reread(changed: readonly Element[]): void {
-  const stale = new Set<Element>();
-  for (const el of changed) {
+/** What the site added inside a box that is marked (a new chat message), unless it sits on a colour of its own there. */
+function extend(added: readonly Element[]): void {
+  for (const el of added) {
     const box = el.parentElement?.closest(`[${ATTR}="box"]`);
-    if (box) stale.add(box);
-  }
-  for (const box of stale) {
-    unmark(box);
-    mark(box);
+    const known = box && boxes.get(box);
+    if (!box || !known) continue;
+    let onBox = true;
+    for (let p = el.parentElement; onBox && p && p !== box && !p.hasAttribute(ATTR); p = p.parentElement) onBox = (parseColor(getComputedStyle(p).backgroundColor)?.a ?? 0) <= 0.15;
+    if (onBox) for (const [n, kind] of marksIn([el], known.surface, MAX_INSIDE)) n.setAttribute(ATTR, kind);
   }
 }
 
@@ -196,8 +253,9 @@ export function checkPopups(records: readonly MutationRecord[] = []): void {
   if (!colours || document.hidden) return;
   prune();
   const added = records.flatMap((r) => (r.type === 'childList' ? [...r.addedNodes] : [])).filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE && (n as Element).isConnected);
-  reread(added);
+  extend(added);
   checkLabelled();
+  checkPanels();
   if (Date.now() - lastAction >= ACTION_WINDOW_MS) return;
   const shown = new Set(added);
   for (const r of records) if (r.type === 'attributes' && (r.target as Element).isConnected) shown.add(r.target as Element);
@@ -231,12 +289,14 @@ export function syncPopups(): void {
     st = document.createElement('style');
     st.id = STYLE_ID;
   }
-  // before the designs' own styles and without specificity: what a design says about a pop-up itself wins
-  document.documentElement.insertBefore(st, document.documentElement.querySelector(':scope > style[data-whimsyweb]'));
+  // specific enough to win against a site's own !important colours (Twitch's), but not against a readability fix
+  // (contrast.ts). A pop-up the design coloured itself is never marked.
+  const strong = (kind: string) => `[${ATTR}${kind}]:is(#${STYLE_ID},[${ATTR}])`;
+  document.documentElement.append(st);
   st.textContent = [
-    `:where([${ATTR}="box"]){background-color:${next.bg}!important;color:${next.text}!important${next.border ? `;border-color:${next.border}!important` : ''}}`,
-    `:where([${ATTR}~="clear"]){background-color:transparent!important}`,
-    `:where([${ATTR}~="text"]){color:${next.text}!important}`,
+    `${strong('="box"')}{background-color:${next.bg}!important;color:${next.text}!important${next.border ? `;border-color:${next.border}!important` : ''}}`,
+    `${strong('~="layer"')}{background-color:${next.bg}!important}`,
+    `${strong('~="text"')}{color:${next.text}!important}`,
   ].join('\n');
   checkPopups();
 }

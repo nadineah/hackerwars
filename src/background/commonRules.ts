@@ -19,7 +19,7 @@ export const PITFALLS = `Worth knowing (from past designs; use your judgement):
 - You see one page, but sites often restyle the top bar and sidebar as people change pages, scroll or open menus, so their colours can switch and not come back. Consider marking those colours !important or raising the selector's specificity, and choosing selectors that hold on every page the design covers.`;
 
 /** What the work costs, so it is spent where it helps (not capped). */
-export const COST = 'Cost matters: each step re-reads the conversation (mostly cached), screenshots cost by their size, painted pictures cost the most (square is cheapest; in one art style described the same way each time). Spend where it improves the result: skip looks you already have, aim screenshots at what you need, stop when it is right. You are told the tokens used so far.';
+export const COST = 'Cost matters: each step re-reads the conversation (mostly cached), screenshots cost by their size, painted pictures cost the most (square is cheapest; in one art style described the same way each time). Ask only for what is reasonably necessary, and spend where it improves the result: skip looks you already have, read several things at once, aim screenshots at what you need, stop when it is right. You are told the tokens used so far.';
 
 /** How a turn ends: one message for the user (the few-word notes only show while it works). */
 export const SUMMARY = 'End with the one message the user reads: at most 2-3 short sentences in plain words, no lists, headings or markdown. Say the gist of what changed, not each detail, and in a few words anything you could not do. Your few-word doing notes are only shown while you work.';

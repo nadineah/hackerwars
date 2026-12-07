@@ -5,6 +5,7 @@ import { layerEdit } from '../shared/revisions';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
+import { HAND_OVER } from '../shared/router';
 import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL } from './agentTools';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 import { readChatBehaviors, type ChatBehavior } from '../shared/chatBehaviors';
@@ -422,7 +423,9 @@ export interface GenerateInput {
   /** Aborts the in-flight request (the Stop button). */
   signal?: AbortSignal;
   /** Called as soon as a response reports its token usage, even if the reply later turns out unusable. */
-  onUsage?: (usage: Usage) => void;
+  onUsage?: (usage: Usage, model?: string) => void;
+  /** The model may hand the request to a more capable one (Default model). */
+  auto?: boolean;
   /** Other designs currently applied to this page (not the one being edited), lowest layer first. */
   applied?: { label: string; css: string; ops: DomOp[] }[];
   /** Extra context about the design being edited, e.g. that it was copied from another site. */
@@ -674,11 +677,11 @@ function agentSystem(input: GenerateInput): string {
 }
 
 /** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */
-function chatTools(pictures: boolean): ToolDef[] {
+function chatTools(pictures: boolean, auto: boolean): ToolDef[] {
   // behaviours have their own tool here (checked and answered at once), so the design tool goes without its field
   const design = toolFor(false) as unknown as ToolDef & { input_schema: { properties: Record<string, unknown> } };
   const { behaviors: _inTool, ...properties } = design.input_schema.properties;
-  return [...CHAT_LOOKUPS, BEHAVIOR_TOOL, ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
+  return [...(auto ? [HAND_OVER] : []), ...CHAT_LOOKUPS, BEHAVIOR_TOOL, ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
 }
 
 /**
@@ -687,7 +690,7 @@ function chatTools(pictures: boolean): ToolDef[] {
  */
 export async function designAgentStart(input: GenerateInput, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
   const { messages, assets } = buildRequest(input);
-  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations), signal: input.signal, onUsage: input.onUsage, progress };
+  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations, !!input.auto), signal: input.signal, onUsage: input.onUsage, progress };
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
   const r = await runAgent(setup, run, 'submit_design', answer);
   if (!r.submitted) throw new Error(r.text ? `Whimsy Web answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');

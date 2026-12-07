@@ -1,0 +1,202 @@
+// The server's money: allowances, the AI gateway and Stripe events (server/src/core), with no network and no database.
+import { addTopup, balance, freshAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
+import { cleanImage, cleanMessages, image, messages, summary, type Ai } from '../server/src/core/ai';
+import { onStripeEvent, type StripeEvent } from '../server/src/core/billing';
+import { imageCost, PLAN, textCost, usd } from '../server/src/core/money';
+import type { Store } from '../server/src/core/store';
+
+let fails = 0;
+const ok = (name: string, cond: boolean, extra?: unknown) => {
+  if (!cond) fails++;
+  console.log(cond ? 'ok  ' : 'FAIL', name, cond ? '' : JSON.stringify(extra)?.slice(0, 400));
+};
+const why = (fn: () => unknown): string => {
+  try {
+    fn();
+    return '';
+  } catch (e) {
+    return e instanceof Refused ? e.code : e instanceof Error ? e.message : String(e);
+  }
+};
+const whyAsync = async (p: Promise<unknown>): Promise<string> => p.then(() => '', (e) => (e instanceof Refused ? e.code : e.message));
+
+const NOW = Date.UTC(2026, 11, 7, 12);
+const MONTH = NOW + 30 * 86_400_000;
+const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+
+function memory() {
+  const accounts = new Map<string, Account>();
+  const events = new Set<string>();
+  const customers = new Map([['cus_1', 'u1']]);
+  const days: Record<string, number> = {};
+  const limits = { on: true, dailyCap: usd(25) };
+  const get = (uid: string) => structuredClone(accounts.get(uid) ?? freshAccount());
+  const store: Store = {
+    change: async (uid, fn) => {
+      const a = get(uid);
+      const r = fn(a);
+      accounts.set(uid, a);
+      return r;
+    },
+    changeOnce: async (id, uid, fn) => {
+      if (events.has(id)) return false;
+      events.add(id);
+      const a = get(uid);
+      fn(a);
+      accounts.set(uid, a);
+      return true;
+    },
+    uidOf: async (c) => customers.get(c) ?? null,
+    customerOf: async () => 'cus_1',
+    linkCustomer: async () => undefined,
+    spentOn: async (d) => days[d] ?? 0,
+    addSpend: async (d, _u, _w, cost) => void (days[d] = (days[d] ?? 0) + cost),
+    limits: async () => limits,
+  };
+  return { store, accounts, days, limits };
+}
+
+(async () => {
+  // ---- prices
+  ok('prices: a dollar is a dollar', textCost('claude-opus-5-5', { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 }) === usd(4) && textCost('claude-opus-5-5', { input: 0, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 0 }) === usd(20.2));
+  ok('prices: Haiku costs more over 100k tokens', textCost('claude-haiku-5-5', { input: 100_001, output: 0, cacheRead: 0, cacheWrite: 0 }) > 4 * textCost('claude-haiku-5-5', { input: 100_000, output: 0, cacheRead: 0, cacheWrite: 0 }));
+  ok('prices: a picture that reports nothing is never free', imageCost(undefined, 1000) === usd(0.03) && imageCost({ output_tokens: 2000 }, 1000) === usd(0.06));
+
+  // ---- an account
+  const a = freshAccount();
+  ok('a free account cannot use AI', why(() => hold(a, 'r', usd(0.1), NOW)) === 'no_allowance');
+  startMonth(a, MONTH);
+  addTopup(a, '5');
+  ok('a paid month and a top-up add up', a.plan === 'plus' && balance(a, NOW) === PLAN.monthly + PLAN.topup['5']);
+  hold(a, 'r1', usd(0.5), NOW);
+  settle(a, 'r1', usd(0.2), NOW);
+  ok('a request costs what it really cost, this month’s AI first', a.monthly.left === PLAN.monthly - usd(0.2) && a.topup === PLAN.topup['5']);
+  ok('a request is paid for once', settle(a, 'r1', usd(0.2), NOW) === false && a.monthly.left === PLAN.monthly - usd(0.2));
+  ok('the month’s AI ends with it; a top-up stays', balance(a, MONTH) === PLAN.topup['5']);
+  startMonth(a, MONTH - 1);
+  ok('an old payment reported late does not refill the month', a.monthly.left === PLAN.monthly - usd(0.2));
+
+  const poor = freshAccount();
+  startMonth(poor, MONTH);
+  poor.monthly.left = usd(0.1);
+  hold(poor, 'x', usd(0.6), NOW);
+  ok('two requests at once cannot spend the same money', why(() => hold(poor, 'y', usd(0.6), NOW)) === 'no_allowance');
+  settle(poor, 'x', usd(0.3), NOW);
+  ok('the last request may go a little under; nothing more can start', balance(poor, NOW) === -usd(0.2) && why(() => hold(poor, 'z', 1, NOW)) === 'no_allowance');
+  startMonth(poor, MONTH + 1000);
+  ok('...and the next month makes up for it', balance(poor, NOW) === PLAN.monthly - usd(0.2) && poor.topup === 0);
+
+  const busy = freshAccount();
+  startMonth(busy, MONTH);
+  for (let i = 0; i < 4; i++) hold(busy, `b${i}`, 1000, NOW);
+  ok('only a few requests at once', why(() => hold(busy, 'b5', 1000, NOW)) === 'too_many');
+  ok('one that never reported back is let go after a while', why(() => hold(busy, 'b6', 1000, NOW + 16 * 60_000)) === '');
+  const fast = freshAccount();
+  startMonth(fast, MONTH);
+  for (let i = 0; i < 40; i++) (hold(fast, `f${i}`, 1, NOW), settle(fast, `f${i}`, 1, NOW));
+  ok('only so many a minute', why(() => hold(fast, 'f', 1, NOW)) === 'too_many' && why(() => hold(fast, 'f', 1, NOW + 60_000)) === '');
+
+  // ---- what is let through
+  const good = { model: 'claude-opus-5-5', max_tokens: 20_000, messages: [{ role: 'user', content: [{ type: 'text', text: 'hi', cache_control: { type: 'ephemeral' } }] }], tools: [{ name: 'submit_design', input_schema: {} }], output_config: { effort: 'medium' }, stream: true };
+  ok('the extension’s own request passes unchanged', JSON.stringify(Object.entries(cleanMessages(good).body).sort()) === JSON.stringify(Object.entries(good).sort()), cleanMessages(good).body);
+  const bad = (over: object) => why(() => cleanMessages({ ...good, ...over }));
+  ok('another model, a built-in tool, a fetched picture or the long cache is refused', !!bad({ model: 'claude-mythos-5-2' }) && !!bad({ model: '__proto__' }) && !!bad({ tools: [{ type: 'web_search_20260209', name: 'web_search' }] }) && !!bad({ messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'url', url: 'https://x' } }] }] }) && !!bad({ system: [{ type: 'text', text: 'x', cache_control: { type: 'ephemeral', ttl: '1h' } }] }));
+  const extra = cleanMessages({ ...good, speed: 'fast', service_tier: 'auto', mcp_servers: [{}], max_tokens: 999_999, output_config: { effort: 'max' } }).body;
+  ok('anything that costs extra is dropped', !('speed' in extra) && !('service_tier' in extra) && !('mcp_servers' in extra) && extra.max_tokens === 20_000 && !('output_config' in extra), extra);
+  ok('a picture: only sizes and qualities that have a price, one at a time', cleanImage({ prompt: 'x', size: '2560x1440', quality: 'medium', n: 10, model: 'other' }).body.n === 1 && !!why(() => cleanImage({ prompt: 'x', size: '3840x2160', quality: 'medium' })) && !!why(() => cleanImage({ prompt: 'x', size: '1024x1024', quality: 'max' })));
+
+  // ---- the gateway
+  const m = memory();
+  const sent: { url: string; init: any }[] = [];
+  let reply: () => Response = () => new Response('{}');
+  let n = 0;
+  const ai: Ai = { store: m.store, keys: { anthropic: 'SECRET-A', openai: 'SECRET-O' }, fetch: (async (url: string, init: any) => (sent.push({ url, init }), reply())) as unknown as typeof fetch, now: () => NOW, newId: () => `id${n++}`, warn: () => undefined };
+  const ask = async (raw: unknown, uid = 'u1', how = messages) => {
+    const got = { status: 0, text: '' };
+    const error = await whyAsync(how(ai, uid, raw, { head: (s) => void (got.status = s), write: (c) => void (got.text += typeof c === 'string' ? c : new TextDecoder().decode(c)), end: () => undefined }, new AbortController().signal));
+    return { ...got, error };
+  };
+  const stream = (events: object[], breakOff = false) =>
+    new Response(new ReadableStream({
+      start(c) {
+        // cut in awkward places, as a network does
+        const bytes = new TextEncoder().encode(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+        for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7));
+      },
+      pull(c) {
+        if (breakOff) c.error(new Error('lost'));
+        else c.close();
+      },
+    }));
+  const start = { type: 'message_start', message: { usage: { input_tokens: 100, cache_creation_input_tokens: 1000, cache_read_input_tokens: 10_000, output_tokens: 1 } } };
+
+  ok('without an allowance nothing is sent to Claude', (await ask(good)).error === 'no_allowance' && sent.length === 0);
+  await m.store.change('u1', (x) => startMonth(x, MONTH));
+  reply = () => stream([start, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'héllo' } }, { type: 'message_delta', usage: { output_tokens: 2000 } }, { type: 'message_stop' }]);
+  const streamed = await ask(good);
+  const cost = textCost('claude-opus-5-5', { input: 100, output: 2000, cacheRead: 10_000, cacheWrite: 1000 });
+  ok('the answer streams through whole, and its real cost comes off', streamed.status === 200 && streamed.text.includes('héllo') && streamed.text.includes('message_stop') && balance(m.accounts.get('u1')!, NOW) === PLAN.monthly - cost && sum(m.days) === cost, [streamed.error, balance(m.accounts.get('u1')!, NOW), cost]);
+  ok('our key goes to Claude and never to the person', sent[0].init.headers['x-api-key'] === 'SECRET-A' && !streamed.text.includes('SECRET'));
+  ok('nothing stays set aside', Object.keys(m.accounts.get('u1')!.holds).length === 0);
+
+  const before = balance(m.accounts.get('u1')!, NOW);
+  reply = () => stream([start, { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: 'x'.repeat(5000) } }], true);
+  await ask(good);
+  const broke = before - balance(m.accounts.get('u1')!, NOW);
+  ok('an answer that breaks off (or is stopped) still costs what was written', broke === textCost('claude-opus-5-5', { input: 100, output: 2000, cacheRead: 10_000, cacheWrite: 1000 }), broke);
+
+  const still = balance(m.accounts.get('u1')!, NOW);
+  reply = () => new Response(JSON.stringify({ error: { message: 'overloaded' } }), { status: 529 });
+  const over = await ask(good);
+  ok('an error from Claude is passed on, and free', over.status === 529 && over.text.includes('overloaded') && balance(m.accounts.get('u1')!, NOW) === still);
+  reply = () => new Response(JSON.stringify({ error: { message: 'invalid x-api-key SECRET-A' } }), { status: 401 });
+  const ours = await ask(good);
+  ok('trouble with our own key is not shown', ours.status === 503 && !ours.text.includes('SECRET'));
+  reply = () => {
+    throw new Error('network');
+  };
+  ok('no connection: free, and nothing stays set aside', (await ask(good)).error === 'network' && balance(m.accounts.get('u1')!, NOW) === still && Object.keys(m.accounts.get('u1')!.holds).length === 0);
+
+  reply = () => Response.json({ data: [{ b64_json: 'AA' }], usage: { input_tokens: 50, input_tokens_details: { text_tokens: 50 }, output_tokens: 3700 } });
+  const pic = await ask({ prompt: 'a lake', size: '2560x1440', quality: 'medium' }, 'u1', image as typeof messages);
+  ok('a picture costs what it used', pic.status === 200 && still - balance(m.accounts.get('u1')!, NOW) === imageCost({ input_tokens: 50, input_tokens_details: { text_tokens: 50 }, output_tokens: 3700 }, 0), pic);
+
+  m.limits.on = false;
+  ok('the off switch stops AI for everyone', (await ask(good)).error === 'ai_off');
+  m.limits.on = true;
+  m.limits.dailyCap = 1;
+  const count = sent.length;
+  ok('so does the daily cap, before anything is sent', (await ask(good)).error === 'busy_today' && sent.length === count);
+  m.limits.dailyCap = usd(25);
+
+  // ---- Stripe
+  const s = memory();
+  const send = (id: string, type: string, object: object) => onStripeEvent(s.store, { id, type, data: { object: { customer: 'cus_1', ...object } } } as StripeEvent, 'price_plan');
+  const invoice = (until: number, more: object = {}) => ({ amount_paid: 750, lines: { data: [{ pricing: { price_details: { price: 'price_plan' } }, period: { end: until / 1000 } }] }, ...more });
+  const left = () => balance(s.accounts.get('u1') ?? freshAccount(), NOW);
+  ok('a paid invoice starts the month', (await send('e1', 'invoice.paid', invoice(MONTH))) === 'done' && left() === PLAN.monthly);
+  ok('the same event again changes nothing', (await send('e1', 'invoice.paid', invoice(MONTH))) === 'again' && left() === PLAN.monthly);
+  ok('an invoice for nothing, for something else, or someone else’s gives nothing', (await send('e2', 'invoice.paid', invoice(MONTH + 1e9, { amount_paid: 0 }))) === 'not ours' && (await send('e3', 'invoice.paid', { amount_paid: 750, lines: { data: [{ price: 'other', period: { end: 9e9 } }] } })) === 'not ours' && (await send('e4', 'invoice.paid', invoice(MONTH + 1e9, { customer: 'cus_other' }))) === 'not ours' && left() === PLAN.monthly);
+  const session = { mode: 'payment', payment_status: 'paid', metadata: { topup: '5' } };
+  await send('e5', 'checkout.session.completed', { ...session, payment_status: 'unpaid' });
+  await send('e6', 'checkout.session.completed', { ...session, mode: 'subscription' });
+  ok('an unpaid top-up gives nothing (nor does a subscription’s checkout)', left() === PLAN.monthly);
+  await send('e7', 'checkout.session.completed', session);
+  ok('a paid top-up is added', left() === PLAN.monthly + PLAN.topup['5']);
+  await send('e8', 'charge.refunded', { refunded: true, metadata: { topup: '5' } });
+  ok('a refunded one is taken back', left() === PLAN.monthly);
+  await send('t1', 'checkout.session.completed', { ...session, metadata: { topup: '10' } });
+  ok('the $10 one gives its own amount', left() === PLAN.monthly + PLAN.topup['10']);
+  await send('t2', 'checkout.session.completed', { ...session, metadata: { topup: '1000' } });
+  await send('t3', 'charge.refunded', { refunded: true, metadata: { topup: '10' } });
+  ok('a size that is not sold gives nothing; refunding the $10 one takes it all back', left() === PLAN.monthly);
+  await send('e9', 'customer.subscription.deleted', {});
+  ok('after cancelling, the month already paid for stays usable', s.accounts.get('u1')!.plan === 'free' && left() === PLAN.monthly);
+  await send('e10', 'charge.dispute.created', {});
+  ok('a disputed payment freezes the account', why(() => hold(s.accounts.get('u1')!, 'q', 1, NOW)) === 'frozen');
+  const shown = await summary({ ...ai, store: s.store }, 'u1');
+  ok('the extension is told the plan and what is left', shown.frozen && shown.plan === 'free' && shown.left === PLAN.monthly && shown.renews === null, shown);
+
+  console.log(fails ? `${fails} FAILED` : 'ALL OK');
+  process.exit(fails ? 1 : 0);
+})();

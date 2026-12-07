@@ -1,0 +1,6 @@
+node_modules
+lib
+.env*
+.secret*
+*-debug.log
+!.env.web-whimsy

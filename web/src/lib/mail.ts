@@ -49,7 +49,7 @@ export async function sendMail(msg: MailMessage): Promise<void> {
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export function signInEmail(to: string, url: string): MailMessage {
-  const text = `Sign in to Whimsy Web\n\nOpen this link to sign in (it works once and expires in 15 minutes):\n${url}\n\nIf you did not ask for this, you can ignore this email.`;
-  const html = `<p>Sign in to <strong>Whimsy Web</strong></p><p><a href="${escapeHtml(url)}">Open this link to sign in</a> (it works once and expires in 15 minutes).</p><p>If you did not ask for this, you can ignore this email.</p>`;
+  const text = `Sign in to Whimsy Web\n\nOpen this link to sign in (it works once):\n${url}\n\nIf you did not ask for this, you can ignore this email.`;
+  const html = `<p>Sign in to <strong>Whimsy Web</strong></p><p><a href="${escapeHtml(url)}">Open this link to sign in</a> (it works once).</p><p>If you did not ask for this, you can ignore this email.</p>`;
   return { to, subject: 'Your Whimsy Web sign-in link', text, html };
 }

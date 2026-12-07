@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { signOut } from '@/lib/auth';
+import { endSession, session } from '@/lib/auth';
+import { adminAuth } from '@/lib/firebase-admin';
 import { clientKey, guard, str, type ActionState } from '@/lib/action-utils';
 import { deleteMediaFiles, processImage, storeMedia } from '@/lib/media';
 import { deleteAccount, setAvatar, updateProfile } from '@/lib/repo/accounts';
@@ -72,11 +73,13 @@ export async function deleteAccountAction(_prev: ActionState, fd: FormData): Pro
   const state = await guard(async () => {
     const user = await requireUserOrThrow();
     if (str(fd, 'confirm').trim().toLowerCase() !== 'delete') throw new AppError(400, 'Type "delete" to confirm.', 'confirm');
+    const who = await session();
     deleteMediaFiles(deleteAccount(db(), user.id));
+    if (who) await adminAuth().deleteUser(who.uid).catch(() => undefined);
   });
   if (state?.error) return state;
-  await signOut({ redirectTo: '/?deleted=1' });
-  return null;
+  await endSession();
+  redirect('/?deleted=1');
 }
 
 // ------------------------------------------------------------------------------------------ publishing

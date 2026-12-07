@@ -6,6 +6,7 @@ import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
 import { useAttachments, type Attachment } from './useAttachments';
 import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
+import { AccountCard, useAccount } from './Account';
 import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import type { ClaudeTurn } from '../shared/claudePlan';
@@ -406,7 +407,8 @@ export function App() {
   };
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, theme: cachedTheme(), previews: true });
-  const imageKeyOn = !!(savedModels?.openaiKey ?? settings.openaiKey).trim();
+  const account = useAccount();
+  const imageKeyOn = !!account?.email || !!(savedModels?.openaiKey ?? settings.openaiKey).trim();
   const illustrations = allowImages && imageKeyOn;
   const [dragOver, setDragOver] = useState(false);
   const [newScope, setNewScope] = useState<DesignScope>('site');
@@ -742,7 +744,8 @@ export function App() {
         model: s.model,
       });
       cacheTheme(s.theme);
-      if (!s.apiKey) setSettingsOpen(true); // first run: no Claude key yet
+      // first run: no account and no key yet
+      if (!s.apiKey) void chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((a?: { email?: string | null }) => !a?.email && setSettingsOpen(true), () => setSettingsOpen(true));
     });
   }, [refreshConvos, refreshAllDesigns]);
 
@@ -1991,6 +1994,7 @@ export function App() {
 
   const settingsScreen = (
     <div className="settings-page">
+      <AccountCard account={account} flash={flash} />
       <section className="set-card" aria-labelledby="set-appearance">
         <div className="set-head">
           <h2 id="set-appearance">Appearance</h2>

@@ -807,6 +807,11 @@ textarea { scrollbar-gutter: auto; }
 .scope-place { margin: 2px 2px 0; font-size: 15px; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
 .scope-place strong { font-weight: 700; }
 
+/* the account, in Settings */
+.account-email { overflow-wrap: anywhere; }
+.account-left { margin: 0; font-size: 16px; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* "Finish this page", and its one-time tip just above it */
 .finish { position: relative; align-self: center; width: fit-content; max-width: 100%; }
 .finish-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--rose); background: var(--accent-soft); color: var(--ink); font-size: 14px; font-weight: 600; }

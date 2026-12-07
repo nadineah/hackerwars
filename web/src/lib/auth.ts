@@ -1,72 +1,51 @@
-import NextAuth from 'next-auth';
-import Google from 'next-auth/providers/google';
-import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { sqliteAdapter } from './auth-adapter';
-import { dataDir, run } from './db';
-import { isProduction, sendMail, signInEmail } from './mail';
-import { syncModerators } from './repo/accounts';
-import { enforceRateLimit, POLICY } from './ratelimit';
-import { clientKey } from './action-utils';
-import { db, moderatorEmails } from './server';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+import { cookies } from 'next/headers';
+import { cache } from 'react';
+import { get, run, type Db } from './db';
+import { adminAuth } from './firebase-admin';
+import { createUser, getUserByEmail, getUserById, type User } from './repo/accounts';
 
-/** Production must provide AUTH_SECRET. In development a random one is created once and kept in the data dir. */
-function authSecret(): string {
-  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
-  if (isProduction()) throw new Error('AUTH_SECRET must be set in production.');
-  const file = path.join(dataDir(), '.dev-auth-secret');
-  if (existsSync(file)) return readFileSync(file, 'utf8');
-  mkdirSync(dataDir(), { recursive: true });
-  const secret = randomBytes(32).toString('base64');
-  writeFileSync(file, secret, { mode: 0o600 });
-  return secret;
+const COOKIE = '__session';
+/** As long as Firebase allows. */
+const SESSION_MS = 14 * 24 * 3600_000;
+
+/** The signed-in person as Firebase knows them (from our cookie), or null. */
+export const session = cache(async (): Promise<DecodedIdToken | null> => {
+  const value = (await cookies()).get(COOKIE)?.value;
+  return value ? adminAuth().verifySessionCookie(value).catch(() => null) : null;
+});
+
+/** Turns a sign-in that just happened into our cookie. False: not a sign-in we accept. */
+export async function startSession(idToken: string): Promise<DecodedIdToken | null> {
+  const who = await adminAuth().verifyIdToken(idToken).catch(() => null);
+  // an address nobody confirmed could be someone else's; an old token could have been found somewhere
+  if (!who?.email || !who.email_verified || Date.now() / 1000 - who.auth_time > 300) return null;
+  const value = await adminAuth().createSessionCookie(idToken, { expiresIn: SESSION_MS });
+  (await cookies()).set(COOKIE, value, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: SESSION_MS / 1000 });
+  return who;
 }
 
-export const googleEnabled = (): boolean => !!(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
+export async function endSession(): Promise<void> {
+  (await cookies()).delete(COOKIE);
+}
 
-/** Passwordless email-link sign-in. Auth.js generates and verifies the one-time token. */
-const emailProvider = {
-  id: 'email',
-  type: 'email' as const,
-  name: 'Email',
-  server: '',
-  from: process.env.EMAIL_FROM,
-  maxAge: 15 * 60,
-  options: {},
-  async sendVerificationRequest({ identifier, url }: { identifier: string; url: string }) {
-    // per address (no inbox is flooded), per visitor (no one sends to endless addresses), and for the whole site
-    enforceRateLimit(db(), `signin:${identifier.trim().toLowerCase()}`, POLICY.signInEmail.limit, POLICY.signInEmail.windowMs);
-    enforceRateLimit(db(), `signin-from:${await clientKey()}`, POLICY.signInEmailSender.limit, POLICY.signInEmailSender.windowMs);
-    enforceRateLimit(db(), 'signin-all', POLICY.signInEmailAll.limit, POLICY.signInEmailAll.windowMs);
-    run(db(), 'DELETE FROM verification_tokens WHERE expires < ?', Date.now()); // links nobody used
-    await sendMail(signInEmail(identifier, url));
-  },
+/** The website's own record of a person (their profile and themes hang on it): found, linked by confirmed email, or made. */
+export function userFor(db: Db, who: { uid: string; email?: string; name?: string; picture?: string }): User | null {
+  const linked = get<{ user_id: string }>(db, "SELECT user_id FROM accounts WHERE provider = 'firebase' AND provider_account_id = ?", who.uid);
+  if (linked) return getUserById(db, linked.user_id);
+  if (!who.email) return null;
+  const user = getUserByEmail(db, who.email) ?? createUser(db, { email: who.email, name: who.name ?? null, image: who.picture ?? null, emailVerified: Date.now() });
+  run(db, "INSERT OR IGNORE INTO accounts (provider, provider_account_id, user_id, type) VALUES ('firebase', ?, ?, 'oauth')", who.uid, user.id);
+  return user;
+}
+
+export const findUser = (db: Db, uid: string): User | null => {
+  const linked = get<{ user_id: string }>(db, "SELECT user_id FROM accounts WHERE provider = 'firebase' AND provider_account_id = ?", uid);
+  return linked ? getUserById(db, linked.user_id) : null;
 };
 
-// Configuration is built lazily (per request) so `next build` never needs runtime secrets.
-export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  adapter: sqliteAdapter(db) as any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  providers: [emailProvider as any, ...(googleEnabled() ? [Google({ clientId: process.env.AUTH_GOOGLE_ID, clientSecret: process.env.AUTH_GOOGLE_SECRET })] : [])],
-  secret: authSecret(),
-  session: { strategy: 'jwt' as const, maxAge: 30 * 24 * 3600 },
-  // Behind a trusted proxy in production set AUTH_TRUST_HOST=true (and SITE_URL/AUTH_URL); never trust a spoofable Host header by default.
-  trustHost: !isProduction() || process.env.AUTH_TRUST_HOST === 'true',
-  pages: { signIn: '/sign-in', verifyRequest: '/sign-in/check-email', error: '/sign-in' },
-  callbacks: {
-    async signIn() {
-      syncModerators(db(), moderatorEmails());
-      return true;
-    },
-    jwt({ token, user }) {
-      if (user?.id) token.uid = user.id;
-      return token;
-    },
-    session({ session, token }) {
-      if (token.uid) session.user.id = token.uid as string;
-      return session;
-    },
-  },
-}));
+/** Only our own pages may use the cookie to do something. */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get('origin');
+  return !!origin && new URL(origin).host === (req.headers.get('x-forwarded-host') ?? req.headers.get('host'));
+}

@@ -1,0 +1,55 @@
+/** Money is whole millionths of a dollar (so it adds up exactly). A price per million tokens in dollars is also micros per token. */
+export type Micro = number;
+export const usd = (dollars: number): Micro => Math.round(dollars * 1_000_000);
+
+/** What the plans give. Change them here. */
+export const PLAN = {
+  /** AI included in each paid month; what is left at the end of it is not carried over. */
+  monthly: usd(5),
+  /** AI in each top-up, by its price in dollars (less than that: the card fee comes out of it). It does not expire. */
+  topup: { '5': usd(4), '10': usd(8.5) },
+};
+export type TopupSize = keyof typeof PLAN.topup;
+export const isTopupSize = (v: unknown): v is TopupSize => typeof v === 'string' && Object.hasOwn(PLAN.topup, v);
+
+interface Price {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** Prompts over this many tokens cost this many times as much. */
+  long?: { over: number; times: number };
+}
+
+/** The models people may use, in dollars per million tokens. One not listed here is refused. (Checked 2026-12.) */
+export const MODELS: Record<string, Price> = {
+  'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, long: { over: 100_000, times: 5 } },
+};
+export const IMAGE_MODEL = 'gpt-image-2.5-flare';
+const IMAGE = { text: 5, image: 8, output: 30 };
+
+export interface Tokens {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+export function textCost(model: string, t: Tokens): Micro {
+  const p = MODELS[model];
+  if (!p) throw new Error(`No price for ${model}`);
+  const times = p.long && t.input + t.cacheRead + t.cacheWrite > p.long.over ? p.long.times : 1;
+  return Math.ceil(times * (t.input * p.input + t.output * p.output + t.cacheRead * p.cacheRead + t.cacheWrite * p.cacheWrite));
+}
+
+/** The most a text request can plausibly cost, before it is made: everything new, the whole answer used. */
+export const worstTextCost = (model: string, inputTokens: number, maxOutput: number): Micro => textCost(model, { input: 0, output: maxOutput, cacheRead: 0, cacheWrite: inputTokens });
+
+export function imageCost(usage: { input_tokens?: unknown; output_tokens?: unknown; input_tokens_details?: { text_tokens?: unknown } } | undefined, fallbackOutput: number): Micro {
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  const text = Math.min(n(usage?.input_tokens), n(usage?.input_tokens_details?.text_tokens));
+  return Math.ceil(text * IMAGE.text + (n(usage?.input_tokens) - text) * IMAGE.image + (n(usage?.output_tokens) || fallbackOutput) * IMAGE.output);
+}

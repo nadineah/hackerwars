@@ -52,6 +52,7 @@ import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, le
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { modelFor } from '../shared/router';
+import { initAccount, isSignedIn, VIA_ACCOUNT } from './account';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
@@ -60,6 +61,7 @@ import { behaviorEdits, behaviourCatalogue, readChatBehaviors, selectorsOf, type
 import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
+import { ACCOUNT } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
 import { designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
@@ -83,6 +85,16 @@ enqueue(async () => {
   await dropLearnedColours();
 }).catch(() => undefined);
 const community = initCommunity(enqueue);
+initAccount();
+
+const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Whimsy Web first (Settings, Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.`);
+
+/** The settings, with the Whimsy Web account standing in for a key that is not set (a key of one's own comes first). */
+async function aiSettings(): ReturnType<typeof getSettings> {
+  const s = await getSettings();
+  if ((s.apiKey && s.openaiKey) || !(await isSignedIn())) return s;
+  return { ...s, apiKey: s.apiKey || VIA_ACCOUNT, openaiKey: s.openaiKey || VIA_ACCOUNT };
+}
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
@@ -630,7 +642,7 @@ async function cropShot(dataUrl: string, c: NonNullable<CaptureMessage['crop']>)
  * a small copy to look at before it uses it (by its id, which the panel turns into the token).
  */
 async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
-  const settings = await getSettings();
+  const settings = await aiSettings();
   if (!settings.openaiKey) return { ok: false, error: 'Painted pictures need an OpenAI API key in Settings.' };
   const id = String(msg.id ?? '').slice(0, 30);
   const prompt = String(msg.prompt ?? '').trim().slice(0, 1000);
@@ -729,11 +741,11 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
         canPlaceNext: msg.canPlaceNext === true,
       }
     : undefined;
-  const settings = await getSettings();
+  const settings = await aiSettings();
   const model = modelFor(settings.model, msg.handed === true);
   const provider = providerOf(model);
   const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
-  if (!apiKey) return { ok: false, error: `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.` };
+  if (!apiKey) return { ok: false, error: noAi(provider) };
   // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
   const imageKey = settings.openaiKey;
   const painting = !imageKey ? 'unavailable' : msg.paint === true ? 'on' : 'off';
@@ -901,12 +913,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     .slice(0, MAX_ATTACHMENTS);
   if (!prompt && !images.length) return { ok: false, error: 'Write a message first.' };
 
-  const settings = await getSettings();
+  const settings = await aiSettings();
   // The model decides the provider, and each provider has its own key.
   const provider = providerOf(settings.model);
   const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
   if (!apiKey) {
-    return { ok: false, error: `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first (the selected model needs it).` };
+    return { ok: false, error: noAi(provider) };
   }
   if (images.length && !supportsImages(settings.model)) {
     return { ok: false, error: 'The selected model can’t read images. Pick an image-capable model in Settings.' };

@@ -1,5 +1,6 @@
 import { MAX_ART_DATA_CHARS, MAX_ART_PER_DESIGN, type ArtRecord } from '../shared/art';
 import type { Usage } from '../shared/types';
+import { askServer, VIA_ACCOUNT, wordsFor } from './account';
 
 /**
  * Illustration generation (OpenAI's image model, asked for by Claude or by an OpenAI model). The design model describes the pictures it wants; this turns
@@ -144,7 +145,9 @@ function formatFor(spec: IllustrationSpec): { output_format: 'webp' | 'jpeg'; ty
 async function failure(res: Response, what: string): Promise<Error> {
   let detail = '';
   try {
-    detail = (await res.json())?.error?.message ?? '';
+    const body = await res.json();
+    if (wordsFor(body?.code)) return new Error(wordsFor(body.code));
+    detail = body?.error?.message ?? '';
   } catch {
     /* no body */
   }
@@ -158,7 +161,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
   let res: Response | undefined;
   const base = spec.editOf ? deps.existing?.get(spec.editOf) : undefined;
   const baseMatch = base ? /^data:(image\/(?:webp|png|jpeg));base64,(.+)$/.exec(base.data) : null;
-  if (baseMatch) {
+  if (baseMatch && apiKey !== VIA_ACCOUNT) {
     const bin = Uint8Array.from(atob(baseMatch[2]), (c) => c.charCodeAt(0));
     const fd = new FormData();
     fd.append('model', IMAGE_MODEL);
@@ -173,7 +176,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
     const r = await f('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { authorization: `Bearer ${apiKey}` }, body: fd });
     if (!r.ok) throw await failure(r, 'OpenAI image edit');
     res = r;
-  } else if (ref) {
+  } else if (ref && apiKey !== VIA_ACCOUNT) {
     // A new asset painted in the same hand as the first picture, using that picture as the reference.
     const bin = Uint8Array.from(atob(ref.b64), (c) => c.charCodeAt(0));
     const fd = new FormData();
@@ -191,11 +194,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
     // otherwise fall back to a plain generation that still carries the shared style text
   }
   if (!res) {
-    res = await f('https://api.openai.com/v1/images/generations', {
-      method: 'POST',
-      signal,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
+    const body = JSON.stringify({
         model: IMAGE_MODEL,
         prompt: `${style}${spec.prompt}\n\n${NO_TEXT}`,
         size: paintSize(spec.shape, spec.quality),
@@ -204,8 +203,11 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
         background: spec.transparent ? 'transparent' : 'auto',
         output_format: fmt.output_format,
         output_compression: RECEIVED_QUALITY,
-      }),
     });
+    res =
+      apiKey === VIA_ACCOUNT
+        ? await askServer('/ai/image', { body, signal })
+        : await f('https://api.openai.com/v1/images/generations', { method: 'POST', signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` }, body });
   }
   if (!res.ok) throw await failure(res, 'OpenAI images');
   const body = await res.json();

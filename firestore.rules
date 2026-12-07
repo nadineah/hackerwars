@@ -1,0 +1,9 @@
+rules_version = '2';
+// Only the server reads and writes (it is not bound by these rules): nobody can see or change a balance from a browser.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

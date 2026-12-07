@@ -206,3 +206,15 @@ tr:last-child td { border-bottom: 0; }
 .preview-slot img { border-radius: 8px; margin-bottom: 8px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- signing in (the same page for the website and the extension) */
+.sign-in-page { max-width: 420px; margin: 4vh auto 0; text-align: center; }
+.sign-in-page h1 { margin-bottom: 8px; font-size: 1.9rem; }
+.sign-in-page > .alert { margin-top: 16px; }
+.sign-in { margin-top: 24px; padding: 26px; text-align: left; display: flex; flex-direction: column; gap: 18px; }
+.sign-in form { display: flex; flex-direction: column; gap: 10px; }
+.sign-in label { font-weight: 600; }
+.sign-in .hint { margin: 0; text-align: center; }
+.sign-in-or { display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: 0.9rem; }
+.sign-in-or::before, .sign-in-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.sign-in-who { margin: 0; text-align: center; font-weight: 600; overflow-wrap: anywhere; }

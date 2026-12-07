@@ -1,0 +1,139 @@
+import { readSignedIn, writeSignedIn } from '../shared/accountSecrets';
+import { ACCOUNT, SITE_URL } from '../shared/site';
+import type { AccountState } from '../shared/types';
+
+/**
+ * The Whimsy Web account. People sign in on the website (one page, for both); it hands the extension a one-time pass,
+ * which Firebase turns into a lasting sign-in. With it, AI requests go through our server, which holds the API keys and
+ * counts what they cost.
+ */
+
+/** In place of an API key: this request goes through our server. */
+export const VIA_ACCOUNT = 'account';
+
+const STATE_KEY = 'wwSignInState';
+const STATE_MS = 15 * 60_000;
+/** A pass to our server lasts an hour; a new one is fetched a little before. */
+const EARLY_MS = 5 * 60_000;
+let pass: { uid: string; token: string; until: number } | null = null;
+
+/** Opens the website's sign-in page. Only an answer carrying this state is accepted: a page cannot sign the extension in unasked. */
+export async function startSignIn(): Promise<void> {
+  const state = crypto.randomUUID();
+  await chrome.storage.session.set({ [STATE_KEY]: { state, at: Date.now() } });
+  await chrome.tabs.create({ url: `${SITE_URL}/connect?state=${state}` });
+}
+
+const post = async (path: string, body: Record<string, string>): Promise<Record<string, unknown>> => {
+  const res = await fetch(`${ACCOUNT.auth}${path}?key=${encodeURIComponent(ACCOUNT.key)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw Object.assign(new Error('Sign-in failed'), { status: res.status });
+  return json;
+};
+
+/** The website's answer: the pass for the sign-in this extension started. */
+export async function finishSignIn(state: string, customToken: string): Promise<boolean> {
+  const asked = (await chrome.storage.session.get(STATE_KEY))[STATE_KEY] as { state: string; at: number } | undefined;
+  if (!asked || asked.state !== state || Date.now() - asked.at > STATE_MS) return false;
+  await chrome.storage.session.remove(STATE_KEY); // good for one sign-in
+  const got = await post('identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken', { token: customToken, returnSecureToken: true as unknown as string }).catch(() => null);
+  const claims = got ? claimsOf(String(got.idToken)) : null;
+  if (!got || !claims) return false;
+  await writeSignedIn({ uid: claims.uid, email: claims.email, refreshToken: String(got.refreshToken) });
+  pass = { uid: claims.uid, token: String(got.idToken), until: Date.now() + Number(got.expiresIn) * 1000 };
+  changed();
+  return true;
+}
+
+function claimsOf(jwt: string): { uid: string; email: string } | null {
+  try {
+    const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0)))) as { sub?: string; user_id?: string; email?: string };
+    const uid = c.user_id ?? c.sub;
+    return uid ? { uid, email: c.email ?? '' } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function signOut(): Promise<void> {
+  pass = null;
+  await writeSignedIn(null);
+  changed();
+}
+
+const changed = (): void => void chrome.runtime.sendMessage({ type: 'ww:account:changed' })?.catch(() => undefined);
+
+export const isSignedIn = async (): Promise<boolean> => !!ACCOUNT.api && !!(await readSignedIn());
+
+/** A pass to our server, or null (signed out, or the sign-in has ended). */
+async function serverPass(): Promise<string | null> {
+  const me = await readSignedIn();
+  if (!me) return null;
+  if (pass?.uid === me.uid && Date.now() < pass.until - EARLY_MS) return pass.token;
+  try {
+    const got = await post('securetoken.googleapis.com/v1/token', { grant_type: 'refresh_token', refresh_token: me.refreshToken });
+    pass = { uid: me.uid, token: String(got.id_token), until: Date.now() + Number(got.expires_in) * 1000 };
+    if (got.refresh_token && got.refresh_token !== me.refreshToken) await writeSignedIn({ ...me, refreshToken: String(got.refresh_token) });
+    return pass.token;
+  } catch (e) {
+    // the account is gone or was signed out everywhere; being offline changes nothing
+    if (e instanceof Error && 'status' in e && e.status === 400) await signOut();
+    else throw new Error('Could not reach Whimsy Web. Check your connection and try again.');
+    return null;
+  }
+}
+
+/** What our server's refusals mean, for people. */
+const WORDS: Record<string, string> = {
+  sign_in: 'Sign in to Whimsy Web to use AI (Settings, Account).',
+  no_allowance: 'You’ve used up your AI allowance. Add more in Settings, Account.',
+  frozen: 'Your account is paused. Contact us to sort it out.',
+  too_many: 'That’s a lot at once. Wait a minute and try again.',
+  ai_off: 'Whimsy Web’s AI is taking a short break. Your themes still work; try again later.',
+  busy_today: 'Whimsy Web’s AI is very busy today. Your themes still work; try again tomorrow.',
+};
+export const wordsFor = (code: unknown): string => WORDS[String(code)] ?? '';
+
+/** A request to our server, as the person signed in. */
+export async function askServer(path: string, init: { method?: string; body?: string; signal?: AbortSignal } = {}): Promise<Response> {
+  const token = await serverPass();
+  if (!token) return Response.json({ code: 'sign_in' }, { status: 401 });
+  return fetch(`${ACCOUNT.api}${path}`, { method: init.method ?? 'POST', signal: init.signal, body: init.body, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
+}
+
+export async function accountState(): Promise<AccountState> {
+  const me = ACCOUNT.api ? await readSignedIn() : null;
+  if (!me) return { available: !!ACCOUNT.api, email: null };
+  const res = await askServer('/account', { method: 'GET' }).catch(() => null);
+  const a = res?.ok ? ((await res.json()) as { plan?: unknown; left?: unknown; renews?: unknown }) : null;
+  // (signed out meanwhile: the sign-in had ended)
+  if (!(await readSignedIn())) return { available: true, email: null };
+  return { available: true, email: me.email, ...(a ? { plan: a.plan === 'plus' ? 'plus' : 'free', left: Number(a.left) || 0, renews: typeof a.renews === 'number' ? a.renews : null } : {}) };
+}
+
+/** Opens Stripe's page to pay or manage the plan. */
+export type BillingPage = 'subscribe' | 'topup5' | 'topup10' | 'manage';
+const PAGES: readonly unknown[] = ['subscribe', 'topup5', 'topup10', 'manage'] satisfies BillingPage[];
+export async function openBilling(what: BillingPage): Promise<string> {
+  const res = await askServer(`/billing/${what}`).catch(() => null);
+  const url = res?.ok ? String(((await res.json()) as { url?: unknown }).url) : '';
+  if (!/^https:\/\/(checkout|billing)\.stripe\.com\//.test(url)) return 'That page could not be opened. Try again in a moment.';
+  await chrome.tabs.create({ url });
+  return '';
+}
+
+/** Answers the side panel. */
+export function initAccount(): void {
+  chrome.runtime.onMessage.addListener((msg: { type?: string; what?: unknown }, sender, sendResponse) => {
+    if (!msg?.type?.startsWith('ww:account:') || sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+    const run =
+      msg.type === 'ww:account:get' ? accountState()
+      : msg.type === 'ww:account:signIn' ? startSignIn()
+      : msg.type === 'ww:account:signOut' ? signOut()
+      : msg.type === 'ww:account:billing' && PAGES.includes(msg.what) ? openBilling(msg.what as BillingPage)
+      : null;
+    if (!run) return;
+    run.then(sendResponse, () => sendResponse(null));
+    return true;
+  });
+}

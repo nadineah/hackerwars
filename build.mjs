@@ -27,6 +27,14 @@ const ORIGINS = [
   ]),
 ];
 
+// Accounts: our server (WHIMSYWEB_API_URL) and Firebase's public web key. WHIMSYWEB_EMULATOR=1 uses the local emulator.
+const emulator = process.env.WHIMSYWEB_EMULATOR === '1';
+if (release && emulator) throw new Error('A release build cannot use the emulator.');
+const ACCOUNT = emulator
+  ? { api: 'http://127.0.0.1:5001/demo-whimsyweb/us-central1/api', auth: 'http://127.0.0.1:9099/', key: 'demo' }
+  : { api: (process.env.WHIMSYWEB_API_URL || '').replace(/\/+$/, ''), auth: 'https://', key: process.env.WHIMSYWEB_FIREBASE_KEY || '' };
+if (release && ACCOUNT.api && !ACCOUNT.api.startsWith('https:')) throw new Error('WHIMSYWEB_API_URL must be https.');
+
 const options = {
   entryPoints: {
     background: 'src/background/index.ts',
@@ -41,7 +49,7 @@ const options = {
   jsx: 'automatic',
   minify: !watch,
   sourcemap: watch ? 'inline' : false,
-  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __WW_SITE_URL__: JSON.stringify(SITE_URL), __WW_E2E__: E2E ? 'true' : 'false' },
+  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __WW_SITE_URL__: JSON.stringify(SITE_URL), __WW_ACCOUNT__: JSON.stringify(ACCOUNT), __WW_E2E__: E2E ? 'true' : 'false' },
   logLevel: 'info',
 };
 

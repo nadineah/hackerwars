@@ -3,3 +3,4 @@ dist
 .test-build
 dist-e2e
 dist-lab
+*-debug.log

@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { signOut } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { endSession } from '@/lib/auth';
 import { getProfile } from '@/lib/repo/accounts';
 import { currentUser } from '@/lib/session';
 import { db } from '@/lib/server';
@@ -11,7 +12,8 @@ export default async function Header() {
 
   async function signOutAction() {
     'use server';
-    await signOut({ redirectTo: '/' });
+    await endSession();
+    redirect('/');
   }
 
   return (

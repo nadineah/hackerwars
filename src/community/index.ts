@@ -4,6 +4,7 @@ import type { ContentState, Design } from '../shared/types';
 import { createDraft, decide, handleExternal, originsFromMatches, summary, windowClosed, type Deps, type Draft, type Req } from './external';
 import type { ExportedDraft } from '../../theme-core/src';
 
+import { finishSignIn } from '../background/account';
 import { SITE_URL } from '../shared/site';
 export { SITE_URL };
 
@@ -33,6 +34,7 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
     const tabs = await chrome.tabs.query({ url: [`https://${hostname}/*`, `http://${hostname}/*`] });
     return tabs.filter((t) => t.id !== undefined && t.url).map((t) => ({ id: t.id!, url: t.url! }));
   },
+  signIn: finishSignIn,
   appliedIn: async (tabId, designId) => {
     const st = (await chrome.tabs.sendMessage(tabId, { type: 'ww:getState' })) as ContentState | undefined;
     return !!st?.appliedIds.includes(designId);

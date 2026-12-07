@@ -1,4 +1,5 @@
 import type { Usage } from '../shared/types';
+import { askServer, VIA_ACCOUNT, wordsFor } from './account';
 
 /**
  * The only provider-specific code: turning one neutral request into an Anthropic or OpenAI API call
@@ -71,19 +72,21 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
  * Posts to a provider, trying again a couple of times when it is busy, before anything has been read: one brief
  * overload in a long run does not throw away the work and tokens spent so far.
  */
-async function post(url: string, init: RequestInit & { signal?: AbortSignal }): Promise<Response> {
+const post = (url: string, init: RequestInit & { signal?: AbortSignal }): Promise<Response> => patiently(() => fetch(url, init), init.signal);
+
+async function patiently(send: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
   for (let i = 0; ; i++) {
-    const res = await fetch(url, init);
+    const res = await send();
     if (!BUSY.has(res.status) || i >= RETRY_WAITS_MS.length) return res;
     const asked = Number(res.headers?.get?.('retry-after'));
-    await wait(asked > 0 ? Math.min(asked * 1000, 30_000) : RETRY_WAITS_MS[i], init.signal ?? undefined);
+    await wait(asked > 0 ? Math.min(asked * 1000, 30_000) : RETRY_WAITS_MS[i], signal);
   }
 }
 
 async function errorDetail(res: Response): Promise<string> {
   try {
     const body = await res.json();
-    return body?.error?.message ?? '';
+    return body?.error?.message ?? wordsFor(body?.code);
   } catch {
     return '';
   }
@@ -227,29 +230,29 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
     content[content.length - 1] = { ...(content[content.length - 1] as object), cache_control: { type: 'ephemeral' } };
     return { ...msg, content };
   });
-  const res = await post('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    signal: a.signal,
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': a.apiKey,
-      'anthropic-version': '2023-06-01',
-      // Required for requests from a browser. Each person brings their own key, which never leaves their device.
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model: a.model,
-      max_tokens: MAX_OUTPUT_TOKENS,
-      ...(supportsClaudeEffort(a.model) ? { output_config: { effort: DESIGN_EFFORT } } : {}),
-      system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
-      tools: a.tools,
-      messages,
-      // streamed when someone wants Claude's words as it works (and a long answer never waits on one silent request)
-      ...(a.onDoing ? { stream: true } : {}),
-    }),
+  const body = JSON.stringify({
+    model: a.model,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    ...(supportsClaudeEffort(a.model) ? { output_config: { effort: DESIGN_EFFORT } } : {}),
+    system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
+    tools: a.tools,
+    messages,
+    // streamed when someone wants Claude's words as it works (and a long answer never waits on one silent request)
+    ...(a.onDoing ? { stream: true } : {}),
   });
+  const viaAccount = a.apiKey === VIA_ACCOUNT;
+  const res = viaAccount
+    ? await patiently(() => askServer('/ai/messages', { body, signal: a.signal }), a.signal)
+    : await post('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        signal: a.signal,
+        // (the last is required for requests from a browser)
+        headers: { 'content-type': 'application/json', 'x-api-key': a.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body,
+      });
   if (!res.ok) {
     const detail = await errorDetail(res);
+    if (viaAccount) throw new Error(detail || 'Whimsy Web’s AI could not answer. Try again in a moment.');
     throw new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`);
   }
   const streamed = a.onDoing && res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');

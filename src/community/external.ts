@@ -21,7 +21,7 @@ import {
 import type { Design } from '../shared/types';
 
 /**
- * The extension's side of the website integration. It answers ONLY the six documented messages, only from the
+ * The extension's side of the website integration. It answers ONLY the seven documented messages, only from the
  * configured website origins, and treats everything the website (or the theme server) says as untrusted input:
  * every field is re-validated here, the CSS is re-checked with the same parser the website used, the integrity hash
  * is recomputed, and nothing is applied until the user confirms in an extension-owned window naming the website.
@@ -65,6 +65,8 @@ export interface Deps {
   remove: (host: string, id: string) => Promise<void>;
   /** Open tabs on the exact hostname, with their URLs. */
   tabsOn: (hostname: string) => Promise<{ id: number; url: string }[]>;
+  /** Signs the extension in, if it is the sign-in it asked for. */
+  signIn: (state: string, token: string) => Promise<boolean>;
   /** Does that tab's content script report this design as really applied right now? */
   appliedIn: (tabId: number, designId: string) => Promise<boolean>;
 }
@@ -112,6 +114,8 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
       return getDraft(msg, origin, deps);
     case 'whimsyweb:uninstall':
       return uninstall(msg, origin, deps);
+    case 'whimsyweb:sign-in':
+      return (await deps.signIn(String(msg.state), String(msg.token))) ? { ok: true, signedIn: true } : err('declined', 'That sign-in has expired. Click “Sign in” in the extension again.');
     default:
       return err('bad-request', 'Unknown request type.');
   }

@@ -131,6 +131,19 @@ export const emptyTotals = (): UsageTotals => ({
 export const totalTokens = (t: UsageTotals): number =>
   t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
 
+/** The Whimsy Web account, as the side panel shows it. */
+export interface AccountState {
+  /** This build has accounts. */
+  available: boolean;
+  /** Signed in as; null: signed out. */
+  email: string | null;
+  /** (absent: our server could not be reached) */
+  plan?: 'free' | 'plus';
+  /** AI left, in millionths of a dollar, and when the month renews. */
+  left?: number;
+  renews?: number | null;
+}
+
 export interface Settings {
   /** Anthropic API key (Claude models). */
   apiKey: string;

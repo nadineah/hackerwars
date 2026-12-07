@@ -23,7 +23,9 @@ export type InstalledRequest = { type: 'whimsyweb:installed'; protocol: number }
 export type GetDraftRequest = { type: 'whimsyweb:get-draft'; protocol: number; draftId: string };
 export type UninstallRequest = { type: 'whimsyweb:uninstall'; protocol: number; themeId: string };
 
-export type ExtRequest = PingRequest | InstallRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest;
+/** Signs the extension in as the person signed in on the website. `state` is what the extension sent them there with. */
+export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string; token: string };
+export type ExtRequest = SignInRequest | PingRequest | InstallRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest;
 
 export type ErrorCode =
   | 'bad-request'
@@ -84,7 +86,8 @@ export interface ExportedDraft {
 }
 export type GetDraftResponse = { ok: true; draft: ExportedDraft };
 
-export type ExtResponse = PingResponse | InstallResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | ExtError;
+export type SignInResponse = { ok: true; signedIn: true };
+export type ExtResponse = SignInResponse | PingResponse | InstallResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | ExtError;
 
 export const isExtError = (r: unknown): r is ExtError => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;
 

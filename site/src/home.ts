@@ -1,59 +1,36 @@
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { $ } from './home/dom';
+import { setUpFeatures } from './home/features';
+import { enlarge, setUpLightbox } from './home/lightbox';
+import { buildCards, prepare, wear } from './home/mock';
+import { setUpPanel } from './home/panel';
+import { THEMES } from './home/themes';
 
-// ---- the side panel, restyling the page beside it
-const REPLIES: Record<string, string> = {
-  dawn: 'Your page is a storybook at sunrise now: cream paper, navy ink and a little gold.',
-  berry: 'Strawberries it is! Gingham behind everything, and soft round corners.',
-  forest: 'Welcome to the forest. Mind the mushrooms.',
-  cloud: 'Fluffy clouds, a rainbow, and a few hearts floating by.',
-};
-const thread = $('thread');
-const ideas = [...document.querySelectorAll<HTMLButtonElement>('.idea')];
-const bubble = (text: string, kind: string): HTMLElement => {
-  const b = document.createElement('div');
-  b.className = `bubble ${kind}`;
-  b.textContent = text;
-  thread.append(b);
-  return b;
-};
-function again(): void {
-  for (const b of thread.querySelectorAll('.bubble')) b.remove();
-  $('ask').hidden = false;
-  for (const i of ideas) i.hidden = false;
-  $('again').hidden = true;
-}
-for (const idea of ideas)
-  idea.addEventListener('click', () => void (async () => {
-    $('ask').hidden = true;
-    for (const i of ideas) i.hidden = true;
-    bubble(idea.textContent ?? '', 'user');
-    const thinking = bubble('Weaving magic…', 'assistant thinking');
-    await wait(calm ? 200 : 1100);
-    const mock = $('mock');
-    mock.classList.remove('changing');
-    void mock.offsetWidth; // (the sweep starts over)
-    mock.classList.add('changing');
-    await wait(calm ? 0 : 330);
-    mock.dataset.look = idea.dataset.look;
-    thinking.className = 'bubble assistant';
-    thinking.textContent = REPLIES[idea.dataset.look ?? ''] ?? '';
-    $('again').hidden = false;
-    $('again').focus({ preventScroll: true });
-  })());
-$('again').addEventListener('click', again);
+// ---- the demonstration
+buildCards(enlarge);
+wear(null, true);
+setUpLightbox();
+setUpPanel();
+setUpFeatures();
+// the first idea is fetched when there is time to; another when someone is about to pick it
+const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1200));
+addEventListener('load', () => idle(() => void prepare(THEMES[0], true)));
+$('panel').addEventListener('pointerover', (e) => {
+  const at = (e.target as Element).closest('.idea, .p-tile, .p-item');
+  const name = at?.textContent ?? '';
+  const t = THEMES.find((x) => name.includes(x.prompt) || name.includes(x.name));
+  if (t) void prepare(t, true);
+});
 
-// ---- the panel opens and closes, from its own button or the one on the page
-function showPanel(on: boolean): void {
-  $('panel').hidden = !on;
-  $('stage').classList.toggle('closed', !on);
+// ---- the panel, shown or hidden
+function showPanel(yes: boolean): void {
+  $('panel').hidden = !yes;
+  $('stage').classList.toggle('closed', !yes);
   const b = $('panel-toggle');
-  b.setAttribute('aria-expanded', String(on));
-  b.title = on ? 'Hide Web Whimsy' : 'Open Web Whimsy';
+  b.setAttribute('aria-expanded', String(yes));
+  b.title = yes ? 'Hide Web Whimsy' : 'Show Web Whimsy';
   b.setAttribute('aria-label', b.title);
 }
-$('panel-toggle').addEventListener('click', () => showPanel(!!$('panel').hidden));
+$('panel-toggle').addEventListener('click', () => showPanel($('panel').hidden));
 $('panel-close').addEventListener('click', () => {
   showPanel(false);
   $('panel-toggle').focus();

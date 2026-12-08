@@ -1,6 +1,7 @@
 (function () {
   var KEY = 'ww-theme';
-  var put = function (t) { document.documentElement.dataset.theme = t === 'dark' || t === 'afterhours' ? t : 'light'; };
+  // (there used to be a third, After Hours: it was dark)
+  var put = function (t) { document.documentElement.dataset.theme = t === 'dark' || t === 'afterhours' ? 'dark' : 'light'; };
   try { put(localStorage.getItem(KEY)); } catch (e) { put('light'); }
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('[data-pick]');

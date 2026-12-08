@@ -1,6 +1,6 @@
 // The part of the website that is online so far: signing in, and coming back from paying. It uses the website's own styles.
 import { build } from 'esbuild';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +17,8 @@ const icon = (name, size = 20) => {
   const m = new RegExp(`export const ${name} = [\\s\\S]*?<Base[^>]*>([\\s\\S]*?)</Base>`).exec(icons);
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${m[1].replace(/\s+/g, ' ').trim()}</svg>`;
 };
+// the library's own buttons, as plain HTML
+const themePick = (await readFile(path.join(here, '../web/src/components/ThemePick.tsx'), 'utf8')).match(/<div[\s\S]*<\/div>/)[0].replaceAll('className=', 'class=').replaceAll('strokeWidth', 'stroke-width').replaceAll('strokeLinecap', 'stroke-linecap').replace(/\s*\n\s*/g, '');
 const page = (title, body, script = '') => `<!doctype html>
 <html lang="en" data-theme="light">
 <head>
@@ -33,7 +35,7 @@ const page = (title, body, script = '') => `<!doctype html>
 </head>
 <body>
 <header class="site-header"><div class="container"><a href="/" class="brand"><img src="/logo.png" alt="" width="34" height="34"><span>Web Whimsy</span></a>
-<nav class="nav"><a href="/explore">${icon('PageIcon', 19)}<span>Explore</span></a><a href="/account">${icon('GearIcon', 19)}<span>Account</span></a></nav><div class="theme-pick" role="group" aria-label="Theme"><button type="button" data-pick="light" aria-label="Light" title="Light"></button><button type="button" data-pick="dark" aria-label="Dark" title="Dark"></button><button type="button" data-pick="afterhours" aria-label="After Hours" title="After Hours"></button></div></div></header>
+${themePick}</div></header>
 ${body}
 <footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Copyright</a><a data-contact="support" href="mailto:admin@webwhimsy.com">admin@webwhimsy.com</a></nav></div></footer>
 ${script}
@@ -49,38 +51,44 @@ await cp(path.join(here, 'public'), out, { recursive: true });
 await writeFile(path.join(out, 'site.css'), (await readFile(path.join(here, '../src/shared/tokens.css'), 'utf8')) + (await readFile(path.join(here, '../web/src/app/globals.css'), 'utf8')));
 for (const f of ['theme.js', 'visit.js', 'contact.js']) await cp(path.join(here, '../web/public', f), path.join(out, f));
 await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the internet yours', `<main>
+<div class="worlds" id="worlds" aria-hidden="true"></div>
 <section class="home-hero">
 <h1>Make the internet <em>yours</em></h1>
 <div><p>Describe a look, and Web Whimsy redesigns any website for you: colors, fonts, pictures and all.</p>
 <form class="join" id="join"><input id="join-email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address"><button class="btn" id="join-send">Join the waitlist</button></form>
 <p class="join-note" id="join-note" role="status">We’ll email you when it’s ready.</p></div>
 </section>
-<section class="stage" aria-label="Try it">
+<section class="stage" aria-label="Interactive demo">
+<div class="stage-box">
+<div class="perch" id="perch" aria-hidden="true"></div>
 <div class="stage-in" id="stage">
+<div class="browser"><span class="browser-dots"><i></i><i></i><i></i></span><span class="browser-address">your-favorite-website.com</span><span class="browser-label">Interactive demo</span><button class="p-icon" id="p-over" type="button" aria-label="Start over" title="Start over" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.900M4 4v5h5"/></svg></button><button class="panel-toggle" id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel" aria-label="Hide Web Whimsy" title="Hide Web Whimsy"><img src="/logo.png" alt=""></button></div>
 <div class="mock" id="mock" data-look="plain">
-<div class="mock-bar"><b>The Daily Page</b><span>Home</span><span>Videos</span><i></i><button class="panel-toggle" id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel" aria-label="Hide Web Whimsy" title="Hide Web Whimsy"><img src="/logo.png" alt=""></button></div>
-<h2>Popular right now</h2>
-<div class="mock-tiles"><div class="mock-tile"><em></em><strong>Sourdough for beginners</strong><small>Bread Club</small></div><div class="mock-tile"><em></em><strong>Painting tiny landscapes</strong><small>Studio Juniper</small></div><div class="mock-tile"><em></em><strong>A walk by the sea</strong><small>Slow Sundays</small></div><div class="mock-tile"><em></em><strong>Knitting a fox scarf</strong><small>Yarn &amp; Co.</small></div></div>
+<div class="mock-behind" id="mock-behind"></div>
+<div class="mock-bar" data-edit="Menu bar"><span class="mock-home" data-edit="Home button">${icon('PageIcon', 18)}</span><b>Home</b><b>Popular</b><b>Saved</b><span class="mock-search" data-edit="Search bar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.500L21 21"/></svg>Search</span><span class="mock-face" data-edit="Profile picture"></span></div>
+<div class="mock-chips"><span data-edit="Button">For you</span><span data-edit="Button">Watch</span><span data-edit="Button">Live</span><span data-edit="Button">Make</span></div>
+<h2 class="mock-title" data-edit="Heading">Your favorite places</h2>
+<div class="cards" id="cards"></div>
+<div class="mock-decor" id="mock-decor" aria-hidden="true"></div>
 </div>
 <div class="panel" id="panel">
-<div class="panel-brand"><img src="/logo.png" alt=""> Web Whimsy ${icon('PencilIcon', 21)}${icon('GearIcon', 22)}<button class="panel-close" id="panel-close" type="button" aria-label="Hide Web Whimsy" title="Hide"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<div class="panel-tabs"><span class="on">${icon('ChatIcon')} Chat</span><span>${icon('PageIcon')}</span><span>${icon('LibraryIcon')}</span><span>${icon('HistoryIcon')}</span></div>
-<div class="panel-thread" id="thread" aria-live="polite"><p id="ask">What should <b>this page</b> feel like?</p>
-<button class="idea" data-look="dawn">A storybook at sunrise, with mountains and gold trim</button>
-<button class="idea" data-look="berry">A strawberry patch with gingham and berry-red accents</button>
-<button class="idea" data-look="forest">A cozy mushroom forest with mossy greens</button>
-<button class="idea" data-look="cloud">Cotton candy skies, with rainbows and tiny hearts</button>
+<div class="panel-brand"><img src="/logo.png" alt=""><span>Web Whimsy</span><button class="p-icon" id="p-edit" type="button" aria-pressed="false" aria-label="Edit the page yourself" title="Edit the page yourself">${icon('PencilIcon', 21)}</button><button class="p-icon" id="panel-close" type="button" aria-label="Hide Web Whimsy" title="Hide"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="p-power"><span id="p-state" role="status"></span><button class="p-switch" id="p-switch" type="button" role="switch" aria-checked="false" aria-label="Web Whimsy on this page"><i></i></button></div>
+<div class="panel-tabs" role="tablist"><button type="button" role="tab" data-tab="chat">${icon('ChatIcon', 19)}<span>Chat</span></button><button type="button" role="tab" data-tab="page" aria-label="This page">${icon('PageIcon', 19)}<span>Page</span></button><button type="button" role="tab" data-tab="library" aria-label="Library">${icon('LibraryIcon', 19)}<span>Library</span></button><button type="button" role="tab" data-tab="history" aria-label="History">${icon('HistoryIcon', 19)}<span>History</span></button></div>
+<div class="p-body" id="p-body"></div>
+<div class="p-foot" id="p-foot"></div>
 </div>
-<button class="panel-go" id="again" type="button" hidden>Try another look ✦</button>
 </div>
+<div class="sparks" id="sparks" aria-hidden="true"></div>
 </div>
 </section>
-<section class="how">
-<div>${icon('ChatIcon', 26)}<h2>Say what you want</h2><p>Plain words are enough. Or show a picture you love, and say “like this”.</p></div>
-<div>${icon('PencilIcon', 26)}<h2>Change anything</h2><p>Ask for tweaks, or click any part of the page and edit it yourself.</p></div>
-<div>${icon('LibraryIcon', 26)}<h2>Keep it, or share it</h2><p>Your look is there every time you visit. Share it, or try one someone else made.</p></div>
+<section class="features" aria-label="What it does">
+<article class="feature"><div class="demo dream" aria-hidden="true"><div class="dream-ask"><span class="dream-words" id="dream-words"></span></div><div class="dream-site" id="dream-site"></div></div><h2>Dream it up.</h2><p>Turn a few words or a favorite picture into an entirely new look for your favorite website.</p></article>
+<article class="feature"><div class="demo make"><div class="make-card" id="make-card"><span>${icon('SparkleIcon', 30)}</span><b></b><small></small><i></i><i></i><i></i><i></i></div><div class="make-tools">${[['Pink', '#ff8fba'], ['Gold', '#f5b75a'], ['Green', '#8fd4a4'], ['Blue', '#7fc4f5'], ['Violet', '#b39bff']].map(([n, c], i) => `<button type="button" data-color="${c}" aria-label="${n}" aria-pressed="${!i}"></button>`).join('')}<input id="make-round" type="range" min="0" max="44" value="16" aria-label="Corners"></div></div><h2>Make it yours.</h2><p>Move things around, change colors, add decorations, and perfect every little detail.</p></article>
+<article class="feature"><div class="demo" id="collect"></div><h2>Collect little worlds.</h2><p>Save your favorite designs, discover community creations, and switch up your surroundings whenever you like.</p></article>
 </section>
-</main>`, '<script src="/home.js"></script>'));
+<dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-name"><div id="lightbox-shot"></div><div class="lightbox-foot"><span id="lightbox-name"></span><button class="p-icon" id="lightbox-close" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></dialog>
+</main>`, '<script src="/home.js"></script>').replace('/home.css', '/landing.css').replace('<body>', '<body class="home">'));
 await writeFile(path.join(out, 'privacy.html'), plain('Privacy', `<div class="reading"><h1>Privacy</h1>
 <p>What Web Whimsy’s website and browser extension know about you, and what happens to it.</p>
 <h2>The waitlist</h2><p>If you join, we keep your email address, to invite you and for nothing else. We don’t sell it or share it.</p>
@@ -131,5 +139,7 @@ await writeFile(path.join(out, 'connect.html'), plain('Sign in', `<div class="si
 <p class="hint" id="hint">New here? This makes your account. No password needed.</p>
 </div>
 </div>`, '<script src="/connect.js"></script>'));
-await build({ entryPoints: ['connect', 'admin', 'home'].map((n) => path.join(here, `src/${n}.ts`)), outdir: out, bundle: true, minify: true, format: 'iife', target: 'es2022', nodePaths: [path.join(here, '../web/node_modules')], define: { __FIREBASE__: JSON.stringify(FIREBASE), __EXTENSIONS__: JSON.stringify(EXTENSIONS) }, logLevel: 'warning' });
+// real screenshots for the demonstration (src/home/showcase.ts)
+const showcase = (await readdir(path.join(here, 'public/showcase'), { recursive: true }).catch(() => [])).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.webp'));
+await build({ entryPoints: ['connect', 'admin', 'home'].map((n) => path.join(here, `src/${n}.ts`)), outdir: out, bundle: true, minify: true, format: 'iife', target: 'es2022', nodePaths: [path.join(here, '../web/node_modules')], define: { __FIREBASE__: JSON.stringify(FIREBASE), __EXTENSIONS__: JSON.stringify(EXTENSIONS), __SHOWCASE__: JSON.stringify(showcase) }, logLevel: 'warning' });
 console.log('site built');

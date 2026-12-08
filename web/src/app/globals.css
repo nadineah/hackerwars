@@ -1,4 +1,4 @@
-/* Web Whimsy's website, in the extension's own colours (src/shared/tokens.css: Light, Dark and After Hours). */
+/* Web Whimsy's website, in the extension's own colours (src/shared/tokens.css: Light and Dark). */
 @font-face { font-family: Figtree; src: url('/figtree.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
 :root {
   --bg: var(--cream);
@@ -207,14 +207,14 @@ tr:last-child td { border-bottom: 0; }
 .sign-in-or::before, .sign-in-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .sign-in-who { margin: 0; text-align: center; font-weight: 600; overflow-wrap: anywhere; }
 
-/* ---- Light, Dark, After Hours: as in the extension's Settings */
-.theme-pick { display: flex; gap: 8px; align-items: center; margin-left: 6px; }
-.theme-pick button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); position: relative; }
-.theme-pick button::after { content: ''; position: absolute; inset: -10px -6px; }
-.theme-pick button[data-pick='light'] { --a: #fbf4ee; --b: #7a5ea8; }
-.theme-pick button[data-pick='dark'] { --a: #1d2029; --b: #a58bf0; }
-.theme-pick button[data-pick='afterhours'] { --a: #2b211c; --b: #f0ae4b; }
-:root:not([data-theme='dark']):not([data-theme='afterhours']) .theme-pick [data-pick='light'], :root[data-theme='dark'] .theme-pick [data-pick='dark'], :root[data-theme='afterhours'] .theme-pick [data-pick='afterhours'] { border-color: var(--plum); box-shadow: 0 0 0 2px var(--plum); }
+/* ---- Light or Dark */
+.theme-pick { display: flex; gap: 10px; align-items: center; margin-left: auto; }
+.nav + .theme-pick { margin-left: 6px; }
+.theme-pick button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; background: none; position: relative; transition: scale .2s; }
+.theme-pick button:hover { scale: 1.1; }
+.theme-pick svg { width: 100%; height: 100%; display: block; border-radius: 50%; }
+.theme-pick button::after { content: ''; position: absolute; inset: -7px -5px; }
+:root:not([data-theme='dark']) .theme-pick [data-pick='light'], :root[data-theme='dark'] .theme-pick [data-pick='dark'] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 
 /* ---- dialogs */
 dialog.dialog { margin: auto; }

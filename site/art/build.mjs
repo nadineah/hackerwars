@@ -1,0 +1,27 @@
+// Draws the homepage's worlds into public/worlds: node site/art/build.mjs  (only needed when a drawing changes)
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as kawaii from './kawaii.mjs';
+import * as night from './night.mjs';
+import * as panda from './panda.mjs';
+import * as storybook from './storybook.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const sharp = createRequire(path.join(here, '../../web/package.json'))('sharp');
+const out = path.join(here, '../public/worlds');
+await mkdir(out, { recursive: true });
+let total = 0;
+const save = async (name, img) => {
+  const data = await img.toBuffer();
+  total += data.length;
+  await writeFile(path.join(out, name), data);
+};
+for (const [name, world] of Object.entries({ panda, storybook, kawaii, night })) {
+  const scene = Buffer.from(world.scene());
+  await save(`${name}.webp`, sharp(scene).resize(2000).webp({ quality: 78 }));
+  await save(`${name}-small.webp`, sharp(scene).resize(720).webp({ quality: 74 }));
+  for (const [sprite, [w, , draw]] of Object.entries(world.sprites)) await save(`${name}-${sprite}.webp`, sharp(Buffer.from(draw())).resize(Math.min(w, 520)).webp({ quality: 84, alphaQuality: 88 }));
+}
+console.log(`worlds drawn, ${Math.round(total / 1024)} KB in all`);

@@ -1,6 +1,6 @@
 import { contact } from '../contact';
 import type { Reads } from '../db';
-import { isAdmin } from '../repo/accounts';
+import { isAdmin, isHidden } from '../repo/accounts';
 import type { Person } from '../tables';
 import { AppError } from '../validation';
 
@@ -29,10 +29,10 @@ export async function readiness(db: Reads): Promise<{ checks: Check[]; ready: bo
 }
 
 /** Throws unless this person may upload and share. */
-export async function requireSharing(db: Reads, person: Pick<Person, 'email' | 'sharingPaused'> | null): Promise<void> {
+export async function requireSharing(db: Reads, person: Pick<Person, 'id' | 'email' | 'sharingPaused'> | null): Promise<void> {
   if (!person) throw new AppError(401, 'Please sign in to continue.');
   // (it does not say why)
-  if (person.sharingPaused) throw new AppError(403, `Sharing is turned off for your account. Write to ${(await contact(db)).support} if you have a question.`);
+  if (person.sharingPaused || (await isHidden(db, person.id))) throw new AppError(403, `Sharing is turned off for your account. Write to ${(await contact(db)).support} if you have a question.`);
   if (process.env.NODE_ENV !== 'production' || (await readiness(db)).open) return;
   const testers = (await db.get('config', 'door'))?.emails ?? [];
   if (testers.some((e) => String(e).trim().toLowerCase() === person.email.toLowerCase()) || (await isAdmin(db, person.email))) return;

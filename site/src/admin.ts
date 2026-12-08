@@ -16,9 +16,9 @@ interface Overview {
   aiOn: boolean;
   dailyCapUsd: number;
   admins: string[];
-  contact: { support: string; safety: string; copyright: string; agent: string };
+  contact: { support: string; safety: string; copyright: string; waitlist: string; address: string; agent: string };
   spentToday: number;
-  waitlist: { count: number; latest: string[] };
+  waitlist: { count: number; invited: number; unsent: number; latest: string[] };
   log: { who: string; what: string; at: number }[];
 }
 interface Person {
@@ -75,7 +75,9 @@ async function refresh(): Promise<void> {
   $<HTMLInputElement>('cap').value = String(o.dailyCapUsd);
   $<HTMLTextAreaElement>('emails').value = o.emails.join('\n');
   $<HTMLTextAreaElement>('admins').value = o.admins.join('\n');
-  for (const k of ['support', 'safety', 'copyright', 'agent'] as const) $<HTMLInputElement>(`c-${k}`).value = o.contact[k];
+  for (const k of ['support', 'safety', 'copyright', 'waitlist', 'address', 'agent'] as const) $<HTMLInputElement>(`c-${k}`).value = o.contact[k];
+  const w = o.waitlist;
+  $('waitlist-count').textContent = `${w.count - w.invited} waiting, ${w.invited} invited${w.unsent ? `. ${w.unsent} emails still to send (if this doesn’t go down, email isn’t set up yet)` : ''}.`;
   $('waitlist').textContent = o.waitlist.latest.join('\n') || 'Nobody yet.';
   $('log').replaceChildren(...(o.log.length ? o.log.map((l) => el('li', `${new Date(l.at).toLocaleString()}: ${l.who}: ${l.what}`)) : [el('li', 'Nothing yet.')]));
 }
@@ -99,7 +101,7 @@ async function people(email = ''): Promise<void> {
           const row = el('li', '', 'admin-person');
           const who = el('div', '');
           who.append(el('strong', p.email || p.uid), el('div', `${p.plan === 'plus' ? 'Subscriber' : 'Free'}, ${dollars(p.left)} left, joined ${new Date(p.joined).toLocaleDateString()}${p.suspended ? ', suspended' : ''}`, 'muted small'));
-          const b = el('button', p.suspended ? 'Let back in' : 'Suspend', `btn small ${p.suspended ? 'secondary' : 'danger'}`);
+          const b = el('button', p.suspended ? 'Let back in' : 'Suspend from sharing', `btn small ${p.suspended ? 'secondary' : 'danger'}`);
           b.addEventListener('click', () => void act(async () => {
             await ask('POST', '/suspend', { uid: p.uid, on: !p.suspended });
             await Promise.all([people(email), refresh()]);
@@ -144,7 +146,17 @@ $('save-admins').addEventListener('click', () => void set({ admins: lines('admin
 $('contact').addEventListener('submit', (e) => {
   e.preventDefault();
   const v = (k: string) => $<HTMLInputElement>(`c-${k}`).value;
-  void set({ contact: { support: v('support'), safety: v('safety'), copyright: v('copyright'), agent: v('agent') } }, 'Addresses saved. The site shows them within a few minutes.');
+  void set({ contact: { support: v('support'), safety: v('safety'), copyright: v('copyright'), waitlist: v('waitlist'), address: v('address'), agent: v('agent') } }, 'Addresses saved. The site shows them within a few minutes.');
+});
+$('invite').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const count = Number($<HTMLInputElement>('invite-count').value);
+  if (!window.confirm(`Invite and email the next ${count} people?`)) return;
+  void act(async () => {
+    const { invited } = await ask<{ invited: number }>('POST', '/invite', { count });
+    await refresh();
+    return invited ? `Invited ${invited}.` : 'Nobody is waiting.';
+  });
 });
 $('find').addEventListener('submit', (e) => {
   e.preventDefault();

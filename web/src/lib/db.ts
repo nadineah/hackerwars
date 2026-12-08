@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
-import type { Account, Config, Count, Customer, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer } from './tables';
+import type { Account, Alert, Config, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer, Waiting } from './tables';
 
 /**
  * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
@@ -28,6 +28,9 @@ export interface Tables {
   /** The server's own (server/src); written here only to suspend someone, or delete their account. */
   accounts: Account;
   customers: Customer;
+  waitlist: Waiting;
+  days: DayDoc;
+  alerts: Alert;
   journeys: JourneyDoc;
   hits: Hit;
   config: Config;

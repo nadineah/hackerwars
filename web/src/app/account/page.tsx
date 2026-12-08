@@ -1,0 +1,64 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import DeleteAccount from '@/components/DeleteAccount';
+import PlanCard from '@/components/PlanCard';
+import { AvatarForm, ProfileForm } from '@/components/SettingsForms';
+import { hasPlan } from '@/lib/close-account';
+import { endSession } from '@/lib/auth';
+import { getProfile } from '@/lib/repo/accounts';
+import { db } from '@/lib/server';
+import { requireUserOrRedirect } from '@/lib/session';
+
+export const metadata: Metadata = { title: 'Account' };
+export const dynamic = 'force-dynamic';
+
+async function signOutAction() {
+  'use server';
+  await endSession();
+  redirect('/explore');
+}
+
+export default async function Account({ searchParams }: { searchParams: Promise<{ paid?: string }> }) {
+  const { paid } = await searchParams;
+  const user = await requireUserOrRedirect('/account');
+  const profile = (await getProfile(db(), user.id))!;
+  return (
+    <div className="narrow stack" style={{ margin: '0 auto', gap: 24 }}>
+      <div>
+        <h1 style={{ marginBottom: 4 }}>Account</h1>
+        <p className="muted" style={{ margin: 0 }}>{user.email}</p>
+      </div>
+      {paid && <div className="alert ok" role="status">Thank you! It can take a few seconds to show here and in the extension.</div>}
+      <section className="card-surface stack" id="plan" aria-labelledby="plan-h">
+        <h2 id="plan-h">Plan and credits</h2>
+        <PlanCard />
+      </section>
+      <section className="card-surface stack" aria-labelledby="profile">
+        <h2 id="profile">Profile</h2>
+        <div className="row">
+          {profile.avatarId ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="avatar" src={`/media/${profile.avatarId}`} alt="Your avatar" width={64} height={64} />
+          ) : (
+            <span className="avatar" aria-hidden="true" />
+          )}
+          <p className="muted small">
+            Public page: <Link href={`/creators/${profile.username}`}>/creators/{profile.username}</Link>
+          </p>
+        </div>
+        <ProfileForm username={profile.username} displayName={profile.displayName} bio={profile.bio} />
+      </section>
+      <section className="card-surface stack" aria-labelledby="avatar-h">
+        <h2 id="avatar-h">Avatar</h2>
+        <AvatarForm hasAvatar={!!profile.avatarId} />
+      </section>
+      <section className="card-surface stack" aria-labelledby="account">
+        <h2 id="account">Sign out or leave</h2>
+        <form action={signOutAction}><button className="btn secondary small">Sign out</button></form>
+        <p className="muted small">Your email is private and never shown on your profile.</p>
+        <DeleteAccount hasPlan={await hasPlan(db(), user.id)} />
+      </section>
+    </div>
+  );
+}

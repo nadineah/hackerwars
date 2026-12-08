@@ -20,7 +20,7 @@ export interface Deps {
   ncmec: (Client & { test: boolean }) | null;
   siteUrl: string;
   /** Sends the admins a message; null when email is not set up. */
-  mail: ((subject: string, text: string, to: 'safety' | 'copyright') => Promise<void>) | null;
+  mail: ((subject: string, text: string, to: 'safety' | 'copyright' | 'support') => Promise<void>) | null;
   warn(message: string): void;
 }
 

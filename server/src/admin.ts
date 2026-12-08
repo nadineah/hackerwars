@@ -19,20 +19,22 @@ export function adminDesk(db: Firestore, store: Store) {
 
   async function person(u: UserRecord) {
     const a: Account = { ...freshAccount(), ...((await db.collection('accounts').doc(u.uid).get()).data() as Partial<Account> | undefined) };
-    return { uid: u.uid, email: u.email ?? '', plan: a.plan, left: balance(a, Date.now()), suspended: a.frozen, joined: u.metadata.creationTime };
+    return { uid: u.uid, email: u.email ?? '', plan: a.plan, left: balance(a, Date.now()), suspended: a.frozen || a.noSharing, joined: u.metadata.creationTime };
   }
 
   return {
     isAdmin: async (email: string) => (await admins()).includes(email.trim().toLowerCase()),
 
     async overview() {
-      const [door, ai, spent, waiting, latest, entries] = await Promise.all([
+      const [door, ai, spent, waiting, latest, entries, invited, unsent] = await Promise.all([
         config('door').get(),
         config('ai').get(),
         store.spentOn(new Date().toISOString().slice(0, 10)),
         db.collection('waitlist').count().get(),
         db.collection('waitlist').orderBy('at', 'desc').limit(100).get(),
         db.collection('adminLog').orderBy('at', 'desc').limit(30).get(),
+        db.collection('waitlist').where('invitedAt', '>', 0).count().get(),
+        db.collection('waitlist').where('mail', '==', 'pending').count().get(),
       ]);
       return {
         open: door.get('open') === true,
@@ -42,7 +44,7 @@ export function adminDesk(db: Firestore, store: Store) {
         admins: await admins(),
         contact: contactFrom((await config('contact').get()).data()),
         spentToday: spent,
-        waitlist: { count: waiting.data().count, latest: latest.docs.map((d) => String(d.get('email'))) },
+        waitlist: { invited: invited.data().count, unsent: unsent.data().count, count: waiting.data().count, latest: latest.docs.map((d) => String(d.get('email'))) },
         log: entries.docs.map((d) => ({ who: String(d.get('who')), what: String(d.get('what')), at: d.createTime.toMillis() })),
       };
     },
@@ -84,9 +86,29 @@ export function adminDesk(db: Firestore, store: Store) {
         accounts: spenders.docs
           .map((d) => ({ uid: d.id, a: { ...freshAccount(), ...(d.data() as Partial<Account>) } }))
           .filter(({ a }) => a.used.ever > 0)
-          .map(({ uid, a }) => ({ email: who(uid), plan: a.plan, suspended: a.frozen, month: a.used.month, ever: a.used.ever, left: Math.max(0, balance(a, now)) })),
+          .map(({ uid, a }) => ({ email: who(uid), plan: a.plan, suspended: a.frozen || a.noSharing, month: a.used.month, ever: a.used.ever, left: Math.max(0, balance(a, now)) })),
         hits: hits.docs.map((d) => ({ email: who(String(d.get('uid'))), limit: String(d.get('limit')), at: Number(d.get('at')), times: Number(d.get('times')) })),
       };
+    },
+
+    /** Invites the next so many on the waitlist: they can sign in at once, and are emailed (web/src/lib/invites.ts). */
+    async invite(me: string, raw: unknown): Promise<number> {
+      const count = Math.min(500, Math.max(0, Math.floor(Number(raw)) || 0));
+      let invited = 0;
+      let after: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+      while (invited < count) {
+        const q = db.collection('waitlist').orderBy('at').limit(500);
+        const page: FirebaseFirestore.QuerySnapshot = await (after ? q.startAfter(after) : q).get();
+        if (page.empty) break;
+        after = page.docs[page.docs.length - 1];
+        const next = page.docs.filter((d) => d.get('invitedAt') === undefined).slice(0, count - invited);
+        const batch = db.batch();
+        for (const d of next) batch.update(d.ref, { invitedAt: Date.now(), mail: d.get('noMail') ? 'off' : 'pending', leave: randomUUID(), tries: 0 });
+        await batch.commit();
+        invited += next.length;
+      }
+      if (invited) await log(me, `Invited ${invited} from the waitlist`);
+      return invited;
     },
 
     /** Changes the switches; '' or why not. */
@@ -114,7 +136,7 @@ export function adminDesk(db: Firestore, store: Store) {
       return Promise.all(newest.map(person));
     },
 
-    /** Suspends an account (no AI, no themes, no payments, and nothing of theirs is shown in the library) or lets it back in; '' or why not. */
+    /** Suspends an account (they may not share, and nothing of theirs is shown in the library; their plan goes on) or lets it back in; '' or why not. */
     async suspend(me: { uid: string; email: string }, raw: unknown): Promise<string> {
       const r = (raw && typeof raw === 'object' ? raw : {}) as { uid?: unknown; on?: unknown };
       if (typeof r.uid !== 'string' || typeof r.on !== 'boolean') return 'That was not understood.';
@@ -126,7 +148,10 @@ export function adminDesk(db: Firestore, store: Store) {
         const incidents = await db.collection('incidents').where('uid', '==', u.uid).get();
         if (incidents.docs.some((d) => d.get('classification') === 'known_match' || d.get('report.state') === 'submitted' || d.get('account.state') === 'suspended')) return 'This account was suspended for child safety. Decide about it under Moderation, Child safety incidents.';
       }
-      await store.change(u.uid, (a) => void (a.frozen = on));
+      await store.change(u.uid, (a) => {
+        a.noSharing = on;
+        if (!on) a.frozen = false;
+      });
       // the library looks again at whose themes it shows (web/src/lib/repo/gallery.ts)
       await db.collection('gallery').doc('rev').set({ id: 'rev', to: randomUUID() });
       await log(me.email, `${on ? 'Suspended' : 'Let back in'}: ${u.email ?? u.uid}`);

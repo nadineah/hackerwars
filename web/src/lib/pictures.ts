@@ -4,7 +4,7 @@ import { newId, type Db, type Reads } from './db';
 import { processImage, readMedia, storeMedia } from './media';
 import { checkPicture, refusal, type PictureKind, type Verdict } from './picture-check';
 import { enforceRateLimit, POLICY } from './ratelimit';
-import { isSuspended } from './repo/accounts';
+import { isHidden } from './repo/accounts';
 import { detect, outcome, type Detector } from './safety/detect';
 import { uploadIncident } from './safety/incidents';
 import { requireSharing } from './safety/ready';
@@ -55,6 +55,6 @@ export async function themePicture(db: Reads, hash: string): Promise<Buffer | nu
   if (!p) return null;
   const users = await db.find('themes', ['pictures', 'array-contains', hash]);
   let used = false;
-  for (const t of users) used ||= t.versions.some((v) => v.state !== 'draft' && v.pictures.includes(hash)) && t.status === 'published' && !(await isSuspended(db, t.ownerId));
+  for (const t of users) used ||= t.versions.some((v) => v.state !== 'draft' && v.pictures.includes(hash)) && t.status === 'published' && !(await isHidden(db, t.ownerId));
   return used ? ((await readMedia(db, p.mediaId))?.data ?? null) : null;
 }

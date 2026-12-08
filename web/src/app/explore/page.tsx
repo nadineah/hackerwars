@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import Filters from '@/components/Filters';
 import ThemeCard from '@/components/ThemeCard';
 import { galleryFacets, listPublishedThemes } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
@@ -32,45 +33,13 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
   return (
     <>
       <h1>Explore themes</h1>
-      <form className="filters" method="get" role="search" aria-label="Filter themes">
-        <div className="field" style={{ gridColumn: 'span 2' }}>
-          <label htmlFor="q">Search</label>
-          <input id="q" type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Title, tag, website, creator…" maxLength={80} />
-        </div>
-        <div className="field">
-          <label htmlFor="site">Website</label>
-          <select id="site" name="site" defaultValue={hostname ?? ''}>
-            <option value="">All websites</option>
-            {sites.map((s) => (
-              <option key={s.hostname} value={s.hostname}>{s.name}</option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="look">Appearance</label>
-          <select id="look" name="look" defaultValue={look ?? ''}>
-            <option value="">Any</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-            <option value="mixed">Light &amp; dark</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="sort">Sort by</label>
-          <select id="sort" name="sort" defaultValue={sort}>
-            <option value="recent">Recently added</option>
-            <option value="saved">Most saved</option>
-          </select>
-        </div>
-        {sp.tag && <input type="hidden" name="tag" value={sp.tag} />}
-        <button className="btn" type="submit">Apply filters</button>
-      </form>
+      <Filters q={sp.q ?? ''} site={hostname ?? ''} look={look ?? ''} sort={sort} tag={sp.tag} sites={sites} />
 
       {facets.tags.length > 0 && (
-        <div className="chips" style={{ marginBottom: 20 }} aria-label="Popular tags">
-          {facets.tags.map((t) => (
+        <div className="chips scroll" aria-label="Popular tags">
+          {facets.tags.filter((t) => t.count > 1 || t.tag === sp.tag || facets.tags.length < 8).slice(0, 14).map((t) => (
             <Link key={t.tag} href={href(sp, { tag: sp.tag === t.tag ? undefined : t.tag, page: undefined })} className="badge" aria-current={sp.tag === t.tag ? 'true' : undefined} style={sp.tag === t.tag ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : undefined}>
-              {t.tag} · {t.count}
+              {t.tag}
             </Link>
           ))}
         </div>

@@ -15,6 +15,8 @@ export interface MailMessage {
   html: string;
   /** Instead of the usual sender. */
   from?: string;
+  /** Sent again with the same one, it still arrives only once. */
+  once?: string;
 }
 
 export function isProduction(): boolean {
@@ -31,7 +33,7 @@ export async function sendMail(msg: MailMessage): Promise<void> {
   if (mode === 'resend') {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json', ...(msg.once ? { 'idempotency-key': msg.once } : {}) },
       body: JSON.stringify({ from: msg.from || process.env.EMAIL_FROM || 'Web Whimsy <onboarding@resend.dev>', to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
     });
     if (!res.ok) throw new Error(`Email provider rejected the message (${res.status}).`);

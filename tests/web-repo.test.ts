@@ -335,7 +335,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
 
   // =================================================================== suspending someone
   const suspend = async (frozen: boolean) => {
-    await db.put('accounts', { id: bob.id, frozen });
+    await db.put('accounts', { id: bob.id, noSharing: frozen });
     await db.put('gallery', { id: 'rev', to: crypto.randomUUID() });
   };
   const bobsMedia = (await themes.listPublishedThemes(db, { q: 'terminal' })).items[0].previewMediaId!;
@@ -343,6 +343,9 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   const wasShown = await shownOfBob();
   await suspend(true);
   ok('nothing of someone suspended is shown', wasShown.every(Boolean) && !(await shownOfBob()).some(Boolean), [wasShown, await shownOfBob()]);
+  const { requireSharing } = await import('../web/src/lib/safety/ready');
+  await throwsStatus('...and they cannot share more', 403, async () => requireSharing(db, await db.get('people', bob.id)));
+  ok('...but they can still sign in', !(await accounts.isSuspended(db, bob.id)));
   await suspend(false);
   ok('let back in, it all is again', (await shownOfBob()).every(Boolean));
 

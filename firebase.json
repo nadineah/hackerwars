@@ -94,23 +94,6 @@
         ]
       },
       {
-        "source": "/account",
-        "headers": [
-          {
-            "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-          },
-          {
-            "key": "Referrer-Policy",
-            "value": "no-referrer"
-          },
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
         "source": "/admin",
         "headers": [
           {

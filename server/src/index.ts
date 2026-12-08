@@ -36,11 +36,21 @@ const warn = (message: string) => logger.warn(message);
 const ai = (): Ai => ({ store, keys: { anthropic: ANTHROPIC_KEY.value(), openai: OPENAI_KEY.value() }, fetch, now: Date.now, newId: randomUUID, warn });
 const stripe = () => new Stripe(STRIPE_KEY.value());
 
+/** Someone signed in on the website, on one of its pages (its cookie): only for their own account and paying. */
+const OURS = ['https://webwhimsy.com', 'https://www.webwhimsy.com', 'https://web-whimsy.web.app'];
+async function fromWebsite(req: Request) {
+  if (!/^(GET \/account|POST \/billing\/\w+)$/.test(pathOf(req)) || (req.method !== 'GET' && !OURS.includes(req.get('origin') ?? ''))) return null;
+  const cookie = /(?:^|;\s*)__session=([^;]+)/.exec(req.get('cookie') ?? '')?.[1];
+  return cookie ? getAuth().verifySessionCookie(cookie).catch(() => null) : null;
+}
+
+/** (Through the website's own address, everything is under /api.) */
+const pathOf = (req: Request): string => `${req.method} ${req.path.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '')}`;
+
 /** The person a request is from (Firebase checks the signature), or null. An address nobody confirmed does not count. */
 async function personOf(req: Request): Promise<{ uid: string; email: string; since: number } | null> {
   const token = /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1];
-  if (!token) return null;
-  const t = await getAuth().verifyIdToken(token).catch(() => null);
+  const t = token ? await getAuth().verifyIdToken(token).catch(() => null) : await fromWebsite(req);
   return t?.email && t.email_verified ? { uid: t.uid, email: t.email, since: t.auth_time } : null;
 }
 
@@ -98,6 +108,8 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
       return void res.json(await desk.overview());
     case 'GET /admin/stats':
       return void res.json(await desk.stats(Number(req.query.days)));
+    case 'POST /admin/invite':
+      return void res.json({ invited: await desk.invite(who.email, (req.body as { count?: unknown } | undefined)?.count) });
     case 'POST /admin/settings':
       return done(await desk.change(who.email, req.body));
     case 'POST /admin/people':
@@ -110,8 +122,7 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
 }
 
 async function route(req: Request, res: Response): Promise<void> {
-  // (through the website's own address, everything is under /api)
-  const path = `${req.method} ${req.path.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '')}`;
+  const path = pathOf(req);
   if (path === 'POST /stripe') return stripeWebhook(req, res);
   // a visitor's address is never kept, only a one-way mark of it, for a little while
   const mark = (more = '') => createHash('sha256').update(`${req.get('fastly-client-ip') ?? req.ip ?? ''}|${STRIPE_WEBHOOK.value()}${more}`).digest('hex').slice(0, 24);
@@ -124,6 +135,15 @@ async function route(req: Request, res: Response): Promise<void> {
     const { support, copyright } = contactFrom((await getFirestore().collection('config').doc('contact').get()).data());
     return void res.set('cache-control', 'public, max-age=300').json({ support, copyright });
   }
+  // from an email: opening the link only asks (programs that look at emails open links too)
+  if (path === 'GET /waitlist/leave' || path === 'POST /waitlist/leave') {
+    const key = String(req.query.k ?? '');
+    const ok = /^[0-9a-f-]{36}$/.test(key);
+    const done = ok && req.method === 'POST' && (await store.stopMail(key));
+    const words = done ? '<h1>Done</h1><p>We won’t email you about the waitlist again.</p>' : ok ? '<h1>Stop these emails?</h1><form method="post"><button>Yes, stop</button></form>' : '<h1>That link doesn’t work</h1>';
+    res.set({ 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
+    return void res.status(ok ? 200 : 404).send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Web Whimsy</title><style>body{font:17px/1.5 system-ui,sans-serif;background:#fbf4ee;color:#2b2631;max-width:480px;margin:15vh auto;padding:0 24px;text-align:center}button{font:inherit;font-weight:600;padding:12px 26px;border:0;border-radius:999px;background:#7a5ea8;color:#fff;cursor:pointer}</style>${words}`);
+  }
   if (path === 'POST /waitlist') {
     const visitor = mark();
     const r = await joinWaitlist(store, (req.body as { email?: unknown } | undefined)?.email, visitor, Date.now());
@@ -132,7 +152,7 @@ async function route(req: Request, res: Response): Promise<void> {
   const who = await personOf(req);
   if (!who) return void res.status(401).json({ code: 'sign_in' });
   if (/^[A-Z]+ \/admin(\/|$)/.test(path)) return admin(path, req, res, who);
-  if (!letIn(await store.door(), who.email) && !(await desk.isAdmin(who.email))) return void res.status(403).json({ code: 'not_open' });
+  if (!letIn(await store.door(), who.email) && !(await store.invited(who.email)) && !(await desk.isAdmin(who.email))) return void res.status(403).json({ code: 'not_open' });
   await quietly(store.first(who.uid, 'joined', Date.now()).then((isFirst) => (isFirst ? store.note(dayOf(Date.now()), 'joined') : undefined)), warn);
   const gone = new AbortController();
   res.on('close', () => gone.abort());

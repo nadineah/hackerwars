@@ -15,6 +15,7 @@ import * as themes from '@/lib/repo/themes';
 import { enforceRateLimit, POLICY } from '@/lib/ratelimit';
 import { db } from '@/lib/server';
 import { decide, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
+import { requireSharing } from '@/lib/safety/ready';
 import { note } from '@/lib/stats';
 import { requireUserOrThrow } from '@/lib/session';
 import { AppError } from '@/lib/validation';
@@ -63,7 +64,7 @@ export async function updateProfileAction(_prev: ActionState, fd: FormData): Pro
     const user = await requireUserOrThrow();
     await requireFineWords('a profile (a name and a few words about a person)', [str(fd, 'username'), str(fd, 'displayName'), str(fd, 'bio')].join('\n'));
     await updateProfile(db(), user.id, { username: str(fd, 'username'), displayName: str(fd, 'displayName'), bio: str(fd, 'bio') });
-    revalidatePath('/settings');
+    revalidatePath('/account');
     return { ok: 'Profile saved.' };
   });
 }
@@ -75,7 +76,7 @@ export async function uploadAvatarAction(_prev: ActionState, fd: FormData): Prom
     if (!(file instanceof File) || file.size === 0) throw new AppError(400, 'Choose an image first.');
     const { id } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'avatar', undefined, { ip: await clientIp() });
     await setAvatar(db(), user.id, id);
-    revalidatePath('/settings');
+    revalidatePath('/account');
     return { ok: 'Avatar updated.' };
   });
 }
@@ -83,7 +84,7 @@ export async function uploadAvatarAction(_prev: ActionState, fd: FormData): Prom
 export async function removeAvatarAction(): Promise<void> {
   const user = await requireUserOrThrow();
   await setAvatar(db(), user.id, null);
-  revalidatePath('/settings');
+  revalidatePath('/account');
 }
 
 export async function deleteAccountAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -124,6 +125,7 @@ export async function createDraftAction(_prev: ActionState, fd: FormData): Promi
   let newSlug: string | null = null;
   const state = await guard(async () => {
     const user = await requireUserOrThrow();
+    await requireSharing(db(), await db().get('people', user.id));
     await enforceRateLimit(db(), `draft:user:${user.id}`, POLICY.draftSave.limit, POLICY.draftSave.windowMs);
     await enforceRateLimit(db(), `new-theme:user:${user.id}`, POLICY.newTheme.limit, POLICY.newTheme.windowMs);
     const css = str(fd, 'css');
@@ -206,6 +208,7 @@ export async function unpublishAction(themeId: string): Promise<void> {
 
 export async function republishAction(themeId: string): Promise<void> {
   const user = await requireUserOrThrow();
+  await requireSharing(db(), await db().get('people', user.id));
   await themes.republishByOwner(db(), user.id, themeId);
   revalidatePath('/library');
   revalidatePath('/themes/[slug]/edit', 'page');

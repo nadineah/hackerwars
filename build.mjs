@@ -10,10 +10,10 @@ const E2E = process.env.WHIMSYWEB_E2E === '1';
 
 // The community website this build talks to. Set WHIMSYWEB_SITE_URL for production (https only); extra allowed
 // origins can be listed in WHIMSYWEB_SITE_ORIGINS (comma separated). Without it: local development (localhost:3000).
-// --online: the real website and server (Stripe is in its sandbox until launch).
-if (process.argv.includes('--online')) {
-  process.env.WHIMSYWEB_SITE_URL ||= 'https://web-whimsy.web.app';
-  process.env.WHIMSYWEB_SITE_ORIGINS ||= 'https://webwhimsy.com';
+// --online, and any release: the real website and server (Stripe is in its sandbox until launch).
+if (release || process.argv.includes('--online')) {
+  process.env.WHIMSYWEB_SITE_URL ||= 'https://webwhimsy.com';
+  process.env.WHIMSYWEB_SITE_ORIGINS ||= 'https://web-whimsy.web.app';
   process.env.WHIMSYWEB_API_URL ||= 'https://us-central1-web-whimsy.cloudfunctions.net/api';
   process.env.WHIMSYWEB_FIREBASE_KEY ||= 'AIzaSyD2KNTjKrHX1m66Mdm0DZ4jcp-81Jdmx7U'; // public by design
 }
@@ -70,6 +70,8 @@ async function copyStatic() {
   }
   const manifest = JSON.parse(await readFile(`${OUT}/manifest.json`, 'utf8'));
   manifest.externally_connectable = { matches: ORIGINS.map((o) => o + '/*') };
+  // (the store gives a published extension an id of its own)
+  if (release) delete manifest.key;
   await writeFile(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2));
 }
 

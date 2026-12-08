@@ -1,3 +1,4 @@
+import { OWN_KEYS } from '../shared/site';
 import { Fragment, createContext, memo, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
@@ -3387,9 +3388,9 @@ type Painting = { can: boolean; on: boolean; checked: boolean; set: (on: boolean
 /** Allow images, as in the chat (the same setting). */
 function PaintSwitch({ painting }: { painting: Painting }) {
   return (
-    <label className="art-check ed-paint" title={painting.can ? 'Web Whimsy may have pictures painted by OpenAI’s image model where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
+    <label className="art-check ed-paint" title={painting.can ? 'Web Whimsy may have pictures painted where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
       <input type="checkbox" checked={painting.can && painting.checked} disabled={!painting.can} onChange={(e) => painting.set(e.target.checked)} />
-      <span>Allow images{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
+      <span>Allow images{!painting.can && <span className="muted-inline"> {OWN_KEYS ? '(needs an OpenAI key in Settings)' : '(sign in first)'}</span>}</span>
     </label>
   );
 }

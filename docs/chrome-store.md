@@ -1,0 +1,80 @@
+# Chrome Web Store listing
+
+Everything to paste into the developer dashboard. Make the file to upload with `npm run package` (it goes to `release/`).
+
+## Before submitting
+
+1. A developer account (https://chrome.google.com/webstore/devconsole, $5 once), in the LLC's name.
+2. Screenshots (below). They have to show the real extension.
+3. Stripe in live mode, and sign-ups open or a test account for the reviewers (below).
+4. Upload as **unlisted** first. The store gives it an id: put that id in `EXTENSION_IDS` (`web/.env.web-whimsy`) and `EXTENSIONS` (`site/build.mjs`), and the store's address in `EXTENSION_STORE_URL` (`web/.env.web-whimsy`), then deploy. **Until then the store's copy cannot sign in.** Take the development id out of both lists at launch: its key is public.
+
+## Listing
+
+**Name:** Web Whimsy
+
+**Summary** (132 characters at most):
+> Make the internet yours. Describe a look, and Web Whimsy redesigns any website for you: colors, fonts, pictures and all.
+
+**Category:** Accessibility & Functionality › Functionality & UI. **Language:** English.
+
+**Description:**
+> Make any website look the way you want.
+>
+> Open Web Whimsy on a page and say what you'd like: "a cozy mushroom forest", "calm and minimal", "like this picture". It redesigns the page while you watch: colors, fonts, backgrounds, pictures and all.
+>
+> • Describe a look in your own words, or show a picture you love
+> • Keep going: "darker", "bigger text", "put a fox in the corner"
+> • Or edit it yourself: click any part of the page and change it
+> • Your design is there every time you come back, and comes off with one click
+> • Go back to any earlier version
+> • Find themes other people made, try them on the real site, and share your own
+>
+> Web Whimsy changes how websites look in your browser only. Nobody else sees it, and nothing on the website itself changes.
+>
+> Designing with AI takes a subscription: $7.50 a month. Using themes from the gallery doesn't; you can get one free every month.
+
+**Website:** https://webwhimsy.com **Support:** the address on the admin dashboard. **Privacy policy:** https://webwhimsy.com/privacy
+
+## Privacy tab
+
+**Single purpose:**
+> Lets people change how the websites they visit look, by describing a design, editing it themselves, or using a theme someone shared.
+
+**Why each permission:**
+
+| Permission | Why |
+|---|---|
+| Host access to all sites | People choose which websites to redesign, and that can be any of them. Saved designs have to be put on a page as it loads, before it is seen. The content of a page is only read to design it, when the person asks. |
+| `storage`, `unlimitedStorage` | Keeps the person's designs, their pictures and earlier versions on their own computer. These can be larger than the usual limit. |
+| `sidePanel` | Web Whimsy's interface is a side panel. |
+| `scripting` | Puts the extension's own packaged page script on tabs that were already open when it was installed or updated, so they need not be reloaded. |
+
+**Remote code:** No. All code is in the package. The AI's answers are style sheets and settings, checked and cleaned before use; no script from it is ever run.
+
+**Data collected** (tick these):
+- *Personally identifiable information:* the email address, to sign in.
+- *Authentication information:* the sign-in with Google, kept on the person's computer.
+- *Website content:* the text, layout and sometimes a screenshot of a page the person asks to redesign.
+- *User activity:* no. *Web history:* no (which websites have designs is only kept on their computer). *Financial information:* no (paid on Stripe's website).
+
+**Certify all three:** not sold; not used for anything but the single purpose; not used for creditworthiness or lending.
+
+## For the reviewers
+
+> Web Whimsy needs an account, and designing needs a plan. Test account: (make one for them: a Google account they can use, invited on the admin dashboard, with credits). To try it: open the side panel on en.wikipedia.org, sign in under Settings, and type "a cozy storybook look". Press Turn off to see the original again.
+
+Put the test account's password only in the dashboard's own box for it.
+
+## Pictures
+
+- **Icon:** `public/icons/icon128.png`
+- **Small promo tile** (440×280): `store/promo-440x280.png`
+- **Screenshots** (1280×800, up to five), of the real extension:
+  1. A website before and after, with the panel open
+  2. The chat: a request, and the page changing
+  3. Edit Mode: a part selected, and its settings
+  4. The library of designs
+  5. The gallery on webwhimsy.com
+
+Use websites whose content may be shown (Wikipedia is safe), with nothing private on screen.

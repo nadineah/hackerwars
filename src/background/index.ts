@@ -61,7 +61,7 @@ import { behaviorEdits, behaviourCatalogue, readChatBehaviors, selectorsOf, type
 import { artKey, isArtRecord } from '../shared/art';
 import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChanges, editsSinceVersion, historyLabel, revisionsOf, type RevisionEvent } from '../shared/revisions';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
-import { ACCOUNT } from '../shared/site';
+import { ACCOUNT, OWN_KEYS } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
 import { designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
@@ -92,7 +92,9 @@ const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Web Whimsy
 /** The settings, with the Web Whimsy account in place of API keys when someone is signed in. */
 async function aiSettings(): ReturnType<typeof getSettings> {
   const s = await getSettings();
-  return (await isSignedIn()) ? { ...s, apiKey: VIA_ACCOUNT, openaiKey: VIA_ACCOUNT } : s;
+  if (OWN_KEYS) return s;
+  const key = (await isSignedIn()) ? VIA_ACCOUNT : '';
+  return { ...s, apiKey: key, openaiKey: key };
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -642,7 +644,7 @@ async function cropShot(dataUrl: string, c: NonNullable<CaptureMessage['crop']>)
  */
 async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
   const settings = await aiSettings();
-  if (!settings.openaiKey) return { ok: false, error: 'Painted pictures need an OpenAI API key in Settings.' };
+  if (!settings.openaiKey) return { ok: false, error: noAi('openai') };
   const id = String(msg.id ?? '').slice(0, 30);
   const prompt = String(msg.prompt ?? '').trim().slice(0, 1000);
   if (!/^[a-z0-9-]{1,30}$/.test(id) || !prompt) return { ok: false, error: 'A picture needs an id and a description.' };

@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { inParts, newId, type Db, type Reads, type Tx } from '../db';
 import { removeFiles } from '../files';
-import type { Person } from '../tables';
+import type { Account, Person } from '../tables';
 import { AppError, cleanBio, forbidden, notFound, unauthorized, validateDisplayName, validateUsername } from '../validation';
 import { touchGallery } from './gallery';
 import { deleteTheme } from './themes';
@@ -30,14 +31,19 @@ const lists = (emails: unknown, email: string): boolean => Array.isArray(emails)
 /** The admins (admin dashboard) are also who looks at reports. Always read from the database, never from a cookie. */
 export const isAdmin = async (db: Reads, email: string): Promise<boolean> => lists((await db.get('config', 'admins'))?.emails, email);
 
-/** Whether someone may sign in: everyone once it is open; until then admins and testers. */
+/** Whether someone may sign in: everyone once it is open; until then admins, testers, and whoever was invited from the waitlist. */
 export async function letIn(db: Reads, email: string): Promise<boolean> {
   const door = await db.get('config', 'door');
-  return door?.open === true || lists(door?.emails, email) || isAdmin(db, email);
+  if (door?.open === true || lists(door?.emails, email) || (await isAdmin(db, email))) return true;
+  // invited from the waitlist
+  return (await db.get('waitlist', createHash('sha256').update(email.trim().toLowerCase()).digest('hex')))?.invitedAt !== undefined;
 }
 
-/** Suspended in the admin dashboard: they cannot sign in, and nothing of theirs is shown. */
+/** Stopped altogether (a payment dispute, child safety): they cannot sign in. */
 export const isSuspended = async (db: Reads, userId: string): Promise<boolean> => (await db.get('accounts', userId))?.frozen === true;
+/** Stopped, or suspended in the admin dashboard: nothing of theirs is shown, and they may not share. */
+export const isHidden = async (db: Reads, userId: string): Promise<boolean> => hides(await db.get('accounts', userId));
+export const hides = (a: Account | null | undefined): boolean => a?.frozen === true || a?.noSharing === true;
 
 /** A private-by-default handle. It is NOT derived from the email address. */
 async function randomUsername(t: Tx): Promise<string> {
@@ -76,7 +82,7 @@ export async function getProfile(db: Reads, userId: string): Promise<Profile | n
 export async function getProfileByUsername(db: Reads, username: string): Promise<Profile | null> {
   const name = username.trim().toLowerCase();
   const to = /^[a-z0-9_-]{1,40}$/.test(name) ? await db.get('names', name) : null;
-  return to && !(await isSuspended(db, to.to)) ? getProfile(db, to.to) : null;
+  return to && !(await isHidden(db, to.to)) ? getProfile(db, to.to) : null;
 }
 
 async function changePerson(t: Tx, p: Person, change: Partial<Person>): Promise<void> {

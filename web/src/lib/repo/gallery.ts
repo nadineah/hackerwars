@@ -1,5 +1,6 @@
 import { newId, type Db, type Tx } from '../db';
 import type { Person, Theme } from '../tables';
+import { hides } from './accounts';
 
 /**
  * Every published theme (but those of someone suspended), with its maker, kept in memory for searching. One small document says when anything in it
@@ -32,6 +33,6 @@ async function load(db: Db): Promise<Listed[]> {
   const accounts = await db.many('accounts', themes.map((t) => t.ownerId));
   return themes.flatMap((theme) => {
     const by = people.get(theme.ownerId);
-    return by && accounts.get(theme.ownerId)?.frozen !== true ? [{ theme, by }] : [];
+    return by && !hides(accounts.get(theme.ownerId)) ? [{ theme, by }] : [];
   });
 }

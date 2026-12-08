@@ -39,7 +39,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       <div className="spread">
         <h1 style={{ margin: 0 }}>My library</h1>
         <Link className="btn" href="/publish">
-          Publish a theme
+          Share a theme
         </Link>
       </div>
       {sp.deleted && (
@@ -50,7 +50,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
 
       <section aria-labelledby="saved">
         <h2 id="saved">Saved themes</h2>
-        <p className="muted small">Saving a theme keeps it in your collection. It is not the same as installing it: use Apply theme on its page to install it in your browser.</p>
+        <p className="muted small">Themes you want to find again. To use one, open it and press Apply.</p>
         {saved.length === 0 ? (
           <div className="empty">
             <p>Nothing saved yet.</p>

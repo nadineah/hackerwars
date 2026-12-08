@@ -28,6 +28,10 @@ export interface Store {
   door(): Promise<Door>;
   /** False: it was on it already. */
   addToWaitlist(email: string): Promise<boolean>;
+  /** Whether someone on the waitlist was invited in. */
+  invited(email: string): Promise<boolean>;
+  /** No more emails for whoever has this key (from one of them); false: nobody has. */
+  stopMail(key: string): Promise<boolean>;
   /** Counts one more of something in a stretch of time; how many that makes. */
   count(what: string, from: number, length: number): Promise<number>;
 }

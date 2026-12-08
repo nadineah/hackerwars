@@ -6,8 +6,10 @@ import { PLAN, type Micro, type TopupSize } from './money';
  */
 export interface Account {
   plan: 'free' | 'plus';
-  /** Stopped by us (a payment dispute): nothing can be spent. */
+  /** Stopped by us (a payment dispute, child safety): nothing can be spent, and they cannot sign in to the library. */
   frozen: boolean;
+  /** Suspended by an admin: they may not share, and what they shared is hidden. Their plan and AI go on. */
+  noSharing: boolean;
   /** What is left of this month's AI, until when. */
   monthly: { left: Micro; until: number };
   /** Bought on top; may go a little below zero (the last request cost more than was left), made up by the next payment. */
@@ -22,7 +24,7 @@ export interface Account {
   rate: { minute: number; count: number };
 }
 
-export const freshAccount = (): Account => ({ plan: 'free', frozen: false, monthly: { left: 0, until: 0 }, topup: 0, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], month: '', count: 0 }, rate: { minute: 0, count: 0 } });
+export const freshAccount = (): Account => ({ plan: 'free', frozen: false, noSharing: false, monthly: { left: 0, until: 0 }, topup: 0, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], month: '', count: 0 }, rate: { minute: 0, count: 0 } });
 
 /** Less than this left: a request is not started. */
 const MIN_TO_START: Micro = 20_000;

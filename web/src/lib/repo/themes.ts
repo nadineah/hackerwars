@@ -19,7 +19,7 @@ import { inParts, newId, type Db, type Reads, type Tx } from '../db';
 import { missingPictures } from '../pictures';
 import type { Issue, Person, Preview, Theme, ThemeStatus, Version, VersionState } from '../tables';
 import { AppError, cleanChangeNotes, cleanCompatNotes, cleanDescription, forbidden, normalizeTags, notFound, slugify, validateAppearance, validateTitle } from '../validation';
-import { isSuspended, requireUser } from './accounts';
+import { hides, isHidden, requireUser } from './accounts';
 import { gallery, touchGallery } from './gallery';
 
 // ------------------------------------------------------------------------------------------ shapes
@@ -115,7 +115,7 @@ const toCard = (t: Theme, by: Person): ThemeCard => ({
 });
 
 /** Whether other people can see a theme. */
-export const isPublic = async (db: Reads, t: Theme | null): Promise<boolean> => t?.status === 'published' && !(await isSuspended(db, t.ownerId));
+export const isPublic = async (db: Reads, t: Theme | null): Promise<boolean> => t?.status === 'published' && !(await isHidden(db, t.ownerId));
 
 async function toCards(db: Reads, themes: Theme[]): Promise<ThemeCard[]> {
   const people = await db.many('people', themes.map((t) => t.ownerId));
@@ -498,7 +498,7 @@ export async function listSaved(db: Reads, userId: string): Promise<ThemeCard[]>
   const saves = (await db.find('saves', ['userId', '==', userId])).sort((a, b) => b.createdAt - a.createdAt);
   const themes = await db.many('themes', saves.map((x) => x.themeId));
   const accounts = await db.many('accounts', [...themes.values()].map((t) => t.ownerId));
-  const seen = (t: Theme): Theme => (t.status === 'published' && accounts.get(t.ownerId)?.frozen === true ? { ...t, status: 'unpublished' } : t);
+  const seen = (t: Theme): Theme => (t.status === 'published' && hides(accounts.get(t.ownerId)) ? { ...t, status: 'unpublished' } : t);
   return toCards(db, saves.flatMap((x) => themes.get(x.themeId) ?? []).map(seen));
 }
 
@@ -562,7 +562,7 @@ export async function mediaVisibleTo(db: Reads, mediaId: string, viewer: { id: s
   const m = /^[0-9a-f-]{36}$/.test(mediaId) ? await db.get('media', mediaId) : null;
   if (!m || m.heldBy) return false;
   if (viewer && (viewer.id === m.ownerId || viewer.role === 'moderator')) return true;
-  if (await isSuspended(db, m.ownerId)) return false;
+  if (await isHidden(db, m.ownerId)) return false;
   if ((await db.find('themes', ['previewIds', 'array-contains', mediaId])).some((t) => t.status === 'published')) return true;
   return (await db.find('people', ['avatarId', '==', mediaId], { limit: 1 })).length > 0;
 }

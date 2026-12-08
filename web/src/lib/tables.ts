@@ -1,4 +1,4 @@
-import type { Journey } from '../../../server/src/core/stats';
+import type { Day, Journey } from '../../../server/src/core/stats';
 import type { Detection } from './safety/detect';
 import type { Appearance, LicenseId, PathScope } from '../../../theme-core/src';
 
@@ -169,7 +169,9 @@ export interface Count {
 export interface Account {
   id: string;
   plan?: string;
+  /** Stopped altogether; or suspended: may not share, and nothing of theirs is shown. */
   frozen?: boolean;
+  noSharing?: boolean;
   /** Themes they have downloaded. */
   themes?: { had?: string[] };
 }
@@ -179,6 +181,22 @@ export interface Hit {
   id: string;
   uid: string;
 }
+/** Someone on the waitlist (the server's too), by the SHA-256 of their address. */
+export interface Waiting {
+  id: string;
+  email: string;
+  invitedAt?: number;
+  mail?: 'pending' | 'sent' | 'failed' | 'off';
+  tries?: number;
+  leave?: string;
+}
+/** What was already told about a day's costs. */
+export interface Alert {
+  id: string;
+  level: number;
+}
+/** A day's numbers (server/src/core/stats.ts). */
+export type DayDoc = Day & { id: string };
 /** Who a Stripe customer is (the server's too). */
 export interface Customer {
   id: string;
@@ -235,5 +253,9 @@ export interface Config {
   support?: string;
   safety?: string;
   copyright?: string;
+  waitlist?: string;
+  address?: string;
   agent?: string;
+  /** "ai": the most to spend in a day. */
+  dailyCapUsd?: number;
 }

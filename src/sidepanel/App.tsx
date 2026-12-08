@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { appliesOn, appliesTo, isAutoName, normalizePath, scopeOf } from '../shared/scope';
-import { SITE_URL } from '../shared/site';
+import { OWN_KEYS, SITE_URL } from '../shared/site';
 import { pickIdeas } from './ideas';
 import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
 import { useAttachments, type Attachment } from './useAttachments';
@@ -178,6 +178,7 @@ const fmt = (t: number) =>
 const fmtTokens = (n: number): string =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 
+const NEEDS_FOR_IMAGES = OWN_KEYS ? 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.' : 'Sign in first, in Settings.';
 const PROVIDER_LABEL: Record<Provider, string> = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI (GPT)' };
 
 /** A proportional bar. Segments with no tokens are not drawn. */
@@ -408,7 +409,7 @@ export function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, theme: cachedTheme(), previews: true });
   const account = useAccount();
-  const imageKeyOn = !!account?.email || !!(savedModels?.openaiKey ?? settings.openaiKey).trim();
+  const imageKeyOn = OWN_KEYS ? !!(savedModels?.openaiKey ?? settings.openaiKey).trim() : !!account?.email;
   const illustrations = allowImages && imageKeyOn;
   const [dragOver, setDragOver] = useState(false);
   const [newScope, setNewScope] = useState<DesignScope>('site');
@@ -1589,14 +1590,14 @@ export function App() {
             className="art-check"
             title={
               imageKeyOn
-                ? 'Web Whimsy may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.'
-                : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'
+                ? 'Web Whimsy may paint pictures where they make the design better. Whether to paint any is its call.'
+                : NEEDS_FOR_IMAGES
             }
           >
             <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
             <span>
               Allow images
-              {!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}
+              {!imageKeyOn && <span className="muted-inline"> {OWN_KEYS ? '(needs an OpenAI key in Settings)' : '(sign in first)'}</span>}
             </span>
           </label>
           {attachments.length > 0 && (
@@ -1980,6 +1981,15 @@ export function App() {
     flash('Saved');
   };
 
+  /** With an account, the model is the only thing to choose, and saves straight away. */
+  const chooseModel = async (model: string) => {
+    const next = { apiKey: settings.apiKey, openaiKey: settings.openaiKey, model };
+    setSettings((cur) => ({ ...cur, model }));
+    setSavedModels(next);
+    await saveModelSettings(next);
+    flash('Saved');
+  };
+
   const discardModels = () => {
     if (savedModels) setSettings((cur) => ({ ...cur, ...savedModels }));
   };
@@ -2017,11 +2027,11 @@ export function App() {
       <section className="set-card" aria-labelledby="set-models">
         <div className="set-head">
           <h2 id="set-models">AI models</h2>
-          <p className="set-sub">Default picks the right model for each request. Choose another to always use that one. Press Save to apply changes here.</p>
+          <p className="set-sub">Default picks the right model for each request. Choose another to always use that one. {OWN_KEYS ? 'Press Save to apply changes here.' : 'Applies as soon as you pick one.'}</p>
         </div>
         <label>
           Model
-          <select value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })}>
+          <select value={settings.model} onChange={(e) => (OWN_KEYS ? setSettings({ ...settings, model: e.target.value }) : void chooseModel(e.target.value))}>
             {MODEL_OPTIONS.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}
@@ -2029,7 +2039,7 @@ export function App() {
             ))}
           </select>
         </label>
-        <>
+        {OWN_KEYS && <>
           <label>
             Anthropic API key
             <input type="password" value={settings.apiKey} placeholder="sk-ant-…" onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })} />
@@ -2039,8 +2049,8 @@ export function App() {
             <input type="password" value={settings.openaiKey} placeholder="sk-… (optional)" onChange={(e) => setSettings({ ...settings, openaiKey: e.target.value })} />
             <span className="hint">Used for generated images, when Allow images is on.</span>
           </label>
-        </>
-        <div className="set-actions">
+        </>}
+        {OWN_KEYS && <div className="set-actions">
           <button className="primary save-btn" onClick={() => void saveModels()} disabled={!modelsDirty}>
             Save
           </button>
@@ -2050,7 +2060,7 @@ export function App() {
             </button>
           )}
           {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
-        </div>
+        </div>}
       </section>
 
       <section className="set-card" aria-labelledby="set-readability">

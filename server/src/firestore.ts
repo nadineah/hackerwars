@@ -14,6 +14,9 @@ export function firestoreStore(db: Firestore): Store {
   const day = (d: string) => db.collection('days').doc(d);
   const read = (data: unknown): Account => ({ ...freshAccount(), ...(data as Partial<Account> | undefined) });
 
+  /** Someone on the waitlist: named after their address, so they are only on it once. */
+  const waiting = (email: string) => db.collection('waitlist').doc(createHash('sha256').update(email).digest('hex'));
+
   function remembered<T>(load: (key: string) => Promise<T>): (key: string) => Promise<T> {
     let last: { key: string; at: number; value: Promise<T> } | null = null;
     return (key) => {
@@ -93,15 +96,19 @@ export function firestoreStore(db: Firestore): Store {
     limits: () => limits('ai'),
     door: () => door('door'),
     addToWaitlist: async (email) => {
-      // named after the address, so it is only there once
-      const doc = db.collection('waitlist').doc(createHash('sha256').update(email).digest('hex'));
-      return doc.create({ email, at: FieldValue.serverTimestamp() }).then(
+      return waiting(email).create({ email, at: FieldValue.serverTimestamp() }).then(
         () => true,
         (e: { code?: unknown }) => {
           if (e.code !== 6) throw e; // (6: it is there already)
           return false;
         },
       );
+    },
+    invited: async (email) => (await waiting(email.trim().toLowerCase()).get()).get('invitedAt') !== undefined,
+    stopMail: async (key) => {
+      const found = await db.collection('waitlist').where('leave', '==', key).limit(1).get();
+      await found.docs[0]?.ref.update({ noMail: true, mail: 'off' });
+      return !found.empty;
     },
     count: (what, from, length) =>
       db.runTransaction(async (t) => {

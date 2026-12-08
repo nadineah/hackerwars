@@ -94,11 +94,6 @@
 .reading { max-width: 640px; margin: 0 auto; }
 .reading h2 { margin-top: 1.6em; }
 
-/* ---- the account page */
-.credits { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.credits b { font-size: 1.6rem; }
-progress { width: 100%; height: 10px; accent-color: var(--plum); }
-
 /* ---- the dashboard's numbers */
 .desk { max-width: 1040px; }
 .desk > * { min-width: 0; }
@@ -136,3 +131,11 @@ progress { width: 100%; height: 10px; accent-color: var(--plum); }
 .desk-contact .wide { grid-column: 1 / -1; }
 .desk-contact .hint { margin: 4px 0 0; }
 .desk-contact .btn { justify-self: start; margin: 0; }
+
+/* ---- phones */
+@media (max-width: 760px) {
+  .join { flex-direction: column; }
+  .join input { flex: none; }
+  .join .btn { min-height: 48px; }
+  .home-hero, .how { padding-inline: 16px; }
+}

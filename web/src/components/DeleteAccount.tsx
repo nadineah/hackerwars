@@ -32,7 +32,7 @@ export default function DeleteAccount({ hasPlan }: { hasPlan: boolean }) {
             <h2 id="delete-title">Your plan will be cancelled</h2>
             <p>Deleting your account also cancels your plan, so you won’t be charged again.</p>
             <p>It ends right away. Any credits you have left are lost, including ones you bought separately, and the rest of this month isn’t refunded.</p>
-            <p>Only want to stop paying? <a href="/account">Cancel your plan</a> instead, and keep your account and themes.</p>
+            <p>Only want to stop paying? <a href="#plan" onClick={() => dialog.current?.close()}>Cancel your plan</a> instead, and keep your account and themes.</p>
             <div className="row">
               {keep}
               <button className="btn danger" type="button" onClick={() => setStep('delete')}>Continue</button>

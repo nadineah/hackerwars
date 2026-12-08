@@ -1,6 +1,11 @@
 import Link from 'next/link';
+import { connection } from 'next/server';
+import { contact } from '@/lib/contact';
+import { db } from '@/lib/server';
 
-export default function Footer() {
+export default async function Footer() {
+  await connection(); // (not while the site is being built)
+  const { support } = await contact(db());
   return (
     <footer className="site-footer">
       <div className="container">
@@ -10,6 +15,8 @@ export default function Footer() {
           <Link href="/community-guidelines">Community guidelines</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <Link href="/copyright">Copyright</Link>
+          <a href={`mailto:${support}`}>{support}</a>
         </nav>
       </div>
     </footer>

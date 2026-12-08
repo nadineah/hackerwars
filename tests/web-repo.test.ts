@@ -408,6 +408,30 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('slugify handles accents, symbols and empties', slugify('Crème Brûlée!!') === 'creme-brulee' && slugify('!!!') === 'theme' && slugify('a'.repeat(100)).length === 48);
   ok('compareVersions orders dotted versions', compareVersions('0.2.0', '0.10.0') < 0 && compareVersions('1.0', '1.0.0') === 0 && compareVersions('2.0.0', '1.9.9') > 0);
 
+  // =================================================================== copyright notices
+  const cp = await pubTheme(bob, { title: 'Borrowed Art' });
+  const notice = { work: 'My painting, used as the background', name: 'Ada Painter', email: 'ada@example.com', contact: '1 Main St, Town\n555 0100', signature: ' ada  painter', goodFaith: true, perjury: true };
+  const claims = (over: object, who = mod.id) => moderation.reportCopyright(db, who, cp.id, { ...notice, ...over });
+  for (const [missing, over] of Object.entries({ work: { work: '' }, name: { name: '' }, 'a real email': { email: 'x' }, contact: { contact: '' }, 'good faith': { goodFaith: false }, perjury: { perjury: false }, signature: { signature: 'Someone Else' } })) await throwsStatus(`a copyright notice without ${missing} is not one`, 400, () => claims(over));
+  ok('...and hides nothing', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null);
+  await throwsStatus('nor does one by someone who is not signed in', 401, () => claims({}, ''));
+  ok('a real one hides the theme at once', (await claims({})).hidden && (await themes.getPublishedThemeBySlug(db, cp.slug)) === null && (await themes.getVersionPayload(db, cp.id)) === null);
+  const cpOwn = await themes.getThemeForOwner(db, bob.id, cp.id);
+  ok('its maker is told why, and cannot put it back', cpOwn.forCopyright && cpOwn.unpublishedBy === 'moderation' && !JSON.stringify(cpOwn).includes('ada@example.com'));
+  await throwsStatus('(they cannot)', 403, () => themes.republishByOwner(db, bob.id, cp.id));
+  const waiting = (await moderation.listReports(db, mod.id)).find((x) => x.themeId === cp.id)!;
+  ok('a moderator sees the whole notice', waiting.hidden && waiting.claim?.name === 'Ada Painter' && waiting.claim.contact.includes('555'));
+  const told: string[] = [];
+  const { tellOfNotices } = await import('../web/src/lib/safety/worker');
+  const tellDeps = { mail: async (_s: string, text: string, to: string) => void told.push(`${to} ${text}`), warn: () => undefined, siteUrl: 'https://x.example' };
+  await tellOfNotices(db, { ...tellDeps, mail: async () => Promise.reject(new Error('down')) });
+  await tellOfNotices(db, tellDeps);
+  await tellOfNotices(db, tellDeps);
+  ok('...and is emailed once, at the copyright address, without their private details', told.length === 1 && told[0].startsWith('copyright ') && !told[0].includes('555') && !told[0].includes('ada@example.com'), told);
+  await moderation.resolveReport(db, mod.id, waiting.id, 'dismiss', 'licensed');
+  ok('found wrong: it is back, and that version is not hidden again', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await claims({})).hidden && (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await themes.getThemeForOwner(db, bob.id, cp.id)).forCopyright);
+  await db.drop('reports');
+
   // =================================================================== at the same time
   const { first } = await import('../web/src/lib/stats');
   const joins = await Promise.all(Array.from({ length: 5 }, () => first(db, 'newcomer', 'joined')));

@@ -222,3 +222,6 @@ fieldset.card-surface > legend + * { clear: both; margin-top: 0; }
 
 /* a picture on its own has the whole width */
 .ba figure:only-child { grid-column: 1 / -1; }
+
+/* (what is below it can be long: reporting) */
+.two-col > aside .apply-box { position: static; }

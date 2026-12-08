@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Db, Reads, Tx } from './db';
-import { askAi, type Verdict } from './picture-check';
+import { askAi, checkPicture, type Verdict } from './picture-check';
 import { enforceRateLimit, POLICY } from './ratelimit';
 import { requireModerator } from './repo/accounts';
 import { log } from './repo/moderation';
 import { getThemeForOwner, publish, publishChecks, publishIn, putTheme, type ThemeDetail } from './repo/themes';
+import { drawingsPicture } from './safety/drawings';
+import { wordsIncident } from './safety/incidents';
+import { requireSharing } from './safety/ready';
 import { note } from './stats';
 import type { CheckState, ThemeCheck } from './tables';
 import { AppError, cleanText } from './validation';
@@ -60,7 +63,8 @@ async function remember(t: Tx, themeId: string, check: ThemeCheck): Promise<void
 }
 
 /** "Publish": checks the theme and publishes it, or says why not. */
-export async function shareTheme(db: Db, userId: string, themeId: string, opts: { permissionConfirmed: boolean }, check: WordsCheck = checkWords): Promise<ThemeDetail> {
+export async function shareTheme(db: Db, userId: string, themeId: string, opts: { permissionConfirmed: boolean }, check: WordsCheck = checkWords, look: (picture: Buffer) => Promise<Verdict> = (p) => checkPicture(p, 'art')): Promise<ThemeDetail> {
+  await requireSharing(db, await db.get('people', userId));
   const checks = await publishChecks(db, userId, themeId, opts.permissionConfirmed);
   if (!checks.ok) throw new AppError(400, checks.problems[0], 'publish');
   const theme = await getThemeForOwner(db, userId, themeId);
@@ -74,7 +78,10 @@ export async function shareTheme(db: Db, userId: string, themeId: string, opts: 
   };
   if (!known) {
     await enforceRateLimit(db, `check:user:${userId}`, POLICY.check.limit, POLICY.check.windowMs);
-    const v = await check('a theme', text);
+    const words = await check('a theme', text);
+    // what is drawn in its CSS is seen as a picture, too
+    const drawn = words.ok ? await drawingsPicture((theme.draft ?? theme.current)?.css ?? '') : null;
+    const v = drawn ? await look(drawn) : words;
     await db.tx(async (t) => {
       same(await getThemeForOwner(t, userId, themeId));
       await remember(t, themeId, { fingerprint: fingerprint(text), state: v.ok ? 'passed' : 'refused', reason: v.reason, appeal: '', createdAt: Date.now() });
@@ -82,6 +89,7 @@ export async function shareTheme(db: Db, userId: string, themeId: string, opts: 
     });
     if (!v.ok) {
       await note(db, 'refused');
+      if (v.reason === 'child_safety') await wordsIncident(db, userId, themeId, text);
       throw new AppError(422, refusalWords(v.reason));
     }
   }

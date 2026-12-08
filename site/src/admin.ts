@@ -16,6 +16,7 @@ interface Overview {
   aiOn: boolean;
   dailyCapUsd: number;
   admins: string[];
+  contact: { support: string; safety: string; copyright: string; agent: string };
   spentToday: number;
   waitlist: { count: number; latest: string[] };
   log: { who: string; what: string; at: number }[];
@@ -74,6 +75,7 @@ async function refresh(): Promise<void> {
   $<HTMLInputElement>('cap').value = String(o.dailyCapUsd);
   $<HTMLTextAreaElement>('emails').value = o.emails.join('\n');
   $<HTMLTextAreaElement>('admins').value = o.admins.join('\n');
+  for (const k of ['support', 'safety', 'copyright', 'agent'] as const) $<HTMLInputElement>(`c-${k}`).value = o.contact[k];
   $('waitlist').textContent = o.waitlist.latest.join('\n') || 'Nobody yet.';
   $('log').replaceChildren(...(o.log.length ? o.log.map((l) => el('li', `${new Date(l.at).toLocaleString()}: ${l.who}: ${l.what}`)) : [el('li', 'Nothing yet.')]));
 }
@@ -139,6 +141,11 @@ $('toggle-ai').addEventListener('click', (e) => {
 $('save-cap').addEventListener('click', () => void set({ dailyCapUsd: Number($<HTMLInputElement>('cap').value) }, 'Daily limit saved.'));
 $('save-emails').addEventListener('click', () => void set({ emails: lines('emails') }, 'Testers saved.'));
 $('save-admins').addEventListener('click', () => void set({ admins: lines('admins') }, 'Admins saved.'));
+$('contact').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = (k: string) => $<HTMLInputElement>(`c-${k}`).value;
+  void set({ contact: { support: v('support'), safety: v('safety'), copyright: v('copyright'), agent: v('agent') } }, 'Addresses saved. The site shows them within a few minutes.');
+});
 $('find').addEventListener('submit', (e) => {
   e.preventDefault();
   void act(() => people($<HTMLInputElement>('find-email').value));

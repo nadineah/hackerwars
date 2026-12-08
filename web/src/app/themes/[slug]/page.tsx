@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import ApplyPanel from '@/components/ApplyPanel';
-import ReportForm from '@/components/ReportForm';
+import ReportForm, { ReportSignedOut } from '@/components/ReportForm';
 import { toggleSaveAction } from '@/app/actions';
 import { getProfile } from '@/lib/repo/accounts';
 import { getPublishedThemeBySlug, isSavedBy } from '@/lib/repo/themes';
+import { contact } from '@/lib/contact';
 import { currentUser } from '@/lib/session';
 import { db, extensionIds, siteUrl } from '@/lib/server';
 import { LICENSES, describePathScope } from '../../../../../theme-core/src';
@@ -118,7 +119,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             minExtensionVersion={theme.current.minExtensionVersion ?? undefined}
             extensionIds={extensionIds()}
           />
-          <ReportForm themeId={theme.id} />
+          {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} {...(await contact(db()))} />}
           <div className="card-surface">
             <h3>Details</h3>
             <dl className="facts">

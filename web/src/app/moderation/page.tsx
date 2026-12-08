@@ -27,6 +27,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
+      <div><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link></div>
       {appeals.length > 0 && (
         <section className="stack" aria-labelledby="appeals">
           <h2 id="appeals">Asked for a second look</h2>
@@ -72,6 +73,16 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
                   </Link>
                 )}
               </div>
+              {r.claim && (
+                <div className="alert warn">
+                  <strong>Copyright notice (DMCA).</strong> Sworn to by {r.claim.name}.
+                  <dl className="facts" style={{ marginTop: 8 }}>
+                    <dt>Their work</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{r.claim.work}</dd>
+                    <dt>Email</dt><dd><a href={`mailto:${r.claim.email}`}>{r.claim.email}</a></dd>
+                    <dt>Address, phone</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{r.claim.contact}</dd>
+                  </dl>
+                </div>
+              )}
               {r.detail && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.detail}</p>}
               {r.status === 'open' && r.previewMediaId && (
                 // eslint-disable-next-line @next/next/no-img-element

@@ -67,6 +67,8 @@ export interface ThemeDetail extends ThemeCard {
   license: LicenseId;
   compatNotes: string;
   unpublishedBy: 'owner' | 'moderation' | null;
+  /** Hidden because of a copyright notice. */
+  forCopyright: boolean;
   previews: Preview[];
   /** The version the public (and the extension) gets: the published one. */
   current: VersionInfo | null;
@@ -194,6 +196,7 @@ async function loadDetail(db: Reads, theme: Theme, opts: { includeDraft: boolean
     license: theme.license,
     compatNotes: theme.compatNotes,
     unpublishedBy: theme.unpublishedBy,
+    forCopyright: !!theme.copyrightAt,
     previews: [...theme.previews].sort(byRole(['before', 'after', 'extra'])),
     // (other people only get the CSS by downloading the theme: what is not here cannot end up on a page)
     current: current ? { ...toVersion(current, theme), ...(opts.includeDraft ? {} : { css: '' }) } : null,
@@ -439,6 +442,7 @@ export function republishByOwner(db: Db, userId: string, themeId: string): Promi
 export async function deleteTheme(db: Db, userId: string, themeId: string): Promise<string[]> {
   const pictures = await db.tx(async (t) => {
     const theme = await ownedTheme(t, userId, themeId);
+    if (theme.heldBy) throw new AppError(409, 'This theme is being looked at, and cannot be deleted right now.');
     // Preview images nothing else uses.
     const gone: string[] = [];
     for (const id of new Set(theme.previewIds)) {
@@ -556,7 +560,7 @@ export async function getVersionPayload(db: Reads, themeId: string, versionId?: 
  */
 export async function mediaVisibleTo(db: Reads, mediaId: string, viewer: { id: string; role: 'user' | 'moderator' } | null): Promise<boolean> {
   const m = /^[0-9a-f-]{36}$/.test(mediaId) ? await db.get('media', mediaId) : null;
-  if (!m) return false;
+  if (!m || m.heldBy) return false;
   if (viewer && (viewer.id === m.ownerId || viewer.role === 'moderator')) return true;
   if (await isSuspended(db, m.ownerId)) return false;
   if ((await db.find('themes', ['previewIds', 'array-contains', mediaId])).some((t) => t.status === 'published')) return true;
@@ -571,10 +575,15 @@ export function hideForReview(t: Tx, theme: Theme, now: number): void {
   touchGallery(t);
 }
 
+/** The same, because of a copyright notice: its maker is told so. */
+export function hideForCopyright(t: Tx, theme: Theme, now: number): void {
+  hideForReview(t, { ...theme, copyrightAt: now }, now);
+}
+
 /** A moderator found nothing wrong: it is back, and reports no longer hide this version of it. */
 export function restoreAfterReview(t: Tx, theme: Theme): void {
-  if (theme.hiddenAt === null) return;
-  putTheme(t, { ...theme, status: 'published', unpublishedBy: null, hiddenAt: null, clearedVersionId: theme.currentVersionId });
+  if (theme.hiddenAt === null || theme.heldBy) return;
+  putTheme(t, { ...theme, status: 'published', unpublishedBy: null, hiddenAt: null, copyrightAt: null, clearedVersionId: theme.currentVersionId });
   touchGallery(t);
 }
 

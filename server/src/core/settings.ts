@@ -1,3 +1,5 @@
+import { isEmail, type Contact } from './contact';
+
 /** What the admin dashboard may set, checked. Only what is given changes. */
 export interface SettingsChange {
   open?: boolean;
@@ -5,6 +7,7 @@ export interface SettingsChange {
   aiOn?: boolean;
   dailyCapUsd?: number;
   admins?: string[];
+  contact?: Contact;
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
@@ -33,6 +36,15 @@ export function cleanSettings(raw: unknown, me: string): SettingsChange | string
     const list = cleanEmails(r[k]);
     if (!list) return 'One of those is not an email address.';
     out[k] = list;
+  }
+  if ('contact' in r) {
+    const c = (r.contact && typeof r.contact === 'object' ? r.contact : {}) as Record<string, unknown>;
+    const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+    const support = text(c.support).toLowerCase();
+    const other = (v: unknown): string => text(v).toLowerCase() || support;
+    const contact = { support, safety: other(c.safety), copyright: other(c.copyright), agent: text(c.agent).slice(0, 500) };
+    if (![contact.support, contact.safety, contact.copyright].every(isEmail)) return 'One of those is not an email address.';
+    out.contact = contact;
   }
   // nobody locks themselves out, so there is always an admin
   if (out.admins && !out.admins.includes(me.trim().toLowerCase())) return 'You cannot remove yourself. Ask another admin to.';

@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
-import type { Account, Config, Count, Customer, Hit, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer } from './tables';
+import type { Account, Config, Count, Customer, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer } from './tables';
 
 /**
  * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
@@ -19,10 +19,13 @@ export interface Tables {
   reports: Report;
   modLog: ModLog;
   takenDown: TakenDown;
+  /** Child safety (lib/safety). */
+  incidents: Incident;
+  incidentLog: IncidentLog;
   /** "rev": changes whenever the gallery does. */
   gallery: Pointer;
   counts: Count;
-  /** The server's own (server/src): never written here. */
+  /** The server's own (server/src); written here only to suspend someone, or delete their account. */
   accounts: Account;
   customers: Customer;
   journeys: JourneyDoc;

@@ -22,7 +22,7 @@ export default function Terms() {
           <strong>Third-party websites</strong> are not affiliated with Web Whimsy. Themes only change how a page looks in your own browser.
         </li>
       </ul>
-      <p className="muted small">Contact details, governing law and liability wording must be added by the site owner.</p>
+      <p className="muted small">Governing law and liability wording must be added by the site owner.</p>
     </div>
   );
 }

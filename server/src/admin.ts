@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { AggregateField, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { balance, freshAccount, type Account } from './core/account';
+import { contactFrom } from './core/contact';
 import { cleanSettings } from './core/settings';
 import { lastDays, report, STEPS, type Day, type Journey } from './core/stats';
 import type { Store } from './core/store';
@@ -39,6 +40,7 @@ export function adminDesk(db: Firestore, store: Store) {
         aiOn: ai.get('on') !== false,
         dailyCapUsd: (ai.get('dailyCapUsd') as number | undefined) ?? 25,
         admins: await admins(),
+        contact: contactFrom((await config('contact').get()).data()),
         spentToday: spent,
         waitlist: { count: waiting.data().count, latest: latest.docs.map((d) => String(d.get('email'))) },
         log: entries.docs.map((d) => ({ who: String(d.get('who')), what: String(d.get('what')), at: d.createTime.toMillis() })),
@@ -50,7 +52,7 @@ export function adminDesk(db: Firestore, store: Store) {
       const now = Date.now();
       const days = lastDays(count === 7 || count === 90 ? count : 30, now);
       const from = Date.parse(days[0]);
-      const [dayDocs, journeys, ever, topups, subscribers, spenders, hits, themes, reports] = await Promise.all([
+      const [dayDocs, journeys, ever, topups, subscribers, spenders, hits, themes, reports, incidents] = await Promise.all([
         db.getAll(...days.map((d) => db.collection('days').doc(d))),
         // everyone who took a step in this time
         Promise.all(STEPS.map((step) => db.collection('journeys').where(step, '>=', from).get())),
@@ -61,6 +63,7 @@ export function adminDesk(db: Firestore, store: Store) {
         db.collection('hits').orderBy('at', 'desc').limit(30).get(),
         db.collection('themes').where('status', '==', 'published').count().get(),
         db.collection('reports').where('status', '==', 'open').count().get(),
+        db.collection('incidents').where('open', '==', true).count().get(),
       ]);
       const uids = [...new Set([...spenders.docs.map((d) => d.id), ...hits.docs.map((d) => String(d.get('uid')))])];
       const emails = new Map<string, string>();
@@ -77,6 +80,7 @@ export function adminDesk(db: Firestore, store: Store) {
         subscribers: subscribers.size,
         themes: themes.data().count,
         openReports: reports.data().count,
+        incidents: incidents.data().count,
         accounts: spenders.docs
           .map((d) => ({ uid: d.id, a: { ...freshAccount(), ...(d.data() as Partial<Account>) } }))
           .filter(({ a }) => a.used.ever > 0)
@@ -93,6 +97,7 @@ export function adminDesk(db: Firestore, store: Store) {
       const ai = { ...(c.aiOn !== undefined ? { on: c.aiOn } : {}), ...(c.dailyCapUsd !== undefined ? { dailyCapUsd: c.dailyCapUsd } : {}) };
       if (Object.keys(door).length) await config('door').set(door, { merge: true });
       if (Object.keys(ai).length) await config('ai').set(ai, { merge: true });
+      if (c.contact) await config('contact').set(c.contact);
       if (c.admins) await config('admins').set({ emails: c.admins });
       if (Object.keys(c).length) await log(me, `Settings: ${JSON.stringify(c)}`);
       return '';
@@ -117,6 +122,10 @@ export function adminDesk(db: Firestore, store: Store) {
       if (!u) return 'There is no such account.';
       if (u.uid === me.uid || (u.email && (await admins()).includes(u.email.toLowerCase()))) return 'An admin cannot be suspended. Take them off the admins first.';
       const { on } = r as { on: boolean };
+      if (!on) {
+        const incidents = await db.collection('incidents').where('uid', '==', u.uid).get();
+        if (incidents.docs.some((d) => d.get('classification') === 'known_match' || d.get('report.state') === 'submitted' || d.get('account.state') === 'suspended')) return 'This account was suspended for child safety. Decide about it under Moderation, Child safety incidents.';
+      }
       await store.change(u.uid, (a) => void (a.frozen = on));
       // the library looks again at whose themes it shows (web/src/lib/repo/gallery.ts)
       await db.collection('gallery').doc('rev').set({ id: 'rev', to: randomUUID() });

@@ -42,16 +42,15 @@ export const POLICY = {
   draftSave: { limit: 120, windowMs: 3600_000 },
   /** Pictures a person may upload in an hour (each at most MAX_UPLOAD_BYTES). */
   upload: { limit: 15, windowMs: 3600_000 },
-  /** Reports by one person (or visitor), and by all visitors who are not signed in. */
   /** Themes one person may have checked in a day, and refused ones they may ask about. */
   check: { limit: 20, windowMs: 86_400_000 },
   appeal: { limit: 3, windowMs: 86_400_000 },
   /** Pictures everyone together may upload in a day (each is looked at by AI, which costs a little). */
   uploadAll: { limit: 3000, windowMs: 86_400_000 },
   pictureDownload: { limit: 60, windowMs: 60_000 },
+  /** Reports by one person. */
   report: { limit: 5, windowMs: 3600_000 },
   reportDay: { limit: 10, windowMs: 86_400_000 },
-  reportVisitors: { limit: 100, windowMs: 3600_000 },
   signInEmail: { limit: 5, windowMs: 900_000 },
   signInEmailSender: { limit: 10, windowMs: 3600_000 },
   signInEmailAll: { limit: 300, windowMs: 3600_000 },

@@ -1,0 +1,7 @@
+{
+  "//": "Child safety: what is set up (docs/child-safety.md). `secrets` are names of secrets in Google Secret Manager, never their values. ncmec: off, test or live.",
+  "secrets": [],
+  "ncmec": "off",
+  "evidenceBucket": "",
+  "workerAccount": ""
+}

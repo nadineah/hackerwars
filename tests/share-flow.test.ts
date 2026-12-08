@@ -37,6 +37,7 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   const ann = (await accounts.createUser(db, { email: 'ann@example.com' }));
   const mod = (await accounts.createUser(db, { email: 'mod@example.com' }));
   await db.put('config', { id: 'admins', emails: ['mod@example.com'] });
+  await db.put('config', { id: 'door', emails: ['ann@example.com', 'bea@example.com'] });
 
   // ---- what the AI says, read strictly
   const said = (v: unknown, stop = 'end_turn') => readVerdict({ stop_reason: stop, content: [{ type: 'thinking' }, { type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }] });
@@ -56,6 +57,8 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   ok('the moderators can see who tried', (await moderation.listModerationLog(db, mod.id)).some((l) => l.action === 'refused-picture'));
   await why(async () => acceptPicture(db, ann.id, await png('#445566'), 'preview', check(no('child_safety'))));
   ok('...the worst stands out', (await moderation.listModerationLog(db, mod.id)).some((l) => l.action.startsWith('URGENT')));
+  ok('...and they cannot share until someone has looked', !!(await db.get('people', ann.id))!.sharingPaused);
+  await db.put('people', { ...(await db.get('people', ann.id))!, sharingPaused: null });
   let n = 0;
   while (!(await why(async () => acceptPicture(db, ann.id, await png('#00' + (1000 + n).toString(16).padStart(4, '0')), 'avatar', check(fine)))) && n < 40) n++;
   ok('only so many an hour', n > 5 && n < 16, n);
@@ -111,6 +114,7 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   ok('swapped while it was being read: not published', /changed/.test(await why(() => share.shareTheme(db, ann.id, t5.id, yes, async () => (await themes.saveDraftVersion(db, ann.id, t5.id, { css: 'i{color:blue}', pathScope: { mode: 'all' } }), fine)))) && !(await live('sneaky')));
   const t6 = await draft('Worst', 'u{color:red}');
   await why(() => share.shareTheme(db, ann.id, t6.id, yes, words(no('child_safety'))));
+  await db.put('people', { ...(await db.get('people', ann.id))!, sharingPaused: null });
   ok('the worst cannot be appealed', (await why(() => share.appeal(db, ann.id, t6.id, 'x'))) !== '' && (await share.listAppeals(db, mod.id)).length === 0);
   ok('words on a public listing or profile are read before they are saved', /hateful/.test(await why(() => share.requireFineWords('a profile', 'x', words(no('hate'))))));
 

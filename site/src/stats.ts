@@ -14,6 +14,7 @@ export interface Stats {
   subscribers: number;
   themes: number;
   openReports: number;
+  incidents: number;
   models: [string, number][];
   n: Record<string, number | undefined>;
   led: Record<string, Conversion>;
@@ -68,6 +69,7 @@ export function showStats(s: Stats): void {
     tile('New accounts', whole(n('joined')), `${whole(n('waitlist'))} joined the waitlist`),
     tile('Previews', whole(n('previews')), `${whole(n('downloads'))} downloads`),
     tile('Themes online', whole(s.themes), `${whole(n('shared'))} shared, ${whole(n('refused'))} refused`),
+    tile('Child safety incidents', whole(s.incidents), s.incidents ? 'open: see Moderation' : 'none open'),
     tile('Open reports', whole(s.openReports), `${whole(n('reported'))} in this time`),
   );
 

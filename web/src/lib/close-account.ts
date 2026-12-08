@@ -1,3 +1,4 @@
+import { contact } from './contact';
 import { inParts, type Db, type Reads } from './db';
 import { deleteAccount } from './repo/accounts';
 import { AppError } from './validation';
@@ -12,6 +13,9 @@ export const hasPlan = async (db: Reads, userId: string): Promise<boolean> => (a
 
 export async function closeAccount(db: Db, userId: string, opts: { cancelPlan: boolean }, deps: Deps = {}): Promise<void> {
   if (!opts.cancelPlan && (await hasPlan(db, userId))) throw new AppError(409, 'You have a plan, which this would cancel. Please start again.');
+  // (what is being looked into is not deleted; it does not say why)
+  const held = (await db.find('themes', ['ownerId', '==', userId])).some((t) => t.heldBy) || !!(await db.get('people', userId))?.sharingPaused;
+  if (held) throw new AppError(409, `Your account can’t be deleted right now. Write to ${(await contact(db)).support} and we’ll help.`);
   const customers = await db.find('customers', ['uid', '==', userId]);
   for (const c of customers) await cancelPlans(c.id, deps);
   // what they had and used, and who they are to Stripe (which keeps its own records of payments, as it has to)

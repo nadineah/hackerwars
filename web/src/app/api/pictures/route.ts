@@ -1,4 +1,5 @@
 import { sameOrigin } from '@/lib/auth';
+import { clientIp } from '@/lib/action-utils';
 import { acceptPicture } from '@/lib/pictures';
 import { MAX_UPLOAD_BYTES } from '@/lib/media';
 import { db } from '@/lib/server';
@@ -14,7 +15,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!user) return new Response(null, { status: 401 });
   if (Number(req.headers.get('content-length')) > MAX_UPLOAD_BYTES) return Response.json({ error: 'That picture is too large.' }, { status: 413 });
   try {
-    const { hash } = await acceptPicture(db(), user.id, Buffer.from(await req.arrayBuffer()), 'art');
+    const { hash } = await acceptPicture(db(), user.id, Buffer.from(await req.arrayBuffer()), 'art', undefined, { ip: await clientIp() });
     return Response.json({ hash });
   } catch (e) {
     if (e instanceof AppError) return Response.json({ error: e.message }, { status: e.status });

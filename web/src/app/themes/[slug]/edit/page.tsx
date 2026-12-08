@@ -40,7 +40,12 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
         <VisibilityButtons themeId={t.id} status={t.status} byModerator={t.unpublishedBy === 'moderation'} />
       </div>
 
-      {t.unpublishedBy === 'moderation' && (
+      {t.forCopyright && t.unpublishedBy === 'moderation' && (
+        <div className="alert error" role="alert">
+          <strong>Hidden because of a copyright notice.</strong> Someone told us this theme uses their work without permission. If that’s a mistake, <Link href="/copyright">here’s how to dispute it</Link>.
+        </div>
+      )}
+      {!t.forCopyright && t.unpublishedBy === 'moderation' && (
         <div className="alert error" role="alert">
           A moderator unpublished this theme. It cannot be republished. Contact the site owner if you think this was a mistake.
         </div>

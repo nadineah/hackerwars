@@ -10,6 +10,7 @@ import Stripe from 'stripe';
 import { hasPlan, Refused, takeTheme } from './core/account';
 import { BadRequest, image, messages, summary, type Ai, type Out } from './core/ai';
 import { onStripeEvent, type StripeEvent } from './core/billing';
+import { contactFrom } from './core/contact';
 import { countVisit, joinWaitlist, letIn } from './core/door';
 import { isTopupSize } from './core/money';
 import { dayOf, quietly, wasStopped } from './core/stats';
@@ -118,6 +119,10 @@ async function route(req: Request, res: Response): Promise<void> {
     const robot = /bot|crawl|spider|preview|headless|lighthouse/i.test(req.get('user-agent') ?? '');
     if (!robot) await quietly(countVisit(store, mark(`|${req.get('user-agent') ?? ''}|${dayOf(Date.now())}`), req.query.at === 'theme', Date.now()), warn);
     return void res.status(204).end();
+  }
+  if (path === 'GET /contact') {
+    const { support, copyright } = contactFrom((await getFirestore().collection('config').doc('contact').get()).data());
+    return void res.set('cache-control', 'public, max-age=300').json({ support, copyright });
   }
   if (path === 'POST /waitlist') {
     const visitor = mark();

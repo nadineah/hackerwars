@@ -13,6 +13,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html: string;
+  /** Instead of the usual sender. */
+  from?: string;
 }
 
 export function isProduction(): boolean {
@@ -30,7 +32,7 @@ export async function sendMail(msg: MailMessage): Promise<void> {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Web Whimsy <onboarding@resend.dev>', to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
+      body: JSON.stringify({ from: msg.from || process.env.EMAIL_FROM || 'Web Whimsy <onboarding@resend.dev>', to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
     });
     if (!res.ok) throw new Error(`Email provider rejected the message (${res.status}).`);
     return;

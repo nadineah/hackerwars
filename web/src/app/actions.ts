@@ -4,18 +4,19 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { endSession, session } from '@/lib/auth';
 import { adminAuth } from '@/lib/firebase-admin';
-import { clientKey, guard, str, type ActionState } from '@/lib/action-utils';
+import { clientIp, guard, str, type ActionState } from '@/lib/action-utils';
 import { closeAccount } from '@/lib/close-account';
 import { removeFiles } from '@/lib/files';
 import { acceptPicture } from '@/lib/pictures';
 import { appeal, requireFineWords, resolveAppeal, shareTheme } from '@/lib/share';
-import { setAvatar, updateProfile } from '@/lib/repo/accounts';
-import { createReport, moderatorUnpublish, resolveReport } from '@/lib/repo/moderation';
+import { requireModerator, setAvatar, updateProfile } from '@/lib/repo/accounts';
+import { createReport, moderatorUnpublish, reportCopyright, resolveReport } from '@/lib/repo/moderation';
 import * as themes from '@/lib/repo/themes';
 import { enforceRateLimit, POLICY } from '@/lib/ratelimit';
 import { db } from '@/lib/server';
+import { decide, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
 import { note } from '@/lib/stats';
-import { currentUser, requireUserOrThrow } from '@/lib/session';
+import { requireUserOrThrow } from '@/lib/session';
 import { AppError } from '@/lib/validation';
 
 // ------------------------------------------------------------------------------------------ saving
@@ -34,12 +35,21 @@ export async function toggleSaveAction(themeId: string, slug: string, save: bool
 
 export async function reportThemeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
-    const user = await currentUser();
-    const bucket = user ? `report:user:${user.id}` : `report:anon:${await clientKey()}`;
+    const user = await requireUserOrThrow();
+    const bucket = `report:user:${user.id}`;
     await enforceRateLimit(db(), bucket, POLICY.report.limit, POLICY.report.windowMs);
     await enforceRateLimit(db(), `${bucket}:day`, POLICY.reportDay.limit, POLICY.reportDay.windowMs);
-    if (!user) await enforceRateLimit(db(), 'report:visitors', POLICY.reportVisitors.limit, POLICY.reportVisitors.windowMs);
-    const r = await createReport(db(), user?.id ?? null, str(fd, 'themeId'), str(fd, 'reason'), str(fd, 'detail'));
+    if (str(fd, 'reason') === 'child-safety') {
+      await reportChildSafety(db(), user.id, str(fd, 'themeId'), str(fd, 'explanation'), str(fd, 'asset'));
+      await note(db(), 'reported');
+      return { ok: 'Thank you. This theme is hidden, and we’ll look into it.' };
+    }
+    if (str(fd, 'reason') === 'copyright-notice') {
+      const { hidden } = await reportCopyright(db(), user.id, str(fd, 'themeId'), { work: str(fd, 'work'), name: str(fd, 'name'), email: str(fd, 'email'), contact: str(fd, 'contact'), signature: str(fd, 'signature'), goodFaith: str(fd, 'goodFaith') === 'on', perjury: str(fd, 'perjury') === 'on' });
+      await note(db(), 'reported');
+      return { ok: hidden ? 'Thank you. This theme is hidden while we look at your notice.' : 'Thank you. We’ll look at your notice.' };
+    }
+    const r = await createReport(db(), user.id, str(fd, 'themeId'), str(fd, 'reason'), str(fd, 'detail'));
     if (!r.duplicate) await note(db(), 'reported');
     if (r.hidden) return { ok: 'Thanks. This theme is hidden until we have looked at it.' };
     return { ok: r.duplicate ? 'You already reported this theme. A moderator will take a look.' : 'Thanks. A moderator will review this report.' };
@@ -63,7 +73,7 @@ export async function uploadAvatarAction(_prev: ActionState, fd: FormData): Prom
     const user = await requireUserOrThrow();
     const file = fd.get('avatar');
     if (!(file instanceof File) || file.size === 0) throw new AppError(400, 'Choose an image first.');
-    const { id } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'avatar');
+    const { id } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'avatar', undefined, { ip: await clientIp() });
     await setAvatar(db(), user.id, id);
     revalidatePath('/settings');
     return { ok: 'Avatar updated.' };
@@ -159,7 +169,7 @@ export async function uploadPreviewAction(_prev: ActionState, fd: FormData): Pro
     await themes.getThemeForOwner(db(), user.id, themeId);
     await requireFineWords('a few words about a picture', str(fd, 'alt'));
     if (str(fd, 'checked') !== 'on') throw new AppError(400, 'Confirm that the picture shows nothing private.');
-    const { id, mayBePrivate } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'preview');
+    const { id, mayBePrivate } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'preview', undefined, { ip: await clientIp() });
     await themes.addPreview(db(), user.id, themeId, id, role as 'before' | 'after' | 'extra', str(fd, 'alt'));
     revalidatePath('/themes/[slug]/edit', 'page');
     return mayBePrivate ? { error: 'Added, but look again: this picture seems to show private information, such as messages, an address or an email. Remove it if it does. Everyone can see it once you publish.' } : { ok: 'Image added.' };
@@ -218,6 +228,24 @@ export async function resolveReportAction(fd: FormData): Promise<void> {
   const action = str(fd, 'action') === 'unpublish' ? 'unpublish' : 'dismiss';
   await resolveReport(db(), user.id, str(fd, 'reportId'), action, str(fd, 'note'));
   revalidatePath('/moderation');
+}
+
+export async function incidentAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const id = str(fd, 'incidentId');
+  const r = await guard(async () => decide(db(), user.id, id, str(fd, 'what') as Decision, str(fd, 'text')));
+  redirect(`/moderation/incidents/${encodeURIComponent(id)}${r?.error ? `?problem=${encodeURIComponent(r.error)}` : ''}`);
+}
+
+/** Who NCMEC may contact, and whether sharing is open to everyone. */
+export async function safetySettingsAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  await requireModerator(db(), user.id);
+  await db().tx(async (t) => {
+    t.set('config', { id: 'safety', open: str(fd, 'open') === 'on', firstName: str(fd, 'firstName').trim().slice(0, 100), lastName: str(fd, 'lastName').trim().slice(0, 100) });
+    logIncident(t, 'settings', user.email, `Safety settings changed (sharing with everyone: ${str(fd, 'open') === 'on' ? 'allowed' : 'not allowed'})`);
+  });
+  redirect('/moderation/incidents');
 }
 
 export async function appealAction(_prev: ActionState, fd: FormData): Promise<ActionState> {

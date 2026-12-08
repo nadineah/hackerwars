@@ -1,4 +1,5 @@
 import type { Journey } from '../../../server/src/core/stats';
+import type { Detection } from './safety/detect';
 import type { Appearance, LicenseId, PathScope } from '../../../theme-core/src';
 
 /** What is kept, collection by collection (db.ts). Times are milliseconds. */
@@ -13,6 +14,8 @@ export interface Person {
   avatarId: string | null;
   official: boolean;
   createdAt: number;
+  /** The incident (safety/incidents.ts) because of which they may not share for now. */
+  sharingPaused?: string | null;
 }
 export interface Pointer {
   id: string;
@@ -52,6 +55,10 @@ export interface Theme {
   unpublishedBy: 'owner' | 'moderation' | null;
   /** Reported, and hidden until a moderator has looked; and the version one found fine. */
   hiddenAt: number | null;
+  /** Hidden because of a copyright notice. */
+  copyrightAt?: number | null;
+  /** The child safety incident because of which nobody may see it, or delete it. */
+  heldBy?: string | null;
   clearedVersionId: string | null;
   currentVersionId: string | null;
   /** Every version, newest first, without its CSS (that is in `versions`). */
@@ -98,6 +105,8 @@ export interface Media {
   bytes: number;
   hash: string | null;
   createdAt: number;
+  /** The child safety incident because of which nobody at all may see it. */
+  heldBy?: string | null;
 }
 export interface Picture {
   id: string;
@@ -125,6 +134,18 @@ export interface Report {
   resolvedBy: string | null;
   resolvedAt: number | null;
   resolutionNote: string | null;
+  /** For child safety (reason "child-safety"): its incident, and the picture it is about. */
+  incidentId?: string;
+  asset?: string | null;
+  /** A copyright notice: what it says, and whether someone has still to be told. */
+  claim?: CopyrightClaim;
+  tell?: boolean;
+}
+export interface CopyrightClaim {
+  work: string;
+  name: string;
+  email: string;
+  contact: string;
 }
 export interface ModLog {
   id: string;
@@ -163,8 +184,56 @@ export interface Customer {
   id: string;
   uid: string;
 }
+/** Something locked away (safety/evidence.ts). */
+export interface EvidenceFile {
+  name: string;
+  sha256: string;
+  md5: string;
+  bytes: number;
+  what: string;
+  uploadedAt: number | null;
+  public: boolean;
+}
+/** A child safety incident (safety/incidents.ts). Each part has its own state, so that none overwrites another's. */
+export interface Incident {
+  id: string;
+  createdAt: number;
+  /** Not decided yet; and whether the worker has something to do, and until when one is doing it. */
+  open: boolean;
+  busy: boolean;
+  lease: number;
+  source: 'hash' | 'ai' | 'user_report';
+  /** Recognised as known; thought to be by the general AI check; or only said to be by someone. */
+  classification: 'known_match' | 'suspected' | 'allegation';
+  uid: string;
+  themeId: string | null;
+  versionId: string | null;
+  reports: number;
+  access: 'never_public' | 'restricted' | 'removed' | 'restored';
+  account: { state: 'active' | 'sharing_paused' | 'suspending' | 'suspended' | 'restoring' | 'failed'; error: string };
+  evidence: { state: 'pending' | 'quarantined' | 'failed' | 'destroying' | 'destroyed'; files: EvidenceFile[]; place: '' | 'dedicated' | 'fallback'; until: number | null; legalHold: boolean; error: string };
+  scan: { state: 'pending' | 'off' | 'error' | 'done'; results: Detection[] };
+  report: { state: 'not_required' | 'assessment' | 'pending' | 'finishing' | 'submitted' | 'failed'; id: string; openId: string; finishing?: boolean; by: '' | 'api' | 'hand'; test: boolean; attempts: number; nextTry: number; error: string; submittedAt: number | null };
+  told: string;
+  toldAt: number;
+}
+export interface IncidentLog {
+  id: string;
+  incidentId: string;
+  who: string;
+  what: string;
+  at: number;
+}
 export interface Config {
   id: string;
   open?: boolean;
   emails?: string[];
+  /** "safety": who NCMEC may contact (written here too). */
+  firstName?: string;
+  lastName?: string;
+  /** "contact": server/src/core/contact.ts. */
+  support?: string;
+  safety?: string;
+  copyright?: string;
+  agent?: string;
 }

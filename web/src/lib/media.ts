@@ -73,7 +73,8 @@ export async function storeMedia(db: Db, ownerId: string, img: ProcessedImage, h
 export async function readMedia(db: Reads, id: string): Promise<{ data: Buffer; mime: string } | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const m = await db.get('media', id);
-  const data = m && (await getFile(id));
+  // (held: nobody sees it, whoever they are)
+  const data = m && !m.heldBy && (await getFile(id));
   return data ? { data, mime: m.mime } : null;
 }
 

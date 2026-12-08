@@ -131,3 +131,8 @@ progress { width: 100%; height: 10px; accent-color: var(--plum); }
 .chart-tip span { font-size: .8rem; color: var(--muted); }
 .desk details { margin-top: 10px; }
 .desk summary { color: var(--muted); font-size: .9rem; cursor: pointer; }
+
+.desk-contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 18px; margin-top: 14px; }
+.desk-contact .wide { grid-column: 1 / -1; }
+.desk-contact .hint { margin: 4px 0 0; }
+.desk-contact .btn { justify-self: start; margin: 0; }

@@ -6,7 +6,8 @@ import { adminApp, PROJECT } from './firebase-admin';
 /** Where uploaded pictures are kept: Firebase Storage online, a folder in development and the tests. */
 export const dataDir = (): string => path.resolve(process.env.DATA_DIR || './data');
 const online = (): boolean => !!process.env.K_SERVICE;
-const bucketFile = (id: string) => getStorage(adminApp()).bucket(process.env.PICTURES_BUCKET || `${PROJECT}.firebasestorage.app`).file(`uploads/${id}.webp`);
+export const pictureBucket = () => getStorage(adminApp()).bucket(process.env.PICTURES_BUCKET || `${PROJECT}.firebasestorage.app`);
+const bucketFile = (id: string) => pictureBucket().file(`uploads/${id}.webp`);
 const diskFile = (id: string): string => path.join(dataDir(), 'uploads', `${id}.webp`);
 const ID = /^[0-9a-f-]{36}$/;
 

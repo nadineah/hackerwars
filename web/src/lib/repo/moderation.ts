@@ -1,8 +1,8 @@
 import { newId, type Db, type Reads, type Tx } from '../db';
-import type { Report } from '../tables';
+import type { CopyrightClaim, Report } from '../tables';
 import { AppError, cleanText, notFound, validateReportReason } from '../validation';
-import { requireModerator } from './accounts';
-import { cardPreview, hideForReview, restoreAfterReview, unpublishByModerator } from './themes';
+import { requireModerator, requireUser } from './accounts';
+import { cardPreview, hideForCopyright, hideForReview, restoreAfterReview, unpublishByModerator } from './themes';
 
 /** Open anonymous reports one theme can have; more are merged into them. */
 export const ANON_OPEN_PER_THEME = 5;
@@ -22,6 +22,7 @@ export interface ReportView {
   reporter: string | null;
   reason: string;
   detail: string;
+  claim: CopyrightClaim | null;
   status: Report['status'];
   createdAt: number;
   resolvedAt: number | null;
@@ -72,11 +73,39 @@ export async function createReport(db: Db, reporterId: string | null, themeId: s
   });
 }
 
+/**
+ * A copyright notice, as the DMCA wants one (who, what work, and that they swear to it), by someone signed in: anyone
+ * else can send one by email. It hides the theme at once, until a moderator has looked. (A version that was given back
+ * is not hidden again.)
+ */
+export async function reportCopyright(db: Db, reporterId: string, themeId: string, input: Record<'work' | 'name' | 'email' | 'contact' | 'signature', unknown> & { goodFaith: boolean; perjury: boolean }, now = Date.now()): Promise<{ hidden: boolean }> {
+  const claim: CopyrightClaim = { work: cleanText(input.work, 1000), name: cleanText(input.name, 100), email: cleanText(input.email, 254), contact: cleanText(input.contact, 400) };
+  const same = (x: string): string => x.toLowerCase().replace(/\s+/g, ' ');
+  if (claim.work.length < 10) throw new AppError(400, 'Describe your work, and where it is used.', 'work');
+  if (claim.name.length < 3 || claim.contact.length < 10) throw new AppError(400, 'A copyright notice needs your full name, address and phone number.', 'name');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(claim.email)) throw new AppError(400, 'Enter a valid email address.', 'email');
+  if (!input.goodFaith || !input.perjury) throw new AppError(400, 'A copyright notice needs both statements.');
+  if (same(cleanText(input.signature, 100)) !== same(claim.name)) throw new AppError(400, 'Sign by typing your full name, the same as above.', 'signature');
+  await requireUser(db, reporterId);
+  return db.tx(async (t) => {
+    const theme = await t.get('themes', themeId);
+    if (!theme || (theme.status !== 'published' && !theme.copyrightAt)) throw notFound('That theme');
+    const cleared = theme.clearedVersionId !== null && theme.clearedVersionId === theme.currentVersionId;
+    const hidden = theme.status === 'published' && !cleared;
+    const id = newId();
+    t.set('reports', { id, themeId, reporterId, reason: 'copyright', detail: '', claim, tell: true, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null });
+    if (hidden) hideForCopyright(t, theme, now);
+    t.set('modLog', { id: newId(), actorId: reporterId, action: hidden ? 'hide (copyright)' : 'copyright notice, not hidden', themeId, note: '', createdAt: now });
+    return { hidden: hidden || theme.status !== 'published' };
+  });
+}
+
 /** Moderators only. Shows reporter usernames, never email addresses. */
 export async function listReports(db: Reads, moderatorId: string | null, status: Report['status'] | 'all' = 'open'): Promise<ReportView[]> {
   await requireModerator(db, moderatorId);
   const found = status === 'all' ? await db.find('reports', null, { newest: 'createdAt', limit: 200 }) : await db.find('reports', ['status', '==', status], { limit: 500 });
-  const reports = found.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200);
+  // (child safety has its own page, where nothing is shown: safety/)
+  const reports = found.filter((r) => !r.incidentId).sort((a, b) => b.createdAt - a.createdAt).slice(0, 200);
   const themes = await db.many('themes', reports.map((r) => r.themeId));
   const people = await db.many('people', [...[...themes.values()].map((t) => t.ownerId), ...reports.flatMap((r) => r.reporterId ?? [])]);
   const versions = await db.many('versions', [...themes.values()].flatMap((t) => t.currentVersionId ?? []));
@@ -86,7 +115,7 @@ export async function listReports(db: Reads, moderatorId: string | null, status:
     return [{
       id: r.id, themeId: t.id, themeTitle: t.title, themeSlug: t.slug, themeStatus: t.status, hidden: t.hiddenAt !== null, css: versions.get(t.currentVersionId ?? '')?.css ?? '', previewMediaId: cardPreview(t),
       ownerUsername: people.get(t.ownerId)?.username ?? '', reporter: people.get(r.reporterId ?? '')?.username ?? null,
-      reason: r.reason, detail: r.detail, status: r.status, createdAt: r.createdAt, resolvedAt: r.resolvedAt, resolutionNote: r.resolutionNote,
+      reason: r.reason, detail: r.detail, claim: r.claim ?? null, status: r.status, createdAt: r.createdAt, resolvedAt: r.resolvedAt, resolutionNote: r.resolutionNote,
     }];
   });
 }
@@ -106,7 +135,7 @@ export async function resolveReport(db: Db, moderatorId: string, reportId: strin
     const theme = await t.get('themes', report.themeId);
     if (!theme) throw notFound('That theme');
     // it answers every open report on the theme
-    const open = (await t.find('reports', ['themeId', '==', theme.id])).filter((r) => r.status === 'open');
+    const open = (await t.find('reports', ['themeId', '==', theme.id])).filter((r) => r.status === 'open' && !r.incidentId);
     const now = Date.now();
     if (action === 'unpublish') unpublishByModerator(t, theme, now);
     else restoreAfterReview(t, theme);

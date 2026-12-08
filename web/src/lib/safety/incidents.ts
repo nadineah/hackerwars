@@ -1,0 +1,323 @@
+import { createHash } from 'node:crypto';
+import { newId, type Db, type Reads, type Tx } from '../db';
+import { requireModerator, requireUser } from '../repo/accounts';
+import { touchGallery } from '../repo/gallery';
+import { putTheme, unpublishByModerator } from '../repo/themes';
+import type { EvidenceFile, Incident, Theme } from '../tables';
+import { AppError, cleanText, notFound } from '../validation';
+import type { Detection } from './detect';
+import { hasOwnBucket, lockAway } from './evidence';
+
+/**
+ * Child safety incidents: what happens when known child sexual abuse material is recognised, when something seems to be,
+ * and when someone says something is (docs/child-safety.md). The three are never mixed up: see Incident.classification.
+ * Access is cut off here and at once; everything that may have to be tried again is the worker's (worker.ts). Whoever
+ * runs the site only ever sees what was written down, never the material.
+ */
+const HOUR = 3_600_000;
+export const YEAR = 365 * 24 * HOUR;
+
+export const hashOf = (kind: 'sha256' | 'md5', data: Buffer): string => createHash(kind).update(data).digest('hex');
+
+export type Status = 'USER_REPORTED' | 'ACCESS_RESTRICTED' | 'CSAM_SUSPECTED' | 'KNOWN_CSAM_MATCH' | 'REPORTING_ASSESSMENT_REQUIRED' | 'REPORT_PENDING' | 'REPORT_SUBMITTED' | 'REPORT_FAILED' | 'EVIDENCE_RETENTION_ACTIVE' | 'LEGAL_HOLD' | 'CLOSED';
+
+/** One word for where it is; the parts each keep their own state. */
+export function statusOf(i: Incident): Status {
+  if (i.report.state === 'failed') return 'REPORT_FAILED';
+  if (i.report.state === 'pending' || i.report.state === 'finishing') return 'REPORT_PENDING';
+  if (i.evidence.legalHold) return 'LEGAL_HOLD';
+  if (i.report.state === 'submitted') return !i.open ? 'CLOSED' : i.evidence.state === 'quarantined' ? 'EVIDENCE_RETENTION_ACTIVE' : 'REPORT_SUBMITTED';
+  if (!i.open) return 'CLOSED';
+  if (i.classification === 'suspected') return 'REPORTING_ASSESSMENT_REQUIRED';
+  return i.access === 'restricted' ? 'ACCESS_RESTRICTED' : 'USER_REPORTED';
+}
+
+export function logIncident(t: Tx, incidentId: string, who: string, what: string): void {
+  t.set('incidentLog', { id: newId(), incidentId, who, what: what.slice(0, 500), at: Date.now() });
+}
+
+function fresh(over: Pick<Incident, 'id' | 'source' | 'classification' | 'uid' | 'themeId' | 'versionId' | 'access'>, now: number): Incident {
+  return {
+    ...over,
+    createdAt: now,
+    open: true,
+    busy: true,
+    lease: 0,
+    reports: 0,
+    account: { state: 'active', error: '' },
+    evidence: { state: 'pending', files: [], place: '', until: null, legalHold: false, error: '' },
+    scan: { state: 'pending', results: [] },
+    report: { state: over.classification === 'known_match' ? 'pending' : 'assessment', id: '', openId: '', by: '', test: false, attempts: 0, nextTry: 0, error: '', submittedAt: null },
+    told: '',
+    toldAt: 0,
+  };
+}
+
+/** Stops an account at once: it can do nothing more, and nothing of theirs is shown. (The worker also ends their sign-ins.) */
+export async function stopAccount(t: Tx, uid: string): Promise<void> {
+  const a = (await t.get('accounts', uid)) ?? { id: uid };
+  t.set('accounts', { ...a, frozen: true });
+  touchGallery(t);
+}
+async function pauseSharing(t: Tx, uid: string, incidentId: string | null): Promise<void> {
+  const p = await t.get('people', uid);
+  if (p) t.set('people', { ...p, sharingPaused: incidentId });
+}
+
+/** The account as it is now, for the record (it may be gone by the time anyone asks). */
+export async function accountRecord(db: Reads, uid: string): Promise<Record<string, unknown>> {
+  const p = await db.get('people', uid);
+  return { uid, email: p?.email ?? '', username: p?.username ?? '', displayName: p?.displayName ?? '', joinedAt: p?.createdAt ?? null };
+}
+
+/** Locks material and its record away, and writes down whether that worked. */
+export async function secure(db: Db, incidentId: string, items: { name: string; data: Buffer }[], files: EvidenceFile[]): Promise<boolean> {
+  let error = '';
+  for (let i = 0; i < 3; i++) {
+    try {
+      for (const x of items) await lockAway(incidentId, x.name, x.data);
+      error = '';
+      break;
+    } catch (e) {
+      error = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+    }
+  }
+  await db.tx(async (t) => {
+    const i = await t.get('incidents', incidentId);
+    if (!i || i.evidence.state === 'quarantined') return;
+    t.set('incidents', { ...i, busy: true, evidence: { ...i.evidence, state: error ? 'failed' : 'quarantined', files, place: hasOwnBucket() ? 'dedicated' : 'fallback', error } });
+    logIncident(t, incidentId, 'system', error ? `Evidence could not be locked away: ${error}` : `Evidence locked away (${files.length} files)`);
+  });
+  return !error;
+}
+
+export interface Upload {
+  uid: string;
+  kind: string;
+  /** Exactly as it was sent. */
+  original: Buffer;
+  ip: string;
+}
+
+/**
+ * A picture being uploaded is known material (`hash`), or the general AI check thinks it may be (`ai`). Nobody has seen
+ * it and it is not kept for use; it is locked away as it was sent. The same one again is the same incident.
+ */
+export async function uploadIncident(db: Db, u: Upload, source: 'hash' | 'ai', results: Detection[], now = Date.now()): Promise<string> {
+  const sha256 = hashOf('sha256', u.original);
+  const id = hashOf('sha256', Buffer.from(`${source}|${u.uid}|${sha256}`)).slice(0, 32);
+  const known = source === 'hash';
+  await db.tx(async (t) => {
+    if (await t.get('incidents', id)) return;
+    const i = fresh({ id, source, classification: known ? 'known_match' : 'suspected', uid: u.uid, themeId: null, versionId: null, access: 'never_public' }, now);
+    i.scan = { state: 'done', results };
+    i.account.state = known ? 'suspending' : 'sharing_paused';
+    t.set('incidents', i);
+    logIncident(t, id, 'system', known ? `Known material recognised in an upload (${results.map((r) => r.provider).join(', ')}): account suspended` : 'The general AI check thought an upload may involve a child: sharing paused');
+    if (known) await stopAccount(t, u.uid);
+    else await pauseSharing(t, u.uid, id);
+  });
+  const files: EvidenceFile[] = [{ name: `file-0-${sha256.slice(0, 16)}`, sha256, md5: hashOf('md5', u.original), bytes: u.original.length, what: u.kind, uploadedAt: now, public: false }];
+  const record = { incidentId: id, recordedAt: now, account: await accountRecord(db, u.uid), upload: { ip: u.ip, at: now, kind: u.kind }, detections: results };
+  await secure(db, id, [{ name: files[0].name, data: u.original }, { name: 'record.json', data: Buffer.from(JSON.stringify(record)) }], files);
+  return id;
+}
+
+/** Words someone tried to share that the general AI check thinks involve a child. */
+export async function wordsIncident(db: Db, uid: string, themeId: string, text: string, now = Date.now()): Promise<string> {
+  const id = hashOf('sha256', Buffer.from(`words|${uid}|${themeId}|${text}`)).slice(0, 32);
+  await db.tx(async (t) => {
+    if (await t.get('incidents', id)) return;
+    const i = fresh({ id, source: 'ai', classification: 'suspected', uid, themeId, versionId: null, access: 'never_public' }, now);
+    i.scan.state = 'done';
+    i.account.state = 'sharing_paused';
+    t.set('incidents', i);
+    logIncident(t, id, 'system', 'The general AI check thought a theme may involve a child: sharing paused');
+    await pauseSharing(t, uid, id);
+  });
+  const record = { incidentId: id, recordedAt: now, account: await accountRecord(db, uid), themeId, text };
+  await secure(db, id, [{ name: 'record.json', data: Buffer.from(JSON.stringify(record)) }], []);
+  return id;
+}
+
+/** Every uploaded picture a theme shows or brings along. */
+export async function picturesOf(t: Reads, theme: Theme): Promise<string[]> {
+  const ids = [...theme.previewIds];
+  for (const hash of theme.pictures) {
+    const p = await t.get('pictures', hash);
+    if (p) ids.push(p.mediaId);
+  }
+  return [...new Set(ids)];
+}
+
+/** Cuts off all access to a theme's pictures, for everyone, its maker and moderators too; or gives back what this incident cut off. */
+async function holdPictures(t: Tx, theme: Theme, incidentId: string, hold: boolean): Promise<void> {
+  for (const id of await picturesOf(t, theme)) {
+    const m = await t.get('media', id);
+    if (m && (hold ? !m.heldBy : m.heldBy === incidentId)) t.set('media', { ...m, heldBy: hold ? incidentId : null });
+  }
+}
+
+/** Someone says a theme shows a child being sexually abused. It is out of sight at once. */
+export async function reportChildSafety(db: Db, reporterId: string, themeId: string, explanationInput: unknown, assetInput: unknown, now = Date.now()): Promise<{ incidentId: string }> {
+  const explanation = cleanText(explanationInput, 1000);
+  if (explanation.length < 10) throw new AppError(400, 'Please say in a few words what you saw.', 'explanation');
+  await requireUser(db, reporterId);
+  return db.tx(async (t) => {
+    const theme = await t.get('themes', themeId);
+    // (one that is hidden already can still be reported: it is the same incident)
+    if (!theme || (theme.status !== 'published' && !theme.heldBy)) throw notFound('That theme');
+    const id = hashOf('sha256', Buffer.from(`theme|${themeId}|${theme.currentVersionId}`)).slice(0, 32);
+    const had = await t.get('incidents', id);
+    // this very version was looked into before, and given back: it is not taken away again, but someone is told
+    const cleared = had?.access === 'restored';
+    const asset = theme.previews.some((p) => p.mediaId === assetInput) ? String(assetInput) : null;
+    if (theme.status === 'published' && !cleared) {
+      await holdPictures(t, theme, id, true);
+      putTheme(t, { ...theme, status: 'unpublished', unpublishedBy: 'moderation', hiddenAt: now, heldBy: id, updatedAt: now });
+      touchGallery(t);
+    }
+    const i = had ?? fresh({ id, source: 'user_report', classification: 'allegation', uid: theme.ownerId, themeId, versionId: theme.currentVersionId, access: 'restricted' }, now);
+    t.set('incidents', { ...i, busy: true, reports: i.reports + 1 });
+    t.set('reports', { id: newId(), themeId, reporterId, reason: 'child-safety', detail: explanation, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, incidentId: id, asset });
+    logIncident(t, id, reporterId, cleared ? 'Reported by a user (this version was cleared before: not hidden again)' : 'Reported by a user: theme hidden');
+    return { incidentId: id };
+  });
+}
+
+/** Known material was recognised in something that had only been alleged or suspected. */
+export function escalate(i: Incident, results: Detection[]): Incident {
+  return { ...i, classification: 'known_match', scan: { state: 'done', results: [...i.scan.results, ...results] }, account: { state: 'suspending', error: '' }, report: i.report.state === 'assessment' || i.report.state === 'not_required' ? { ...i.report, state: 'pending' } : i.report, access: i.access === 'never_public' ? i.access : 'removed', open: true, busy: true };
+}
+
+/** Takes a theme down for good. */
+export async function takeDown(t: Tx, themeId: string | null, incidentId: string, now: number): Promise<void> {
+  const theme = themeId ? await t.get('themes', themeId) : null;
+  if (!theme) return;
+  await holdPictures(t, theme, incidentId, true);
+  unpublishByModerator(t, { ...theme, heldBy: incidentId }, now);
+}
+
+// ------------------------------------------------------------------------------------------ what an admin decides
+
+export type Decision = 'report' | 'remove' | 'restore' | 'retry' | 'hold' | 'release' | 'suspend' | 'unsuspend' | 'filed' | 'refer' | 'close' | 'destroy';
+
+/** Why evidence may not be destroyed yet, or ''. */
+export function whyKeep(i: Incident, now: number): string {
+  if (i.evidence.legalHold) return 'There is a legal hold on it.';
+  if (i.report.state === 'submitted') return i.evidence.until !== null && now >= i.evidence.until ? '' : 'The law requires keeping it for a year after reporting.';
+  // (an allegation that nothing came of)
+  return !i.open && i.access === 'restored' ? '' : 'It is kept while this is open, and for anything that was not cleared.';
+}
+
+export async function decide(db: Db, adminId: string, incidentId: string, what: Decision, textInput: unknown, now = Date.now()): Promise<void> {
+  const admin = await requireModerator(db, adminId);
+  const text = cleanText(textInput, 500);
+  await db.tx(async (t) => {
+    const was = await t.get('incidents', incidentId);
+    if (!was) throw notFound('That incident');
+    const theme = was.themeId ? await t.get('themes', was.themeId) : null;
+    const found = was.themeId ? (await t.find('reports', ['themeId', '==', was.themeId])).filter((r) => r.incidentId === incidentId && r.status === 'open') : [];
+    const i: Incident = { ...was, busy: true, report: { ...was.report }, evidence: { ...was.evidence }, account: { ...was.account } };
+    const known = i.classification === 'known_match';
+    const reporting = ['pending', 'finishing', 'submitted', 'failed'].includes(i.report.state);
+    const settle = (status: 'actioned' | 'dismissed') => found.forEach((r) => t.set('reports', { ...r, status, resolvedBy: adminId, resolvedAt: now, resolutionNote: text }));
+    switch (what) {
+      case 'report':
+        if (reporting) throw new AppError(409, 'It is already being reported.');
+        if (!text) throw new AppError(400, 'Say why you think it may be real.');
+        Object.assign(i, { open: true, access: i.access === 'never_public' ? 'never_public' : 'removed' });
+        i.report = { ...i.report, state: 'pending', nextTry: 0 };
+        i.account = { state: 'suspending', error: '' };
+        await takeDown(t, was.themeId, incidentId, now);
+        await stopAccount(t, was.uid);
+        settle('actioned');
+        break;
+      case 'remove':
+        if (!theme) throw notFound('That theme');
+        i.access = 'removed';
+        await takeDown(t, was.themeId, incidentId, now);
+        settle('actioned');
+        break;
+      case 'restore':
+        if (known || reporting) throw new AppError(409, 'Something that was recognised or reported cannot be given back.');
+        i.open = false;
+        i.report.state = 'not_required';
+        if (i.account.state === 'sharing_paused') {
+          i.account.state = 'active';
+          await pauseSharing(t, was.uid, null);
+        }
+        if (theme?.heldBy === incidentId) {
+          await holdPictures(t, theme, incidentId, false);
+          putTheme(t, { ...theme, status: 'published', unpublishedBy: null, hiddenAt: null, heldBy: null, clearedVersionId: theme.currentVersionId });
+          touchGallery(t);
+        }
+        i.access = 'restored';
+        settle('dismissed');
+        break;
+      case 'retry':
+        Object.assign(i, { lease: 0 });
+        i.report = { ...i.report, state: i.report.state === 'failed' ? (i.report.openId && i.report.finishing ? 'finishing' : 'pending') : i.report.state, nextTry: 0, error: '' };
+        if (i.account.state === 'failed') i.account = { state: 'suspending', error: '' };
+        if (i.evidence.state === 'failed' && was.themeId) i.evidence = { ...i.evidence, state: 'pending' };
+        break;
+      case 'hold':
+      case 'release':
+        i.evidence.legalHold = what === 'hold';
+        break;
+      case 'suspend':
+        i.account = { state: 'suspending', error: '' };
+        await stopAccount(t, was.uid);
+        break;
+      case 'unsuspend': {
+        if (known) throw new AppError(409, 'An account with recognised material cannot be let back in here.');
+        const a = await t.get('accounts', was.uid);
+        if (a) t.set('accounts', { ...a, frozen: false });
+        await pauseSharing(t, was.uid, null);
+        i.account = { state: 'restoring', error: '' };
+        touchGallery(t);
+        break;
+      }
+      case 'filed':
+        // the fallback: someone filed it on NCMEC's website themselves
+        if (!/^\d{4,20}$/.test(text)) throw new AppError(400, 'Enter the report number NCMEC gave you.');
+        if (i.report.state === 'submitted' && !i.report.test) throw new AppError(409, 'It has been reported already.');
+        i.report = { ...i.report, state: 'submitted', id: text, by: 'hand', test: false, error: '', submittedAt: now };
+        i.evidence.until = now + YEAR;
+        settle('actioned');
+        break;
+      case 'refer':
+        if (!text) throw new AppError(400, 'Say who it was referred to.');
+        break;
+      case 'destroy': {
+        const why = i.evidence.state === 'quarantined' ? whyKeep(i, now) : 'There is nothing to destroy.';
+        if (why) throw new AppError(409, why);
+        i.evidence.state = 'destroying'; // (the worker's: the website cannot touch it)
+        break;
+      }
+      case 'close':
+        if (i.access === 'restricted' || ['pending', 'finishing', 'failed'].includes(i.report.state)) throw new AppError(409, 'Decide about the theme and the report first.');
+        if (known && i.report.state !== 'submitted') throw new AppError(409, 'Recognised material has to be reported.');
+        i.open = false;
+        if (i.report.state === 'assessment') i.report.state = 'not_required';
+        break;
+    }
+    t.set('incidents', i);
+    logIncident(t, incidentId, admin.email, `${what}${text ? `: ${text}` : ''}`);
+  });
+}
+
+export async function listIncidents(db: Reads, adminId: string): Promise<Incident[]> {
+  await requireModerator(db, adminId);
+  return db.find('incidents', null, { newest: 'createdAt', limit: 200 });
+}
+export async function incidentDetail(db: Reads, adminId: string, id: string) {
+  await requireModerator(db, adminId);
+  const incident = await db.get('incidents', id);
+  if (!incident) return null;
+  const log = (await db.find('incidentLog', ['incidentId', '==', id], { limit: 500 })).sort((a, b) => b.at - a.at);
+  const reports = incident.themeId ? (await db.find('reports', ['themeId', '==', incident.themeId])).filter((r) => r.incidentId === id) : [];
+  const theme = incident.themeId ? await db.get('themes', incident.themeId) : null;
+  const person = await db.get('people', incident.uid);
+  return { incident, log, reports, themeTitle: theme?.title ?? null, username: person?.username ?? null };
+}

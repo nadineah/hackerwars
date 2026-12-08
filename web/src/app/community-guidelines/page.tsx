@@ -29,6 +29,7 @@ export default function Guidelines() {
         <li>Themes meant to harass, impersonate, or phish, or that contain hateful, sexual or illegal content.</li>
         <li>Screenshots that show personal information, yours or anyone else’s: remove usernames, emails and private messages first.</li>
         <li>Sign-in, payment and account-security pages are never supported.</li>
+        <li><strong>Nothing that sexualizes children, ever.</strong> We remove it, suspend the account, keep what the law requires, and report it to the National Center for Missing &amp; Exploited Children.</li>
       </ul>
       <h2>Reports and removal</h2>
       <p>

@@ -22,7 +22,7 @@ export const LOOKUPS: ToolDef[] = [
   },
   {
     name: 'inspect',
-    description: 'A close look at what a selector finds (the first 6): attributes, styles now, ::before / ::after, Whimsy Web\'s edits on it, and the CSS rules for it from the site and from the Whimsy Web design (states and decorations first).',
+    description: 'A close look at what a selector finds (the first 6): attributes, styles now, ::before / ::after, Web Whimsy\'s edits on it, and the CSS rules for it from the site and from the Web Whimsy design (states and decorations first).',
     input_schema: { type: 'object', properties: { selector: SELECTOR_PROP, ref: REF_PROP, doing: DOING } },
   },
   {
@@ -37,7 +37,7 @@ export const LOOKUPS: ToolDef[] = [
   },
   {
     name: 'design',
-    description: 'The Whimsy Web design on this page, as it is now: its layers (a chat\'s theme and the editor\'s element edits, yours included), and their CSS. Search it, or read it in parts.',
+    description: 'The Web Whimsy design on this page, as it is now: its layers (a chat\'s theme and the editor\'s element edits, yours included), and their CSS. Search it, or read it in parts.',
     input_schema: { type: 'object', properties: { search: { type: 'string', description: 'Only rules whose selector or declarations contain this.' }, part: { type: 'string', enum: ['layers', 'css', 'edits'] }, from: { type: 'number', description: 'Where to go on reading (characters).' }, doing: DOING } },
   },
   {
@@ -99,7 +99,7 @@ export const CHAT_BEHAVIOR_PROP = {
  */
 export const BEHAVIOR_TOOL: ToolDef = {
   name: 'behavior',
-  description: `Make something on the page DO something with Whimsy Web's built-in behaviours (no scripts run otherwise): ${BEHAVIOR_TYPES.join(', ')}. One call per behaviour: it is checked and saved at once (before your first submit_design, it is saved with that design) and you are told what was saved or exactly why not, so you can fix it and call again. {"list": true} gives every behaviour's settings and the ones already on the page. Live ones (a clock, a timer, a countdown, …) go on an element you add with "add". On the site's own links and buttons it takes over what their click does; not on fields people type in (add an element beside them). {"selector": …, "remove": true} takes one off.`,
+  description: `Make something on the page DO something with Web Whimsy's built-in behaviours (no scripts run otherwise): ${BEHAVIOR_TYPES.join(', ')}. One call per behaviour: it is checked and saved at once (before your first submit_design, it is saved with that design) and you are told what was saved or exactly why not, so you can fix it and call again. {"list": true} gives every behaviour's settings and the ones already on the page. Live ones (a clock, a timer, a countdown, …) go on an element you add with "add". On the site's own links and buttons it takes over what their click does; not on fields people type in (add an element beside them). {"selector": …, "remove": true} takes one off.`,
   input_schema: {
     type: 'object',
     properties: {

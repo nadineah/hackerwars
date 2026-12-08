@@ -258,7 +258,7 @@ import { cardTitle, containerName } from './units';
 
 const LANDMARK: Record<string, string> = { HEADER: 'Header', NAV: 'Navigation', FOOTER: 'Footer', MAIN: 'Main content', ASIDE: 'Sidebar', SECTION: 'Section', ARTICLE: 'Article', FORM: 'Form', DIALOG: 'Dialog' };
 
-/** Where an element comes from: inserted by a Whimsy Web design, or the website's own (even if restyled). */
+/** Where an element comes from: inserted by a Web Whimsy design, or the website's own (even if restyled). */
 export function originOf(el: Element): Origin {
   const ww = el.closest('[data-ww]');
   return ww && ww.getAttribute('data-ww') !== 'editor' ? 'webloom' : 'site';

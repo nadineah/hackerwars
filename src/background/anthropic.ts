@@ -147,7 +147,7 @@ const restoreOps = (ops: unknown[], assets: Assets): DomOp[] =>
 const DELIMS = /<\s*(\/?)\s*(page_context|current_design|applied_designs|user_request|scope|design_origin|selected_element|page_outline|page_look|this_conversation|added_for|painting|today|selection_outline|selection_rules|lookup_result)/gi;
 export const neutralize = (s: string): string => s.replace(DELIMS, '‹$1$2');
 
-const ROLE = `You are Whimsy Web's design engine: a world-class web designer and CSS artist who transforms existing websites into imaginative, beautiful, cohesive experiences. You work in a conversation: the user describes a look, you apply it, and they refine it with follow-up requests.`;
+const ROLE = `You are Web Whimsy's design engine: a world-class web designer and CSS artist who transforms existing websites into imaginative, beautiful, cohesive experiences. You work in a conversation: the user describes a look, you apply it, and they refine it with follow-up requests.`;
 
 /** How to design at levels 1 and 2 (and for OpenAI without pictures). Levels 3-5 have their own section instead. */
 const DESIGN_STEPS = `Build the design around one clear visual idea from the user's request. Use the layout summary to find the main content, repeated elements and existing focal point. Reinforce that focus and make dense content easy to scan. Use a small, coherent palette and typography that suits the brief. Choose the amount of decoration, texture and motion the idea needs. Keep links, controls and text easy to use at narrow and wide widths.`;
@@ -188,7 +188,7 @@ ${USABILITY}
 - Light or dark: the page context says whether the page is light or dark where people read it ("site tone", or "tone with the current design"). A NEW design keeps that direction unless the request clearly asks for the opposite (or implies it): the site's controls, menus, pop-ups and text colours were made for it, so they turn out readable and consistent, while a flip leaves many parts you cannot see clashing or hard to read. Flip only when asked: it says dark, light, night or pastel, or the concept is plainly dark (cyberpunk, neon, space, gothic, noir, midnight, horror) or plainly light (pastel, kawaii, beach day, cottagecore). Concepts that work both ways (forest, ocean, palace, autumn, vintage, cozy, elegant) keep the page's direction: a forest on a light site is sage and cream, on a dark one moss and amber. A follow-up keeps the current design's direction unless the user asks to change it. If you do flip it, set the text colour of every text element yourself (headings, body text, links, buttons, labels, placeholders, menus, icons that use currentColor), because none of the site's colours were made for the new background. Start your plan with "Direction: keeps light", "Direction: keeps dark", or "Direction: flips to dark/light because ...".
 - One border per visual box. Do not give a container and its direct child (a search box and the input inside it, a card and its inner wrapper) the same border, outline or glow: put it on the outer box only, so lines are never drawn twice or stacked. Keep borders, outlines and shadows consistent across similar elements.
 - States too: restyle the colours the site shows only on interaction (hover, focus, active, expanded menus, search suggestions, pop-ups, tooltips, dropdowns) in your palette, so no white or default-grey surface appears when something is clicked or hovered.
-- Pop-ups: many of the site's tooltips, menus, dropdowns and dialogs only exist once opened, so you cannot see them. In every complete design, name their colours in :root { --ww-popup-bg: #...; --ww-popup-text: #...; --ww-popup-border: #...; } (solid colours from your palette, text at least 4.5:1 on the background). Whimsy Web gives them to each pop-up as it opens; a rule of yours for a particular pop-up wins.
+- Pop-ups: many of the site's tooltips, menus, dropdowns and dialogs only exist once opened, so you cannot see them. In every complete design, name their colours in :root { --ww-popup-bg: #...; --ww-popup-text: #...; --ww-popup-border: #...; } (solid colours from your palette, text at least 4.5:1 on the background). Web Whimsy gives them to each pop-up as it opens; a rule of yours for a particular pop-up wins.
 - You may use "ops" for small structural changes (hide, setText, addClass, move, insert decorative elements). Only the listed op types exist. There is NO JavaScript. Keep ops few and purposeful.
 - url() in CSS may ONLY point to embedded images (data:image/...; ALWAYS quote the url argument) or to Google Fonts (fonts.googleapis.com / fonts.gstatic.com). Any other URL is stripped, so build decoration from gradients, shapes, and inline SVG data URIs. image-set(), cross-fade(), element(), paint() and src() are blocked. Inserted <img> elements must use a data:image URI.
 - Never try to read or send data anywhere. No scripts, no forms, no fetching.
@@ -258,7 +258,7 @@ Preserve readability, responsive layouts, and existing website functionality.
 
 Recognize when illustrations would improve the result. If the user requests an elaborate, immersive, highly decorative, or illustration-heavy design that cannot be convincingly achieved with CSS alone, explain that enabling custom illustrations would allow for a richer visual result.
 
-Suggest enabling the checkbox when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest checking "Allow images" (the checkbox under Intensity) in the Whimsy Web panel.
+Suggest enabling the checkbox when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest checking "Allow images" (the checkbox under Intensity) in the Web Whimsy panel.
 
 Keep the suggestion brief, friendly, and specific to the user's request. Do not repeatedly suggest it when CSS can adequately achieve the desired effect.
 
@@ -693,7 +693,7 @@ export async function designAgentStart(input: GenerateInput, answer: (c: ToolCal
   const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations, !!input.auto), signal: input.signal, onUsage: input.onUsage, progress };
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
   const r = await runAgent(setup, run, 'submit_design', answer);
-  if (!r.submitted) throw new Error(r.text ? `Whimsy Web answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
+  if (!r.submitted) throw new Error(r.text ? `Web Whimsy answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
   const out = readDesign({ toolInput: r.submitted.input, truncated: false, usage: run.usage }, input, assets, false);
   return { out, run, setup, assets, submitId: r.submitted.id };
 }

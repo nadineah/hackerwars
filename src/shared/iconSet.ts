@@ -1,5 +1,5 @@
 /**
- * Icons people can swap a site's icon for in Edit Mode. Drawn for Whimsy Web on a 24x24 grid with round 2px strokes.
+ * Icons people can swap a site's icon for in Edit Mode. Drawn for Web Whimsy on a 24x24 grid with round 2px strokes.
  * Used as a CSS mask, so the icon still takes the colour picked for it (its `color`).
  */
 export const ICON_SET: [name: string, label: string, body: string][] = [

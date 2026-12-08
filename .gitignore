@@ -4,3 +4,4 @@ dist
 dist-e2e
 dist-lab
 *-debug.log
+.firebase/

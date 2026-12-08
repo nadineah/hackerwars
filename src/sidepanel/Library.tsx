@@ -149,7 +149,7 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   if (d.community) {
     // Someone else's theme: you can make your own editable copy (no AI call yet; a chat opens), or see it on the website.
     items.push({ label: sameSite ? 'Customize with AI' : 'Customize with AI (open the site first)', onSelect: () => act.copyHere(d), disabled: ctx.busy || !sameSite });
-    items.push({ label: 'View on Whimsy Web', onSelect: () => act.viewTheme(d) });
+    items.push({ label: 'View on Web Whimsy', onSelect: () => act.viewTheme(d) });
   }
   if (!d.community) items.push({ label: 'Share…', onSelect: () => act.share(d), separator: items.length > 0 });
   if (sameSite && ctx.fits(d) && d.enabled) items.push({ label: d.thumb ? 'Refresh preview' : 'Create preview', onSelect: () => act.refreshPreview(d) });
@@ -269,7 +269,7 @@ export function HistoryView({ convos, designsById, favicons, currentId, working,
         <button className="apply-btn new-chat-btn" onClick={onNew}>New design</button>
       </div>
       {convos.length === 0 ? (
-        <div className="empty-note"><strong>No chats yet</strong>Your conversations with Whimsy Web will show up here.</div>
+        <div className="empty-note"><strong>No chats yet</strong>Your conversations with Web Whimsy will show up here.</div>
       ) : shown.length === 0 ? (
         <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a chat title.</div>
       ) : (

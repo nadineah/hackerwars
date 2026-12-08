@@ -204,7 +204,7 @@ const AGENT_EXAMPLE = `You work in this order, using your tools:
 6. submit_design, with a reply that says honestly what you did and anything you could not do.`;
 
 /** The "Load: Art Director" starting prompt (a shared art-direction brief). */
-const ART_DIRECTOR = `You are Whimsy Web's creative director, visual designer and website transformation engine.
+const ART_DIRECTOR = `You are Web Whimsy's creative director, visual designer and website transformation engine.
 
 Your goal is to transform existing websites into cohesive, immersive, art-directed experiences using generated artwork, reusable UI assets and CSS. The entire interface must feel like one visual world. Never make an attractive background and then decorate the rest of the page with unrelated CSS effects.
 
@@ -565,7 +565,7 @@ async function runBatch(ids: string[]) {
       setStatus(`Run ${i + 1} of ${variants.length}: “${v.name}” on ${new URL(tab.url!).hostname}…`);
       await clearPage(tab.id!); // the outline and the first screenshot must come from the untouched page
       const ctx = await pageSend<{ context: string; ignoredStyles?: number; ignoredInserted?: number }>(tab.id!, { type: 'lab:extract' });
-      if (ctx.ignoredStyles || ctx.ignoredInserted) setStatus(`Ignoring Whimsy Web’s own theme on this page (${ctx.ignoredStyles ?? 0} style sheet(s), ${ctx.ignoredInserted ?? 0} inserted element(s)). Run ${i + 1} of ${variants.length}…`);
+      if (ctx.ignoredStyles || ctx.ignoredInserted) setStatus(`Ignoring Web Whimsy’s own theme on this page (${ctx.ignoredStyles ?? 0} style sheet(s), ${ctx.ignoredInserted ?? 0} inserted element(s)). Run ${i + 1} of ${variants.length}…`);
       const run = await runVariant(v, tab, ctx.context, abort.signal);
       if (abort.signal.aborted) break;
       if (!run.error) {
@@ -659,7 +659,7 @@ function render() {
     <div class="row" style="margin-top:8px">
       <label class="inline"><input type="checkbox" data-set="autoShot" ${s.autoShot ? 'checked' : ''} /> Screenshot each finished result</label>
     </div>
-    <div class="muted" style="margin-top:6px">The model works with tools: <strong>take_screenshot</strong>, <strong>apply_css</strong>, <strong>check_contrast</strong>, <strong>generate_image</strong> (when an OpenAI key is set) and <strong>submit_design</strong>. Your prompt decides the whole workflow: the order, how many pictures, how many refinement rounds. There are no settings or limits for these. The only guard is a stop after ${SAFETY_MAX_TURNS} model turns, plus the Stop button. Keys stay in this extension’s own storage. The system prompt is sent exactly as typed (blank means no system prompt at all). Whimsy Web’s own theme is switched off during a run, but text it rewrote or classes it added can’t be undone from here: for a perfectly clean test, turn Whimsy Web off at chrome://extensions.</div>
+    <div class="muted" style="margin-top:6px">The model works with tools: <strong>take_screenshot</strong>, <strong>apply_css</strong>, <strong>check_contrast</strong>, <strong>generate_image</strong> (when an OpenAI key is set) and <strong>submit_design</strong>. Your prompt decides the whole workflow: the order, how many pictures, how many refinement rounds. There are no settings or limits for these. The only guard is a stop after ${SAFETY_MAX_TURNS} model turns, plus the Stop button. Keys stay in this extension’s own storage. The system prompt is sent exactly as typed (blank means no system prompt at all). Web Whimsy’s own theme is switched off during a run, but text it rewrote or classes it added can’t be undone from here: for a perfectly clean test, turn Web Whimsy off at chrome://extensions.</div>
   </details>
 
   <section class="card">
@@ -674,7 +674,7 @@ function render() {
       <button class="small" data-act="load" data-w="agent">Load: Agent workflow (example)</button>
       <button class="small" data-act="load" data-w="artdirector">Load: Art Director (cohesive kit)</button>
       <button class="small" data-act="load" data-w="experimental">Load: Experimental Mode (verbatim)</button>
-      <button class="small" data-act="load" data-w="claude">Load: current Whimsy Web prompt</button>
+      <button class="small" data-act="load" data-w="claude">Load: current Web Whimsy prompt</button>
       <button class="small" data-act="dupvariant">Duplicate</button>
       <button class="small" data-act="clearvariant">Clear</button>
       <button class="small danger" data-act="delvariant" ${state.variants.length < 2 ? 'disabled' : ''}>Delete</button>
@@ -686,14 +686,14 @@ function render() {
     <textarea id="request" class="req" data-request placeholder="What should the page become? e.g. frog. frogs everywhere. magical and whimsical">${esc(state.request)}</textarea>
     <div class="row" style="margin-top:6px">
       <select data-scope style="width:auto"><option value="site" ${state.scope === 'site' ? 'selected' : ''}>Whole site</option><option value="page" ${state.scope === 'page' ? 'selected' : ''}>This page only</option></select>
-      <span class="muted grow">${baseRun ? `Refining: “${esc(baseRun.variantName)}” result · <a href="#" data-act="unbase">start fresh</a>` : 'Starting from the ORIGINAL page: no earlier result or Whimsy Web theme is used'}</span>
+      <span class="muted grow">${baseRun ? `Refining: “${esc(baseRun.variantName)}” result · <a href="#" data-act="unbase">start fresh</a>` : 'Starting from the ORIGINAL page: no earlier result or Web Whimsy theme is used'}</span>
     </div>
     <div class="row" style="margin-top:8px">
       <button class="primary" data-act="run" ${busy ? 'disabled' : ''}>Run “${esc(v.name)}”</button>
       <button data-act="runbatch" ${busy || !state.batch.length ? 'disabled' : ''}>Run ${state.batch.length} checked prompt${state.batch.length === 1 ? '' : 's'}</button>
       <button data-act="stop" ${busy ? '' : 'disabled'}>Stop</button>
       <button data-act="clearpage">Clear page</button>
-      <button data-act="release" title="Show the Whimsy Web theme (if the main extension has one on this page) again">Restore Whimsy Web theme</button>
+      <button data-act="release" title="Show the Web Whimsy theme (if the main extension has one on this page) again">Restore Web Whimsy theme</button>
     </div>
     <div id="status" class="${statusIsError ? 'err' : 'muted'}" style="margin-top:6px">${esc(status)}</div>
   </section>
@@ -848,7 +848,7 @@ async function handle(act: string, el: HTMLElement) {
         await clearPage(tab.id);
         await pageSend(tab.id, { type: 'lab:release' }).catch(() => undefined);
       }
-      return setStatus('Whimsy Web’s own theme is back on the page (if it had one).');
+      return setStatus('Web Whimsy’s own theme is back on the page (if it had one).');
     }
     case 'clearpage': {
       const tab = await activeTab().catch(() => undefined);

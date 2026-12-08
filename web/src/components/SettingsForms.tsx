@@ -57,7 +57,7 @@ export function AvatarForm({ hasAvatar }: { hasAvatar: boolean }) {
         <div className="field">
           <label htmlFor="avatar">Avatar image</label>
           <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required />
-          <p className="hint">PNG, JPEG or WebP, up to 6 MB. It is resized and stripped of metadata. SVG is not accepted.</p>
+          <p className="hint">PNG, JPEG or WebP, up to 4 MB. We check every picture automatically before anyone can see it.</p>
         </div>
         <Msg state={state} />
         <div className="row">

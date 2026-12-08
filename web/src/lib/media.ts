@@ -4,9 +4,12 @@ import path from 'node:path';
 import { dataDir, get, newId, run, type Db } from './db';
 import { AppError, forbidden, notFound } from './validation';
 
-export const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const MAX_PIXELS = 40_000_000; // guards against decompression bombs
 const PREVIEW_MAX_EDGE = 1600;
+/** Artwork in a theme may fill a whole window; it has to fit in what the extension keeps. */
+const ART_MAX_EDGE = 2560;
+const ART_MAX_BYTES = 1_400_000;
 const AVATAR_EDGE = 256;
 
 export interface ProcessedImage {
@@ -28,7 +31,7 @@ export function sniffImage(buf: Buffer): 'png' | 'jpeg' | 'webp' | null {
  * Validates and RE-ENCODES an uploaded raster image: always decoded and written fresh as WebP, which
  * drops EXIF/location/other metadata and any payload hidden in the original file. SVG is not accepted.
  */
-export async function processImage(input: Buffer, kind: 'preview' | 'avatar'): Promise<ProcessedImage> {
+export async function processImage(input: Buffer, kind: 'preview' | 'avatar' | 'art'): Promise<ProcessedImage> {
   if (input.length === 0) throw new AppError(400, 'That file is empty.');
   if (input.length > MAX_UPLOAD_BYTES) throw new AppError(413, `Images can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`);
   if (!sniffImage(input)) throw new AppError(415, 'Please upload a PNG, JPEG or WebP image. (SVG and other formats are not accepted.)');
@@ -41,9 +44,14 @@ export async function processImage(input: Buffer, kind: 'preview' | 'avatar'): P
     const pipeline =
       kind === 'avatar'
         ? sharp(input, { limitInputPixels: MAX_PIXELS }).rotate().resize(AVATAR_EDGE, AVATAR_EDGE, { fit: 'cover' })
-        : sharp(input, { limitInputPixels: MAX_PIXELS }).rotate().resize({ width: PREVIEW_MAX_EDGE, height: PREVIEW_MAX_EDGE, fit: 'inside', withoutEnlargement: true });
+        : sharp(input, { limitInputPixels: MAX_PIXELS }).rotate().resize({ width: kind === 'art' ? ART_MAX_EDGE : PREVIEW_MAX_EDGE, height: kind === 'art' ? ART_MAX_EDGE : PREVIEW_MAX_EDGE, fit: 'inside', withoutEnlargement: true });
     // No .withMetadata(): sharp strips metadata by default.
-    const { data, info } = await pipeline.webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
+    let { data, info } = await pipeline.clone().webp({ quality: kind === 'art' ? 90 : 82 }).toBuffer({ resolveWithObject: true });
+    for (const quality of [80, 65, 45]) {
+      if (kind !== 'art' || data.length <= ART_MAX_BYTES) break;
+      ({ data, info } = await pipeline.clone().webp({ quality }).toBuffer({ resolveWithObject: true }));
+    }
+    if (kind === 'art' && data.length > ART_MAX_BYTES) throw new AppError(413, 'That picture is too detailed to share. Try a simpler one.');
     return { data, mime: 'image/webp', width: info.width, height: info.height };
   } catch (e) {
     if (e instanceof AppError) throw e;

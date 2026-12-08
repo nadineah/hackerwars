@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction } from '@/app/actions';
+import { appealAction, deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction } from '@/app/actions';
 
 const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
   <>
@@ -41,7 +41,14 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
         <label htmlFor="alt">Describe the image (alt text)</label>
         <input id="alt" name="alt" maxLength={160} placeholder={`${siteName} with this theme`} />
       </div>
-      <p className="hint">PNG, JPEG or WebP up to 6 MB; it is re-encoded and metadata is removed. Before uploading, remove anything personal from the screenshot: usernames, email addresses, private messages.</p>
+      <div className="alert warn">
+        <strong>Everyone will see this picture.</strong> Screenshots often show more than you think: your name, messages, email, address, what you bought, or other people’s faces. Look it over, and crop out anything private.
+      </div>
+      <label className="check">
+        <input type="checkbox" name="checked" required />
+        <span>I checked, and it shows nothing private about me or anyone else.</span>
+      </label>
+      <p className="hint">PNG, JPEG or WebP, up to 4 MB. We check every picture automatically before it is kept.</p>
       <Msg s={state} />
       <div>
         <button className="btn secondary" disabled={pending}>
@@ -85,9 +92,26 @@ export function PublishForm({ themeId, problems, isUpdate }: { themeId: string; 
       <Msg s={state} />
       <div>
         <button className="btn" disabled={pending || problems.length > 0}>
-          {pending ? 'Publishing…' : isUpdate ? 'Publish new version' : 'Publish theme'}
+          {pending ? 'Checking…' : isUpdate ? 'Publish new version' : 'Publish theme'}
         </button>
       </div>
+    </form>
+  );
+}
+
+/** After the check said no: ask for a person to look. */
+export function AppealForm({ themeId, message }: { themeId: string; message: string }) {
+  const [state, action, pending] = useActionState(appealAction, null);
+  return (
+    <form action={action} className="stack">
+      <input type="hidden" name="themeId" value={themeId} />
+      <div className="alert error">{message} Change it and publish again, or, if we got it wrong, ask us to take a look.</div>
+      <div className="field">
+        <label htmlFor="appeal">Why it’s fine</label>
+        <textarea id="appeal" name="note" maxLength={600} style={{ minHeight: 70 }} />
+      </div>
+      <Msg s={state} />
+      <div><button className="btn secondary" disabled={pending}>{pending ? 'Sending…' : 'Ask for a second look'}</button></div>
     </form>
   );
 }

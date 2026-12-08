@@ -111,6 +111,22 @@ async function paid(ai: Ai, uid: string, what: string, worst: Micro, run: () => 
   }
 }
 
+/**
+ * Ends the answer only once it has been paid for: the server may be paused the moment an answer has ended, and whatever
+ * was left to do (taking the money) would not be done. One that was refused before it began is left to the caller.
+ */
+async function answered(out: Out, work: (begin: Out['head']) => Promise<void>): Promise<void> {
+  let begun = false;
+  try {
+    await work((status, type) => {
+      begun = true;
+      out.head(status, type);
+    });
+  } finally {
+    if (begun) out.end();
+  }
+}
+
 /** A request that broke off after it had begun to cost something. */
 class Broke extends Error {
   constructor(readonly cost: Micro) {
@@ -167,7 +183,7 @@ export class UsageReader {
 /** Claude. The answer streams through as it comes. `gone` fires when the person stops it. */
 export async function messages(ai: Ai, uid: string, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
   const { body, model, stream, worst } = cleanMessages(raw);
-  await paid(ai, uid, model, worst, async () => {
+  await answered(out, (begin) => paid(ai, uid, model, worst, async () => {
     const res = await ai.fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: gone,
@@ -179,21 +195,19 @@ export async function messages(ai: Ai, uid: string, raw: unknown, out: Out, gone
       const ours = res.status === 401 || res.status === 403 || res.status === 402;
       if (ours) ai.warn(`Anthropic refused our key: ${res.status}`);
       const text = ours ? JSON.stringify({ error: { message: 'The AI is not available right now.' } }) : await res.text();
-      out.head(ours ? 503 : res.status, 'application/json');
+      begin(ours ? 503 : res.status, 'application/json');
       out.write(text);
-      out.end();
       return 0;
     }
     const usage = new UsageReader();
     if (!stream) {
       const json: unknown = await res.json();
       usage.whole(json);
-      out.head(200, 'application/json');
+      begin(200, 'application/json');
       out.write(JSON.stringify(json));
-      out.end();
       return textCost(model, usage.total);
     }
-    out.head(200, 'text/event-stream');
+    begin(200, 'text/event-stream');
     try {
       const reader = res.body!.getReader();
       for (;;) {
@@ -203,26 +217,23 @@ export async function messages(ai: Ai, uid: string, raw: unknown, out: Out, gone
         out.write(value);
       }
     } catch {
-      out.end();
       throw new Broke(textCost(model, usage.total));
     }
-    out.end();
     return textCost(model, usage.total);
-  });
+  }));
 }
 
 /** A painted picture. */
 export async function image(ai: Ai, uid: string, raw: unknown, out: Out): Promise<void> {
   const { body, tokens } = cleanImage(raw);
   // once asked for, a picture is painted and billed: it is not stopped when the person leaves
-  await paid(ai, uid, IMAGE_MODEL, imageCost(undefined, tokens), async () => {
+  await answered(out, (begin) => paid(ai, uid, IMAGE_MODEL, imageCost(undefined, tokens), async () => {
     const res = await ai.fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ai.keys.openai}` }, body: JSON.stringify(body) });
     const ours = res.status === 401 || res.status === 403;
     if (ours) ai.warn(`OpenAI refused our key: ${res.status}`);
     const text = ours ? JSON.stringify({ error: { message: 'Pictures are not available right now.' } }) : await res.text();
-    out.head(ours ? 503 : res.status, 'application/json');
+    begin(ours ? 503 : res.status, 'application/json');
     out.write(text);
-    out.end();
     if (!res.ok) return 0;
     let usage: Parameters<typeof imageCost>[0];
     try {
@@ -231,12 +242,12 @@ export async function image(ai: Ai, uid: string, raw: unknown, out: Out): Promis
       /* it was painted all the same */
     }
     return imageCost(usage, tokens);
-  });
+  }));
 }
 
 /** What the extension shows about an account. */
 export const summary = (ai: Ai, uid: string) =>
   ai.store.change(uid, (a) => {
     const now = ai.now();
-    return { plan: a.plan, frozen: a.frozen, left: Math.max(0, balance(a, now)), renews: a.plan === 'plus' && now < a.monthly.until ? a.monthly.until : null };
+    return { plan: a.plan, frozen: a.frozen, left: Math.max(0, balance(a, now)), used: a.used.month, usedEver: a.used.ever, renews: now < a.monthly.until ? a.monthly.until : null };
   });

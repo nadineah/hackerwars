@@ -1,4 +1,5 @@
 import type { Account } from './account';
+import type { Door } from './door';
 import type { Micro } from './money';
 
 /** Everything the server keeps. Firestore in production (../firestore.ts), memory in the tests. */
@@ -16,4 +17,9 @@ export interface Store {
   addSpend(day: string, uid: string, what: string, cost: Micro): Promise<void>;
   /** The switches (config/ai): AI off, and the most to spend in a day. */
   limits(): Promise<{ on: boolean; dailyCap: Micro }>;
+  /** Whether it is open, and who is let in before then (config/door). */
+  door(): Promise<Door>;
+  addToWaitlist(email: string): Promise<void>;
+  /** Counts one more of something in a stretch of time; how many that makes. */
+  count(what: string, from: number, length: number): Promise<number>;
 }

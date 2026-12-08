@@ -60,7 +60,7 @@ export interface SelectionPlan {
   text?: string;
   move?: { to: string; position: MovePosition };
   behavior?: Record<string, unknown>;
-  /** Take it away (only an element added with Whimsy Web). */
+  /** Take it away (only an element added with Web Whimsy). */
   remove?: boolean;
 }
 
@@ -92,7 +92,7 @@ export interface ClaudePlan {
   updates: Update[];
   /** Names (a1, …) of elements this conversation added, to take away. */
   remove: string[];
-  /** Refs it was given (r3, e12) to take away: the panel removes only ones added with Whimsy Web. */
+  /** Refs it was given (r3, e12) to take away: the panel removes only ones added with Web Whimsy. */
   removeRefs: string[];
   pictures: Picture[];
   limits: string;

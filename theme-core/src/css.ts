@@ -1,3 +1,4 @@
+import { drawingIn, drawingProblem, isPictureUrl } from './pictures';
 import type { CssNode } from 'css-tree';
 import generate from 'css-tree/generator';
 import parse from 'css-tree/parser';
@@ -36,7 +37,7 @@ export interface CssReport {
 const BLOCKED_FUNCTIONS = new Set(['url', 'image-set', 'cross-fade', 'element', 'paint', 'image', 'src', 'image-rect', 'expression']);
 const BLOCKED_PROPERTIES = new Set(['behavior', 'binding']); // IE behavior, -moz-binding
 const ALLOWED_AT_RULES = new Set(['media', 'supports', 'keyframes', 'font-face', 'layer', 'container', 'property']);
-const DATA_URI = /^data:(image\/(png|jpe?g|gif|webp|svg\+xml)|font\/(woff2?|ttf|otf)|application\/font-woff2?)[;,]/i;
+const DATA_URI = /^data:/i;
 
 const canon = (raw: string): string =>
   cssIdent
@@ -86,11 +87,16 @@ export function validateCommunityCss(input: unknown): CssReport {
   const line = (n: CssNode): number | undefined => (n as { loc?: { start?: { line?: number } } }).loc?.start?.line;
   let depth = 0;
   const checkUrl = (value: string, n: CssNode) => {
+    if (isPictureUrl(value)) return;
     if (!DATA_URI.test(value.trim())) {
-      fail('external-url', 'External resources are not allowed. Use embedded data: images/fonts or plain CSS (gradients, shapes).', line(n));
+      fail('external-url', 'External resources are not allowed. Use plain CSS (gradients, shapes) or small SVG drawings.', line(n));
       return;
     }
     if (value.includes('\\')) fail('escaped-url', 'Embedded data URLs may not contain escape sequences.', line(n));
+    const drawing = drawingIn(value);
+    const problem = drawing === null ? null : drawingProblem(drawing);
+    if (problem === null) fail('embedded-file', 'Photos and fonts cannot be embedded in a theme. Only small SVG drawings can.', line(n));
+    else if (problem) fail('drawing', `An embedded drawing ${problem}.`, line(n));
     if (value.length > LIMITS.dataUriChars) fail('data-uri-large', `An embedded file is ${value.length.toLocaleString()} characters; the limit is ${LIMITS.dataUriChars.toLocaleString()}.`, line(n));
     stats.dataUriChars += value.length;
   };
@@ -183,7 +189,7 @@ function validateCommunityCssOnce(css: string): { ok: boolean } {
     const ast = parse(css, { context: 'stylesheet', parseCustomProperty: true, positions: false, onParseError: () => (bad = true) });
     walk(ast, (node: CssNode, item: unknown, list: unknown) => {
       if (node.type === 'Raw' && list && item) bad = true;
-      if (node.type === 'Url' && !DATA_URI.test(node.value.trim())) bad = true;
+      if (node.type === 'Url' && !DATA_URI.test(node.value.trim()) && !isPictureUrl(node.value)) bad = true;
       if (node.type === 'Function' && BLOCKED_FUNCTIONS.has(canon(node.name))) bad = true;
       if (node.type === 'Atrule' && !ALLOWED_AT_RULES.has(canon(node.name))) bad = true;
     });

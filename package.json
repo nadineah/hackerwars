@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "build:online": "node build.mjs --online",
     "build:release": "node build.mjs --release",
     "dev": "node build.mjs --watch",
     "typecheck": "tsc --noEmit",

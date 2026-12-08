@@ -1,6 +1,6 @@
 import { getVersionPayload } from '@/lib/repo/themes';
 import { AppError } from '@/lib/validation';
-import { checkRateLimit } from '@/lib/ratelimit';
+import { checkRateLimit, POLICY } from '@/lib/ratelimit';
 import { clientKey } from '@/lib/action-utils';
 import { db } from '@/lib/server';
 
@@ -28,7 +28,9 @@ export function OPTIONS() {
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: 'not_found' }, 404);
-  const rl = checkRateLimit(db(), `api:theme:${await clientKey()}`, 120, 60_000);
+  const visitor = await clientKey();
+  const now = checkRateLimit(db(), `download:${visitor}`, POLICY.download.limit, POLICY.download.windowMs);
+  const rl = now.ok ? checkRateLimit(db(), `download-day:${visitor}`, POLICY.downloadDay.limit, POLICY.downloadDay.windowMs) : now;
   if (!rl.ok) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(rl.retryAfterMs / 1000)) });
   const version = new URL(req.url).searchParams.get('version') ?? undefined;
   if (version !== undefined && !/^[0-9a-f-]{36}$/.test(version)) return json({ error: 'not_found' }, 404);

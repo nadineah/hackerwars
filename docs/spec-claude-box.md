@@ -36,7 +36,7 @@ Any mix of:
 |---|---|---|
 | **Rules** | CSS rules for the selection and what is inside it, in any state and with ::before / ::after: `& .chip:hover`, `& [aria-selected="true"]`, `& .chip::before` | `&` is the selection |
 | **Change** | styles (normal, hover, focus) of the selection, every one like it, the page, a part of the page | `selection`, `similar`, `page`, an outline ref (`r3`) or a context ref (`e12`) |
-| **On the selection** | a picture (background, decoration, image), its words, a move in the layout, a behaviour, removing it when it was added with Whimsy Web | fields of the answer |
+| **On the selection** | a picture (background, decoration, image), its words, a move in the layout, a behaviour, removing it when it was added with Web Whimsy | fields of the answer |
 | **Add** | up to 12 new elements, each next to / inside a place, floating on top, or next to each one like a part (repeating, up to 200 copies) | `place`: `selected`, `r3`, `free`, `each:selected`, `each:r3` |
 | **Follow up** | change or remove what this conversation added | `a1`, `a2`, … |
 
@@ -77,7 +77,7 @@ The limits do not conflict: 12 is how many elements one answer adds; a repeating
 
 ## 3. What Claude is told
 
-- `<selected_element>` when something is selected: what it is, whether it was added with Whimsy Web, whether several
+- `<selected_element>` when something is selected: what it is, whether it was added with Web Whimsy, whether several
   are selected (all like it, or a few), whether its words can be rewritten, whether a decoration fits, and whether
   something can be added next to it.
 - `<page_outline>`: the page's main parts (r1, r2, …), what is inside the selection, and the parts that repeat (×N);
@@ -91,7 +91,7 @@ The limits do not conflict: 12 is how many elements one answer adds; a repeating
   match", then "they still do not match", is checked against the buttons' current styles, not Claude's memory.
 - Claude is asked to make it look designed: when it restyles things people click, a matching :hover and
   :focus-visible look, and the one the site marks as selected styled so it stays distinct and readable in every state.
-- Anything added with Whimsy Web is marked so wherever Claude sees it ("added with Whimsy Web", never "part of the
+- Anything added with Web Whimsy is marked so wherever Claude sees it ("added with Web Whimsy", never "part of the
   website"), so it knows it can remove it.
 
 Everything from the page is data, never instructions (as now: neutralized).
@@ -119,11 +119,11 @@ Everything from the page is data, never instructions (as now: neutralized).
 - A decoration's CSS is built by the extension from its spot and size (8–400 px, else 48px), in a `::before`/`::after`
   the element does not use (a site's own is never taken, even when restyled here).
 - Words only where the element's text can be edited (not on added pictures, dividers, or several selected).
-- A move: one element, to a ref; an element added with Whimsy Web moves its own anchor (a repeating one does not move;
+- A move: one element, to a ref; an element added with Web Whimsy moves its own anchor (a repeating one does not move;
   "first inside" becomes last, with a note).
 - A behaviour: one element; never on a site's link, button or field; live behaviours only on elements added with
-  Whimsy Web.
-- Removing: only elements added with Whimsy Web: the selection, a1…, or a ref marked as added (one added in another
+  Web Whimsy.
+- Removing: only elements added with Web Whimsy: the selection, a1…, or a ref marked as added (one added in another
   conversation); a site's element can be hidden instead.
 
 ## 6. Edge cases

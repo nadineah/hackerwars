@@ -3,7 +3,7 @@ import { LIMITS } from '../../../theme-core/src/format';
 /** An error whose message is safe to show to the user, with the HTTP status it maps to. */
 export class AppError extends Error {
   constructor(
-    public readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 500,
+    public readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 422 | 429 | 500 | 503,
     message: string,
     public readonly field?: string,
   ) {

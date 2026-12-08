@@ -131,16 +131,20 @@ export const emptyTotals = (): UsageTotals => ({
 export const totalTokens = (t: UsageTotals): number =>
   t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
 
-/** The Whimsy Web account, as the side panel shows it. */
+/** The Web Whimsy account, as the side panel shows it. */
 export interface AccountState {
   /** This build has accounts. */
   available: boolean;
   /** Signed in as; null: signed out. */
   email: string | null;
+  /** Signed in, but Web Whimsy is not open to them yet. */
+  waiting?: boolean;
   /** (absent: our server could not be reached) */
   plan?: 'free' | 'plus';
-  /** AI left, in millionths of a dollar, and when the month renews. */
+  /** AI left, used this month and used ever, in millionths of a dollar, and when the month renews (or ends). */
   left?: number;
+  used?: number;
+  usedEver?: number;
   renews?: number | null;
 }
 
@@ -155,12 +159,12 @@ export interface Settings {
   previews: boolean;
 }
 
-/** Whimsy Web chooses the model for each request (router.ts). */
+/** Web Whimsy chooses the model for each request (router.ts). */
 export const AUTO_MODEL = 'auto';
 export const DEFAULT_MODEL = AUTO_MODEL;
 
 export const MODEL_OPTIONS: { id: string; label: string; vision: boolean; provider: Provider }[] = [
-  { id: AUTO_MODEL, label: 'Default (Whimsy Web chooses)', vision: true, provider: 'anthropic' },
+  { id: AUTO_MODEL, label: 'Default (Web Whimsy chooses)', vision: true, provider: 'anthropic' },
   { id: 'claude-fable-5-1', label: 'Fable 5.1 (most capable)', vision: true, provider: 'anthropic' },
   { id: 'claude-opus-5-5', label: 'Opus 5.5', vision: true, provider: 'anthropic' },
   { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (balanced)', vision: true, provider: 'anthropic' },
@@ -233,7 +237,7 @@ export interface ContentState {
   appliedIds: string[];
   /** The version (updatedAt) of each applied design. */
   versions?: Record<string, number>;
-  /** True only if Whimsy Web's CSS/HTML is really present in the page right now. */
+  /** True only if Web Whimsy's CSS/HTML is really present in the page right now. */
   applied: boolean;
   /** Readability check: how many text colours were adjusted on this page. */
   contrast?: { fixed: number; checked: number; unknown: number };
@@ -259,7 +263,7 @@ export type BackgroundMessage = {
   scope?: DesignScope;
   /** Lets the panel cancel this request with a `ww:cancel` message. */
   requestId?: string;
-  /** Work on a whole page ("Finish this page"): for the best model, when Whimsy Web chooses it. */
+  /** Work on a whole page ("Finish this page"): for the best model, when Web Whimsy chooses it. */
   whole?: boolean;
   /** Allow images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;

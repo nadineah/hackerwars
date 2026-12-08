@@ -12,13 +12,17 @@ export interface Account {
   monthly: { left: Micro; until: number };
   /** Bought on top; may go a little below zero (the last request cost more than was left), made up by the next payment. */
   topup: Micro;
+  /** AI used since the month began, and ever. */
+  used: { month: Micro; ever: Micro };
   /** Money set aside for requests under way. */
   holds: Record<string, { amount: Micro; until: number }>;
+  /** Library themes taken: which, ever (getting one again is free), and how many new ones this month. */
+  themes: { had: string[]; month: string; count: number };
   /** Requests begun in this minute. */
   rate: { minute: number; count: number };
 }
 
-export const freshAccount = (): Account => ({ plan: 'free', frozen: false, monthly: { left: 0, until: 0 }, topup: 0, holds: {}, rate: { minute: 0, count: 0 } });
+export const freshAccount = (): Account => ({ plan: 'free', frozen: false, monthly: { left: 0, until: 0 }, topup: 0, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], month: '', count: 0 }, rate: { minute: 0, count: 0 } });
 
 /** Less than this left: a request is not started. */
 const MIN_TO_START: Micro = 20_000;
@@ -28,7 +32,7 @@ const MAX_PER_MINUTE = 40;
 const HOLD_MS = 15 * 60_000;
 
 /** Why a request cannot be made; the extension says it in its own words. */
-export type Refusal = 'frozen' | 'no_allowance' | 'too_many' | 'ai_off' | 'busy_today';
+export type Refusal = 'frozen' | 'no_allowance' | 'too_many' | 'ai_off' | 'busy_today' | 'theme_limit';
 export class Refused extends Error {
   constructor(readonly code: Refusal) {
     super(code);
@@ -63,6 +67,8 @@ export function settle(a: Account, id: string, cost: Micro, now: number): boolea
   const fromMonth = Math.min(Math.max(0, cost), Math.max(0, monthlyLeft(a, now)));
   a.monthly.left -= fromMonth;
   a.topup -= Math.max(0, cost) - fromMonth;
+  a.used.month += Math.max(0, cost);
+  a.used.ever += Math.max(0, cost);
   return true;
 }
 
@@ -72,11 +78,25 @@ export function startMonth(a: Account, until: number): void {
   if (until <= a.monthly.until) return;
   const owed = Math.min(0, a.topup);
   a.plan = 'plus';
+  a.used.month = 0;
   a.monthly = { left: PLAN.monthly + owed, until };
   a.topup -= owed;
 }
 
 export const addTopup = (a: Account, size: TopupSize): void => void (a.topup += PLAN.topup[size]);
 export const takeBackTopup = (a: Account, size: TopupSize): void => void (a.topup -= PLAN.topup[size]);
+/** Takes a theme from the library, if this month's are not used up. */
+export function takeTheme(a: Account, theme: string, now: number): void {
+  if (a.frozen) throw new Refused('frozen');
+  const t = a.themes;
+  if (t.had.includes(theme)) return;
+  const month = new Date(now).toISOString().slice(0, 7);
+  if (t.month !== month) Object.assign(t, { month, count: 0 });
+  // (someone who cancelled keeps what they paid for until the month is over)
+  if (t.count >= PLAN.themes[a.plan === 'plus' || now < a.monthly.until ? 'plus' : 'free']) throw new Refused('theme_limit');
+  t.count++;
+  t.had.push(theme);
+}
+
 /** The subscription ended: the month already paid for, and top-ups, stay usable. */
 export const endPlan = (a: Account): void => void (a.plan = 'free');

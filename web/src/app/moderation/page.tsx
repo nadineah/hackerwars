@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
+import { moderatorUnpublishAction, resolveAppealAction, resolveReportAction } from '@/app/actions';
+import { listAppeals } from '@/lib/share';
 import { listModerationLog, listReports } from '@/lib/repo/moderation';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
@@ -19,12 +20,32 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const status = sp.status === 'actioned' || sp.status === 'dismissed' || sp.status === 'all' ? sp.status : 'open';
   const reports = listReports(db(), user.id, status);
+  const appeals = listAppeals(db(), user.id);
   const log = listModerationLog(db(), user.id, 50);
   const reason = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
+      {appeals.length > 0 && (
+        <section className="stack" aria-labelledby="appeals">
+          <h2 id="appeals">Asked for a second look</h2>
+          {appeals.map((a) => (
+            <form key={a.themeId} action={resolveAppealAction} className="card-surface stack">
+              <input type="hidden" name="themeId" value={a.themeId} />
+              <div><strong>{a.title}</strong> <span className="muted small">by {a.owner}, refused as: {a.reason}</span></div>
+              {a.note && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{a.note}</p>}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {a.previewMediaId && <img src={`/media/${a.previewMediaId}`} alt="" style={{ maxWidth: 420, borderRadius: 9 }} />}
+              <details className="source"><summary>What was checked</summary><pre>{a.text}</pre></details>
+              <div className="row">
+                <button className="btn small" name="action" value="allow">It’s fine, publish it</button>
+                <button className="btn danger small" name="action" value="deny">Keep it off</button>
+              </div>
+            </form>
+          ))}
+        </section>
+      )}
       <nav className="row" aria-label="Report status">
         {(['open', 'actioned', 'dismissed', 'all'] as const).map((s) => (
           <Link key={s} className={status === s ? 'btn small' : 'btn secondary small'} href={`/moderation?status=${s}`} aria-current={status === s ? 'page' : undefined}>
@@ -40,7 +61,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
             <li key={r.id} className="card-surface stack">
               <div className="spread">
                 <div>
-                  <strong>{r.themeTitle}</strong> <span className="muted small">by {r.ownerUsername} · {r.themeStatus}</span>
+                  <strong>{r.themeTitle}</strong> <span className="muted small">by {r.ownerUsername} · {r.hidden ? 'hidden until you decide' : r.themeStatus}</span>
                   <div className="muted small">
                     {reason(r.reason)} · {when(r.createdAt)} · reported by {r.reporter ?? 'a visitor'}
                   </div>
@@ -52,6 +73,11 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
                 )}
               </div>
               {r.detail && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.detail}</p>}
+              {r.status === 'open' && r.previewMediaId && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/media/${r.previewMediaId}`} alt={`Preview of ${r.themeTitle}`} style={{ maxWidth: 420, borderRadius: 9 }} />
+              )}
+              {r.status === 'open' && r.css && <details className="source"><summary>Its CSS</summary><pre>{r.css}</pre></details>}
               {r.status === 'open' ? (
                 <form action={resolveReportAction} className="stack">
                   <input type="hidden" name="reportId" value={r.id} />
@@ -61,10 +87,10 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
                   </div>
                   <div className="row">
                     <button className="btn danger small" name="action" value="unpublish">
-                      Unpublish theme
+                      Remove theme
                     </button>
                     <button className="btn secondary small" name="action" value="dismiss">
-                      Dismiss report
+                      {r.hidden ? 'Nothing wrong, restore it' : 'Nothing wrong'}
                     </button>
                   </div>
                 </form>

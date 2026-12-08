@@ -23,7 +23,14 @@ const ask = { model: 'claude-sonnet-5-5', max_tokens: 10, messages: [{ role: 'us
 
 const token = await signIn('ann', true);
 const unverified = await signIn('bob', false);
-let r = await call('GET', '/account');
+let r = await call('GET', '/account', token);
+ok('before it opens, someone not on the list is kept out', r.status === 403 && r.body.code === 'not_open', r);
+const joined = [await call('POST', '/waitlist', null, { email: 'New@Example.com' }), await call('POST', '/api/waitlist', null, { email: 'new@example.com' }), await call('POST', '/waitlist', null, { email: 'x' })];
+const list = await getFirestore().collection('waitlist').get();
+ok('...and can join the waitlist, once', joined.map((j) => j.status).join() === '200,200,400' && list.size === 1 && list.docs[0].get('email') === 'new@example.com', joined);
+await getFirestore().collection('config').doc('door').set({ open: false, emails: ['ANN@example.com', 'bob@example.com'] });
+await new Promise((done) => setTimeout(done, 11_000)); // (it is remembered for ten seconds)
+r = await call('GET', '/account');
 ok('not signed in: refused', r.status === 401, r);
 r = await call('GET', '/account', 'made.up.token');
 ok('a made-up sign-in: refused', r.status === 401, r);
@@ -48,6 +55,26 @@ r = await call('GET', '/account', token);
 ok('...and the account has its month', r.body.plan === 'plus' && r.body.left === 5_000_000 && r.body.renews > Date.now(), r);
 r = await call('POST', '/ai/messages', token, { ...ask, model: 'claude-mythos-5-2' });
 ok('a model that is not offered: refused', r.status === 400, r);
+
+// the admin dashboard
+const boss = await signIn('boss', true);
+r = await call('GET', '/admin', token);
+ok('the dashboard is only for admins', r.status === 403 && (await call('POST', '/admin/suspend', token, { uid: 'bob', on: true })).status === 403 && (await call('POST', '/admin/settings', token, { admins: ['ann@example.com'] })).status === 403, r);
+await getFirestore().collection('config').doc('admins').set({ emails: ['boss@example.com'] });
+r = await call('GET', '/admin', boss);
+ok('an admin sees it (and gets past the closed door)', r.status === 200 && r.body.waitlist.count === 1 && r.body.admins.length === 1 && (await call('GET', '/account', boss)).status === 200, r);
+r = await call('POST', '/admin/settings', boss, { admins: ['someone@example.com'] });
+ok('...cannot remove themselves', r.status === 400, r);
+r = await call('POST', '/admin/people', boss, { email: 'ann@example.com' });
+ok('...finds people', r.body.people?.[0]?.plan === 'plus', r);
+r = await call('POST', '/admin/suspend', boss, { uid: 'ann', on: true });
+const frozen = await call('POST', '/ai/messages', token, ask);
+ok('...suspends them: no AI', r.status === 200 && frozen.status === 403 && frozen.body.code === 'frozen', [r, frozen]);
+ok('...but not an admin', (await call('POST', '/admin/suspend', boss, { uid: 'boss', on: true })).status === 400);
+await call('POST', '/admin/suspend', boss, { uid: 'ann', on: false });
+await call('POST', '/admin/settings', boss, { dailyCapUsd: 40, emails: [' Ann@Example.com ', 'cara@example.com'] });
+r = await call('GET', '/admin', boss);
+ok('...and changes the settings, all of it written down', r.body.dailyCapUsd === 40 && r.body.emails.join() === 'ann@example.com,cara@example.com' && r.body.log.length === 3, r.body);
 
 // the extension's way in: the website's one-time pass
 const custom = await getAuth().createCustomToken('ann');

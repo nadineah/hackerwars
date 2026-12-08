@@ -38,7 +38,19 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
       if (r.ok && 'draft' in r) {
         const d = r.draft;
         const known = SUPPORTED_SITES.some((s) => s.hostname === d.hostname);
-        setV((x) => ({ ...x, title: d.title.slice(0, LIMITS.titleChars), hostname: known ? d.hostname : '', css: d.css, appearance: d.appearance ?? x.appearance, ...scopeToForm(d.pathScope) }));
+        // its pictures are checked and kept by the website, and named in the CSS by what it answers
+        let css = d.css;
+        for (const [i, p] of (d.pictures ?? []).entries()) {
+          setImportMsg({ kind: 'info', text: `Checking picture ${i + 1} of ${d.pictures!.length}…` });
+          const up = await fetch('/api/pictures', { method: 'POST', body: await (await fetch(p.data)).blob() }).catch(() => null);
+          const answer = (await up?.json().catch(() => null)) as { hash?: string; error?: string } | null | undefined;
+          if (!answer?.hash) {
+            setImportMsg({ kind: 'error', text: answer?.error ?? 'A picture in this theme could not be uploaded. Press Share in the extension again.' });
+            return;
+          }
+          css = css.split(p.token).join(`ww-pic:${answer.hash}`);
+        }
+        setV((x) => ({ ...x, title: d.title.slice(0, LIMITS.titleChars), hostname: known ? d.hostname : '', css, appearance: d.appearance ?? x.appearance, ...scopeToForm(d.pathScope) }));
         setImportMsg({ kind: known ? 'info' : 'error', text: known ? 'Imported from your extension. Review the details before saving: nothing has been published.' : `Imported your design, but ${d.hostname} is not on the supported list, so pick a website below.` });
         return;
       }
@@ -156,11 +168,11 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
         <input type="hidden" name="css" value={v.css} />
         {v.css ? (
           <div className="alert ok" role="status">
-            {themeId ? 'Your design is attached.' : 'Your design came from the Whimsy Web extension and is attached.'} It is checked for safety when you save.
+            {themeId ? 'Your design is attached.' : 'Your design came from the Web Whimsy extension and is attached.'} It is checked for safety when you save.
           </div>
         ) : (
           <div className="alert warn" role="alert">
-            No design attached yet. Open the Whimsy Web extension on the website you restyled and press <strong>Share</strong> next to your design.
+            No design attached yet. Open the Web Whimsy extension on the website you restyled and press <strong>Share</strong> next to your design.
           </div>
         )}
         {themeId && (

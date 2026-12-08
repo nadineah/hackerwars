@@ -37,7 +37,7 @@ const shot = [{ mediaType: 'image/jpeg' as const, data: 'AAAA', label: 'screensh
   ok('posts to the OpenAI chat completions endpoint', c.url === 'https://api.openai.com/v1/chat/completions', c.url);
   ok('uses Bearer auth and none of Anthropic\'s headers', c.headers.authorization === 'Bearer sk-openai' && !('x-api-key' in c.headers) && !('anthropic-version' in c.headers), c.headers);
   ok('uses max_completion_tokens (not max_tokens)', c.body.max_completion_tokens === 20000 && !('max_tokens' in c.body), Object.keys(c.body));
-  ok('first message is the system prompt', c.body.messages[0].role === 'system' && /Whimsy Web/.test(c.body.messages[0].content));
+  ok('first message is the system prompt', c.body.messages[0].role === 'system' && /Web Whimsy/.test(c.body.messages[0].content));
   const user = c.body.messages[c.body.messages.length - 1];
   ok('image becomes an image_url data URL part', Array.isArray(user.content) && user.content.some((p: any) => p.type === 'image_url' && p.image_url.url === 'data:image/jpeg;base64,AAAA'), user.content?.map((p: any) => p.type));
   ok('no Anthropic cache_control / image blocks leak into the request', !JSON.stringify(c.body).includes('cache_control') && !JSON.stringify(c.body).includes('"source"'));
@@ -117,7 +117,7 @@ const shot = [{ mediaType: 'image/jpeg' as const, data: 'AAAA', label: 'screensh
   const rout = await generateDesign({ ...base, model: 'gpt-5.5', provider: 'openai', apiKey: 'sk-openai', images: shot, history: [{ role: 'user', text: 'first' }, { role: 'assistant', text: 'ok' }] });
   const rc = calls[calls.length - 1];
   ok('gpt-5.5 posts to /v1/responses with Bearer auth', calls.length === rbefore + 1 && rc.url === 'https://api.openai.com/v1/responses' && rc.headers.authorization === 'Bearer sk-openai', rc.url);
-  ok('system prompt goes in "instructions", conversation in "input"', /Whimsy Web/.test(rc.body.instructions) && Array.isArray(rc.body.input) && !('messages' in rc.body), Object.keys(rc.body));
+  ok('system prompt goes in "instructions", conversation in "input"', /Web Whimsy/.test(rc.body.instructions) && Array.isArray(rc.body.input) && !('messages' in rc.body), Object.keys(rc.body));
   ok('uses max_output_tokens, store:false, reasoning effort', rc.body.max_output_tokens === 20000 && rc.body.store === false && rc.body.reasoning.effort === 'medium', rc.body);
   const lastIn = rc.body.input[rc.body.input.length - 1];
   ok('screenshot becomes an input_image part; text parts are input_text', Array.isArray(lastIn.content) && lastIn.content.some((p: any) => p.type === 'input_image' && p.image_url === 'data:image/jpeg;base64,AAAA') && lastIn.content.some((p: any) => p.type === 'input_text'), lastIn.content?.map((p: any) => p.type));

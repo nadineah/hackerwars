@@ -41,6 +41,9 @@ let closedWindows: number[] = [];
 let tabs: { id: number; url: string }[] = [];
 let applied = new Set<string>();
 
+const taken: string[] = [];
+let limit = '';
+let noPictures = false;
 const deps: Deps = {
   allowedOrigins: () => [ORIGIN],
   extensionVersion: () => '0.2.0',
@@ -69,6 +72,12 @@ const deps: Deps = {
   remove: (h, id) => removeDesign(h, id),
   tabsOn: async (h) => tabs.filter((t) => new URL(t.url).hostname === h),
   appliedIn: async (tabId, designId) => applied.has(`${tabId}:${designId}`),
+  signIn: async () => false,
+  withPictures: async (css) => {
+    if (noPictures) throw new Error('offline');
+    return css;
+  },
+  mayTake: async (id) => (taken.push(id), limit),
 };
 
 async function payload(over: Partial<ThemeVersionPayload> = {}, rehash = true): Promise<ThemeVersionPayload> {
@@ -77,7 +86,7 @@ async function payload(over: Partial<ThemeVersionPayload> = {}, rehash = true): 
   const hostname = over.hostname ?? 'en.wikipedia.org';
   const p: ThemeVersionPayload = {
     formatVersion: THEME_FORMAT_VERSION, themeId: TID, versionId: VID, version: 1, slug: 'paper-trail', title: 'Paper Trail',
-    creator: { username: 'whimsyweb-studio', displayName: 'Whimsy Web Studio' }, appearance: 'light', license: 'cc-by-4.0',
+    creator: { username: 'whimsyweb-studio', displayName: 'Web Whimsy Studio' }, appearance: 'light', license: 'cc-by-4.0',
     hostname, pathScope, css, hash: '', minExtensionVersion: '0.2.0', publishedAt: new Date(clock).toISOString(), ...over,
   };
   p.hash = over.hash ?? (rehash ? await versionHash({ hostname: p.hostname, pathScope: p.pathScope, css: p.css }) : 'f'.repeat(64));
@@ -171,7 +180,7 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   await upsertDesign(own({ id: 'page1', scope: 'page', path: '/wiki/Cat', enabled: true, name: 'Cat page' }));
   const a: any = await install();
   const sum = await summary(a.requestId, deps);
-  ok('the confirmation names the theme, creator, exact website, pages and origin', !!sum && sum.title === 'Paper Trail' && sum.hostname === 'en.wikipedia.org' && sum.siteName === 'Wikipedia (English)' && sum.scope === '/wiki and below' && sum.origin === ORIGIN && sum.creator === 'Whimsy Web Studio' && !sum.update, sum);
+  ok('the confirmation names the theme, creator, exact website, pages and origin', !!sum && sum.title === 'Paper Trail' && sum.hostname === 'en.wikipedia.org' && sum.siteName === 'Wikipedia (English)' && sum.scope === '/wiki and below' && sum.origin === ORIGIN && sum.creator === 'Web Whimsy Studio' && !sum.update, sum);
   const st1: any = await call({ type: 'whimsyweb:status', protocol: P, requestId: a.requestId });
   ok('status is "awaiting-confirmation", never "applied", before the user says yes', st1.ok && st1.state === 'awaiting-confirmation' && st1.activeOnOpenTab === undefined, st1);
   ok('a second install while one is waiting is refused as busy', ((await install()) as any).code === 'busy');
@@ -231,6 +240,16 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   failOpen = true;
   ok('if the confirmation window cannot open, the request fails cleanly', ((await install()) as any).code === 'failed' && Object.values(sessionReqs).every((x) => x.state !== 'awaiting-confirmation'));
   failOpen = false;
+
+  // pictures that cannot be downloaded
+  reset(); respond = () => ({ body: good });
+  taken.length = 0; noPictures = true;
+  const n1: any = await install();
+  const noPics = await decide(n1.requestId, true, deps);
+  ok('a theme whose pictures fail is not installed, and does not count', !noPics.ok && taken.length === 0 && (await mine()).length === 0, { noPics, taken });
+  noPictures = false;
+  const n2: any = await install();
+  ok('...and counts once when it works', (await decide(n2.requestId, true, deps)).ok && taken.length === 1, taken);
 
   // user already disabled it: reenable path
   reset(); respond = () => ({ body: good });

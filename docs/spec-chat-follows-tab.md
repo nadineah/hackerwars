@@ -78,8 +78,8 @@ and never steal focus.
   permission; no extra install warning). A newly attached script first tells an older copy left in the page to
   stand down and removes its leftover styles, so a theme is never drawn twice.
 - If attaching still fails, a bar at the top of the chat says
-  "Whimsy Web can't reach this tab yet. **[Reload tab]**". It disappears by itself once the tab answers. Sending,
+  "Web Whimsy can't reach this tab yet. **[Reload tab]**". It disappears by itself once the tab answers. Sending,
   screenshots and Edit Mode are disabled until then.
-- Chrome's own pages, the Chrome Web Store and the PDF viewer can never be changed; they say so ("Whimsy Web can't
+- Chrome's own pages, the Chrome Web Store and the PDF viewer can never be changed; they say so ("Web Whimsy can't
   change Chrome's own pages") and never ask for a reload.
 - A background job that needs its tab reloaded uses a Problem toast with Go to tab.

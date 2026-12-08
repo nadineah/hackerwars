@@ -20,7 +20,7 @@ export default function ConnectExtension({ email, state, extensionIds }: { email
   return (
     <div className="sign-in-page">
       <h1>{now === 'done' ? 'You’re all set' : 'Connect the extension'}</h1>
-      <p className="muted">{now === 'done' ? 'The Whimsy Web extension is signed in. You can close this tab.' : 'Use this account in the Whimsy Web extension:'}</p>
+      <p className="muted">{now === 'done' ? 'The Web Whimsy extension is signed in. You can close this tab.' : 'Use this account in the Web Whimsy extension:'}</p>
       {now !== 'done' && (
         <div className="sign-in card-surface">
           {error && <div className="alert error" role="alert">{error}</div>}

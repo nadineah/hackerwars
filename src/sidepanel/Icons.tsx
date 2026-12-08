@@ -1,7 +1,7 @@
 import type { ReactNode, SVGProps } from 'react';
 
 /** A small line-icon set (24x24 grid, 1.8 stroke) so the panel needs no icon font or image files. */
-const Base = ({ children, size = 20, ...p }: { children: ReactNode; size?: number } & Omit<SVGProps<SVGSVGElement>, 'children'>) => (
+const Base = ({ children, size = 20, ...p }: { children: ReactNode; size?: number } & Omit<SVGProps<SVGSVGElement>, 'children' | 'ref'>) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...p}>
     {children}
   </svg>

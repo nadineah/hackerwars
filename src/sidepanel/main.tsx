@@ -13,7 +13,7 @@ class Crash extends Component<{ children: ReactNode }, { error: Error | null }> 
     return { error };
   }
   componentDidCatch(error: Error) {
-    console.error('Whimsy Web panel error', error);
+    console.error('Web Whimsy panel error', error);
   }
   render() {
     if (!this.state.error) return this.props.children;

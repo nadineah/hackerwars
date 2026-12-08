@@ -42,7 +42,7 @@ export async function toAttachment(file: Blob): Promise<Attachment> {
 /** Why snipping could not reach the page, when we can tell. */
 async function unreachable(tabId: number): Promise<string> {
   const info = await chrome.tabs.get(tabId).catch(() => undefined);
-  if (info?.incognito) return 'Chrome does not run extensions in private windows unless you allow it: chrome://extensions, Whimsy Web, Details, Allow in Incognito. Then reload the page.';
+  if (info?.incognito) return 'Chrome does not run extensions in private windows unless you allow it: chrome://extensions, Web Whimsy, Details, Allow in Incognito. Then reload the page.';
   if (info && !/^https?:/i.test(info.url ?? '')) return 'Snipping only works on regular websites, not browser pages.';
   return 'Could not reach this page. Reload the tab and try again.';
 }
@@ -120,7 +120,7 @@ export function useAttachments(opts: {
       if (!stillHere()) return;
       setAttachments((a) => (a.length >= MAX_ATTACHMENTS ? a : [...a, { ...shot, label: 'screenshot', tabId: shotTab, host: shotHost }]));
     } catch (e) {
-      console.error('[Whimsy Web] screenshot failed', e);
+      console.error('[Web Whimsy] screenshot failed', e);
       setError('Could not process the screenshot.');
     } finally {
       shotBusy.current = false;

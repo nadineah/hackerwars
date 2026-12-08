@@ -5,13 +5,13 @@ import { extractPageContext } from '../../src/content/extract';
 import type { Design, DomOp } from '../../src/shared/types';
 
 /**
- * Injected on demand by the lab panel (never runs by itself). It reads the page outline exactly the way Whimsy Web does,
+ * Injected on demand by the lab panel (never runs by itself). It reads the page outline exactly the way Web Whimsy does,
  * and shows a result on the page without saving anything: Preview applies it, Clear puts the page back.
  */
 const w = window as unknown as { __wwLab?: boolean };
 
 /**
- * Whimsy Web may have its own theme on this page. The lab must see (and screenshot) the ORIGINAL site, so while it runs it
+ * Web Whimsy may have its own theme on this page. The lab must see (and screenshot) the ORIGINAL site, so while it runs it
  * switches off the main extension's stylesheets and hides the elements it inserted. Nothing is deleted: "release" puts it
  * back. A watcher keeps it off if the main extension re-applies while the lab is in use.
  */

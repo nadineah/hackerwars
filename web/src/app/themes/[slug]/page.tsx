@@ -115,7 +115,6 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             </details>
           </section>
 
-          <section><ReportForm themeId={theme.id} /></section>
         </div>
 
         <aside className="stack">
@@ -129,6 +128,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             minExtensionVersion={theme.current.minExtensionVersion ?? undefined}
             extensionIds={extensionIds()}
           />
+          <ReportForm themeId={theme.id} />
           <div className="card-surface">
             <h3>Details</h3>
             <dl className="facts">

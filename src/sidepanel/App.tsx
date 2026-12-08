@@ -1198,7 +1198,7 @@ export function App() {
       setShowOriginal(next);
       window.setTimeout(refreshApplied, 250);
     } catch {
-      setError('Reload this tab so Whimsy Web can attach to it.');
+      setError('Reload this tab so Web Whimsy can attach to it.');
     }
   };
 
@@ -1412,12 +1412,12 @@ export function App() {
     reach === 'reload' && tab ? (
       <div className="reach-bar" role="status">
         <span className="reach-icon" aria-hidden="true">⟳</span>
-        <span className="reach-text"><strong>Whimsy Web can’t reach this tab yet.</strong> Reload it to start.</span>
+        <span className="reach-text"><strong>Web Whimsy can’t reach this tab yet.</strong> Reload it to start.</span>
         <button className="reach-btn" onClick={() => void chrome.tabs.reload(tab.id)}>Reload tab</button>
       </div>
     ) : reach === 'never' && host ? (
       <div className="reach-bar" role="status">
-        <span className="reach-text"><strong>Whimsy Web can’t change Chrome’s own pages.</strong> Open a regular website to start.</span>
+        <span className="reach-text"><strong>Web Whimsy can’t change Chrome’s own pages.</strong> Open a regular website to start.</span>
       </div>
     ) : null;
 
@@ -1515,7 +1515,7 @@ export function App() {
             <Dots />
           </div>
         )}
-        {busy && <p className="level-note">Whimsy Web may look at the page to check its work: stay on this tab until it’s done.</p>}
+        {busy && <p className="level-note">Web Whimsy may look at the page to check its work: stay on this tab until it’s done.</p>}
         <div ref={threadEnd} />
       </div>
 
@@ -1589,7 +1589,7 @@ export function App() {
             className="art-check"
             title={
               imageKeyOn
-                ? 'Whimsy Web may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.'
+                ? 'Web Whimsy may have pictures painted by OpenAI’s image model where they make the design better. Whether to paint any is its call.'
                 : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'
             }
           >
@@ -1616,7 +1616,7 @@ export function App() {
           <div className="toolbar">
             {showOriginal ? (
               // left over from the old "Show original" (the page is still hiding its themes): let it be undone
-              <button className="ghost" onClick={toggleOriginal} title="Whimsy Web is hidden on this page. Show it again.">
+              <button className="ghost" onClick={toggleOriginal} title="Web Whimsy is hidden on this page. Show it again.">
                 <EyeIcon size={19} />
                 Show themes
               </button>
@@ -2073,7 +2073,7 @@ export function App() {
       <section className="set-card" aria-labelledby="set-act">
         <div className="set-head">
           <h2 id="set-act">Clicking and typing</h2>
-          <p className="set-sub">To test a design, Whimsy Web can click things and type into fields (like a search box). The first time on a site, it asks you on the page.</p>
+          <p className="set-sub">To test a design, Web Whimsy can click things and type into fields (like a search box). The first time on a site, it asks you on the page.</p>
         </div>
         <label className="check-row">
           <input
@@ -2084,7 +2084,7 @@ export function App() {
               flash(e.target.checked ? 'Clicking and typing on' : 'Clicking and typing off');
             }}
           />
-          <span>Let Whimsy Web click and type to test designs</span>
+          <span>Let Web Whimsy click and type to test designs</span>
         </label>
         <p className="hint">It never submits forms, follows links away, buys, posts or deletes, and it never types into password, email or payment fields.</p>
         {!!act.sites?.length && (
@@ -2143,7 +2143,7 @@ export function App() {
             <>
               <div className="brand-row">
                 <img className="brand-logo" src={chrome.runtime.getURL('icons/icon48.png')} alt="" width={42} height={42} />
-                <h1 className="brand-name">Whimsy Web</h1>
+                <h1 className="brand-name">Web Whimsy</h1>
               </div>
               <span className="header-actions">
                 {host && (

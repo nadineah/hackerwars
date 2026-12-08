@@ -19,7 +19,7 @@ import { endActing, mayAct, showActing } from './acting';
  * the panel closing, another tab) ends it and puts the page back exactly as it was, keeping saved edits.
  *
  * While it runs, clicks on the page select instead of acting (links do not navigate, buttons do not press). Only the
- * selected element is outlined (never on hover): plum for the website's own elements, gold for ones a Whimsy Web
+ * selected element is outlined (never on hover): plum for the website's own elements, gold for ones a Web Whimsy
  * design created. The outline, handles and toolbar live in a shadow root, so neither the website's CSS nor a
  * theme can restyle or break them, and they never change the selected element's box.
  */
@@ -182,7 +182,7 @@ export function stopEditor(): void {
   const keep = sel ? lostNow() : pickedBefore;
   lastSession = designId && keep ? { designId, sel: keep } : null;
   session++;
-  // Whimsy Web acting on the page ends with it: typing stops, what it typed or opened goes back, and what was allowed
+  // Web Whimsy acting on the page ends with it: typing stops, what it typed or opened goes back, and what was allowed
   // for the request (or a permission box still open) is forgotten
   interactLeave(true);
   pickedBefore = null;
@@ -1034,7 +1034,7 @@ const MOVES = ['mousemove', 'pointermove', 'mouseover', 'pointerover', 'mouseout
 /**
  * A hover-only element is selected (a video preview, a menu): the page's hover state is frozen as it was. The real
  * pointer moving over the page (back from the panel, to drag it in Move mode) is not told to the site, so it cannot
- * close what was pointed at. Only real movement is kept from it: Whimsy Web's own pointing (bringing it back) still
+ * close what was pointed at. Only real movement is kept from it: Web Whimsy's own pointing (bringing it back) still
  * reaches it, and the editor's own outline and dragging have the pointer as usual.
  */
 function freezeHover(e: Event): void {
@@ -1432,8 +1432,8 @@ function hoverPick(path: EventTarget[], x: number, y: number): Sel | null {
  * to change; the rest only when asked for. `ids`: elements changed earlier in the conversation (tree ids), shown as
  * they look now, also with nothing selected.
  */
-/** For Claude: an element added with Whimsy Web (not the site's own) says so; it can be removed. */
-const addedNote = (el: Element): string => (el.hasAttribute(ADD_ATTR) ? ' (added with Whimsy Web)' : '');
+/** For Claude: an element added with Web Whimsy (not the site's own) says so; it can be removed. */
+const addedNote = (el: Element): string => (el.hasAttribute(ADD_ATTR) ? ' (added with Web Whimsy)' : '');
 
 function aiContext(want: AiContextKind[], ids: string[] = []): { text: string; refs: Record<string, EditBase> } {
   const refs: Record<string, EditBase> = { page: baseFor({ el: document.body }) };
@@ -1597,7 +1597,7 @@ function showTrying(el: Element | null, label: string): void {
 
 /**
  * Claude tries the page like a person (docs/spec-claude-agent.md): points at something, focuses it, or scrolls it into
- * view. The page shows the look it has then (its own hover and focus styles, and Whimsy Web's), and the person sees
+ * view. The page shows the look it has then (its own hover and focus styles, and Web Whimsy's), and the person sees
  * what Claude is trying. It all goes back when Claude leaves, or when the request ends.
  */
 async function interact(action: string, el: Element, what: string, text = ''): Promise<string> {
@@ -1618,12 +1618,12 @@ async function interact(action: string, el: Element, what: string, text = ''): P
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (action === 'hover') pointAt(el);
   else focusAt(el);
-  // Whimsy Web's own hover / focus looks for it (the editor's state mark)
+  // Web Whimsy's own hover / focus looks for it (the editor's state mark)
   if (!el.hasAttribute(STATE_ATTR)) {
     el.setAttribute(STATE_ATTR, action);
     el.setAttribute('data-ww-tried', '');
   }
-  showTrying(el, action === 'hover' ? '✦ Whimsy Web is pointing here' : '✦ Whimsy Web focused this');
+  showTrying(el, action === 'hover' ? '✦ Web Whimsy is pointing here' : '✦ Web Whimsy focused this');
   await afterPaint(120);
   return `${action === 'hover' ? 'Pointing at' : 'Focused'} ${what} (${compoundOf(el, false)}). Take a screenshot to see its look now; "leave" ends it.`;
 }
@@ -1680,16 +1680,16 @@ async function tryClick(el: Element, what: string): Promise<string> {
   if (!control) return `Not clicked: ${what} does not open or show anything (only menus, dropdowns, tabs and expandable parts are clicked while testing).`;
   const label = `${control.getAttribute('aria-label') ?? ''} ${control.getAttribute('title') ?? ''} ${(control.textContent ?? '').slice(0, 80)} ${(control as HTMLInputElement).value ?? ''}`;
   const link = control.closest('a[href]') ?? control.querySelector('a[href]');
-  if (link && !(link.getAttribute('href') ?? '').startsWith('#')) return `Not clicked: ${what} is a link, and Whimsy Web does not follow links while testing.`;
+  if (link && !(link.getAttribute('href') ?? '').startsWith('#')) return `Not clicked: ${what} is a link, and Web Whimsy does not follow links while testing.`;
   const submits = control.matches('input[type="submit"],input[type="image"],button[type="submit"]') || (control.matches('button:not([type])') && !!control.closest('form'));
-  if (submits) return `Not clicked: ${what} submits a form, which Whimsy Web never does while testing.`;
+  if (submits) return `Not clicked: ${what} submits a form, which Web Whimsy never does while testing.`;
   const risky = RISKY.exec(label);
   if (risky) return `Not clicked: ${what} looks like it does something that cannot be taken back (${risky[0]}).`;
   const may = await mayAct();
   if (may !== true) return may;
   showActing(() => void interactLeave());
   control.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  showTrying(control, '✦ Whimsy Web clicked this');
+  showTrying(control, '✦ Web Whimsy clicked this');
   // how it is now, to put back after: open or closed, and which tab of its row is selected
   const details = control.matches('summary') ? (control.parentElement instanceof HTMLDetailsElement ? control.parentElement : null) : null;
   const tab = control.matches('[role="tab"]') ? (control.closest('[role="tablist"]')?.querySelector('[role="tab"][aria-selected="true"]') ?? null) : null;
@@ -1710,14 +1710,14 @@ async function tryClick(el: Element, what: string): Promise<string> {
 async function tryType(el: Element, what: string, text: string): Promise<string> {
   const field = (el.matches(TYPEABLE) ? el : el.querySelector(TYPEABLE)) as HTMLInputElement | HTMLTextAreaElement | null;
   if (!field) return `Not typed: ${what} is not a plain text field (only text and search boxes are typed into while testing).`;
-  if (privateField(field)) return `Not typed: ${what} is for private details, which Whimsy Web never fills in.`;
+  if (privateField(field)) return `Not typed: ${what} is for private details, which Web Whimsy never fills in.`;
   const words = text.replace(/[\r\n]+/g, ' ').slice(0, 80);
   if (!words) return 'Not typed: give the text to type.';
   const may = await mayAct();
   if (may !== true) return may;
   showActing(() => void interactLeave());
   field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  showTrying(field, '✦ Whimsy Web is typing here');
+  showTrying(field, '✦ Web Whimsy is typing here');
   field.focus({ preventScroll: true });
   if (!typedInto.has(field)) typedInto.set(field, field.value);
   const gen = tryGen;
@@ -1797,7 +1797,7 @@ function interactLeave(requestDone = false): string {
 }
 
 /**
- * The Whimsy Web design on this page, for Claude: its layers (each applied design, and the editor's element edits)
+ * The Web Whimsy design on this page, for Claude: its layers (each applied design, and the editor's element edits)
  * and their CSS, searched or read in parts.
  */
 function designText(input: Record<string, unknown>): string {
@@ -2037,7 +2037,7 @@ function siteRules(): { selector: string; text: string }[] {
   };
   for (const sheet of document.styleSheets) {
     const owner = sheet.ownerNode instanceof Element ? sheet.ownerNode : null;
-    from = owner?.hasAttribute('data-whimsyweb') ? '[Whimsy Web design] ' : owner?.id?.startsWith('ww-') ? '[Whimsy Web] ' : '';
+    from = owner?.hasAttribute('data-whimsyweb') ? '[Web Whimsy design] ' : owner?.id?.startsWith('ww-') ? '[Web Whimsy] ' : '';
     try {
       walk(sheet.cssRules, '');
     } catch {
@@ -2084,7 +2084,7 @@ function inspectAll(els: Element[]): string {
       ...pseudo.map((p) => `  ${p}`),
       edit?.rules?.length ? `  your rules on it now: ${edit.rules.map((x) => `${x.selector} { ${Object.entries(x.css).map(([k, v]) => `${k}: ${v}`).join('; ')} }`).join(' ')}` : '',
       edit?.keyframes?.length ? `  your animations on it: ${edit.keyframes.map((k) => k.name).join(', ')}` : '',
-      kept.length ? `  CSS rules for it, the site's and Whimsy Web's (states and decorations first):\n${kept.map((x) => `    ${x.text}`).join('\n')}${ordered.length > kept.length ? `\n    … ${ordered.length - kept.length} more` : ''}` : "  the site's rules for it cannot be read (another origin) or there are none.",
+      kept.length ? `  CSS rules for it, the site's and Web Whimsy's (states and decorations first):\n${kept.map((x) => `    ${x.text}`).join('\n')}${ordered.length > kept.length ? `\n    … ${ordered.length - kept.length} more` : ''}` : "  the site's rules for it cannot be read (another origin) or there are none.",
     ]
       .filter(Boolean)
       .join('\n');
@@ -2177,7 +2177,7 @@ function heldBack(): boolean {
   if (!held) return false;
   if (Date.now() - heldSaid > 4000) {
     heldSaid = Date.now();
-    notify('Whimsy Web is still working on this selection. It can be changed once it is done.');
+    notify('Web Whimsy is still working on this selection. It can be changed once it is done.');
   }
   return true;
 }
@@ -2608,7 +2608,7 @@ function clearSelection(): void {
 /**
  * The page went to another address without loading (a single-page app): what was selected, and a hover held for it,
  * belong to the page before (no pointer events at its old spot, no look-alike on the new page selected in its place).
- * While Whimsy Web works on the selection, only the hover goes.
+ * While Web Whimsy works on the selection, only the hover goes.
  */
 export function editorNavigated(): void {
   if (!port) return;
@@ -4281,7 +4281,7 @@ class Overlay {
     this.box.style.setProperty('--c', color);
     for (const el of [this.chip, ...this.handles]) el.style.setProperty('--c', color);
     this.chip.textContent = `${info.origin === 'webloom' ? '✦ ' : ''}${info.multi ? `${info.multi.count} selected · ` : ''}${info.label}${info.appearsOnHover ? ' · appears on hover' : info.invisible ? ' · invisible layer' : ''}`;
-    this.chip.title = info.origin === 'webloom' ? 'Created by Whimsy Web' : 'Part of the website';
+    this.chip.title = info.origin === 'webloom' ? 'Created by Web Whimsy' : 'Part of the website';
     this.box.classList.toggle('hidden-el', info.computed.visibility === 'hidden' || info.computed.display === 'none' || info.box.w === 0);
     for (const h of this.handles) h.style.display = info.caps.resize ? 'block' : 'none';
     // something that only appears on hover is not moved (the site places it each time it shows)

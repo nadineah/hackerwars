@@ -27,6 +27,7 @@ import {
   validateAppearance,
   validateTitle,
 } from '../validation';
+import { missingPictures } from '../pictures';
 import { requireModerator, requireUser } from './accounts';
 
 // ------------------------------------------------------------------------------------------ shapes
@@ -93,7 +94,7 @@ interface VersionRow {
   validation_status: 'valid' | 'invalid'; validation_report: string; created_at: number; published_at: number | null;
 }
 
-const MAX_THEMES_PER_USER = 50;
+const MAX_THEMES_PER_USER = 30;
 const MIN_EXTENSION_VERSION = '0.2.0';
 
 const parseJson = <T>(s: string, fallback: T): T => {
@@ -440,6 +441,7 @@ export function publishChecks(db: Db, userId: string, themeId: string, permissio
   const problems: string[] = [];
   if (!t.draft && !t.current) problems.push('There is no CSS to publish yet.');
   if (t.draft && t.draft.validationStatus !== 'valid') problems.push('The CSS has problems that must be fixed first.');
+  if (t.draft && missingPictures(db, t.draft.css).length) problems.push('A picture in this theme is missing. Share it again from the extension.');
   if (t.previews.length === 0) problems.push('Add at least one preview image.');
   if (!permissionConfirmed) problems.push('Confirm that you have the right to share this theme and its screenshots.');
   if (!supportedSite(t.hostname)) problems.push('The target website is not supported.');
@@ -581,6 +583,16 @@ export function mediaVisibleTo(db: Db, mediaId: string, viewer: { id: string; ro
   return !!get(db, "SELECT 1 AS x FROM theme_previews p JOIN themes t ON t.id = p.theme_id WHERE p.media_id = ? AND t.status = 'published'", mediaId);
 }
 
+/** Takes a reported theme out of sight until a moderator has looked (its owner cannot put it back meanwhile). */
+export function hideForReview(db: Db, themeId: string, reporterId: string, now: number): void {
+  run(db, "UPDATE themes SET status = 'unpublished', unpublished_by = 'moderation', hidden_at = ?, hidden_by = ?, updated_at = ? WHERE id = ? AND status = 'published'", now, reporterId, now, themeId);
+}
+
+/** A moderator found nothing wrong: it is back, and reports no longer hide this version of it. */
+export function restoreAfterReview(db: Db, themeId: string): void {
+  run(db, "UPDATE themes SET status = 'published', unpublished_by = NULL, hidden_at = NULL, cleared_version_id = current_version_id WHERE id = ? AND hidden_at IS NOT NULL", themeId);
+}
+
 /** A moderator action; kept here because it must change the same rows publish/unpublish do. */
 export function unpublishByModerator(db: Db, moderatorId: string, themeId: string): void {
   requireModerator(db, moderatorId);
@@ -588,7 +600,7 @@ export function unpublishByModerator(db: Db, moderatorId: string, themeId: strin
   if (!t) throw notFound('That theme');
   // (its callers run it in their transaction, with the report and the log entry)
   const now = Date.now();
-  run(db, "UPDATE themes SET status = 'unpublished', unpublished_by = 'moderation', updated_at = ? WHERE id = ?", now, themeId);
+  run(db, "UPDATE themes SET status = 'unpublished', unpublished_by = 'moderation', hidden_at = NULL, updated_at = ? WHERE id = ?", now, themeId);
   // its CSS stays taken down for its owner: deleting the theme and publishing the same CSS again does not bring it back
   for (const v of all<{ css: string }>(db, 'SELECT css FROM theme_versions WHERE theme_id = ?', themeId)) {
     run(db, 'INSERT OR IGNORE INTO moderated_css (owner_id, hash, created_at) VALUES (?, ?, ?)', t.owner_id, cssFingerprint(v.css), now);

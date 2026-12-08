@@ -46,7 +46,7 @@ export function applyBehaviors(edits: VisualEdit[], els: Map<string, Element[]>)
   for (const [el, e] of want) if (!bound.has(el)) bound.set(el, { key: keyOf(e), off: bind(el as HTMLElement, e) });
 }
 
-/** Whether an element may have its edit's behaviour: what Whimsy Web added may have any. */
+/** Whether an element may have its edit's behaviour: what Web Whimsy added may have any. */
 function allowed(el: Element, e: VisualEdit): boolean {
   if (e.insert) return true;
   if (el.closest(FIELDS)) return false;

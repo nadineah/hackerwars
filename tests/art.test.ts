@@ -1,5 +1,5 @@
 // Generated illustrations: tokens, the sanitizer's rule for them, and cleaning what the model asks for.
-import { bindArtNames, isArtToken, newArtToken, resolveArtTokens, stripArtTokens, tokensIn, TRANSPARENT_PIXEL } from '../src/shared/art';
+import { bindArtNames, isArtToken, newArtToken, resolveArtTokens, tokensIn } from '../src/shared/art';
 import { cleanSpecs, generateIllustrations, imageUsage, shrinkArt } from '../src/background/images';
 import { isAllowedCssUrl, isAllowedImgSrc, sanitizeCss, sanitizeOps } from '../src/shared/validate';
 
@@ -25,8 +25,7 @@ const names = new Map([['hero', T], ['moon', 'ww-asset-art:aaaaaaaaaaaa']]);
 const bound = bindArtNames(`x{background:url("ww-asset-hero")} y{background:url("ww-asset-hero-big")} z{background:url("ww-asset-moon")} k{background:url("${T}")}`, names);
 ok('declared names become tokens; a longer name, an undeclared name and an existing token are left alone', bound.includes(`url("${T}")} y`) && bound.includes('ww-asset-hero-big') && bound.includes('ww-asset-art:aaaaaaaaaaaa') && (bound.match(new RegExp(T, 'g')) ?? []).length === 2, bound);
 const lookup = new Map([[T, 'data:image/webp;base64,QUJDQUJDQUJDQUJDQUJDQUJD']]);
-ok('tokens become the stored picture inside the page; an unknown token becomes a blank pixel, never a request', resolveArtTokens(`a{background:url("${T}")} b{background:url("ww-asset-art:ffffffffffff")}`, lookup).includes('data:image/webp;base64,QUJD') && resolveArtTokens('b{background:url("ww-asset-art:ffffffffffff")}', lookup).includes(TRANSPARENT_PIXEL));
-ok('a shared theme loses its pictures (they become blank), nothing else changes', stripArtTokens(`a{background:url("${T}") red}`) === `a{background:url("${TRANSPARENT_PIXEL}") red}`);
+ok('tokens become the stored picture inside the page; an unknown token becomes a blank pixel, never a request', resolveArtTokens(`a{background:url("${T}")} b{background:url("ww-asset-art:ffffffffffff")}`, lookup).includes('data:image/webp;base64,QUJD') && resolveArtTokens('b{background:url("ww-asset-art:ffffffffffff")}', lookup).includes('data:image/gif;base64,R0lGOD'));
 
 const specs = cleanSpecs([
   { id: 'Hero-Scene', prompt: 'A moonlit lily pond with fireflies, storybook style', shape: 'wide', transparent: false },

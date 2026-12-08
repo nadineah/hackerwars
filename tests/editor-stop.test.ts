@@ -1,4 +1,4 @@
-// Edit Mode closing ends Whimsy Web's clicking and typing on the page (typing stops and is taken back, the frame and
+// Edit Mode closing ends Web Whimsy's clicking and typing on the page (typing stops and is taken back, the frame and
 // title mark go, a permission box still open closes), a menu that only gained aria-expanded on the click is closed
 // again, and the resize handles keep the opposite edge in place (jsdom).
 import { JSDOM } from 'jsdom';
@@ -34,7 +34,7 @@ const fakePort = () => ({ onMessage: { addListener: () => undefined }, onDisconn
   ok('leaving closes it again', cb.getAttribute('aria-expanded') === 'false', cb.getAttribute('aria-expanded'));
   await pageLookup('interactDone', {});
 
-  // Edit Mode closes while Whimsy Web is typing
+  // Edit Mode closes while Web Whimsy is typing
   const q = document.getElementById('q') as HTMLInputElement;
   startEditor(fakePort());
   const typing = pageLookup('interact', { action: 'type', selector: '#q', text: 'a long search phrase' });
@@ -63,7 +63,7 @@ const fakePort = () => ({ onMessage: { addListener: () => undefined }, onDisconn
   stopEditor();
   const answer = await Promise.race([asking, wait(500).then(() => ({ text: 'still open' }))]);
   ok('the permission box closes and nothing is clicked', /request ended/.test(answer.text) && menu.getAttribute('aria-expanded') === 'false', answer.text);
-  ok('no Whimsy Web marks are left on the page', !document.querySelector('[data-ww-part="trying"]') && !document.querySelector('ww-editor'));
+  ok('no Web Whimsy marks are left on the page', !document.querySelector('[data-ww-part="trying"]') && !document.querySelector('ww-editor'));
 
   // resizing: the edge opposite the handle stays where it was
   const box = { w: 100, h: 50, tx: 10, ty: 20 };

@@ -140,7 +140,7 @@ stay as they are.
 
 - **The tree**: an element whose edit you changed last keeps the dot ("Edited by you"). One Claude changed last shows
   ✦ in the same place, at the end of the row ("Edited by Claude"). A ✦ before an element's name still means an element
-  Whimsy Web added.
+  Web Whimsy added.
 - **The selected element's options**: when Claude changed it last, one small grey line under its name:
   "Changed by Claude · 2 min ago".
 - Nothing on the page and nothing on individual options. It is per element: the latest change decides.

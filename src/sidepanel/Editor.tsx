@@ -436,7 +436,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
   const handPending = useMemo(() => !!chat && editsSinceVersion(chat, edits), [chat, edits]);
   const versionBack = !!chat && !!target?.designId && (at > 0 || handPending);
   const versionForward = !!chat && !!target?.designId && !handPending && at >= 0 && at < versions.length - 1;
-  const whatVersion = (m: (typeof versions)[number]) => (m.kind === 'edits' ? 'hand edits' : m.kind === 'restore' ? 'a version brought back' : `Whimsy Web’s change: “${requestOf(chat!, m).slice(0, 60)}”`);
+  const whatVersion = (m: (typeof versions)[number]) => (m.kind === 'edits' ? 'hand edits' : m.kind === 'restore' ? 'a version brought back' : `Web Whimsy’s change: “${requestOf(chat!, m).slice(0, 60)}”`);
   const undoTitle = past.length ? `Undo: ${past[past.length - 1].label}` : !versionBack ? 'Nothing to undo' : handPending ? `Undo your hand edits (back to ${versionName(chat!, at)})` : `Undo ${whatVersion(versions[at])} (v${versionNumber(chat!, at)})`;
   const redoTitle = future.length ? `Redo: ${future[future.length - 1].label}` : versionForward ? `Redo ${whatVersion(versions[at + 1])} (v${versionNumber(chat!, at + 1)})` : 'Nothing to redo';
   /** What undo and redo can do now, for callers that outlive a render (the page's Ctrl+Z, kept since the start). */
@@ -561,14 +561,14 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
       try {
         port = chrome.tabs.connect(tabId, { name: 'ww-editor' });
       } catch {
-        onExitRef.current('Reload this tab so Whimsy Web can edit it.');
+        onExitRef.current('Reload this tab so Web Whimsy can edit it.');
         return;
       }
       portRef.current = port;
       port.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
         portRef.current = null;
-        if (!closing.current) onExitRef.current(readyRef.current ? 'Edit Mode ended because the page changed or reloaded.' : 'Reload this tab so Whimsy Web can edit it.');
+        if (!closing.current) onExitRef.current(readyRef.current ? 'Edit Mode ended because the page changed or reloaded.' : 'Reload this tab so Web Whimsy can edit it.');
       });
       port.onMessage.addListener((m: FromPage) => {
         switch (m.t) {
@@ -976,7 +976,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
    */
   const applyClaude = (plan: ClaudePlan, ctx: { refs: Record<string, EditBase>; places: Record<string, string>; names: Record<string, string>; tokens: Record<string, string>; label: string }): ClaudeDone => {
     const { next, refused } = aiEdits(plan, ctx.refs, ctx.tokens);
-    // the selection left the page while Whimsy Web worked (the page said it is gone): what was for it is said, not
+    // the selection left the page while Web Whimsy worked (the page said it is gone): what was for it is said, not
     // dropped silently
     const forSelection = plan.changes.some((c) => c.target === 'selection') || [...(plan.rules ?? []), ...(plan.keyframes ?? [])].some((r) => r.target === 'selection') || Object.values(plan.selection).some((v) => v !== undefined && v !== false);
     if (!targets.length && forSelection) refused.push('The selected element is no longer on the page, so the changes to it were not made.');
@@ -991,7 +991,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
       else refused.push(`${ctx.refs[r]?.label ?? r} is part of the website, so it cannot be removed. Ask to hide it instead.`);
     }
     if (plan.selection.remove && info) {
-      // only what was added with Whimsy Web goes; a site's element can be hidden instead
+      // only what was added with Web Whimsy goes; a site's element can be hidden instead
       const ids = targets.map((b) => b.editId).filter(isAdded);
       if (ids.length) remove.push(...ids);
       else refused.push('It is part of the website, so it cannot be removed. Ask to hide it instead.');
@@ -1118,7 +1118,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
   const workDone = !!start && (versionMoved || !sameEdits(edits, start.edits));
   const resetWork = async () => {
     if (!start || !workDone) return;
-    if (!window.confirm('Undo everything since you opened Edit Mode? This includes changes Whimsy Web made in the chat meanwhile. You can undo this.')) return;
+    if (!window.confirm('Undo everything since you opened Edit Mode? This includes changes Web Whimsy made in the chat meanwhile. You can undo this.')) return;
     if (versionMoved && !(await goToVersion({ messageId: start.versionId! }))) return;
     if (!sameEdits(editsRef.current, start.edits)) apply(start.edits, 'Revert');
   };
@@ -1277,9 +1277,9 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
       {info && (
         <div className="ed-selbar" role="group" aria-label="Selected element">
           <div className="ed-sel">
-            {/* only what it is; one Whimsy Web made has a small ✦, as on the page */}
+            {/* only what it is; one Web Whimsy made has a small ✦, as on the page */}
             {info.origin === 'webloom' && (
-              <span className="ed-sel-ww" title="Created by Whimsy Web" aria-label="Created by Whimsy Web">
+              <span className="ed-sel-ww" title="Created by Web Whimsy" aria-label="Created by Web Whimsy">
                 <SparkleIcon size={13} />
               </span>
             )}
@@ -1291,7 +1291,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
               </span>
             )}
           </div>
-          {info.claudeAt && <div className="hint ed-by">Changed by Whimsy Web · {ago(info.claudeAt)}</div>}
+          {info.claudeAt && <div className="hint ed-by">Changed by Web Whimsy · {ago(info.claudeAt)}</div>}
           <div className="ed-selbar-actions">
             {info.multi?.group || (info.similar && !info.multi) ? (
               <button
@@ -1457,7 +1457,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
         </div>
       )}
       {ready && !lookMode && (
-        <Card id="claude" title="Add or modify with Whimsy Web" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
+        <Card id="claude" title="Add or modify with Web Whimsy" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
           <ClaudeBox info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
         </Card>
       )}
@@ -1532,7 +1532,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               {n.gone ? <span className="ed-gone" title="The site takes it off the page while nothing points at it; it comes back here when it shows again">Shows on hover</span> : n.detail && <span className="ed-detail">{n.detail}</span>}
               {n.layout && <span className="ed-layout">layout</span>}
               <span className="ed-row-end">
-              <span className="ed-mark-slot">{n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Whimsy Web" aria-label="(edited by Whimsy Web)">✦</span> : <span className="ed-dot" title="Edited by you" />)}</span>
+              <span className="ed-mark-slot">{n.edited && (n.byClaude ? <span className="ed-by-claude" title="Edited by Web Whimsy" aria-label="(edited by Web Whimsy)">✦</span> : <span className="ed-dot" title="Edited by you" />)}</span>
               <span className="ed-swatch-slot">
               {n.bg?.text ? (
                 // text: an "A" in its text colour, on its background colour if it has one
@@ -2018,7 +2018,7 @@ function StatePane({ info, state, val, change, changeSets, preview, changePart, 
         </Row>
         <div className="ed-state-actions">
           {hover && (changesOnHover || aiRules.length > 0) && (
-            <button className="ed-chip" title="Nothing about it changes while pointed at: the site’s hover effect, Whimsy Web’s and yours are switched off" onClick={() => clearAll('Remove hover effect', noHoverPatch(info.looks))}>
+            <button className="ed-chip" title="Nothing about it changes while pointed at: the site’s hover effect, Web Whimsy’s and yours are switched off" onClick={() => clearAll('Remove hover effect', noHoverPatch(info.looks))}>
               Remove Hover Effect
             </button>
           )}
@@ -3055,7 +3055,7 @@ interface PaintGradient {
 }
 
 /**
- * One colour control: a swatch showing what is there (a colour, a gradient, or nothing), which opens Whimsy Web's own
+ * One colour control: a swatch showing what is there (a colour, a gradient, or nothing), which opens Web Whimsy's own
  * colour picker right under it (its hex on the line under the picker), or for a gradient the gradient popup; and the
  * switch between the two ("Gradient" / "Solid colour"). A picked colour shows while it is picked and is kept once,
  * when the picker closes; a gradient's changes are kept as they are made.
@@ -3387,7 +3387,7 @@ type Painting = { can: boolean; on: boolean; checked: boolean; set: (on: boolean
 /** Allow images, as in the chat (the same setting). */
 function PaintSwitch({ painting }: { painting: Painting }) {
   return (
-    <label className="art-check ed-paint" title={painting.can ? 'Whimsy Web may have pictures painted by OpenAI’s image model where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
+    <label className="art-check ed-paint" title={painting.can ? 'Web Whimsy may have pictures painted by OpenAI’s image model where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
       <input type="checkbox" checked={painting.can && painting.checked} disabled={!painting.can} onChange={(e) => painting.set(e.target.checked)} />
       <span>Allow images{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
     </label>
@@ -3736,7 +3736,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
       for (;;) {
         if (res && !res.ok && res.cancelled) break; // stopped: what was applied stays, the reply says it stopped
-        if (!res?.ok) throw new Error(res?.error ?? 'Whimsy Web could not do it.');
+        if (!res?.ok) throw new Error(res?.error ?? 'Web Whimsy could not do it.');
         tokens.in += res.tokens.in;
         tokens.out += res.tokens.out;
         setSpent(tokens.in + tokens.out);
@@ -3754,7 +3754,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
           const found = [plan.limits];
           const drawn = { ...painted, ...(await storeDrawn(host, plan.pictures, found)) };
           if (!alive.current || pageRef.current !== askedOn) return; // closed or moved on while its pictures were stored
-          const label = `Whimsy Web: ${prompt.slice(0, 40)}${applied ? ' (fix)' : ''}`;
+          const label = `Web Whimsy: ${prompt.slice(0, 40)}${applied ? ' (fix)' : ''}`;
           const done: ClaudeDone = acts(plan) ? planRef.current(plan, { refs, places, names: conversation?.names ?? {}, tokens: drawn, label }) : { refused: [], added: [], changed: '', touched: [] };
           applied++;
           all.refused.push(...done.refused);
@@ -3878,7 +3878,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
   return (
     <section className="ed-ask ed-claude" ref={box}>
       {(mine.length > 0 || asking) && (
-        <div className="thread ed-thread" ref={log} role="log" aria-label="Conversation with Whimsy Web">
+        <div className="thread ed-thread" ref={log} role="log" aria-label="Conversation with Web Whimsy">
           {mine.map((t, i) => (
             <Fragment key={i}>
               <div className="bubble user">
@@ -3956,7 +3956,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
               if (!busy) void go();
             }
           }}
-          aria-label="What Whimsy Web should change or add"
+          aria-label="What Web Whimsy should change or add"
         />
         {busy ? (
           <button className="primary stop" disabled={stopRef.current} onClick={stop} title="Stop after this step (Esc; what was applied stays, Undo takes it back)">
@@ -3998,14 +3998,14 @@ async function storeDrawn(host: string, pictures: Picture[], notes: string[]): P
     if (!('svg' in p)) continue;
     const clean = cleanSvg(p.svg);
     if (!clean) {
-      notes.push('A picture Whimsy Web drew could not be used.');
+      notes.push('A picture Web Whimsy drew could not be used.');
       continue;
     }
     try {
-      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Whimsy Web drew' });
+      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Web Whimsy drew' });
       if (saved.token) tokens[p.id] = saved.token;
     } catch {
-      notes.push('A picture Whimsy Web drew was too large to keep.');
+      notes.push('A picture Web Whimsy drew was too large to keep.');
     }
   }
   return tokens;
@@ -4032,7 +4032,7 @@ async function pictureToKeep(host: string, info: SelectionInfo): Promise<string 
     const clean = svg ? cleanSvg(svg) : null;
     if (clean) {
       try {
-        const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Whimsy Web drew' });
+        const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Web Whimsy drew' });
         if (saved.token) return `url("${saved.token}")`;
       } catch {
         /* too large to keep: the gradient goes on without it */
@@ -4392,9 +4392,9 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
     if (source.token) {
       void chrome.storage.local.get(artKey(source.token)).then((got) => {
         const rec = got[artKey(source.token!)];
-        take(isArtRecord(rec) ? svgFromDataUrl(rec.data) : null, isArtRecord(rec) && rec.prompt ? rec.prompt : 'A picture Whimsy Web drew');
+        take(isArtRecord(rec) ? svgFromDataUrl(rec.data) : null, isArtRecord(rec) && rec.prompt ? rec.prompt : 'A picture Web Whimsy drew');
       });
-    } else take(source.data ? svgFromDataUrl(source.data) : null, 'A picture Whimsy Web drew');
+    } else take(source.data ? svgFromDataUrl(source.data) : null, 'A picture Web Whimsy drew');
     // Esc closes it, unless a colour picker or gradient popup is open in it (Esc closes that first)
     // (before the editor's own Esc, which would also clear the page's selection)
     const esc = (ev: KeyboardEvent) => {

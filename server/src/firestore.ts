@@ -1,4 +1,5 @@
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { createHash } from 'node:crypto';
+import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { freshAccount, type Account } from './core/account';
 import { usd } from './core/money';
 import type { Store } from './core/store';
@@ -29,6 +30,12 @@ export function firestoreStore(db: Firestore): Store {
   const limits = remembered(async () => {
     const c = (await db.collection('config').doc('ai').get()).data();
     return { on: c?.on !== false, dailyCap: typeof c?.dailyCapUsd === 'number' ? usd(c.dailyCapUsd) : DEFAULT_DAILY_CAP };
+  });
+
+  const door = remembered(async () => {
+    const d = (await db.collection('config').doc('door').get()).data();
+    // closed unless it says otherwise
+    return { open: d?.open === true, emails: Array.isArray(d?.emails) ? d.emails.map((e) => String(e).trim().toLowerCase()) : [] };
   });
 
   return {
@@ -64,5 +71,21 @@ export function firestoreStore(db: Firestore): Store {
       ]);
     },
     limits: () => limits('ai'),
+    door: () => door('door'),
+    addToWaitlist: async (email) => {
+      // named after the address, so it is only there once
+      const doc = db.collection('waitlist').doc(createHash('sha256').update(email).digest('hex'));
+      await doc.create({ email, at: FieldValue.serverTimestamp() }).catch((e: { code?: unknown }) => {
+        if (e.code !== 6) throw e; // (6: it is there already)
+      });
+    },
+    count: (what, from, length) =>
+      db.runTransaction(async (t) => {
+        const doc = db.collection('counts').doc(`${what}-${from}`);
+        const n = Number((await t.get(doc)).get('n') ?? 0) + 1;
+        // `gone` lets Firestore delete it by itself (a TTL policy on counts.gone)
+        t.set(doc, { n, gone: Timestamp.fromMillis(from + 2 * length) });
+        return n;
+      }),
   };
 }

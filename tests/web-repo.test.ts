@@ -176,12 +176,12 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   themes.deleteTheme(db, bob.id, l1.id);
 
   // =================================================================== Fable review L2: official accounts can edit their profile
-  const studio = accounts.ensureOfficialAccount(db, { email: 'studio@example.com', username: 'whimsyweb-studio', displayName: 'Whimsy Web Studio', bio: 'Official starter themes.' });
-  const studioAs = accounts.updateProfile(db, studio.userId, { username: 'whimsyweb-studio', displayName: 'Whimsy Web Studio ✨', bio: 'Original themes by the team.' });
-  ok('an official account can edit its display name and bio while keeping its handle', studioAs.displayName === 'Whimsy Web Studio ✨' && studioAs.bio.startsWith('Original') && studioAs.username === 'whimsyweb-studio' && studioAs.official, studioAs);
-  const reservedOfficial = accounts.ensureOfficialAccount(db, { email: 'brand@example.com', username: 'whimsyweb', displayName: 'Whimsy Web', bio: '' });
-  const keepsReserved = accounts.updateProfile(db, reservedOfficial.userId, { username: 'whimsyweb', displayName: 'Whimsy Web Official', bio: 'x' });
-  ok('an official account with a RESERVED handle can still edit its profile', keepsReserved.username === 'whimsyweb' && keepsReserved.displayName === 'Whimsy Web Official', keepsReserved);
+  const studio = accounts.ensureOfficialAccount(db, { email: 'studio@example.com', username: 'whimsyweb-studio', displayName: 'Web Whimsy Studio', bio: 'Official starter themes.' });
+  const studioAs = accounts.updateProfile(db, studio.userId, { username: 'whimsyweb-studio', displayName: 'Web Whimsy Studio ✨', bio: 'Original themes by the team.' });
+  ok('an official account can edit its display name and bio while keeping its handle', studioAs.displayName === 'Web Whimsy Studio ✨' && studioAs.bio.startsWith('Original') && studioAs.username === 'whimsyweb-studio' && studioAs.official, studioAs);
+  const reservedOfficial = accounts.ensureOfficialAccount(db, { email: 'brand@example.com', username: 'whimsyweb', displayName: 'Web Whimsy', bio: '' });
+  const keepsReserved = accounts.updateProfile(db, reservedOfficial.userId, { username: 'whimsyweb', displayName: 'Web Whimsy Official', bio: 'x' });
+  ok('an official account with a RESERVED handle can still edit its profile', keepsReserved.username === 'whimsyweb' && keepsReserved.displayName === 'Web Whimsy Official', keepsReserved);
   await throwsStatus('...but cannot switch to a different reserved handle', 400, () => accounts.updateProfile(db, reservedOfficial.userId, { username: 'admin', displayName: 'x', bio: '' }));
   await throwsStatus('a regular user still cannot claim a reserved handle', 400, () => accounts.updateProfile(db, bob.id, { username: 'whimsyweb', displayName: 'Bob', bio: '' }));
   await throwsStatus('a regular user cannot claim the official reserved handle even if they type it exactly', 400, () => accounts.updateProfile(db, bob.id, { username: 'official', displayName: 'Bob', bio: '' }));
@@ -195,6 +195,39 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   themes.unsaveTheme(db, bob.id, d.id);
   ok('removing from the collection leaves the theme itself intact', !themes.isSavedBy(db, bob.id, d.id) && themes.getPublishedThemeBySlug(db, 'paper-trail') !== null);
   themes.saveTheme(db, bob.id, d.id);
+
+  // =================================================================== one report hides a theme
+  const DAY = 24 * 3600_000;
+  const later = Date.now() + 2 * DAY; // (everyone's account is two days old by then)
+  const visible = () => themes.getPublishedThemeBySlug(db, 'paper-trail') !== null;
+  const report = (who: string | null, at: number, theme = d.id) => moderation.createReport(db, who, theme, 'harmful', '', at);
+  ok('a brand-new account’s report hides nothing', !report(bob.id, Date.now()).hidden && visible());
+  moderation.resolveReport(db, mod.id, moderation.listReports(db, mod.id)[0].id, 'dismiss', '');
+  ok('nor does one by someone who is not signed in', !report(null, later).hidden && visible());
+  moderation.resolveReport(db, mod.id, moderation.listReports(db, mod.id)[0].id, 'dismiss', '');
+  run(db, "DELETE FROM reports");
+  ok('anyone else’s hides it at once: not listed, not installable', !!report(bob.id, later).hidden && !visible() && themes.listPublishedThemes(db).items.every((t) => t.id !== d.id) && (await themes.getVersionPayload(db, d.id)) === null);
+  await throwsStatus('...and its owner cannot bring it back', 403, () => themes.republishByOwner(db, alice.id, d.id));
+  ok('the moderator sees it is hidden, and what it does', moderation.listReports(db, mod.id)[0].hidden && moderation.listReports(db, mod.id)[0].css.includes('body'));
+  moderation.resolveReport(db, mod.id, moderation.listReports(db, mod.id)[0].id, 'dismiss', 'fine');
+  ok('found fine, it is back', visible() && (await themes.getVersionPayload(db, d.id)) !== null);
+  ok('...and that version is not hidden again', !report(mod.id, later).hidden && visible());
+  run(db, 'DELETE FROM reports');
+  run(db, 'UPDATE themes SET cleared_version_id = NULL WHERE id = ?', d.id);
+  const back = () => (run(db, "UPDATE themes SET status = 'published', unpublished_by = NULL, hidden_at = NULL WHERE id = ?", d.id), run(db, 'DELETE FROM reports'));
+  const hides = [0, 1, 2].map((i) => (back(), report(bob.id, later + i).hidden));
+  back();
+  ok('one account can only hide a few a day', hides.join() === 'true,true,false' && !!report(bob.id, later + 2 * DAY).hidden, hides);
+  back();
+  for (let i = 0; i < moderation.HIDING.siteWidePerHour; i++) run(db, "INSERT INTO moderation_log (id, actor_id, action, theme_id, note, created_at) VALUES (?, ?, 'hide', ?, '', ?)", `bot${i}`, `bot${i}`, d.id, later + 5 * DAY);
+  ok('many accounts at once: hiding stops for the whole site until it is calm (reports still count)', !report(bob.id, later + 5 * DAY + 1).hidden && visible() && moderation.listReports(db, mod.id).length === 1);
+  back();
+  for (let i = 0; i < 2; i++) run(db, "INSERT INTO reports (id, theme_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, 'other', 'dismissed', ?)", `wrong${i}`, d.id, bob.id, later);
+  ok('someone whose reports kept being wrong can no longer hide anything', !report(bob.id, later + 9 * DAY).hidden && visible());
+  back();
+  ok('an owner does not hide their own', !report(alice.id, later + 9 * DAY).hidden);
+  run(db, 'DELETE FROM reports');
+  run(db, 'DELETE FROM moderation_log');
 
   // =================================================================== moderation
   await throwsStatus('anonymous reports of unpublished/draft themes are 404', 404, () => moderation.createReport(db, null, d2.id, 'other', ''));

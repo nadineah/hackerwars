@@ -38,7 +38,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   return (
     <div className="sign-in-page">
       <h1>Sign in or create an account</h1>
-      <p className="muted">{forExtension ? 'Then you go straight back to the Whimsy Web extension.' : 'One account for the website and the extension.'}</p>
+      <p className="muted">{forExtension ? 'Then you go straight back to the Web Whimsy extension.' : 'One account for the website and the extension.'}</p>
       <SignInCard next={next} emailAction={emailAction} emailOn={mode !== 'none'} />
       {mode === 'dev-file' && <p className="alert info small">Development: sign-in emails are listed at <a href="/dev/mail">/dev/mail</a>.</p>}
     </div>

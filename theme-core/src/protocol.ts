@@ -24,7 +24,7 @@ export type GetDraftRequest = { type: 'whimsyweb:get-draft'; protocol: number; d
 export type UninstallRequest = { type: 'whimsyweb:uninstall'; protocol: number; themeId: string };
 
 /** Signs the extension in as the person signed in on the website. `state` is what the extension sent them there with. */
-export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string; token: string };
+export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string } & ({ token: string } | { refreshToken: string });
 export type ExtRequest = SignInRequest | PingRequest | InstallRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest;
 
 export type ErrorCode =
@@ -83,6 +83,8 @@ export interface ExportedDraft {
   pathScope: PathScope;
   css: string;
   appearance?: Appearance;
+  /** Its pictures, to be taken in by the website: where `token` is in the CSS goes the name it gives each. */
+  pictures?: { token: string; data: string }[];
 }
 export type GetDraftResponse = { ok: true; draft: ExportedDraft };
 

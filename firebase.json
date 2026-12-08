@@ -1,5 +1,69 @@
 {
-  "firestore": { "database": "(default)", "location": "us-central1", "rules": "firestore.rules" },
-  "functions": [{ "source": "server", "codebase": "server", "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run typecheck", "npm --prefix \"$RESOURCE_DIR\" run build"] }],
-  "emulators": { "auth": { "port": 9099 }, "firestore": { "port": 8080 }, "functions": { "port": 5001 }, "singleProjectMode": true }
+  "firestore": {
+    "database": "(default)",
+    "location": "us-central1",
+    "rules": "firestore.rules"
+  },
+  "functions": [
+    {
+      "source": "server",
+      "codebase": "server",
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run typecheck",
+        "npm --prefix \"$RESOURCE_DIR\" run build"
+      ]
+    }
+  ],
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "functions": {
+      "port": 5001
+    },
+    "singleProjectMode": true
+  },
+  "hosting": {
+    "public": "site/dist",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "predeploy": [
+      "node site/build.mjs"
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "/api/**",
+        "function": {
+          "functionId": "api",
+          "region": "us-central1"
+        }
+      }
+    ]
+  }
 }

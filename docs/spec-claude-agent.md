@@ -28,11 +28,11 @@ Look (answered by the page, in or out of Edit Mode):
 | Tool | What it gives |
 |---|---|
 | `outline` | The tree of any part (`&` the selection, any selector, a ref), children before grandchildren, alike siblings on one line |
-| `inspect` | Attributes, styles now, ::before / ::after, Whimsy Web's rules on it, the site's own rules (states first) |
+| `inspect` | Attributes, styles now, ::before / ::after, Web Whimsy's rules on it, the site's own rules (states first) |
 | `screenshot` | The selection, any part, the window, or the whole page further down; cropped and sized by content |
 | `around` | What the selection sits in, next to it, like it, the page; with refs |
-| `design` | The Whimsy Web design on the page: its layers (a chat's theme, the editor's element edits, Claude's own) and their CSS, searched or read in parts |
-| `interact` | Point at (hover), focus or scroll to something, like a person; the page shows that look (its own and Whimsy Web's) and the person sees a dashed outline with "✦ Claude is pointing here". `leave`, or the end of the request, puts it back |
+| `design` | The Web Whimsy design on the page: its layers (a chat's theme, the editor's element edits, Claude's own) and their CSS, searched or read in parts |
+| `interact` | Point at (hover), focus or scroll to something, like a person; the page shows that look (its own and Web Whimsy's) and the person sees a dashed outline with "✦ Claude is pointing here". `leave`, or the end of the request, puts it back |
 
 Selectors in lookups: `&` is the selection; one without `&` is anywhere on the page; or a ref.
 
@@ -65,7 +65,7 @@ After each `edit_page` Claude gets a screenshot of what it changed, and decides 
 
 The chat and Edit Mode change the same design. The chat is shown the element edits as CSS, now including the rules and
 animations Claude made in Edit Mode; the box reads the whole design with `design`, and `inspect` tells the design's
-rules ("[Whimsy Web design]") from the site's.
+rules ("[Web Whimsy design]") from the site's.
 
 ## 3. Two entry points
 

@@ -65,8 +65,12 @@ export interface Deps {
   remove: (host: string, id: string) => Promise<void>;
   /** Open tabs on the exact hostname, with their URLs. */
   tabsOn: (hostname: string) => Promise<{ id: number; url: string }[]>;
+  /** The theme's CSS with its pictures downloaded and kept in this browser. */
+  withPictures: (css: string, origin: string) => Promise<string>;
+  /** Whether this person may take this theme from the library now: '' if so, else why not. */
+  mayTake: (themeId: string) => Promise<string>;
   /** Signs the extension in, if it is the sign-in it asked for. */
-  signIn: (state: string, token: string) => Promise<boolean>;
+  signIn: (state: string, given: { token: string } | { refreshToken: string }) => Promise<boolean>;
   /** Does that tab's content script report this design as really applied right now? */
   appliedIn: (tabId: number, designId: string) => Promise<boolean>;
 }
@@ -115,7 +119,7 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
     case 'whimsyweb:uninstall':
       return uninstall(msg, origin, deps);
     case 'whimsyweb:sign-in':
-      return (await deps.signIn(String(msg.state), String(msg.token))) ? { ok: true, signedIn: true } : err('declined', 'That sign-in has expired. Click “Sign in” in the extension again.');
+      return (await deps.signIn(String(msg.state), typeof msg.refreshToken === 'string' ? { refreshToken: msg.refreshToken } : { token: String(msg.token) })) ? { ok: true, signedIn: true } : err('declined', 'That sign-in has expired. Click “Sign in” in the extension again.');
     default:
       return err('bad-request', 'Unknown request type.');
   }
@@ -329,6 +333,22 @@ export async function decide(requestId: string, approve: boolean, deps: Deps): P
     return { ok: true };
   }
   const p = r.payload;
+  // its pictures first: a theme that could not be had does not count as one of the month's
+  let css: string;
+  try {
+    css = await deps.withPictures(p.css, r.origin);
+  } catch {
+    reqs[requestId] = { ...r, state: 'failed', code: 'network', message: 'The theme’s pictures could not be downloaded. Please try again.' };
+    await deps.saveRequests(reqs);
+    return { ok: false, message: reqs[requestId].message };
+  }
+  // a newer version of a theme they have is not another theme
+  const whyNot = r.installed ? '' : await deps.mayTake(p.themeId);
+  if (whyNot) {
+    reqs[requestId] = { ...r, state: 'failed', code: 'declined', message: whyNot };
+    await deps.saveRequests(reqs);
+    return { ok: false, message: whyNot };
+  }
   const now = deps.now();
   const design: Design = {
     id: deps.randomId(),
@@ -336,7 +356,7 @@ export async function decide(requestId: string, approve: boolean, deps: Deps): P
     scope: 'site',
     name: p.title,
     prompt: '',
-    css: p.css,
+    css,
     ops: [],
     enabled: true,
     createdAt: now,

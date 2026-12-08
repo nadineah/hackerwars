@@ -1,8 +1,10 @@
 // The server's money: allowances, the AI gateway and Stripe events (server/src/core), with no network and no database.
-import { addTopup, balance, freshAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
+import { addTopup, balance, endPlan, takeTheme, freshAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
 import { cleanImage, cleanMessages, image, messages, summary, type Ai } from '../server/src/core/ai';
 import { onStripeEvent, type StripeEvent } from '../server/src/core/billing';
 import { imageCost, PLAN, textCost, usd } from '../server/src/core/money';
+import { cleanSettings } from '../server/src/core/settings';
+import { joinWaitlist, letIn } from '../server/src/core/door';
 import type { Store } from '../server/src/core/store';
 
 let fails = 0;
@@ -30,6 +32,8 @@ function memory() {
   const customers = new Map([['cus_1', 'u1']]);
   const days: Record<string, number> = {};
   const limits = { on: true, dailyCap: usd(25) };
+  const waitlist = new Set<string>();
+  const counts: Record<string, number> = {};
   const get = (uid: string) => structuredClone(accounts.get(uid) ?? freshAccount());
   const store: Store = {
     change: async (uid, fn) => {
@@ -52,8 +56,11 @@ function memory() {
     spentOn: async (d) => days[d] ?? 0,
     addSpend: async (d, _u, _w, cost) => void (days[d] = (days[d] ?? 0) + cost),
     limits: async () => limits,
+    door: async () => ({ open: false, emails: [] }),
+    addToWaitlist: async (e) => void waitlist.add(e),
+    count: async (what, from) => (counts[what + from] = (counts[what + from] ?? 0) + 1),
   };
-  return { store, accounts, days, limits };
+  return { store, accounts, days, limits, waitlist };
 }
 
 (async () => {
@@ -71,6 +78,7 @@ function memory() {
   hold(a, 'r1', usd(0.5), NOW);
   settle(a, 'r1', usd(0.2), NOW);
   ok('a request costs what it really cost, this month’s AI first', a.monthly.left === PLAN.monthly - usd(0.2) && a.topup === PLAN.topup['5']);
+  ok('what was used is counted', a.used.month === usd(0.2) && a.used.ever === usd(0.2));
   ok('a request is paid for once', settle(a, 'r1', usd(0.2), NOW) === false && a.monthly.left === PLAN.monthly - usd(0.2));
   ok('the month’s AI ends with it; a top-up stays', balance(a, MONTH) === PLAN.topup['5']);
   startMonth(a, MONTH - 1);
@@ -84,6 +92,7 @@ function memory() {
   settle(poor, 'x', usd(0.3), NOW);
   ok('the last request may go a little under; nothing more can start', balance(poor, NOW) === -usd(0.2) && why(() => hold(poor, 'z', 1, NOW)) === 'no_allowance');
   startMonth(poor, MONTH + 1000);
+  ok('...a new month starts counting again', poor.used.month === 0 && poor.used.ever === usd(0.3));
   ok('...and the next month makes up for it', balance(poor, NOW) === PLAN.monthly - usd(0.2) && poor.topup === 0);
 
   const busy = freshAccount();
@@ -112,8 +121,8 @@ function memory() {
   let n = 0;
   const ai: Ai = { store: m.store, keys: { anthropic: 'SECRET-A', openai: 'SECRET-O' }, fetch: (async (url: string, init: any) => (sent.push({ url, init }), reply())) as unknown as typeof fetch, now: () => NOW, newId: () => `id${n++}`, warn: () => undefined };
   const ask = async (raw: unknown, uid = 'u1', how = messages) => {
-    const got = { status: 0, text: '' };
-    const error = await whyAsync(how(ai, uid, raw, { head: (s) => void (got.status = s), write: (c) => void (got.text += typeof c === 'string' ? c : new TextDecoder().decode(c)), end: () => undefined }, new AbortController().signal));
+    const got = { status: 0, text: '', heldAtEnd: -1 };
+    const error = await whyAsync(how(ai, uid, raw, { head: (s) => void (got.status = s), write: (c) => void (got.text += typeof c === 'string' ? c : new TextDecoder().decode(c)), end: () => void (got.heldAtEnd = Object.keys(m.accounts.get(uid)?.holds ?? {}).length) }, new AbortController().signal));
     return { ...got, error };
   };
   const stream = (events: object[], breakOff = false) =>
@@ -137,6 +146,7 @@ function memory() {
   const cost = textCost('claude-opus-5-5', { input: 100, output: 2000, cacheRead: 10_000, cacheWrite: 1000 });
   ok('the answer streams through whole, and its real cost comes off', streamed.status === 200 && streamed.text.includes('héllo') && streamed.text.includes('message_stop') && balance(m.accounts.get('u1')!, NOW) === PLAN.monthly - cost && sum(m.days) === cost, [streamed.error, balance(m.accounts.get('u1')!, NOW), cost]);
   ok('our key goes to Claude and never to the person', sent[0].init.headers['x-api-key'] === 'SECRET-A' && !streamed.text.includes('SECRET'));
+  ok('it is paid for before the answer ends (the server may be paused right after)', streamed.heldAtEnd === 0, streamed.heldAtEnd);
   ok('nothing stays set aside', Object.keys(m.accounts.get('u1')!.holds).length === 0);
 
   const before = balance(m.accounts.get('u1')!, NOW);
@@ -195,7 +205,39 @@ function memory() {
   await send('e10', 'charge.dispute.created', {});
   ok('a disputed payment freezes the account', why(() => hold(s.accounts.get('u1')!, 'q', 1, NOW)) === 'frozen');
   const shown = await summary({ ...ai, store: s.store }, 'u1');
-  ok('the extension is told the plan and what is left', shown.frozen && shown.plan === 'free' && shown.left === PLAN.monthly && shown.renews === null, shown);
+  ok('the extension is told the plan and what is left', shown.frozen && shown.plan === 'free' && shown.left === PLAN.monthly && shown.renews === MONTH, shown);
+
+  // ---- themes from the library
+  const lib = freshAccount();
+  takeTheme(lib, 't1', NOW);
+  ok('without a subscription: one theme a month', why(() => takeTheme(lib, 't2', NOW)) === 'theme_limit');
+  ok('...getting the same one again is free', why(() => takeTheme(lib, 't1', NOW)) === '' && lib.themes.had.length === 1);
+  ok('...and another next month, even on its first day', why(() => takeTheme(lib, 't2', Date.UTC(2027, 0, 1))) === '' && why(() => takeTheme(lib, 't3', Date.UTC(2027, 0, 31, 23))) === 'theme_limit' && why(() => takeTheme(lib, 't1', Date.UTC(2027, 0, 2))) === '');
+  const sub = freshAccount();
+  startMonth(sub, MONTH);
+  for (let i = 0; i < 200; i++) takeTheme(sub, `s${i}`, NOW);
+  ok('subscribers: as good as unlimited, not the whole library at once', why(() => takeTheme(sub, 'more', NOW)) === 'theme_limit');
+  const left2 = freshAccount();
+  startMonth(left2, MONTH);
+  endPlan(left2);
+  takeTheme(left2, 'a', NOW);
+  ok('after cancelling, the month paid for still counts', why(() => takeTheme(left2, 'b', NOW)) === '');
+
+  // ---- before it opens
+  const door = { open: false, emails: ['me@example.com'] };
+  ok('closed: only those on the list, however they write their address', letIn(door, ' Me@Example.com ') && !letIn(door, 'you@example.com') && !letIn(door, '') && letIn({ ...door, open: true }, 'you@example.com'));
+  const w = memory();
+  const join = (e: unknown, who = 'v') => joinWaitlist(w.store, e, who, NOW);
+  ok('the waitlist takes an address once', (await join('A@b.co')) === 'ok' && (await join('a@B.co')) === 'ok' && w.waitlist.size === 1);
+  ok('...and nothing that is not one', (await join('nope', 'x')) === 'bad' && (await join({ a: 1 }, 'x')) === 'bad' && (await join('a@b', 'x')) === 'bad' && w.waitlist.size === 1);
+  for (let i = 0; i < 4; i++) await join(`n${i}@b.co`);
+  ok('one visitor cannot fill it', (await join('more@b.co')) === 'too_many' && (await join('more@b.co', 'other')) === 'ok');
+
+  // ---- the admin dashboard’s settings
+  const admin = (raw: unknown) => cleanSettings(raw, 'Me@example.com');
+  ok('only what is given changes; addresses are tidied', JSON.stringify(admin({ open: true, emails: [' A@b.co', 'a@b.co', ''], other: 1 })) === JSON.stringify({ open: true, emails: ['a@b.co'] }));
+  ok('nonsense is refused, with why', [{ open: 'yes' }, { dailyCapUsd: -1 }, { dailyCapUsd: NaN }, { dailyCapUsd: 1e9 }, { emails: 'a@b.co' }, { emails: ['nope'] }].every((r) => typeof admin(r) === 'string'));
+  ok('an admin cannot remove themselves', typeof admin({ admins: ['x@y.co'] }) === 'string' && typeof admin({ admins: ['me@example.com', 'x@y.co'] }) === 'object');
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

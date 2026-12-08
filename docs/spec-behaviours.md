@@ -87,7 +87,7 @@ plain sentences, in a field of its own (`limits`, section 5), never hidden in a 
 | Cannot | Why, as Claude says it | Closest |
 |---|---|---|
 | Data from the internet (weather, prices, news, feeds) | Added elements cannot fetch anything, so your browsing stays private. | a link to a page that has it |
-| Act on the site (click its buttons, fill its forms, like or follow) | Whimsy Web does not operate websites for you; added elements only do their own thing. | a link, or scroll to |
+| Act on the site (click its buttons, fill its forms, like or follow) | Web Whimsy does not operate websites for you; added elements only do their own thing. | a link, or scroll to |
 | Send anything (an email, a message, a form) | Added elements cannot send anything. | a copy button with the text |
 | Read your things on the site (messages, your name, your basket) | Added elements cannot read the page's private content. | plain text |
 | Custom code or logic beyond the list | Only built-in behaviours can run, to keep sites safe. | the nearest behaviour |

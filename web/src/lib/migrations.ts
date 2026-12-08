@@ -163,4 +163,44 @@ CREATE TABLE moderated_css (
 );
 `,
   },
+  {
+    // a reported theme is hidden until a moderator has looked: since when, by whose report, and the version found fine
+    id: '003_hidden_for_review',
+    sql: `
+ALTER TABLE themes ADD COLUMN hidden_at INTEGER;
+ALTER TABLE themes ADD COLUMN hidden_by TEXT;
+ALTER TABLE themes ADD COLUMN cleared_version_id TEXT;
+CREATE INDEX idx_themes_hidden ON themes(hidden_at);
+`,
+  },
+  {
+    // artwork in themes, by the fingerprint their CSS names it by; and pictures that were turned down
+    id: '004_pictures',
+    sql: `
+CREATE TABLE pictures (
+  hash       TEXT PRIMARY KEY,
+  media_id   TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE refused_pictures (
+  hash       TEXT PRIMARY KEY,
+  reason     TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+`,
+  },
+  {
+    // what the check before publishing said about each theme, as it was then
+    id: '005_theme_checks',
+    sql: `
+CREATE TABLE theme_checks (
+  theme_id    TEXT PRIMARY KEY REFERENCES themes(id) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  state       TEXT NOT NULL CHECK (state IN ('passed','refused','appealed','approved','denied')),
+  reason      TEXT NOT NULL,
+  appeal      TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL
+);
+`,
+  },
 ];

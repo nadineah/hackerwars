@@ -4,6 +4,8 @@ export const usd = (dollars: number): Micro => Math.round(dollars * 1_000_000);
 
 /** What the plans give. Change them here. */
 export const PLAN = {
+  /** Themes from the library in a calendar month, without a subscription and with one (which is only there to stop copying the lot). */
+  themes: { free: 1, plus: 200 },
   /** AI included in each paid month; what is left at the end of it is not carried over. */
   monthly: usd(5),
   /** AI in each top-up, by its price in dollars (less than that: the card fee comes out of it). It does not expire. */

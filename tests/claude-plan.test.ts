@@ -181,7 +181,7 @@ ok('the conversation says what was changed, and what could not be done', memo.te
 const look = followUpLook([{ request: '', reply: '', limits: '', added: [], touched: ['12'], looked: ['children'] }, { request: '', reply: '', limits: '', added: [], touched: ['12', '14'], looked: ['children', 'siblings'] }]);
 ok('a follow-up looks again at what was changed and looked at, once each', look.ids.join() === '12,14' && look.kinds.join() === 'children,siblings', look);
 const byRef = read({ remove: ['r3', 'e12', 'e99', 'similar', 'a1'] });
-ok('removing by a ref it was given (the panel removes only what Whimsy Web added)', byRef.removeRefs.join() === 'r3,e12' && !byRef.remove.length && acts(byRef), byRef);
+ok('removing by a ref it was given (the panel removes only what Web Whimsy added)', byRef.removeRefs.join() === 'r3,e12' && !byRef.remove.length && acts(byRef), byRef);
 
 // the chat's Claude sees every hand change, also elements added, moved or reworded, so it builds on them and never redoes them
 const hand = editsAsCss([

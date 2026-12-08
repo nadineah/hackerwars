@@ -1,10 +1,11 @@
-import { stripArtTokens } from '../shared/art';
-import { getCommunityDesigns, installCommunityDesign, removeDesign } from '../shared/storage';
+import { tokensIn } from '../shared/art';
+import { getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, removeDesign } from '../shared/storage';
+import { bringIn, forSharing } from './pictures';
 import type { ContentState, Design } from '../shared/types';
 import { createDraft, decide, handleExternal, originsFromMatches, summary, windowClosed, type Deps, type Draft, type Req } from './external';
 import type { ExportedDraft } from '../../theme-core/src';
 
-import { finishSignIn } from '../background/account';
+import { finishSignIn, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
 export { SITE_URL };
 
@@ -35,6 +36,12 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
     return tabs.filter((t) => t.id !== undefined && t.url).map((t) => ({ id: t.id!, url: t.url! }));
   },
   signIn: finishSignIn,
+  mayTake: mayTakeTheme,
+  withPictures: (css, origin) =>
+    bringIn(css, origin, (...a) => fetch(...a), async (items) => {
+      await chrome.storage.local.set(items);
+      for (const key of Object.keys(items)) await markArtFresh(key); // the theme that uses it is saved a moment later
+    }),
   appliedIn: async (tabId, designId) => {
     const st = (await chrome.tabs.sendMessage(tabId, { type: 'ww:getState' })) as ContentState | undefined;
     return !!st?.appliedIds.includes(designId);
@@ -67,15 +74,14 @@ export function initCommunity(enqueue: <T>(job: () => Promise<T>) => Promise<T>)
   return deps;
 }
 
-/** For the side panel's "Share on Whimsy Web": prepares the design's CSS and returns the website page to open. */
+/** For the side panel's "Share on Web Whimsy": prepares the design's CSS and returns the website page to open. */
 export async function exportDraftFor(design: Design, deps: Deps): Promise<string> {
   const path = design.scope === 'page' ? design.path ?? '/' : null;
   const draft: ExportedDraft = {
     title: design.name.slice(0, 60),
     hostname: design.host,
     pathScope: design.community ? design.community.pathScope : path && path !== '/' ? { mode: 'prefix', paths: [path] } : { mode: 'all' },
-    // Generated illustrations live only on this computer, so a shared theme cannot carry them: they become blank.
-    css: stripArtTokens(design.css),
+    ...forSharing(design.css, await loadArtRecords(tokensIn(design.css))),
   };
   const id = await createDraft(draft, new URL(SITE_URL).origin, deps);
   return `${SITE_URL.replace(/\/+$/, '')}/publish?draft=${encodeURIComponent(id)}`;

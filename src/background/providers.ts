@@ -252,7 +252,7 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
       });
   if (!res.ok) {
     const detail = await errorDetail(res);
-    if (viaAccount) throw new Error(detail || 'Whimsy Web’s AI could not answer. Try again in a moment.');
+    if (viaAccount) throw new Error(detail || 'Web Whimsy’s AI could not answer. Try again in a moment.');
     throw new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`);
   }
   const streamed = a.onDoing && res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');

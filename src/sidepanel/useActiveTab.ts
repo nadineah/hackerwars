@@ -22,7 +22,7 @@ export interface TabInfo {
 }
 
 /**
- * Can Whimsy Web work on this tab?
+ * Can Web Whimsy work on this tab?
  *  ok: the page script answers. never: Chrome's own pages, the Web Store, files: no extension may change them.
  *  reload: a website the page script could not be attached to (reloading the tab fixes it). pending: still checking.
  */
@@ -40,7 +40,7 @@ export function neverReachable(url: string): boolean {
 }
 
 export interface PageState {
-  /** Whimsy Web's CSS/HTML is actually in the page right now. */
+  /** Web Whimsy's CSS/HTML is actually in the page right now. */
   applied: boolean;
   /** The before/after toggle shows the original site. */
   showOriginal: boolean;

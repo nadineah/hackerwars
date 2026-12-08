@@ -68,6 +68,3 @@ export function resolveArtTokens(text: string, lookup: ReadonlyMap<string, strin
   return text.replace(ART_TOKEN, (t) => lookup.get(t) ?? 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==');
 }
 
-/** A 1x1 transparent picture, standing in for artwork that cannot travel with a shared theme. */
-export const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-export const stripArtTokens = (text: string): string => text.replace(ART_TOKEN, TRANSPARENT_PIXEL);

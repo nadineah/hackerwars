@@ -1,0 +1,128 @@
+// The part of the website that is online so far: signing in, and coming back from paying. It uses the website's own styles.
+import { build } from 'esbuild';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const out = path.join(here, 'dist');
+// public by design (Firebase console, Project settings)
+const FIREBASE = { apiKey: 'AIzaSyD2KNTjKrHX1m66Mdm0DZ4jcp-81Jdmx7U', authDomain: 'web-whimsy.firebaseapp.com', projectId: 'web-whimsy' };
+// the Chrome Web Store's id is added here once there is one
+const EXTENSIONS = ['gamiooikjignaoknbfofkccpleblnfik'];
+
+// the extension's own icons
+const icons = await readFile(path.join(here, '../src/sidepanel/Icons.tsx'), 'utf8');
+const icon = (name, size = 20) => {
+  const m = new RegExp(`export const ${name} = [\\s\\S]*?<Base[^>]*>([\\s\\S]*?)</Base>`).exec(icons);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${m[1].replace(/\s+/g, ' ').trim()}</svg>`;
+};
+const page = (title, body, script = '') => `<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="Describe a look, and Web Whimsy redesigns any website for you.">
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/home.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<header class="site-header"><div class="container"><a href="/" class="brand"><img src="/logo.png" alt="" width="34" height="34"><span>Web Whimsy</span></a>
+<nav class="nav"><a href="/account">${icon('GearIcon', 18)}Account</a></nav><div class="theme-pick" role="group" aria-label="Theme"><button type="button" data-pick="light" aria-label="Light" title="Light"></button><button type="button" data-pick="dark" aria-label="Dark" title="Dark"></button><button type="button" data-pick="afterhours" aria-label="After Hours" title="After Hours"></button></div></div></header>
+${body}
+<footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/privacy">Privacy</a><a href="mailto:hello@webwhimsy.com">hello@webwhimsy.com</a></nav></div></footer>
+${script}
+</body>
+</html>
+`;
+const plain = (title, body, script) => page(`${title} · Web Whimsy`, `<main class="container page">${body}</main>`, script);
+const google = (await readFile(path.join(here, '../web/src/components/SignInCard.tsx'), 'utf8')).match(/<svg[\s\S]*?<\/svg>/)[0].replaceAll(' />', '/>');
+
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+await cp(path.join(here, 'public'), out, { recursive: true });
+await writeFile(path.join(out, 'site.css'), (await readFile(path.join(here, '../src/shared/tokens.css'), 'utf8')) + (await readFile(path.join(here, '../web/src/app/globals.css'), 'utf8')));
+await cp(path.join(here, '../web/public/theme.js'), path.join(out, 'theme.js'));
+await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the internet yours', `<main>
+<section class="home-hero">
+<h1>Make the internet <em>yours</em></h1>
+<div><p>Describe a look, and Web Whimsy redesigns any website for you: colors, fonts, pictures and all.</p>
+<form class="join" id="join"><input id="join-email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address"><button class="btn" id="join-send">Join the waitlist</button></form>
+<p class="join-note" id="join-note" role="status">We’ll email you when it’s ready.</p></div>
+</section>
+<section class="stage" aria-label="Try it">
+<div class="stage-in" id="stage">
+<div class="mock" id="mock" data-look="plain">
+<div class="mock-bar"><b>The Daily Page</b><span>Home</span><span>Videos</span><i></i><button class="panel-toggle" id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel" aria-label="Hide Web Whimsy" title="Hide Web Whimsy"><img src="/logo.png" alt=""></button></div>
+<h2>Popular right now</h2>
+<div class="mock-tiles"><div class="mock-tile"><em></em><strong>Sourdough for beginners</strong><small>Bread Club</small></div><div class="mock-tile"><em></em><strong>Painting tiny landscapes</strong><small>Studio Juniper</small></div><div class="mock-tile"><em></em><strong>A walk by the sea</strong><small>Slow Sundays</small></div><div class="mock-tile"><em></em><strong>Knitting a fox scarf</strong><small>Yarn &amp; Co.</small></div></div>
+</div>
+<div class="panel" id="panel">
+<div class="panel-brand"><img src="/logo.png" alt=""> Web Whimsy ${icon('PencilIcon', 21)}${icon('GearIcon', 22)}<button class="panel-close" id="panel-close" type="button" aria-label="Hide Web Whimsy" title="Hide"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="panel-tabs"><span class="on">${icon('ChatIcon')} Chat</span><span>${icon('PageIcon')}</span><span>${icon('LibraryIcon')}</span><span>${icon('HistoryIcon')}</span></div>
+<div class="panel-thread" id="thread" aria-live="polite"><p id="ask">What should <b>this page</b> feel like?</p>
+<button class="idea" data-look="dawn">A storybook at sunrise, with mountains and gold trim</button>
+<button class="idea" data-look="berry">A strawberry patch with gingham and berry-red accents</button>
+<button class="idea" data-look="forest">A cozy mushroom forest with mossy greens</button>
+<button class="idea" data-look="cloud">Cotton candy skies, with rainbows and tiny hearts</button>
+</div>
+<button class="panel-go" id="again" type="button" hidden>Try another look ✦</button>
+</div>
+</div>
+</section>
+<section class="how">
+<div>${icon('ChatIcon', 26)}<h2>Say what you want</h2><p>Plain words are enough. Or show a picture you love, and say “like this”.</p></div>
+<div>${icon('PencilIcon', 26)}<h2>Change anything</h2><p>Ask for tweaks, or click any part of the page and edit it yourself.</p></div>
+<div>${icon('LibraryIcon', 26)}<h2>Keep it, or share it</h2><p>Your look is there every time you visit. Share it, or try one someone else made.</p></div>
+</section>
+</main>`, '<script src="/home.js"></script>'));
+await writeFile(path.join(out, 'privacy.html'), plain('Privacy', `<div class="reading"><h1>Privacy</h1>
+<p>Web Whimsy is not open yet. This is what we keep until it is.</p>
+<h2>The waitlist</h2><p>If you join, we keep your email address, to tell you when Web Whimsy opens and for nothing else. We don’t sell it or share it.</p>
+<h2>Testers’ accounts</h2><p>If you’re invited to test, we keep your email address, what your account has left to spend, and what each request cost. Google’s Firebase stores this for us, and Stripe handles payments: we never see your card.</p>
+<h2>When you use the AI</h2><p>What you ask for, and the page you’re redesigning (its text, its layout and sometimes a screenshot), pass through our server to Anthropic, which makes the design. Descriptions of pictures go to OpenAI, which paints them. We don’t keep your requests or your pages.</p>
+<h2>Having it removed</h2><p>Write to <a href="mailto:hello@webwhimsy.com">hello@webwhimsy.com</a> and we’ll delete what we have about you.</p></div>`));
+await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" role="status" hidden></div>
+<div class="sign-in-page" id="signed-out"><h1>Admin</h1><div class="sign-in card-surface"><button class="btn secondary block" id="sign-in" type="button">${google} Continue with Google</button></div></div>
+<div class="desk" id="desk" hidden>
+<section class="card-surface"><h2>Today</h2><div class="desk-now"><div><span>AI spending</span><b id="spent"></b></div><div><span>Sign-ups</span><b id="door"></b></div><div><span>AI</span><b id="ai"></b></div><div><span>Waitlist</span><b id="waiting"></b></div></div>
+<button class="btn secondary small" id="toggle-open" type="button"></button> <button class="btn danger small" id="toggle-ai" type="button"></button>
+<div class="desk-row"><div><label for="cap">Most to spend on AI in a day, in dollars</label><input id="cap" type="number" min="0" max="1000" step="1"></div><button class="btn small" id="save-cap" type="button">Save</button></div></section>
+<section class="card-surface"><h2>Testers</h2><p class="muted">Who can sign in while sign-ups are closed, one email to a line.</p><textarea id="emails" aria-label="Testers"></textarea><button class="btn small" id="save-emails" type="button">Save testers</button></section>
+<section class="card-surface"><h2>Admins</h2><p class="muted">Who can open this dashboard, one email to a line.</p><textarea id="admins" aria-label="Admins"></textarea><button class="btn small" id="save-admins" type="button">Save admins</button></section>
+<section class="card-surface"><h2>Accounts</h2><form class="desk-row" id="find"><div><label for="find-email">Find by email</label><input id="find-email" type="email" placeholder="Empty for the newest"></div><button class="btn small">Find</button></form><ul id="people"></ul></section>
+<section class="card-surface"><h2>Waitlist</h2><pre id="waitlist"></pre></section>
+<section class="card-surface"><h2>What admins did</h2><ul id="log" class="small"></ul></section>
+</div>`, '<script src="/admin.js"></script>').replace('</head>', '<meta name="robots" content="noindex">\n</head>'));
+await writeFile(path.join(out, 'account.html'), plain('Account', `<div class="sign-in-page"><div class="alert ok" id="thanks" hidden>Thank you! It can take a few seconds to show here and in the extension.</div>
+<h1>Your account</h1><p class="muted" id="who"></p><div class="alert error" id="problem" role="alert" hidden></div>
+<div class="sign-in card-surface" id="signed-out"><button class="btn secondary block" type="button" id="google">${google} Continue with Google</button></div>
+<div class="sign-in card-surface" id="account" hidden>
+<div class="credits"><div><b id="left"></b> AI credits left</div><div><b id="used"></b> used this month</div></div>
+<progress id="meter" max="1" value="0" aria-label="Credits used this month"></progress>
+<p class="hint"><span id="ever"></span> credits used in all. <span id="renews"></span></p>
+<button class="btn block" id="subscribe" type="button" hidden>Subscribe, $7.50 a month</button><button class="btn block" id="topup5" type="button" hidden>Add credits, $5</button><button class="btn block" id="topup10" type="button" hidden>Add credits, $10</button><button class="btn secondary block" id="manage" type="button" hidden>Manage plan</button>
+</div></div>`, '<script src="/account.js"></script>'));
+await writeFile(path.join(out, '404.html'), plain('Not found', '<div class="sign-in-page"><h1>Nothing here</h1><p class="muted">That page does not exist.</p></div>'));
+await writeFile(path.join(out, 'connect.html'), plain('Sign in', `<div class="sign-in-page">
+<h1 id="title">One moment</h1>
+<p class="muted" id="text" role="status"></p>
+<div class="sign-in card-surface" id="card" hidden>
+<div class="alert error" id="problem" role="alert" hidden></div>
+<div id="others" class="sign-in-others">
+<button class="btn secondary block" type="button" id="google">${google} Continue with Google</button>
+<div class="sign-in-or"><span>or</span></div>
+</div>
+<form id="form">
+<label for="email">Email address</label>
+<input id="email" type="email" required autocomplete="email" inputmode="email" placeholder="you@example.com">
+<button class="btn block" type="submit" id="send">Email me a link</button>
+</form>
+<p class="hint" id="hint">New here? This makes your account. No password needed.</p>
+</div>
+</div>`, '<script src="/connect.js"></script>'));
+await build({ entryPoints: ['connect', 'admin', 'home', 'account'].map((n) => path.join(here, `src/${n}.ts`)), outdir: out, bundle: true, minify: true, format: 'iife', target: 'es2022', nodePaths: [path.join(here, '../web/node_modules')], define: { __FIREBASE__: JSON.stringify(FIREBASE), __EXTENSIONS__: JSON.stringify(EXTENSIONS) }, logLevel: 'warning' });
+console.log('site built');

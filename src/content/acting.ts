@@ -1,5 +1,5 @@
 /**
- * Whimsy Web clicking and typing on the page to test a design (docs: the interact tool's click and type). Only when
+ * Web Whimsy clicking and typing on the page to test a design (docs: the interact tool's click and type). Only when
  * Claude needs it: the first time on a site the person is asked on the page (Allow once, Always on this site, Don't
  * allow), with a short warning the very first time. While it acts, a glowing frame and a bar with Stop show it, and
  * the tab's title is marked. Settings can turn it off.
@@ -70,11 +70,11 @@ function ask(site: string, warn: boolean): Promise<'once' | 'always' | 'no'> {
   const box = document.createElement('div');
   box.className = 'ask';
   box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', 'Whimsy Web wants to click and type');
+  box.setAttribute('aria-label', 'Web Whimsy wants to click and type');
   const h = document.createElement('h2');
-  h.textContent = 'Let Whimsy Web click and type here?';
+  h.textContent = 'Let Web Whimsy click and type here?';
   const p = document.createElement('p');
-  p.textContent = `To test your design on ${site}, Whimsy Web wants to click things and type into fields (like a search box). It never submits forms, follows links away, buys, posts or deletes, and puts what it typed back.`;
+  p.textContent = `To test your design on ${site}, Web Whimsy wants to click things and type into fields (like a search box). It never submits forms, follows links away, buys, posts or deletes, and puts what it typed back.`;
   box.append(h, p);
   if (warn) {
     const ul = document.createElement('ul');
@@ -115,7 +115,7 @@ function ask(site: string, warn: boolean): Promise<'once' | 'always' | 'no'> {
 }
 
 /**
- * May Whimsy Web click and type here now? Asks the first time on a site (only when Claude needs it). True, or the
+ * May Web Whimsy click and type here now? Asks the first time on a site (only when Claude needs it). True, or the
  * reason it may not (said to Claude).
  */
 export async function mayAct(): Promise<true | string> {
@@ -157,7 +157,7 @@ function stop(): void {
   stopped = true; // …but nothing more is done until the request ends
 }
 
-/** Whimsy Web is acting: the glowing frame, the bar with Stop, and a mark on the tab's title. stop: puts it all back. */
+/** Web Whimsy is acting: the glowing frame, the bar with Stop, and a mark on the tab's title. stop: puts it all back. */
 export function showActing(onStop: () => void): void {
   stopFn = onStop;
   const r = mount();
@@ -168,7 +168,7 @@ export function showActing(onStop: () => void): void {
     bar.className = 'bar';
     bar.setAttribute('role', 'status');
     const t = document.createElement('span');
-    t.textContent = '✦ Whimsy Web is clicking and typing to test the design';
+    t.textContent = '✦ Web Whimsy is clicking and typing to test the design';
     const b = document.createElement('button');
     b.textContent = 'Stop';
     b.onclick = (e) => e.isTrusted && stop();

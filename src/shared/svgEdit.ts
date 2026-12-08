@@ -1,5 +1,5 @@
 /**
- * Basic editing of a drawn SVG picture (one Whimsy Web drew): its colours (a colour, a gradient or transparent), how
+ * Basic editing of a drawn SVG picture (one Web Whimsy drew): its colours (a colour, a gradient or transparent), how
  * thick its lines are, which of its parts show, how big each part is and which is in front, and turning it. Every
  * edit is worked out from the original drawing, so the same settings always give the same picture. Needs a DOM
  * (DOMParser): it runs in the side panel (and the tests).

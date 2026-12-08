@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -7,10 +7,12 @@ import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest, type Request } from 'firebase-functions/v2/https';
 import type { Response } from 'express';
 import Stripe from 'stripe';
-import { Refused } from './core/account';
+import { Refused, takeTheme } from './core/account';
 import { BadRequest, image, messages, summary, type Ai, type Out } from './core/ai';
 import { onStripeEvent, type StripeEvent } from './core/billing';
+import { joinWaitlist, letIn } from './core/door';
 import { isTopupSize } from './core/money';
+import { adminDesk } from './admin';
 import { firestoreStore } from './firestore';
 
 // Secrets live in Google's Secret Manager (firebase functions:secrets:set NAME), never in the code or the extension.
@@ -25,16 +27,19 @@ const SITE_URL = defineString('SITE_URL');
 
 initializeApp();
 const store = firestoreStore(getFirestore());
+const desk = adminDesk(getFirestore(), store);
+/** An admin signs in again after this long. */
+const ADMIN_SIGN_IN_S = 12 * 3600;
 const warn = (message: string) => logger.warn(message);
 const ai = (): Ai => ({ store, keys: { anthropic: ANTHROPIC_KEY.value(), openai: OPENAI_KEY.value() }, fetch, now: Date.now, newId: randomUUID, warn });
 const stripe = () => new Stripe(STRIPE_KEY.value());
 
 /** The person a request is from (Firebase checks the signature), or null. An address nobody confirmed does not count. */
-async function personOf(req: Request): Promise<{ uid: string; email: string } | null> {
+async function personOf(req: Request): Promise<{ uid: string; email: string; since: number } | null> {
   const token = /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1];
   if (!token) return null;
   const t = await getAuth().verifyIdToken(token).catch(() => null);
-  return t?.email && t.email_verified ? { uid: t.uid, email: t.email } : null;
+  return t?.email && t.email_verified ? { uid: t.uid, email: t.email, since: t.auth_time } : null;
 }
 
 async function customerFor(who: { uid: string; email: string }): Promise<string> {
@@ -80,16 +85,48 @@ async function stripeWebhook(req: Request, res: Response): Promise<void> {
   res.json({ result: await onStripeEvent(store, event as unknown as StripeEvent, PLAN_PRICE.value()) });
 }
 
-const REFUSED: Record<Refused['code'], number> = { no_allowance: 402, frozen: 403, too_many: 429, ai_off: 503, busy_today: 503 };
+const REFUSED: Record<Refused['code'], number> = { no_allowance: 402, frozen: 403, too_many: 429, ai_off: 503, busy_today: 503, theme_limit: 402 };
+
+async function admin(path: string, req: Request, res: Response, who: { uid: string; email: string; since: number }): Promise<void> {
+  if (!(await desk.isAdmin(who.email)) || Date.now() / 1000 - who.since > ADMIN_SIGN_IN_S) return void res.status(403).json({ code: 'not_admin' });
+  res.set('cache-control', 'no-store');
+  const done = (whyNot: string) => void (whyNot ? res.status(400).json({ message: whyNot }) : res.json({ code: 'ok' }));
+  switch (path) {
+    case 'GET /admin':
+      return void res.json(await desk.overview());
+    case 'POST /admin/settings':
+      return done(await desk.change(who.email, req.body));
+    case 'POST /admin/people':
+      return void res.json({ people: await desk.people((req.body as { email?: unknown } | undefined)?.email) });
+    case 'POST /admin/suspend':
+      return done(await desk.suspend(who, req.body));
+    default:
+      res.status(404).json({ code: 'not_found' });
+  }
+}
 
 async function route(req: Request, res: Response): Promise<void> {
-  const path = `${req.method} ${req.path.replace(/\/+$/, '')}`;
+  // (through the website's own address, everything is under /api)
+  const path = `${req.method} ${req.path.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '')}`;
   if (path === 'POST /stripe') return stripeWebhook(req, res);
+  if (path === 'POST /waitlist') {
+    // the visitor's address is never kept, only a one-way mark of it, for an hour or two
+    const visitor = createHash('sha256').update(`${req.get('fastly-client-ip') ?? req.ip ?? ''}|${STRIPE_WEBHOOK.value()}`).digest('hex').slice(0, 24);
+    const r = await joinWaitlist(store, (req.body as { email?: unknown } | undefined)?.email, visitor, Date.now());
+    return void res.status(r === 'ok' ? 200 : r === 'bad' ? 400 : 429).json({ code: r });
+  }
   const who = await personOf(req);
   if (!who) return void res.status(401).json({ code: 'sign_in' });
+  if (/^[A-Z]+ \/admin(\/|$)/.test(path)) return admin(path, req, res, who);
+  if (!letIn(await store.door(), who.email) && !(await desk.isAdmin(who.email))) return void res.status(403).json({ code: 'not_open' });
   const gone = new AbortController();
   res.on('close', () => gone.abort());
   const out: Out = { head: (status, type) => void res.status(status).set({ 'content-type': type, 'cache-control': 'no-store' }), write: (c) => void res.write(c), end: () => void res.end() };
+  const theme = /^POST \/themes\/([0-9a-f-]{36})$/.exec(path)?.[1];
+  if (theme) {
+    await store.change(who.uid, (a) => takeTheme(a, theme, Date.now()));
+    return void res.json({ code: 'ok' });
+  }
   switch (path) {
     case 'GET /account':
       return void res.json(await summary(ai(), who.uid));

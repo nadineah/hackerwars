@@ -29,10 +29,25 @@ export function enforceRateLimit(db: Db, bucket: string, limit: number, windowMs
 
 /** Per-action policies in one place. */
 export const POLICY = {
-  publish: { limit: 10, windowMs: 3600_000 },
+  /** New themes a person may start, and versions they may publish, in a day. */
+  newTheme: { limit: 5, windowMs: 86_400_000 },
+  publish: { limit: 10, windowMs: 86_400_000 },
+  /** Themes one visitor may download: at once, and in a day. */
+  download: { limit: 10, windowMs: 60_000 },
+  downloadDay: { limit: 100, windowMs: 86_400_000 },
   draftSave: { limit: 120, windowMs: 3600_000 },
-  upload: { limit: 30, windowMs: 3600_000 },
-  report: { limit: 10, windowMs: 3600_000 },
+  /** Pictures a person may upload in an hour (each at most MAX_UPLOAD_BYTES). */
+  upload: { limit: 15, windowMs: 3600_000 },
+  /** Reports by one person (or visitor), and by all visitors who are not signed in. */
+  /** Themes one person may have checked in a day, and refused ones they may ask about. */
+  check: { limit: 20, windowMs: 86_400_000 },
+  appeal: { limit: 3, windowMs: 86_400_000 },
+  /** Pictures everyone together may upload in a day (each is looked at by AI, which costs a little). */
+  uploadAll: { limit: 3000, windowMs: 86_400_000 },
+  pictureDownload: { limit: 60, windowMs: 60_000 },
+  report: { limit: 5, windowMs: 3600_000 },
+  reportDay: { limit: 10, windowMs: 86_400_000 },
+  reportVisitors: { limit: 100, windowMs: 3600_000 },
   signInEmail: { limit: 5, windowMs: 900_000 },
   signInEmailSender: { limit: 10, windowMs: 3600_000 },
   signInEmailAll: { limit: 300, windowMs: 3600_000 },

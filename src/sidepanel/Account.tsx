@@ -20,7 +20,8 @@ export function useAccount(): AccountState | null {
   return account;
 }
 
-const dollars = (micros: number): string => `$${(Math.floor(micros / 10_000) / 100).toFixed(2)}`;
+/** A credit is a cent of AI. */
+const credits = (micros: number): string => Math.max(0, Math.floor(micros / 10_000)).toLocaleString();
 
 export function AccountCard({ account, flash }: { account: AccountState | null; flash: (s: string) => void }) {
   if (!account?.available) return null;
@@ -44,15 +45,23 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
             <h2 id="set-account">Account</h2>
             <p className="set-sub account-email">{account.email}</p>
           </div>
+          {account.waiting && <p className="account-left">Web Whimsy isn’t open yet. We’ll email you when it is.</p>}
           {account.plan && (
-            <p className="account-left">
-              <strong>{dollars(account.left ?? 0)}</strong> of AI left{account.renews ? `, renews ${new Date(account.renews).toLocaleDateString()}` : ''}
-            </p>
+            <>
+              <div className="account-credits">
+                <div><strong>{credits(account.left ?? 0)}</strong> AI credits left</div>
+                <div><strong>{credits(account.used ?? 0)}</strong> used this month</div>
+              </div>
+              <progress className="account-meter" max={1} value={(account.left ?? 0) + (account.used ?? 0) > 0 ? (account.used ?? 0) / ((account.left ?? 0) + (account.used ?? 0)) : 0} aria-label="Credits used this month" />
+              <p className="hint">
+                {credits(account.usedEver ?? 0)} used in all{account.renews ? `. Your plan ${account.plan === 'plus' ? 'renews' : 'ends'} on ${new Date(account.renews).toLocaleDateString()}` : ''}.
+              </p>
+            </>
           )}
           <div className="account-actions">
             {account.plan === 'free' && <button className="primary" onClick={() => void billing('subscribe')}>Subscribe</button>}
-            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add AI, $5</button>}
-            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add AI, $10</button>}
+            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add credits, $5</button>}
+            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add credits, $10</button>}
             {account.plan === 'plus' && <button onClick={() => void billing('manage')}>Manage plan</button>}
             <button onClick={() => void ask('ww:account:signOut')}>Sign out</button>
           </div>

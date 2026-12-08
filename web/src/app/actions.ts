@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation';
 import { endSession, session } from '@/lib/auth';
 import { adminAuth } from '@/lib/firebase-admin';
 import { clientKey, guard, str, type ActionState } from '@/lib/action-utils';
-import { deleteMediaFiles, processImage, storeMedia } from '@/lib/media';
+import { deleteMediaFiles } from '@/lib/media';
+import { acceptPicture } from '@/lib/pictures';
+import { appeal, requireFineWords, resolveAppeal, shareTheme } from '@/lib/share';
 import { deleteAccount, setAvatar, updateProfile } from '@/lib/repo/accounts';
 import { createReport, moderatorUnpublish, resolveReport } from '@/lib/repo/moderation';
 import * as themes from '@/lib/repo/themes';
@@ -33,7 +35,10 @@ export async function reportThemeAction(_prev: ActionState, fd: FormData): Promi
     const user = await currentUser();
     const bucket = user ? `report:user:${user.id}` : `report:anon:${await clientKey()}`;
     enforceRateLimit(db(), bucket, POLICY.report.limit, POLICY.report.windowMs);
+    enforceRateLimit(db(), `${bucket}:day`, POLICY.reportDay.limit, POLICY.reportDay.windowMs);
+    if (!user) enforceRateLimit(db(), 'report:visitors', POLICY.reportVisitors.limit, POLICY.reportVisitors.windowMs);
     const r = createReport(db(), user?.id ?? null, str(fd, 'themeId'), str(fd, 'reason'), str(fd, 'detail'));
+    if (r.hidden) return { ok: 'Thanks. This theme is hidden until we have looked at it.' };
     return { ok: r.duplicate ? 'You already reported this theme. A moderator will take a look.' : 'Thanks. A moderator will review this report.' };
   });
 }
@@ -43,6 +48,7 @@ export async function reportThemeAction(_prev: ActionState, fd: FormData): Promi
 export async function updateProfileAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const user = await requireUserOrThrow();
+    await requireFineWords('a profile (a name and a few words about a person)', [str(fd, 'username'), str(fd, 'displayName'), str(fd, 'bio')].join('\n'));
     updateProfile(db(), user.id, { username: str(fd, 'username'), displayName: str(fd, 'displayName'), bio: str(fd, 'bio') });
     revalidatePath('/settings');
     return { ok: 'Profile saved.' };
@@ -52,11 +58,9 @@ export async function updateProfileAction(_prev: ActionState, fd: FormData): Pro
 export async function uploadAvatarAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const user = await requireUserOrThrow();
-    enforceRateLimit(db(), `upload:user:${user.id}`, POLICY.upload.limit, POLICY.upload.windowMs);
     const file = fd.get('avatar');
     if (!(file instanceof File) || file.size === 0) throw new AppError(400, 'Choose an image first.');
-    const processed = await processImage(Buffer.from(await file.arrayBuffer()), 'avatar');
-    const { id } = storeMedia(db(), user.id, processed);
+    const { id } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'avatar');
     setAvatar(db(), user.id, id);
     revalidatePath('/settings');
     return { ok: 'Avatar updated.' };
@@ -108,6 +112,7 @@ export async function createDraftAction(_prev: ActionState, fd: FormData): Promi
   const state = await guard(async () => {
     const user = await requireUserOrThrow();
     enforceRateLimit(db(), `draft:user:${user.id}`, POLICY.draftSave.limit, POLICY.draftSave.windowMs);
+    enforceRateLimit(db(), `new-theme:user:${user.id}`, POLICY.newTheme.limit, POLICY.newTheme.windowMs);
     const css = str(fd, 'css');
     const t = await themes.createDraft(
       db(),
@@ -126,7 +131,12 @@ export async function saveThemeAction(_prev: ActionState, fd: FormData): Promise
     const user = await requireUserOrThrow();
     enforceRateLimit(db(), `draft:user:${user.id}`, POLICY.draftSave.limit, POLICY.draftSave.windowMs);
     const id = str(fd, 'themeId');
-    themes.updateMeta(db(), user.id, id, themeFields(fd));
+    const was = themes.getThemeForOwner(db(), user.id, id);
+    const f = themeFields(fd);
+    // a listing that is (or can be put back) in the gallery changes at once, so its words are read first; a draft's when it is published
+    const words = [f.title, f.description, f.tags, f.compatNotes].map(String).join('\n');
+    if (was.status !== 'draft' && words !== [was.title, was.description, was.tags.join(', '), was.compatNotes].join('\n')) await requireFineWords('the listing of a theme', words);
+    themes.updateMeta(db(), user.id, id, f);
     const t = await themes.saveDraftVersion(db(), user.id, id, { css: str(fd, 'css'), pathScope: scopeFields(fd), changeNotes: str(fd, 'changeNotes') });
     revalidatePath('/themes/[slug]/edit', 'page');
     const v = t.draft;
@@ -138,18 +148,18 @@ export async function saveThemeAction(_prev: ActionState, fd: FormData): Promise
 export async function uploadPreviewAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const user = await requireUserOrThrow();
-    enforceRateLimit(db(), `upload:user:${user.id}`, POLICY.upload.limit, POLICY.upload.windowMs);
     const themeId = str(fd, 'themeId');
     const role = str(fd, 'role');
     const file = fd.get('image');
     if (!(file instanceof File) || file.size === 0) throw new AppError(400, 'Choose an image first.');
     // Ownership is checked BEFORE spending effort on the image.
     themes.getThemeForOwner(db(), user.id, themeId);
-    const processed = await processImage(Buffer.from(await file.arrayBuffer()), 'preview');
-    const { id } = storeMedia(db(), user.id, processed);
+    await requireFineWords('a few words about a picture', str(fd, 'alt'));
+    if (str(fd, 'checked') !== 'on') throw new AppError(400, 'Confirm that the picture shows nothing private.');
+    const { id, mayBePrivate } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'preview');
     themes.addPreview(db(), user.id, themeId, id, role as 'before' | 'after' | 'extra', str(fd, 'alt'));
     revalidatePath('/themes/[slug]/edit', 'page');
-    return { ok: 'Image added.' };
+    return mayBePrivate ? { error: 'Added, but look again: this picture seems to show private information, such as messages, an address or an email. Remove it if it does. Everyone can see it once you publish.' } : { ok: 'Image added.' };
   });
 }
 
@@ -164,10 +174,13 @@ export async function publishAction(_prev: ActionState, fd: FormData): Promise<A
   const state = await guard(async () => {
     const user = await requireUserOrThrow();
     enforceRateLimit(db(), `publish:user:${user.id}`, POLICY.publish.limit, POLICY.publish.windowMs);
-    const t = themes.publish(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on' });
+    const t = await shareTheme(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on' });
     slug = t.slug;
   });
-  if (state?.error) return state;
+  if (state?.error) {
+    revalidatePath('/themes/[slug]/edit', 'page'); // (it now offers to have someone look)
+    return state;
+  }
   redirect(`/themes/${slug}?published=1`);
 }
 
@@ -201,6 +214,21 @@ export async function resolveReportAction(fd: FormData): Promise<void> {
   const user = await requireUserOrThrow();
   const action = str(fd, 'action') === 'unpublish' ? 'unpublish' : 'dismiss';
   resolveReport(db(), user.id, str(fd, 'reportId'), action, str(fd, 'note'));
+  revalidatePath('/moderation');
+}
+
+export async function appealAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const user = await requireUserOrThrow();
+    appeal(db(), user.id, str(fd, 'themeId'), str(fd, 'note'));
+    revalidatePath('/themes/[slug]/edit', 'page');
+    return { ok: 'Thanks. Someone will take a look.' };
+  });
+}
+
+export async function resolveAppealAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  resolveAppeal(db(), user.id, str(fd, 'themeId'), str(fd, 'action') === 'allow');
   revalidatePath('/moderation');
 }
 

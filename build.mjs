@@ -10,6 +10,13 @@ const E2E = process.env.WHIMSYWEB_E2E === '1';
 
 // The community website this build talks to. Set WHIMSYWEB_SITE_URL for production (https only); extra allowed
 // origins can be listed in WHIMSYWEB_SITE_ORIGINS (comma separated). Without it: local development (localhost:3000).
+// --online: the real website and server (Stripe is in its sandbox until launch).
+if (process.argv.includes('--online')) {
+  process.env.WHIMSYWEB_SITE_URL ||= 'https://web-whimsy.web.app';
+  process.env.WHIMSYWEB_SITE_ORIGINS ||= 'https://webwhimsy.com';
+  process.env.WHIMSYWEB_API_URL ||= 'https://us-central1-web-whimsy.cloudfunctions.net/api';
+  process.env.WHIMSYWEB_FIREBASE_KEY ||= 'AIzaSyD2KNTjKrHX1m66Mdm0DZ4jcp-81Jdmx7U'; // public by design
+}
 const SITE_URL = (process.env.WHIMSYWEB_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '');
 if (release && new URL(SITE_URL).protocol !== 'https:') {
   console.error(`A release build needs WHIMSYWEB_SITE_URL set to the website (https), not ${SITE_URL}.`);

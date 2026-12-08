@@ -1,4 +1,4 @@
-/** Who is signed in to Whimsy Web, kept where only the extension can read it (see secrets.ts: content scripts can read chrome.storage). */
+/** Who is signed in to Web Whimsy, kept where only the extension can read it (see secrets.ts: content scripts can read chrome.storage). */
 export interface SignedIn {
   uid: string;
   email: string;

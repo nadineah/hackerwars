@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Whimsy Lab",
   "version": "0.1.0",
-  "description": "A test bench for Whimsy Web's design prompts: try different system prompts on any page and compare the results.",
+  "description": "A test bench for Web Whimsy's design prompts: try different system prompts on any page and compare the results.",
   "permissions": ["storage", "unlimitedStorage", "sidePanel", "activeTab", "scripting"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js" },

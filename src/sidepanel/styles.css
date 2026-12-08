@@ -1,74 +1,4 @@
-/* Theme colours. Layout and type are the same in every theme; only these values change. "plum" is the accent. */
-:root,
-:root[data-theme='light'] {
-  --cream: #fbf4ee;       /* panel background */
-  --card: #fffaf6;        /* raised surfaces */
-  --ink: #2b2631;         /* main text */
-  --muted: #6c6475;       /* secondary text */
-  --plum: #7a5ea8;        /* accent */
-  --rose: #cdbfe6;        /* accent border / focus ring */
-  --line: #e7ddd3;        /* hairlines */
-  --surface: #fffdfb;     /* inputs and buttons */
-  --accent-soft: #f0eaf8;
-  --notice-bg: #efe8f6;
-  --danger: #b3261e;
-  --on-accent: #ffffff;
-  --shadow: rgba(60, 40, 80, 0.08);
-  --row-active: #efe9f7;  /* the tinted row of the design that is on */
-  --active-pill: #8c78c0; /* "Active" button */
-  --on-active: #ffffff;
-  --thumb-edge: rgba(40, 30, 50, 0.1);
-  --series-a: #7a5ea8;
-  --series-b: #d98a2b;
-  --font: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: light;
-}
-
-:root[data-theme='dark'] {
-  --cream: #1d2029;
-  --card: #262a35;
-  --ink: #eceaf3;
-  --muted: #a09db0;
-  --plum: #a58bf0;
-  --rose: #6a58b8;
-  --line: #343847;
-  --surface: #2a2e3a;
-  --accent-soft: #2e2a4c;
-  --notice-bg: #2c2a4a;
-  --danger: #ff8a80;
-  --on-accent: #14151b;
-  --shadow: rgba(0, 0, 0, 0.4);
-  --row-active: #2f3242;
-  --active-pill: #b9a4f5;
-  --on-active: #1b1530;
-  --thumb-edge: rgba(255, 255, 255, 0.12);
-  --series-a: #a58bf0;
-  --series-b: #f0a65a;
-  color-scheme: dark;
-}
-
-:root[data-theme='afterhours'] {
-  --cream: #2b211c;
-  --card: #362a23;
-  --ink: #f3e9de;
-  --muted: #bfae9f;
-  --plum: #f0ae4b;
-  --rose: #a8742f;
-  --line: #4a3c33;
-  --surface: #33281f;
-  --accent-soft: #44342a;
-  --notice-bg: #44342a;
-  --danger: #ff9a8a;
-  --on-accent: #2b1c0d;
-  --shadow: rgba(0, 0, 0, 0.4);
-  --row-active: #3f3129;
-  --active-pill: #f5b75a;
-  --on-active: #2b1c0d;
-  --thumb-edge: rgba(255, 235, 210, 0.14);
-  --series-a: #f0ae4b;
-  --series-b: #e08a8a;
-  color-scheme: dark;
-}
+@import '../shared/tokens.css';
 
 * { box-sizing: border-box; }
 
@@ -692,7 +622,7 @@ textarea { scrollbar-gutter: auto; }
 .ed-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-detail { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 .ed-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--plum); margin-left: auto; }
-/* Claude made the latest change (where the dot goes; a ✦ before a name means an element Whimsy Web added) */
+/* Claude made the latest change (where the dot goes; a ✦ before a name means an element Web Whimsy added) */
 .ed-by-claude { flex: none; margin-left: auto; color: var(--plum); font-size: 11px; line-height: 1; }
 .ed-by { margin-top: -4px; font-size: 12px; }
 .ed-panel { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--card) 60%, transparent); }
@@ -701,7 +631,7 @@ textarea { scrollbar-gutter: auto; }
 .ed-away { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--accent-soft); }
 .ed-away p { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.4; }
 .ed-sel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-/* an element Whimsy Web made: a small ✦ before its name */
+/* an element Web Whimsy made: a small ✦ before its name */
 .ed-sel-ww { display: inline-flex; flex: none; color: #9a6f12; }
 :root[data-theme='dark'] .ed-sel-ww { color: #e2b95a; }
 .ed-mode { align-self: flex-start; }
@@ -810,6 +740,9 @@ textarea { scrollbar-gutter: auto; }
 /* the account, in Settings */
 .account-email { overflow-wrap: anywhere; }
 .account-left { margin: 0; font-size: 16px; }
+.account-credits { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 15px; }
+.account-credits strong { font-size: 20px; }
+.account-meter { width: 100%; height: 10px; accent-color: var(--plum); margin: 6px 0 2px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* "Finish this page", and its one-time tip just above it */
@@ -977,7 +910,7 @@ button.continue-link { display: inline-block; margin: 0 0 10px; padding: 0; bord
 .ed-gpop::before { content: ''; position: absolute; top: -7px; left: var(--tip, 50%); width: 11px; height: 11px; margin-left: -6px; background: inherit; border: inherit; border-right: 0; border-bottom: 0; transform: rotate(45deg); }
 .ed-gpop.up::before { top: auto; bottom: -7px; transform: rotate(225deg); }
 .ed-gpop .ed-grad { margin: 0; padding: 0; border: 0; background: none; }
-/* Whimsy Web's colour picker (shared/colourPop.ts) in the panel's own colours */
+/* Web Whimsy's colour picker (shared/colourPop.ts) in the panel's own colours */
 .cp { --cp-bg: var(--card); --cp-ink: var(--ink); --cp-edge: var(--plum); --cp-line: var(--line); --cp-field: var(--surface); --cp-hover: var(--accent-soft); }
 body .cp .cp-row button.cp-done { color: var(--on-accent); }
 /* room for the hex next to the eyedropper, see-through and Done */

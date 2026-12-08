@@ -1,0 +1,71 @@
+/* Theme colours, for the side panel and the website. Layout and type are the same in every theme; only these values change. "plum" is the accent. */
+:root,
+:root[data-theme='light'] {
+  --cream: #fbf4ee;       /* panel background */
+  --card: #fffaf6;        /* raised surfaces */
+  --ink: #2b2631;         /* main text */
+  --muted: #6c6475;       /* secondary text */
+  --plum: #7a5ea8;        /* accent */
+  --rose: #cdbfe6;        /* accent border / focus ring */
+  --line: #e7ddd3;        /* hairlines */
+  --surface: #fffdfb;     /* inputs and buttons */
+  --accent-soft: #f0eaf8;
+  --notice-bg: #efe8f6;
+  --danger: #b3261e;
+  --on-accent: #ffffff;
+  --shadow: rgba(60, 40, 80, 0.08);
+  --row-active: #efe9f7;  /* the tinted row of the design that is on */
+  --active-pill: #8c78c0; /* "Active" button */
+  --on-active: #ffffff;
+  --thumb-edge: rgba(40, 30, 50, 0.1);
+  --series-a: #7a5ea8;
+  --series-b: #d98a2b;
+  --font: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --cream: #1d2029;
+  --card: #262a35;
+  --ink: #eceaf3;
+  --muted: #a09db0;
+  --plum: #a58bf0;
+  --rose: #6a58b8;
+  --line: #343847;
+  --surface: #2a2e3a;
+  --accent-soft: #2e2a4c;
+  --notice-bg: #2c2a4a;
+  --danger: #ff8a80;
+  --on-accent: #14151b;
+  --shadow: rgba(0, 0, 0, 0.4);
+  --row-active: #2f3242;
+  --active-pill: #b9a4f5;
+  --on-active: #1b1530;
+  --thumb-edge: rgba(255, 255, 255, 0.12);
+  --series-a: #a58bf0;
+  --series-b: #f0a65a;
+  color-scheme: dark;
+}
+
+:root[data-theme='afterhours'] {
+  --cream: #2b211c;
+  --card: #362a23;
+  --ink: #f3e9de;
+  --muted: #bfae9f;
+  --plum: #f0ae4b;
+  --rose: #a8742f;
+  --line: #4a3c33;
+  --surface: #33281f;
+  --accent-soft: #44342a;
+  --notice-bg: #44342a;
+  --danger: #ff9a8a;
+  --on-accent: #2b1c0d;
+  --shadow: rgba(0, 0, 0, 0.4);
+  --row-active: #3f3129;
+  --active-pill: #f5b75a;
+  --on-active: #2b1c0d;
+  --thumb-edge: rgba(255, 235, 210, 0.14);
+  --series-a: #f0ae4b;
+  --series-b: #e08a8a;
+  color-scheme: dark;
+}

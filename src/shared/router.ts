@@ -9,7 +9,7 @@ import { AUTO_MODEL } from './types';
 const BALANCED = 'claude-sonnet-5-5';
 const BEST = 'claude-opus-5-5';
 
-/** The model for a request: the one chosen in Settings, always; when Whimsy Web chooses, the best for a whole design or once handed over. */
+/** The model for a request: the one chosen in Settings, always; when Web Whimsy chooses, the best for a whole design or once handed over. */
 export const modelFor = (chosen: string, best: boolean): string => (chosen !== AUTO_MODEL ? chosen : best ? BEST : BALANCED);
 
 export const HAND_OVER = {

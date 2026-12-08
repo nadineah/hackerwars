@@ -112,6 +112,11 @@ export function setAvatar(db: Db, userId: string, mediaId: string | null): void 
 export function deleteAccount(db: Db, userId: string): string[] {
   if (!getUserById(db, userId)) throw unauthorized();
   return tx(db, () => {
+    // a picture someone else's theme uses too (the same one, uploaded by both) stays, as theirs
+    for (const pic of all<{ hash: string; media_id: string }>(db, 'SELECT p.hash, p.media_id FROM pictures p JOIN media m ON m.id = p.media_id WHERE m.owner_id = ?', userId)) {
+      const other = get<{ owner_id: string }>(db, 'SELECT t.owner_id FROM theme_versions v JOIN themes t ON t.id = v.theme_id WHERE t.owner_id <> ? AND instr(v.css, ?) > 0 LIMIT 1', userId, `ww-pic:${pic.hash}`);
+      if (other) run(db, 'UPDATE media SET owner_id = ? WHERE id = ?', other.owner_id, pic.media_id);
+    }
     const files = all<{ file: string }>(db, 'SELECT file FROM media WHERE owner_id = ?', userId).map((r) => r.file);
     // Reports the user filed stay (anonymised by ON DELETE SET NULL); moderation history is kept.
     run(db, 'DELETE FROM users WHERE id = ?', userId);

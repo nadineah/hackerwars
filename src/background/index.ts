@@ -87,13 +87,12 @@ enqueue(async () => {
 const community = initCommunity(enqueue);
 initAccount();
 
-const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Whimsy Web first (Settings, Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.`);
+const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Web Whimsy first (Settings, Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.`);
 
-/** The settings, with the Whimsy Web account standing in for a key that is not set (a key of one's own comes first). */
+/** The settings, with the Web Whimsy account in place of API keys when someone is signed in. */
 async function aiSettings(): ReturnType<typeof getSettings> {
   const s = await getSettings();
-  if ((s.apiKey && s.openaiKey) || !(await isSignedIn())) return s;
-  return { ...s, apiKey: s.apiKey || VIA_ACCOUNT, openaiKey: s.openaiKey || VIA_ACCOUNT };
+  return (await isSignedIn()) ? { ...s, apiKey: VIA_ACCOUNT, openaiKey: VIA_ACCOUNT } : s;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -835,7 +834,7 @@ const isClaim = (c: unknown): c is EditClaim => !!c && typeof c === 'object' && 
 /** What the chat sent for behaviours and what was refused (the service worker's console), to see why one did not save. */
 function logBehaviors(sent: unknown, problems: string[]): void {
   if (sent === undefined && !problems.length) return;
-  console.info('[Whimsy Web] behaviours sent:', JSON.stringify(sent)?.slice(0, 2000), problems.length ? `NOT saved: ${problems.join('; ')}` : 'all saved');
+  console.info('[Web Whimsy] behaviours sent:', JSON.stringify(sent)?.slice(0, 2000), problems.length ? `NOT saved: ${problems.join('; ')}` : 'all saved');
 }
 
 /** Behaviours that were not saved, said to Claude so it can try another way (empty when all were). */
@@ -898,7 +897,7 @@ async function unreadableMessage(tabId: number, err: unknown): Promise<string> {
     return `${kind} can’t be changed by extensions. Open a regular website (http or https) and try again.`;
   }
   // Chrome's own wording ("Could not establish connection. Receiving end does not exist.") only confuses people, so it goes to the console, not the message.
-  if (err) console.warn('Whimsy Web could not read the page:', err);
+  if (err) console.warn('Web Whimsy could not read the page:', err);
   return 'Could not read this page. Reload the tab, and if it keeps happening, reload the extension at chrome://extensions and then the tab.';
 }
 
@@ -1125,7 +1124,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     // Optimistic concurrency: if the design's content or the conversation changed while Claude was
     // working (another panel, a restore, a second request), this result is stale and saving it would
     // overwrite newer work.
-    const STALE = 'This chat changed while Whimsy Web was working (another panel or an undo), so the result was not saved. Send your request again.';
+    const STALE = 'This chat changed while Web Whimsy was working (another panel or an undo), so the result was not saved. Send your request again.';
     if (base && latestBase && (latestBase.css !== base.css || JSON.stringify(latestBase.ops) !== JSON.stringify(base.ops) || scopeOf(latestBase) !== scopeOf(base) || (latestBase.path ?? '') !== (base.path ?? ''))) {
       return { ok: false as const, error: STALE };
     }
@@ -1133,12 +1132,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       return { ok: false as const, error: STALE };
     }
 
-    // Something the user was editing was deleted while Whimsy Web was working: don't resurrect it.
+    // Something the user was editing was deleted while Web Whimsy was working: don't resurrect it.
     if (base && !latestBase) {
-      return { ok: false as const, error: 'That design was deleted while Whimsy Web was working, so nothing was saved.' };
+      return { ok: false as const, error: 'That design was deleted while Web Whimsy was working, so nothing was saved.' };
     }
     if (existing && !latestExisting) {
-      return { ok: false as const, error: 'That conversation was deleted while Whimsy Web was working, so nothing was saved.' };
+      return { ok: false as const, error: 'That conversation was deleted while Web Whimsy was working, so nothing was saved.' };
     }
 
     // Hand edits made while Claude was working become a version of their own first, so undoing this reply keeps them
@@ -1255,7 +1254,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       desk,
       answer,
     ).catch((e: unknown) => {
-      if (!(e instanceof Error && /abort/i.test(e.name + e.message))) console.warn('Whimsy Web: the check after the design stopped', e);
+      if (!(e instanceof Error && /abort/i.test(e.name + e.message))) console.warn('Web Whimsy: the check after the design stopped', e);
     });
     await chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'interact', input: { action: 'leave' } }).catch(() => undefined);
     await Promise.all(usageWrites);

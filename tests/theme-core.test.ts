@@ -38,7 +38,7 @@ const accepts = (name: string, css: string) => {
   rejects('remote image url() is rejected', 'a{background:url(https://evil.example/p.png)}', 'external-url');
   rejects('remote font in @font-face is rejected', '@font-face{font-family:X;src:url(https://fonts.gstatic.com/s/x.woff2)}', 'external-url');
   rejects('relative url() is rejected', 'a{background:url(/img/x.png)}', 'external-url');
-  rejects('data: html is rejected', 'a{background:url("data:text/html;base64,PHNjcmlwdD4=")}', 'external-url');
+  rejects('data: html is rejected', 'a{background:url("data:text/html;base64,PHNjcmlwdD4=")}', 'embedded-file');
   { const r = validateCommunityCss('a{background:url(javascript:alert(1))}'); ok('javascript: url is rejected (as unparseable or external)', !r.ok && r.css === '', r.errors); }
   rejects('escaped url( is rejected', `a{background:u${BS}72l(https://evil.example/x)}`, 'unparseable');
   rejects('escaped-backslash url( chain is rejected', `a{background:u${BS}00005c00005c000072l(https://evil.example/leak)}`, 'unparseable');
@@ -67,9 +67,9 @@ const accepts = (name: string, css: string) => {
   rejects('NUL bytes are rejected', 'a{color:red}\0', 'nul');
   rejects('oversized CSS is rejected before parsing', 'a{color:red}'.repeat(10_000), 'too-large');
   rejects('too deeply nested rules are rejected', '@media a{@media b{@media c{@media d{@media e{a{color:red}}}}}}', 'nesting');
-  rejects('embedded file over the per-file limit is rejected', `a{background:url("data:image/png;base64,${'A'.repeat(LIMITS.dataUriChars + 10)}")}`, 'data-uri-large');
-  rejects('too many embedded files in total is rejected', Array.from({ length: 2 }, (_, i) => `.a${i}{background:url("data:image/png;base64,${'A'.repeat(25_000)}")}`).join('\n'), 'data-uri-total');
-  accepts("escapes inside a data: string are decoded, then checked as plain data", `a{background:url("data:image/svg+xml,${BS}3Csvg")}`);
+  rejects('embedded file over the per-file limit is rejected', `a{background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><path d='${'M0 0'.repeat(LIMITS.dataUriChars / 4)}'/></svg>")}`, 'data-uri-large');
+  rejects('too many embedded files in total is rejected', Array.from({ length: 2 }, (_, i) => `.a${i}{background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><path d='${'M0 0'.repeat(6_200)}'/></svg>")}`).join('\n'), 'data-uri-total');
+  rejects("escapes inside a data: string are decoded, then checked as plain data", `a{background:url("data:image/svg+xml,${BS}3Csvg")}`, "drawing");
   rejects("a literal backslash inside a data: URL is rejected", `a{background:url("data:image/svg+xml,a${BS}5c b")}`, "escaped-url");
   ok("the total embedded-data limit is reachable (below the CSS size limit)", LIMITS.dataUriTotalChars < LIMITS.cssBytes && LIMITS.dataUriChars < LIMITS.dataUriTotalChars);
 
@@ -82,9 +82,25 @@ const accepts = (name: string, css: string) => {
   accepts('Tailwind-style escaped class selectors', `.md${BS}:flex{display:flex}.w-1${BS}/2{width:50%}`);
   accepts('content strings with escapes', `a::before{content:"${BS}201C"}`);
   accepts('pseudo-elements, :has(), attribute selectors', 'a[href^="https://"]::after{content:"↗"}li:has(> a){margin:0}');
-  accepts('small embedded PNG', 'a{background:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")}');
+  rejects('an embedded PNG is rejected, however small', 'a{background:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")}', 'embedded-file');
+  // pictures hidden inside a drawing
+  const svg = (inner: string) => `<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'>${inner}</svg>`;
+  const asUrl = (t: string) => `a{background:url("data:image/svg+xml,${encodeURIComponent(t)}")}`;
+  const as64 = (t: string) => `a{background:url("data:image/svg+xml;base64,${Buffer.from(t).toString('base64')}")}`;
+  const hidden: [string, string][] = [
+    ['a photo', svg("<image href='data:image/png;base64,AAAA'/>")], ['one by its old name', svg("<image xlink:href='https://x.example/a.png'/>")], ['in a filter', svg("<filter><feImage href='#a'/></filter>")],
+    ['a web page', svg('<foreignObject><p/></foreignObject>')], ['a style sheet', svg('<style>a{}</style>')], ['a prefixed tag', svg("<s:image href='#a'/>")], ['an outside link', svg("<use href='https://x.example/a.svg#b'/>")],
+    ['an outside fill', svg("<rect fill='url(https://x.example/a)'/>")], ['a coded address', svg("<rect a='&#100;ata:x'/>")], ['an entity', '<!DOCTYPE svg [<!ENTITY a "b">]>' + svg('')], ['a font', svg('<font><glyph/></font>')], ['a script', svg("<rect onclick='a()'/>")], ['not a drawing at all', 'hello'],
+  ];
+  for (const [what, t] of hidden) {
+    rejects(`a drawing hiding ${what} is rejected`, asUrl(t), 'drawing');
+    rejects(`...however it is written (${what})`, as64(t), 'drawing');
+  }
+  rejects('a drawing that cannot be read is rejected', 'a{background:url("data:image/svg+xml;base64,!!!!")}', 'embedded-file');
+  rejects('one hidden in a variable is found too', 'a{--x:url("data:image/png;base64,AAAA");background:var(--x)}', 'embedded-file');
+  accepts('an ordinary drawing, with gradients inside it', as64(svg("<defs><linearGradient id='g'><stop offset='0'/></linearGradient></defs><rect fill='url(#g)' width='4' height='4'/><use href='#g'/>")));
   accepts('embedded SVG (data URI) background', `a{background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='2' height='2'/></svg>")}`);
-  accepts('@font-face with a data: font', '@font-face{font-family:Inline;src:url("data:font/woff2;base64,d09GMgABAAAAAA==") format("woff2")}');
+  rejects('an embedded font is rejected (its letters can be drawn as anything)', '@font-face{font-family:Inline;src:url("data:font/woff2;base64,d09GMgABAAAAAA==") format("woff2")}', 'embedded-file');
   accepts('local() font source', '@font-face{font-family:X;src:local("Georgia")}');
 
   // normalization: output re-parses to something valid and is stable

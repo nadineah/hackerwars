@@ -358,7 +358,7 @@ function placeMoved(edits: VisualEdit[], now: number): void {
         rec.undone = [...rec.undone.filter((t) => now - t < FIGHT_WINDOW), now];
         if (rec.undone.length > MAX_FIGHTS) {
           rec.gaveUp = true;
-          console.warn('[Whimsy Web] The site keeps putting a moved element back, so it is left where the site wants it.');
+          console.warn('[Web Whimsy] The site keeps putting a moved element back, so it is left where the site wants it.');
           continue;
         }
       }

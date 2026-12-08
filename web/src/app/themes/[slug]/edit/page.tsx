@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { DeleteThemeForm, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons } from '@/components/ThemeActions';
+import { AppealForm, DeleteThemeForm, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons } from '@/components/ThemeActions';
+import { currentCheck, refusalWords } from '@/lib/share';
 import ThemeForm from '@/components/ThemeForm';
 import { scopeToForm } from '@/lib/theme-form';
 import { publishChecks, getOwnedThemeBySlug } from '@/lib/repo/themes';
@@ -19,6 +20,7 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
   const checks = publishChecks(db(), user.id, t.id, true);
   const report = t.draft?.validationReport ?? { errors: [], warnings: [] };
   const hasChanges = !!t.draft;
+  const check = currentCheck(db(), t);
   const isUpdate = t.status !== 'draft';
   void extensionIds;
 
@@ -120,7 +122,7 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
           {t.status !== 'unpublished' || t.unpublishedBy !== 'moderation' ? (
             <section className="card-surface stack" aria-labelledby="publish">
               <h2 id="publish">{isUpdate ? 'Publish changes' : 'Publish'}</h2>
-              {isUpdate && !hasChanges ? <p className="muted small">There are no unpublished changes. Edit and save the form to prepare a new version.</p> : <PublishForm themeId={t.id} problems={checks.problems} isUpdate={isUpdate} />}
+              {isUpdate && !hasChanges ? <p className="muted small">There are no unpublished changes. Edit and save the form to prepare a new version.</p> : check?.state === 'refused' && check.reason !== 'child_safety' ? <AppealForm themeId={t.id} message={refusalWords(check.reason)} /> : check?.state === 'refused' || check?.state === 'denied' ? <div className="alert error">{refusalWords(check.reason)} Change it to try again.</div> : check?.state === 'appealed' ? <div className="alert info">Someone is taking a look at this theme. It is published if they find nothing wrong.</div> : <PublishForm themeId={t.id} problems={checks.problems} isUpdate={isUpdate} />}
             </section>
           ) : null}
 

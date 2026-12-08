@@ -44,6 +44,8 @@ let applied = new Set<string>();
 const taken: string[] = [];
 let limit = '';
 let noPictures = false;
+const downloaded: string[] = [];
+const previews: Parameters<Deps['openPreview']>[0][] = [];
 const deps: Deps = {
   allowedOrigins: () => [ORIGIN],
   extensionVersion: () => '0.2.0',
@@ -73,10 +75,17 @@ const deps: Deps = {
   tabsOn: async (h) => tabs.filter((t) => new URL(t.url).hostname === h),
   appliedIn: async (tabId, designId) => applied.has(`${tabId}:${designId}`),
   signIn: async () => false,
-  withPictures: async (css) => {
-    if (noPictures) throw new Error('offline');
-    return css;
+  downloadCss: async (_origin, id) => {
+    const css = (respond('').body as { css?: string } | undefined)?.css;
+    downloaded.push(id);
+    return css === undefined ? { whyNot: 'gone' } : { css };
   },
+  openPreview: async (p) => void previews.push(p),
+  fetchPictures: async () => {
+    if (noPictures) throw new Error('offline');
+    return new Map();
+  },
+  withPictures: async (css) => css,
   mayTake: async (id) => (taken.push(id), limit),
 };
 
@@ -90,7 +99,8 @@ async function payload(over: Partial<ThemeVersionPayload> = {}, rehash = true): 
     hostname, pathScope, css, hash: '', minExtensionVersion: '0.2.0', publishedAt: new Date(clock).toISOString(), ...over,
   };
   p.hash = over.hash ?? (rehash ? await versionHash({ hostname: p.hostname, pathScope: p.pathScope, css: p.css }) : 'f'.repeat(64));
-  return p;
+  // what the website says about it (its CSS is asked for separately, below)
+  return { ...p, cssBytes: p.css.length, pictures: [] } as ThemeVersionPayload;
 }
 const reset = () => {
   for (const k of Object.keys(mem)) delete mem[k];
@@ -129,7 +139,8 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   ok('the theme was NOT stored or applied before the user confirmed', (await getAllDesigns()).length === 0);
   r = await attempt(await payload({ versionId: VID }), { versionId: VID });
   ok('an exact version is requested with ?version=', fetched[0] === `${ORIGIN}/api/v1/themes/${TID}?version=${VID}`, fetched);
-  const cases: [string, any, string][] = [
+  ok('nor was its CSS downloaded', downloaded.length === 0);
+  const badCss: [string, any, string][] = [
     ['CSS with @import', await payload({ css: '@import url(https://evil.example/x.css); body{color:red}' }), 'invalid-theme'],
     ['remote image url', await payload({ css: 'body{background:url(https://evil.example/t.png)}' }), 'invalid-theme'],
     ['javascript in CSS', await payload({ css: 'body{background:url(javascript:alert(1))}' }), 'invalid-theme'],
@@ -137,8 +148,25 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
     ['a hash that does not match', await payload({}, false), 'integrity'],
     ['CSS changed after hashing', { ...good, css: 'body{color:red}' }, 'integrity'],
     ['scope changed after hashing', { ...good, pathScope: { mode: 'all' } }, 'integrity'],
-    ['a website that is not supported', await payload({ hostname: 'bank.example.com' }), 'unsupported-target'],
-    ['a hostname with a wildcard/port', await payload({ hostname: 'en.wikipedia.org:8080' }), 'invalid-theme'],
+  ];
+  for (const [name, p, code] of badCss) {
+    r = await attempt(p);
+    const said = await decide(r.requestId, true, deps);
+    ok(`refuses ${name} (${code}) once downloaded, and keeps nothing`, !said.ok && sessionReqs[r.requestId].code === code && (await getAllDesigns()).length === 0, sessionReqs[r.requestId]);
+  }
+  r = await attempt(await payload({ hostname: 'www.twitch.tv', pathScope: { mode: 'all' } }));
+  ok('a theme may be for any public website', r.ok && (await decide(r.requestId, true, deps)).ok && (await mine('www.twitch.tv')).length === 1, r);
+  taken.length = downloaded.length = 0;
+  limit = 'You have had your free theme.';
+  r = await attempt(good);
+  const over = await decide(r.requestId, true, deps);
+  ok('past the limit, its CSS is not even downloaded', !over.ok && over.message === limit && downloaded.length === 0 && (await getAllDesigns()).length === 0, over);
+  limit = '';
+  const cases: [string, any, string][] = [
+    ['a private address', await payload({ hostname: 'printer.local' }), 'unsupported-target'],
+    ['a sign-in website', await payload({ hostname: 'login.example.com' }), 'unsupported-target'],
+    ['a hostname with a wildcard/port', await payload({ hostname: 'en.wikipedia.org:8080' }), 'unsupported-target'],
+    ['too many pictures', { ...good, pictures: Array(50).fill('0'.repeat(64)) }, 'invalid-theme'],
     ['a path scope with a wildcard', await payload({ pathScope: { mode: 'prefix', paths: ['/wiki/*'] } as any }), 'invalid-theme'],
     ['a sign-in page in scope', await payload({ pathScope: { mode: 'exact', paths: ['/login'] } }), 'invalid-theme'],
     ['an unknown format version', await payload({ formatVersion: 99 as any }), 'invalid-theme'],
@@ -180,7 +208,7 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   await upsertDesign(own({ id: 'page1', scope: 'page', path: '/wiki/Cat', enabled: true, name: 'Cat page' }));
   const a: any = await install();
   const sum = await summary(a.requestId, deps);
-  ok('the confirmation names the theme, creator, exact website, pages and origin', !!sum && sum.title === 'Paper Trail' && sum.hostname === 'en.wikipedia.org' && sum.siteName === 'Wikipedia (English)' && sum.scope === '/wiki and below' && sum.origin === ORIGIN && sum.creator === 'Web Whimsy Studio' && !sum.update, sum);
+  ok('the confirmation names the theme, creator, exact website, pages and origin', !!sum && sum.title === 'Paper Trail' && sum.hostname === 'en.wikipedia.org' && sum.siteName === 'Wikipedia' && sum.scope === '/wiki and below' && sum.origin === ORIGIN && sum.creator === 'Web Whimsy Studio' && !sum.update, sum);
   const st1: any = await call({ type: 'whimsyweb:status', protocol: P, requestId: a.requestId });
   ok('status is "awaiting-confirmation", never "applied", before the user says yes', st1.ok && st1.state === 'awaiting-confirmation' && st1.activeOnOpenTab === undefined, st1);
   ok('a second install while one is waiting is refused as busy', ((await install()) as any).code === 'busy');
@@ -240,6 +268,16 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   failOpen = true;
   ok('if the confirmation window cannot open, the request fails cleanly', ((await install()) as any).code === 'failed' && Object.values(sessionReqs).every((x) => x.state !== 'awaiting-confirmation'));
   failOpen = false;
+
+  // previewing
+  reset(); respond = () => ({ body: good });
+  taken.length = 0;
+  const preview = (extra: any = {}) => call({ type: 'whimsyweb:preview', protocol: P, themeId: TID, ...extra }) as Promise<any>;
+  ok('a preview opens the theme on its website', (await preview()).previewing === true && previews.length === 1 && previews[0].url === 'https://en.wikipedia.org/wiki' && previews[0].design.css === good.css && previews[0].page === `${ORIGIN}/themes/paper-trail`, previews);
+  ok('...with nothing installed, counted or left waiting', (await getAllDesigns()).length === 0 && taken.length === 0 && opened.length === 0 && Object.keys(sessionReqs).length === 0);
+  respond = () => ({ body: { ...good, css: '@import "x";' } });
+  ok('it is checked like any other', (await preview()).code === 'invalid-theme' && previews.length === 1);
+  ok('...and only our website may ask', (await handleExternal({ type: 'whimsyweb:preview', protocol: P, themeId: TID }, { origin: 'https://evil.example' }, deps) as any).code === 'forbidden-origin' && (await preview({ themeId: '../x' })).code === 'bad-request');
 
   // pictures that cannot be downloaded
   reset(); respond = () => ({ body: good });

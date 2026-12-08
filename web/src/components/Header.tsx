@@ -9,7 +9,7 @@ import { db } from '@/lib/server';
 
 export default async function Header() {
   const user = await currentUser();
-  const profile = user ? getProfile(db(), user.id) : null;
+  const profile = user ? await getProfile(db(), user.id) : null;
 
   async function signOutAction() {
     'use server';

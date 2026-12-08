@@ -15,12 +15,12 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
   const user = await requireUserOrRedirect(`/themes/${slug}/edit`);
   // Throws 404/403 for anyone who does not own it: drafts are never visible to other people.
-  const t = getOwnedThemeBySlug(db(), user.id, slug);
+  const t = await getOwnedThemeBySlug(db(), user.id, slug);
   const version = t.draft ?? t.current;
-  const checks = publishChecks(db(), user.id, t.id, true);
+  const checks = await publishChecks(db(), user.id, t.id, true);
   const report = t.draft?.validationReport ?? { errors: [], warnings: [] };
   const hasChanges = !!t.draft;
-  const check = currentCheck(db(), t);
+  const check = await currentCheck(db(), t);
   const isUpdate = t.status !== 'draft';
   void extensionIds;
 

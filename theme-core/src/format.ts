@@ -56,6 +56,13 @@ export interface ThemeVersionPayload {
   publishedAt: string;
 }
 
+/** What anyone may know about a version: everything but its CSS, which only someone who downloads the theme gets. */
+export type ThemeVersionSummary = Omit<ThemeVersionPayload, 'css'> & {
+  cssBytes: number;
+  /** The fingerprints of the pictures it comes with. */
+  pictures: string[];
+};
+
 /** Limits, enforced on the website at publish time AND again by the extension before installing. */
 export const LIMITS = {
   cssBytes: 60_000,

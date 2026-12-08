@@ -8,7 +8,7 @@ import { getProfile } from '@/lib/repo/accounts';
 import { getPublishedThemeBySlug, isSavedBy } from '@/lib/repo/themes';
 import { currentUser } from '@/lib/session';
 import { db, extensionIds, siteUrl } from '@/lib/server';
-import { LICENSES, describePathScope, supportedSite } from '../../../../../theme-core/src';
+import { LICENSES, describePathScope } from '../../../../../theme-core/src';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,7 @@ type Params = { slug: string };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
-  const t = getPublishedThemeBySlug(db(), slug);
+  const t = await getPublishedThemeBySlug(db(), slug);
   if (!t) return { title: 'Theme not found' };
   const first = t.previews.find((p) => p.role === 'after') ?? t.previews[0];
   return {
@@ -29,12 +29,11 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 export default async function ThemePage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<{ published?: string }> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const theme = getPublishedThemeBySlug(db(), slug);
+  const theme = await getPublishedThemeBySlug(db(), slug);
   if (!theme || !theme.current) notFound();
   const user = await currentUser();
-  const saved = user ? isSavedBy(db(), user.id, theme.id) : false;
-  const creator = getProfile(db(), theme.creator.userId);
-  const site = supportedSite(theme.hostname);
+  const saved = user ? await isSavedBy(db(), user.id, theme.id) : false;
+  const creator = await getProfile(db(), theme.creator.userId);
   const before = theme.previews.find((p) => p.role === 'before');
   const after = theme.previews.find((p) => p.role === 'after');
   const extras = theme.previews.filter((p) => p.role === 'extra');
@@ -102,17 +101,8 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
 
           <section>
             <h2>Compatibility</h2>
-            <p>{site?.note ?? 'Applies to the website named below.'}</p>
             {theme.compatNotes && <p style={{ whiteSpace: 'pre-wrap' }}><strong>Creator notes:</strong> {theme.compatNotes}</p>}
             <p className="muted small">Themes change how a page looks; they cannot read your data. They never run on sign-in, security or payment pages.</p>
-          </section>
-
-          <section>
-            <details className="source">
-              <summary>View the CSS source</summary>
-              <p className="small muted">This is exactly what the extension installs for version {theme.current.version}. It is CSS only (no scripts, no external files).</p>
-              <pre className="css" tabIndex={0}><code>{theme.current.css}</code></pre>
-            </details>
           </section>
 
         </div>
@@ -138,7 +128,6 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               <dt>Version</dt><dd>{theme.current.version}{theme.current.publishedAt && <span className="muted small"> · {new Date(theme.current.publishedAt).toLocaleDateString()}</span>}</dd>
               <dt>License</dt><dd>{license}</dd>
               {theme.saveCount > 0 && (<><dt>Saved by</dt><dd>{theme.saveCount} {theme.saveCount === 1 ? 'person' : 'people'}</dd></>)}
-              <dt>Integrity</dt><dd><code title={theme.current.hash}>{theme.current.hash.slice(0, 12)}…</code></dd>
             </dl>
             {theme.tags.length > 0 && <div className="chips" style={{ marginTop: 12 }}>{theme.tags.map((t) => <Link key={t} className="badge" href={`/explore?tag=${encodeURIComponent(t)}`}>{t}</Link>)}</div>}
             {theme.current.changeNotes && <p className="small" style={{ marginTop: 12 }}><strong>What is new:</strong> {theme.current.changeNotes}</p>}

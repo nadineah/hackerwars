@@ -1,5 +1,9 @@
-import { all, get, newId, run, tx, type Db } from '../db';
+import { inParts, newId, type Db, type Reads, type Tx } from '../db';
+import { removeFiles } from '../files';
+import type { Person } from '../tables';
 import { AppError, cleanBio, forbidden, notFound, unauthorized, validateDisplayName, validateUsername } from '../validation';
+import { touchGallery } from './gallery';
+import { deleteTheme } from './themes';
 
 export interface User {
   id: string;
@@ -19,144 +23,156 @@ export interface Profile {
   createdAt: number;
 }
 
-interface UserRow { id: string; email: string; email_verified: number | null; name: string | null; image: string | null; role: 'user' | 'moderator'; created_at: number }
-interface ProfileRow { user_id: string; username: string; display_name: string; bio: string; avatar_id: string | null; official: number; created_at: number }
+const toProfile = (p: Person): Profile => ({ userId: p.id, username: p.username, displayName: p.displayName, bio: p.bio, avatarId: p.avatarId, official: p.official, createdAt: p.createdAt });
 
-const toUser = (r: UserRow): User => ({ id: r.id, email: r.email, role: r.role, createdAt: r.created_at });
-const toProfile = (r: ProfileRow): Profile => ({
-  userId: r.user_id,
-  username: r.username,
-  displayName: r.display_name,
-  bio: r.bio,
-  avatarId: r.avatar_id,
-  official: !!r.official,
-  createdAt: r.created_at,
-});
+const lists = (emails: unknown, email: string): boolean => Array.isArray(emails) && emails.some((e) => String(e).trim().toLowerCase() === email.trim().toLowerCase());
+
+/** The admins (admin dashboard) are also who looks at reports. Always read from the database, never from a cookie. */
+export const isAdmin = async (db: Reads, email: string): Promise<boolean> => lists((await db.get('config', 'admins'))?.emails, email);
+
+/** Whether someone may sign in: everyone once it is open; until then admins and testers. */
+export async function letIn(db: Reads, email: string): Promise<boolean> {
+  const door = await db.get('config', 'door');
+  return door?.open === true || lists(door?.emails, email) || isAdmin(db, email);
+}
+
+/** Suspended in the admin dashboard: they cannot sign in, and nothing of theirs is shown. */
+export const isSuspended = async (db: Reads, userId: string): Promise<boolean> => (await db.get('accounts', userId))?.frozen === true;
 
 /** A private-by-default handle. It is NOT derived from the email address. */
-function randomUsername(db: Db): string {
+async function randomUsername(t: Tx): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const candidate = `creator-${crypto.randomUUID().replace(/-/g, '').slice(0, 6)}`;
-    if (!get(db, 'SELECT 1 AS x FROM profiles WHERE username = ?', candidate)) return candidate;
+    if (!(await t.get('names', candidate))) return candidate;
   }
   throw new AppError(500, 'Could not allocate a username.');
 }
 
-export function createUser(
-  db: Db,
-  input: { email: string; name?: string | null; image?: string | null; emailVerified?: number | null },
-): User {
+/** Makes someone's record here (if there is one already: that one). */
+export async function createUser(db: Db, input: { id?: string; email: string; name?: string | null }): Promise<User> {
   const email = input.email.trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) throw new AppError(400, 'Enter a valid email address.', 'email');
-  return tx(db, () => {
-    const id = newId();
-    const now = Date.now();
-    run(db, 'INSERT INTO users (id, email, email_verified, name, image, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', id, email, input.emailVerified ?? null, input.name ?? null, input.image ?? null, 'user', now);
+  const id = input.id ?? newId();
+  await db.tx(async (t) => {
+    if (await t.get('people', id)) return;
+    const username = await randomUsername(t);
     // Public display name: the provider's name if any, otherwise a neutral placeholder (never the email).
-    const display = (input.name ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40) || 'New creator';
-    run(db, 'INSERT INTO profiles (user_id, username, display_name, bio, official, created_at) VALUES (?, ?, ?, ?, 0, ?)', id, randomUsername(db), display, '', now);
-    return toUser(get<UserRow>(db, 'SELECT * FROM users WHERE id = ?', id)!);
+    const displayName = (input.name ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40) || 'New creator';
+    t.set('people', { id, email, username, displayName, bio: '', avatarId: null, official: false, createdAt: Date.now() });
+    t.set('names', { id: username, to: id });
   });
+  return (await getUserById(db, id))!;
 }
 
-export const getUserById = (db: Db, id: string): User | null => {
-  const r = get<UserRow>(db, 'SELECT * FROM users WHERE id = ?', id);
-  return r ? toUser(r) : null;
-};
-export const getUserByEmail = (db: Db, email: string): User | null => {
-  const r = get<UserRow>(db, 'SELECT * FROM users WHERE email = ?', email.trim().toLowerCase());
-  return r ? toUser(r) : null;
-};
-export const getUserRowForAuth = (db: Db, id: string): UserRow | undefined => get<UserRow>(db, 'SELECT * FROM users WHERE id = ?', id);
+export async function getUserById(db: Reads, id: string): Promise<User | null> {
+  const p = await db.get('people', id);
+  return p && { id: p.id, email: p.email, role: (await isAdmin(db, p.email)) ? 'moderator' : 'user', createdAt: p.createdAt };
+}
 
-export const getProfile = (db: Db, userId: string): Profile | null => {
-  const r = get<ProfileRow>(db, 'SELECT * FROM profiles WHERE user_id = ?', userId);
-  return r ? toProfile(r) : null;
-};
-export const getProfileByUsername = (db: Db, username: string): Profile | null => {
-  const r = get<ProfileRow>(db, 'SELECT * FROM profiles WHERE username = ?', username.trim().toLowerCase());
-  return r ? toProfile(r) : null;
-};
+export async function getProfile(db: Reads, userId: string): Promise<Profile | null> {
+  const p = await db.get('people', userId);
+  return p && toProfile(p);
+}
+export async function getProfileByUsername(db: Reads, username: string): Promise<Profile | null> {
+  const name = username.trim().toLowerCase();
+  const to = /^[a-z0-9_-]{1,40}$/.test(name) ? await db.get('names', name) : null;
+  return to && !(await isSuspended(db, to.to)) ? getProfile(db, to.to) : null;
+}
 
-export function updateProfile(db: Db, userId: string, input: { username: string; displayName: string; bio: string }): Profile {
-  const existing = getProfile(db, userId);
-  if (!existing) throw notFound('That profile');
-  // An official account may keep its own reserved handle (and still edit its name/bio); nobody else can take one.
-  const username = validateUsername(input.username, { allowReserved: existing.official && input.username.trim().toLowerCase() === existing.username });
-  const displayName = validateDisplayName(input.displayName);
-  const bio = cleanBio(input.bio);
-  // Official accounts keep their reserved handle; nobody else can take a reserved one.
-  const nameChanged = username !== existing.username;
-  try {
-    run(db, 'UPDATE profiles SET username = ?, display_name = ?, bio = ? WHERE user_id = ?', nameChanged ? username : existing.username, displayName, bio, userId);
-  } catch (e) {
-    if (e instanceof Error && /UNIQUE/i.test(e.message)) throw new AppError(409, 'That username is already taken.', 'username');
-    throw e;
-  }
-  return getProfile(db, userId)!;
+async function changePerson(t: Tx, p: Person, change: Partial<Person>): Promise<void> {
+  const username = change.username ?? p.username;
+  const taken = await t.get('names', username);
+  if (taken && taken.to !== p.id) throw new AppError(409, 'That username is already taken.', 'username');
+  if (username !== p.username) t.remove('names', p.username);
+  t.set('names', { id: username, to: p.id });
+  t.set('people', { ...p, ...change });
+  touchGallery(t);
+}
+
+export async function updateProfile(db: Db, userId: string, input: { username: string; displayName: string; bio: string }): Promise<Profile> {
+  await db.tx(async (t) => {
+    const p = await t.get('people', userId);
+    if (!p) throw notFound('That profile');
+    // An official account may keep its own reserved handle (and still edit its name/bio); nobody else can take one.
+    const username = validateUsername(input.username, { allowReserved: p.official && input.username.trim().toLowerCase() === p.username });
+    await changePerson(t, p, { username, displayName: validateDisplayName(input.displayName), bio: cleanBio(input.bio) });
+  });
+  return (await getProfile(db, userId))!;
 }
 
 /** Sets the avatar to a media item the user owns (or clears it with null). */
-export function setAvatar(db: Db, userId: string, mediaId: string | null): void {
-  if (mediaId) {
-    const m = get<{ owner_id: string }>(db, 'SELECT owner_id FROM media WHERE id = ?', mediaId);
-    if (!m || m.owner_id !== userId) throw forbidden('You can only use your own images.');
-  }
-  run(db, 'UPDATE profiles SET avatar_id = ? WHERE user_id = ?', mediaId, userId);
+export async function setAvatar(db: Db, userId: string, mediaId: string | null): Promise<void> {
+  await db.tx(async (t) => {
+    const p = await t.get('people', userId);
+    if (!p) throw unauthorized();
+    if (mediaId && (await t.get('media', mediaId))?.ownerId !== userId) throw forbidden('You can only use your own images.');
+    t.set('people', { ...p, avatarId: mediaId });
+  });
 }
 
 /**
- * Deletes the account and everything it owns (profile, themes, versions, previews, saves, uploads...).
- * Returns the stored image files so the caller can remove them from disk.
+ * Deletes the account and everything it owns (profile, themes, versions, saves, uploads...). Reports the person filed
+ * stay, without their name; moderation history is kept. In steps, with the person last: interrupted, it can be started
+ * again; so each step also deletes the files of its pictures. (Their plan is cancelled first: close-account.ts.) Returns
+ * the pictures that are gone.
  */
-export function deleteAccount(db: Db, userId: string): string[] {
-  if (!getUserById(db, userId)) throw unauthorized();
-  return tx(db, () => {
+export async function deleteAccount(db: Db, userId: string): Promise<string[]> {
+  const person = await db.get('people', userId);
+  if (!person) throw unauthorized();
+  const gone: string[] = [];
+  const remove = async (ids: string[]) => {
+    await removeFiles(ids);
+    gone.push(...ids);
+  };
+  for (const theme of await db.find('themes', ['ownerId', '==', userId])) await remove(await deleteTheme(db, userId, theme.id));
+  await inParts(db, 'saves', ['userId', '==', userId], async (t, saves) => {
+    const themes = await t.many('themes', saves.map((x) => x.themeId));
+    for (const x of themes.values()) t.set('themes', { ...x, saves: Math.max(0, x.saves - 1) });
+    for (const x of saves) t.remove('saves', x.id);
+  });
+  await inParts(db, 'reports', ['reporterId', '==', userId], async (t, reports) => reports.forEach((r) => t.set('reports', { ...r, reporterId: null })));
+  await inParts(db, 'media', ['ownerId', '==', userId], async (t, media) => {
     // a picture someone else's theme uses too (the same one, uploaded by both) stays, as theirs
-    for (const pic of all<{ hash: string; media_id: string }>(db, 'SELECT p.hash, p.media_id FROM pictures p JOIN media m ON m.id = p.media_id WHERE m.owner_id = ?', userId)) {
-      const other = get<{ owner_id: string }>(db, 'SELECT t.owner_id FROM theme_versions v JOIN themes t ON t.id = v.theme_id WHERE t.owner_id <> ? AND instr(v.css, ?) > 0 LIMIT 1', userId, `ww-pic:${pic.hash}`);
-      if (other) run(db, 'UPDATE media SET owner_id = ? WHERE id = ?', other.owner_id, pic.media_id);
+    const ids: string[] = [];
+    const heirs = new Map<string, string | null>();
+    for (const m of media) {
+      if (!m.hash || (await t.get('pictures', m.hash))?.mediaId !== m.id) continue;
+      heirs.set(m.id, (await t.find('themes', ['pictures', 'array-contains', m.hash])).find((x) => x.ownerId !== userId)?.ownerId ?? null);
     }
-    const files = all<{ file: string }>(db, 'SELECT file FROM media WHERE owner_id = ?', userId).map((r) => r.file);
-    // Reports the user filed stay (anonymised by ON DELETE SET NULL); moderation history is kept.
-    run(db, 'DELETE FROM users WHERE id = ?', userId);
-    return files;
+    for (const m of media) {
+      const heir = heirs.get(m.id);
+      if (heir) t.set('media', { ...m, ownerId: heir });
+      else t.remove('media', m.id);
+      if (heir === null) t.remove('pictures', m.hash!);
+      if (!heir) ids.push(m.id);
+    }
+    return () => remove(ids);
   });
+  await db.tx(async (t) => {
+    // (they may have changed their name meanwhile)
+    t.remove('names', (await t.get('people', userId))?.username ?? person.username);
+    t.remove('people', userId);
+    touchGallery(t);
+  });
+  return gone;
 }
 
-/** Makes the listed emails moderators (called at sign-in from MODERATOR_EMAILS). */
-/**
- * MODERATOR_EMAILS is the list of moderators: people on it become one, people taken off it stop being one. An empty
- * list changes nobody (an unset variable on a misconfigured server must not remove every moderator); take moderators
- * away by hand in the database in that case.
- */
-export function syncModerators(db: Db, emails: string[]): void {
-  const list = emails.map((x) => x.trim().toLowerCase()).filter(Boolean);
-  if (!list.length) return;
-  tx(db, () => {
-    for (const e of list) run(db, "UPDATE users SET role = 'moderator' WHERE email = ?", e);
-    run(db, `UPDATE users SET role = 'user' WHERE role = 'moderator' AND email NOT IN (${list.map(() => '?').join(', ')})`, ...list);
-  });
-}
-
-export function requireUser(db: Db, userId: string | null | undefined): User {
-  if (!userId) throw unauthorized();
-  const u = getUserById(db, userId);
+export async function requireUser(db: Reads, userId: string | null | undefined): Promise<User> {
+  const u = userId ? await getUserById(db, userId) : null;
   if (!u) throw unauthorized();
   return u;
 }
 
-/** Moderator status is always read from the database, never from a token or cookie. */
-export function requireModerator(db: Db, userId: string | null | undefined): User {
-  const u = requireUser(db, userId);
+export async function requireModerator(db: Reads, userId: string | null | undefined): Promise<User> {
+  const u = await requireUser(db, userId);
   if (u.role !== 'moderator') throw forbidden('Moderators only.');
   return u;
 }
 
 /** The accurately labelled studio account that owns the starter themes. Created by the seed script only. */
-export function ensureOfficialAccount(db: Db, input: { email: string; username: string; displayName: string; bio: string }): Profile {
-  const existing = getUserByEmail(db, input.email);
-  const user = existing ?? createUser(db, { email: input.email, name: input.displayName, emailVerified: Date.now() });
-  run(db, 'UPDATE profiles SET username = ?, display_name = ?, bio = ?, official = 1 WHERE user_id = ?', input.username, input.displayName, input.bio, user.id);
-  return getProfile(db, user.id)!;
+export async function ensureOfficialAccount(db: Db, input: { email: string; username: string; displayName: string; bio: string }): Promise<Profile> {
+  const existing = (await db.find('people', ['email', '==', input.email]))[0];
+  const { id } = existing ?? (await createUser(db, { email: input.email, name: input.displayName }));
+  await db.tx(async (t) => changePerson(t, (await t.get('people', id))!, { username: input.username, displayName: input.displayName, bio: input.bio, official: true }));
+  return (await getProfile(db, id))!;
 }

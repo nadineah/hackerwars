@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from 'react';
 import { createDraftAction, saveThemeAction } from '@/app/actions';
 import { detectExtension, sendToExtension, isExtError } from '@/lib/extension-client';
 import { EMPTY_VALUES, scopeToForm, type ThemeFormValues } from '@/lib/theme-form';
-import { LICENSES, LIMITS, PROTOCOL, SUPPORTED_SITES, type Appearance, type LicenseId } from '../../../theme-core/src';
+import { LICENSES, LIMITS, PROTOCOL, siteName, themeTarget, type Appearance, type LicenseId } from '../../../theme-core/src';
 
 interface Props {
   /** Present when editing an existing theme. */
@@ -37,7 +37,7 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
       const r = await sendToExtension(found.extensionId, { type: 'whimsyweb:get-draft', protocol: PROTOCOL, draftId: importDraftId });
       if (r.ok && 'draft' in r) {
         const d = r.draft;
-        const known = SUPPORTED_SITES.some((s) => s.hostname === d.hostname);
+        const target = themeTarget(d.hostname);
         // its pictures are checked and kept by the website, and named in the CSS by what it answers
         let css = d.css;
         for (const [i, p] of (d.pictures ?? []).entries()) {
@@ -50,8 +50,8 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
           }
           css = css.split(p.token).join(`ww-pic:${answer.hash}`);
         }
-        setV((x) => ({ ...x, title: d.title.slice(0, LIMITS.titleChars), hostname: known ? d.hostname : '', css, appearance: d.appearance ?? x.appearance, ...scopeToForm(d.pathScope) }));
-        setImportMsg({ kind: known ? 'info' : 'error', text: known ? 'Imported from your extension. Review the details before saving: nothing has been published.' : `Imported your design, but ${d.hostname} is not on the supported list, so pick a website below.` });
+        setV((x) => ({ ...x, title: d.title.slice(0, LIMITS.titleChars), hostname: 'hostname' in target ? target.hostname : '', css, appearance: d.appearance ?? x.appearance, ...scopeToForm(d.pathScope) }));
+        setImportMsg('problem' in target ? { kind: 'error', text: `Imported your design, but it was made on “${d.hostname}”. ${target.problem}` } : { kind: 'info', text: 'Imported from your extension. Review the details before saving: nothing has been published.' });
         return;
       }
       setImportMsg({ kind: 'error', text: isExtError(r) && r.code === 'not-found' ? 'That share link has expired or was already used. Press Share in the extension again.' : `The extension answered but could not hand over your design (${'message' in r ? r.message : 'unknown problem'}). Press Share again.` });
@@ -85,22 +85,13 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
           {lockHostname ? (
             <>
               <input type="hidden" name="hostname" value={v.hostname} />
-              <input id="hostname" value={SUPPORTED_SITES.find((s) => s.hostname === v.hostname)?.name ?? v.hostname} disabled />
+              <input id="hostname" value={siteName(v.hostname)} disabled />
               <p className="hint">The website of a theme cannot be changed. Create a new theme for another site.</p>
             </>
           ) : (
-            <select id="hostname" name="hostname" required value={v.hostname} onChange={(e) => set('hostname', e.target.value)} aria-invalid={bad('hostname')}>
-              <option value="" disabled>
-                Choose a website…
-              </option>
-              {SUPPORTED_SITES.map((s) => (
-                <option key={s.hostname} value={s.hostname}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <input id="hostname" name="hostname" required value={v.hostname} onChange={(e) => set('hostname', e.target.value)} placeholder="www.example.com" autoCapitalize="none" spellCheck={false} aria-invalid={bad('hostname')} />
           )}
-          <p className="hint">Themes can only target the supported websites. Sign-in, payment and account-security pages are never supported.</p>
+          <p className="hint">Any public website. Themes leave sign-in, payment and account-security pages alone.</p>
         </div>
       </fieldset>
 

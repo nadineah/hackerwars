@@ -14,7 +14,7 @@ export default function Guidelines() {
           <strong>CSS only.</strong> Themes are style sheets. Scripts, HTML, remote style imports and remote images or fonts are rejected.
         </li>
         <li>
-          <strong>Declared websites only.</strong> A theme targets one website from the supported list, and optionally some of its pages. There are no all-site themes.
+          <strong>Declared websites only.</strong> A theme targets one website and optionally some of its pages. There are no all-site themes.
         </li>
         <li>
           <strong>Your own work.</strong> Publish only styles and screenshots you made or have the right to share, under the license you choose.

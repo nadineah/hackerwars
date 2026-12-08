@@ -20,6 +20,13 @@ export function browserAuth(): Auth {
 /** Hands a finished sign-in to the website and goes on to where the person was headed. */
 export async function finishSignIn(user: User, next: string): Promise<void> {
   const r = await fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: await user.getIdToken() }) });
-  if (!r.ok) throw new Error('session');
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { code?: string } | null)?.code ?? 'session');
   window.location.assign(next);
 }
+
+const CLOSED: Record<string, string> = {
+  not_open: 'Web Whimsy isn’t open to everyone yet. Join the waitlist on our homepage, and we’ll email you when it’s your turn.',
+  suspended: 'This account is suspended.',
+};
+/** Why someone who did sign in is not let in, if that is what went wrong. */
+export const whyClosed = (e: unknown): string => (e instanceof Error && CLOSED[e.message]) || '';

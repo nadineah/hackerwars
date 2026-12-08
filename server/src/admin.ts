@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { balance, freshAccount, type Account } from './core/account';
@@ -67,7 +68,7 @@ export function adminDesk(db: Firestore, store: Store) {
       return Promise.all(newest.map(person));
     },
 
-    /** Suspends an account (no AI, no themes, no payments) or lets it back in; '' or why not. */
+    /** Suspends an account (no AI, no themes, no payments, and nothing of theirs is shown in the library) or lets it back in; '' or why not. */
     async suspend(me: { uid: string; email: string }, raw: unknown): Promise<string> {
       const r = (raw && typeof raw === 'object' ? raw : {}) as { uid?: unknown; on?: unknown };
       if (typeof r.uid !== 'string' || typeof r.on !== 'boolean') return 'That was not understood.';
@@ -76,6 +77,8 @@ export function adminDesk(db: Firestore, store: Store) {
       if (u.uid === me.uid || (u.email && (await admins()).includes(u.email.toLowerCase()))) return 'An admin cannot be suspended. Take them off the admins first.';
       const { on } = r as { on: boolean };
       await store.change(u.uid, (a) => void (a.frozen = on));
+      // the library looks again at whose themes it shows (web/src/lib/repo/gallery.ts)
+      await db.collection('gallery').doc('rev').set({ id: 'rev', to: randomUUID() });
       await log(me.email, `${on ? 'Suspended' : 'Let back in'}: ${u.email ?? u.uid}`);
       return '';
     },

@@ -1,11 +1,11 @@
 import { tokensIn } from '../shared/art';
 import { getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, removeDesign } from '../shared/storage';
-import { bringIn, forSharing } from './pictures';
+import { bringIn, fetchPictures, forSharing } from './pictures';
 import type { ContentState, Design } from '../shared/types';
 import { createDraft, decide, handleExternal, originsFromMatches, summary, windowClosed, type Deps, type Draft, type Req } from './external';
 import type { ExportedDraft } from '../../theme-core/src';
 
-import { finishSignIn, mayTakeTheme } from '../background/account';
+import { downloadCss, finishSignIn, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
 export { SITE_URL };
 
@@ -37,8 +37,11 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   },
   signIn: finishSignIn,
   mayTake: mayTakeTheme,
-  withPictures: (css, origin) =>
-    bringIn(css, origin, (...a) => fetch(...a), async (items) => {
+  downloadCss,
+  openPreview,
+  fetchPictures: (hashes, origin) => fetchPictures(hashes, origin, (...a) => fetch(...a)),
+  withPictures: (css, pictures) =>
+    bringIn(css, pictures, async (items) => {
       await chrome.storage.local.set(items);
       for (const key of Object.keys(items)) await markArtFresh(key); // the theme that uses it is saved a moment later
     }),
@@ -47,6 +50,23 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
     return !!st?.appliedIds.includes(designId);
   },
 });
+
+/** A page may go on to another one while it loads (from / to /home): it is shown where it ends up. */
+const PREVIEW_MS = 30_000;
+async function openPreview({ url, ...preview }: Parameters<Deps['openPreview']>[0]): Promise<void> {
+  const { id } = await chrome.tabs.create({ url });
+  if (id === undefined) throw new Error('no tab');
+  void (async () => {
+    const until = Date.now() + PREVIEW_MS;
+    for (let done = false; !done && Date.now() < until; ) {
+      const tab = await chrome.tabs.get(id); // (closed: it ends here)
+      const loaded = tab.status === 'complete';
+      const on = await chrome.tabs.sendMessage(id, { type: 'ww:try', ...preview }).catch(() => false);
+      done = loaded && on === true;
+      if (!done) await new Promise((next) => setTimeout(next, 200));
+    }
+  })().catch(() => undefined);
+}
 
 type ConfirmMessage = { type: 'ww:community:get'; requestId: string } | { type: 'ww:community:decide'; requestId: string; approve: boolean };
 

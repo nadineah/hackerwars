@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
-import { all, get, newId, run, tx, type Db } from './db';
+import type { Db, Reads, Tx } from './db';
 import { askAi, type Verdict } from './picture-check';
 import { enforceRateLimit, POLICY } from './ratelimit';
 import { requireModerator } from './repo/accounts';
-import { getThemeForOwner, publish, publishChecks, type ThemeDetail } from './repo/themes';
+import { log } from './repo/moderation';
+import { getThemeForOwner, publish, publishChecks, publishIn, putTheme, type ThemeDetail } from './repo/themes';
+import type { CheckState, ThemeCheck } from './tables';
 import { AppError, cleanText } from './validation';
 
 /**
@@ -14,15 +16,6 @@ import { AppError, cleanText } from './validation';
  *   4. reported later: it is hidden at once until a moderator has looked (repo/moderation.ts)
  * The same theme is never checked twice. Only themes shared here are ever checked; what people make for themselves is theirs.
  */
-export type CheckState = 'passed' | 'refused' | 'appealed' | 'approved' | 'denied';
-export interface ThemeCheck {
-  theme_id: string;
-  fingerprint: string;
-  state: CheckState;
-  reason: string;
-  appeal: string;
-  created_at: number;
-}
 export type WordsCheck = (what: string, text: string) => Promise<Verdict>;
 
 const WORDS_SYSTEM = `You check what people share on Web Whimsy, a gallery of website themes that people of all ages browse. Say whether this may be shown.
@@ -53,50 +46,52 @@ function shown(t: ThemeDetail): string {
 }
 const fingerprint = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-export const lastCheck = (db: Db, themeId: string): ThemeCheck | null => get<ThemeCheck>(db, 'SELECT * FROM theme_checks WHERE theme_id = ?', themeId) ?? null;
-
 /** The check on the theme as it is now (one on an earlier state of it says nothing any more). */
-export function currentCheck(db: Db, t: ThemeDetail): ThemeCheck | null {
-  const c = lastCheck(db, t.id);
+export async function currentCheck(db: Reads, t: ThemeDetail): Promise<ThemeCheck | null> {
+  const c = (await db.get('themes', t.id))?.check;
   return c && c.fingerprint === fingerprint(shown(t)) ? c : null;
 }
 
-function remember(db: Db, themeId: string, fp: string, state: CheckState, reason: string): void {
-  run(db, "INSERT INTO theme_checks (theme_id, fingerprint, state, reason, appeal, created_at) VALUES (?, ?, ?, ?, '', ?) ON CONFLICT(theme_id) DO UPDATE SET fingerprint = excluded.fingerprint, state = excluded.state, reason = excluded.reason, appeal = '', created_at = excluded.created_at", themeId, fp, state, reason, Date.now());
+/** Writes down what was said about a theme. */
+async function remember(t: Tx, themeId: string, check: ThemeCheck): Promise<void> {
+  const theme = await t.get('themes', themeId);
+  if (theme) putTheme(t, { ...theme, check });
 }
 
 /** "Publish": checks the theme and publishes it, or says why not. */
 export async function shareTheme(db: Db, userId: string, themeId: string, opts: { permissionConfirmed: boolean }, check: WordsCheck = checkWords): Promise<ThemeDetail> {
-  const checks = publishChecks(db, userId, themeId, opts.permissionConfirmed);
+  const checks = await publishChecks(db, userId, themeId, opts.permissionConfirmed);
   if (!checks.ok) throw new AppError(400, checks.problems[0], 'publish');
-  const t = getThemeForOwner(db, userId, themeId);
-  const text = shown(t);
-  const known = currentCheck(db, t);
+  const theme = await getThemeForOwner(db, userId, themeId);
+  const text = shown(theme);
+  const known = await currentCheck(db, theme);
   if (known?.state === 'appealed') throw new AppError(409, 'Someone is looking at this theme. You will see it here when they have.');
   if (known?.state === 'refused' || known?.state === 'denied') throw new AppError(422, refusalWords(known.reason));
+  // what is published is exactly what was read, or nothing is
+  const same = (now: ThemeDetail): void => {
+    if (shown(now) !== text) throw new AppError(409, 'The theme changed while it was being checked. Please publish again.');
+  };
   if (!known) {
-    enforceRateLimit(db, `check:user:${userId}`, POLICY.check.limit, POLICY.check.windowMs);
+    await enforceRateLimit(db, `check:user:${userId}`, POLICY.check.limit, POLICY.check.windowMs);
     const v = await check('a theme', text);
-    // (changed while it was being read: what was read is not what would be published)
-    if (shown(getThemeForOwner(db, userId, themeId)) !== text) throw new AppError(409, 'The theme changed while it was being checked. Please publish again.');
-    remember(db, themeId, fingerprint(text), v.ok ? 'passed' : 'refused', v.reason);
-    if (!v.ok) {
-      run(db, 'INSERT INTO moderation_log (id, actor_id, action, theme_id, note, created_at) VALUES (?, ?, ?, ?, ?, ?)', newId(), userId, v.reason === 'child_safety' ? 'URGENT refused-theme' : 'refused-theme', themeId, v.reason, Date.now());
-      throw new AppError(422, refusalWords(v.reason));
-    }
+    await db.tx(async (t) => {
+      same(await getThemeForOwner(t, userId, themeId));
+      await remember(t, themeId, { fingerprint: fingerprint(text), state: v.ok ? 'passed' : 'refused', reason: v.reason, appeal: '', createdAt: Date.now() });
+      if (!v.ok) log(t, userId, v.reason === 'child_safety' ? 'URGENT refused-theme' : 'refused-theme', themeId, v.reason);
+    });
+    if (!v.ok) throw new AppError(422, refusalWords(v.reason));
   }
-  return publish(db, userId, themeId, opts);
+  return publish(db, userId, themeId, opts, same);
 }
 
 /** Asks for a person to look at a theme that was refused. */
-export function appeal(db: Db, userId: string, themeId: string, note: unknown): void {
-  const t = getThemeForOwner(db, userId, themeId);
-  const c = currentCheck(db, t);
+export async function appeal(db: Db, userId: string, themeId: string, note: unknown): Promise<void> {
+  const c = await currentCheck(db, await getThemeForOwner(db, userId, themeId));
   if (c?.state !== 'refused') throw new AppError(409, c?.state === 'denied' ? 'Someone has already looked at this theme. Change it to try again.' : 'There is nothing to look at again.');
   // the worst is never put in front of anyone as a matter of routine
   if (c.reason === 'child_safety') throw new AppError(403, 'This cannot be shared.');
-  enforceRateLimit(db, `appeal:user:${userId}`, POLICY.appeal.limit, POLICY.appeal.windowMs);
-  run(db, "UPDATE theme_checks SET state = 'appealed', appeal = ?, created_at = ? WHERE theme_id = ?", cleanText(note, 600), Date.now(), themeId);
+  await enforceRateLimit(db, `appeal:user:${userId}`, POLICY.appeal.limit, POLICY.appeal.windowMs);
+  await db.tx((t) => remember(t, themeId, { ...c, state: 'appealed', appeal: cleanText(note, 600), createdAt: Date.now() }));
 }
 
 export interface AppealView {
@@ -108,25 +103,30 @@ export interface AppealView {
   text: string;
   previewMediaId: string | null;
 }
-export function listAppeals(db: Db, moderatorId: string): AppealView[] {
-  requireModerator(db, moderatorId);
-  const rows = all<ThemeCheck & { owner_id: string; username: string }>(db, "SELECT c.*, t.owner_id, p.username FROM theme_checks c JOIN themes t ON t.id = c.theme_id JOIN profiles p ON p.user_id = t.owner_id WHERE c.state = 'appealed' ORDER BY c.created_at LIMIT 100");
-  return rows.flatMap((r) => {
-    const t = getThemeForOwner(db, r.owner_id, r.theme_id);
-    // (changed since: there is something new to check, not this)
-    return currentCheck(db, t) ? [{ themeId: r.theme_id, title: t.title, owner: r.username, reason: r.reason, note: r.appeal, text: shown(t), previewMediaId: t.previews[0]?.mediaId ?? null }] : [];
-  });
+export async function listAppeals(db: Reads, moderatorId: string): Promise<AppealView[]> {
+  await requireModerator(db, moderatorId);
+  const waiting = (await db.find('themes', ['appealed', '==', true], { limit: 100 })).sort((a, b) => (a.check?.createdAt ?? 0) - (b.check?.createdAt ?? 0));
+  const views = await Promise.all(
+    waiting.map(async (theme) => {
+      const t = await getThemeForOwner(db, theme.ownerId, theme.id);
+      // (changed since: there is something new to check, not this)
+      const c = await currentCheck(db, t);
+      return c ? [{ themeId: t.id, title: t.title, owner: t.creator.username, reason: c.reason, note: c.appeal, text: shown(t), previewMediaId: t.previews[0]?.mediaId ?? null }] : [];
+    }),
+  );
+  return views.flat();
 }
 
 /** A moderator decides: it is published after all, or stays refused. */
-export function resolveAppeal(db: Db, moderatorId: string, themeId: string, allow: boolean): void {
-  requireModerator(db, moderatorId);
-  const row = get<{ owner_id: string }>(db, 'SELECT owner_id FROM themes WHERE id = ?', themeId);
-  const t = row && getThemeForOwner(db, row.owner_id, themeId);
-  if (!row || !t || currentCheck(db, t)?.state !== 'appealed') throw new AppError(409, 'That is no longer waiting.');
-  tx(db, () => {
-    run(db, 'UPDATE theme_checks SET state = ? WHERE theme_id = ?', allow ? 'approved' : 'denied', themeId);
-    run(db, 'INSERT INTO moderation_log (id, actor_id, action, theme_id, note, created_at) VALUES (?, ?, ?, ?, ?, ?)', newId(), moderatorId, allow ? 'appeal-approved' : 'appeal-denied', themeId, '', Date.now());
+export async function resolveAppeal(db: Db, moderatorId: string, themeId: string, allow: boolean): Promise<void> {
+  await requireModerator(db, moderatorId);
+  await db.tx(async (t) => {
+    const owner = (await t.get('themes', themeId))?.ownerId;
+    const c = owner ? await currentCheck(t, await getThemeForOwner(t, owner, themeId)) : null;
+    if (!owner || c?.state !== 'appealed') throw new AppError(409, 'That is no longer waiting.');
+    const state: CheckState = allow ? 'approved' : 'denied';
+    await remember(t, themeId, { ...c, state });
+    log(t, moderatorId, `appeal-${state}`, themeId, '');
+    if (allow) await publishIn(t, owner, themeId, { permissionConfirmed: true });
   });
-  if (allow) publish(db, row.owner_id, themeId, { permissionConfirmed: true });
 }

@@ -3,8 +3,10 @@ import {
   LIMITS,
   THEME_FORMAT_VERSION,
   describePathScope,
-  normalizeHostname,
-  supportedSite,
+  MAX_PICTURES,
+  pictureHashes,
+  siteName,
+  themeTarget,
   validateCommunityCss,
   validatePathScope,
   versionAtLeast,
@@ -16,21 +18,24 @@ import {
   type InstallState,
   type InstalledTheme,
   type PathScope,
-  type ThemeVersionPayload,
+  type ThemeVersionSummary,
 } from '../../theme-core/src';
 import type { Design } from '../shared/types';
+import { placePictures, type Pictures } from './pictures';
 
 /**
- * The extension's side of the website integration. It answers ONLY the seven documented messages, only from the
+ * The extension's side of the website integration. It answers ONLY the documented messages, only from the
  * configured website origins, and treats everything the website (or the theme server) says as untrusted input:
  * every field is re-validated here, the CSS is re-checked with the same parser the website used, the integrity hash
- * is recomputed, and nothing is applied until the user confirms in an extension-owned window naming the website.
+ * is recomputed, and nothing is installed until the user confirms in an extension-owned window naming the website. (A preview
+ * installs nothing: it opens a new tab, says so there, and is gone when that page is.)
  */
 
 export interface Req {
   requestId: string;
   origin: string;
-  payload: ThemeVersionPayload;
+  /** What the theme is. Its CSS is only downloaded once the person has said yes. */
+  payload: ThemeVersionSummary;
   state: InstallState;
   /** An earlier version of the same theme that is already installed. */
   installed?: { version: number; versionId: string; enabled: boolean };
@@ -65,8 +70,13 @@ export interface Deps {
   remove: (host: string, id: string) => Promise<void>;
   /** Open tabs on the exact hostname, with their URLs. */
   tabsOn: (hostname: string) => Promise<{ id: number; url: string }[]>;
-  /** The theme's CSS with its pictures downloaded and kept in this browser. */
-  withPictures: (css: string, origin: string) => Promise<string>;
+  /** The CSS of a theme this person has taken, or why it cannot be had. */
+  downloadCss: (origin: string, themeId: string, versionId: string, preview?: boolean) => Promise<{ css: string } | { whyNot: string }>;
+  /** Opens a new tab on the theme's website and shows it there. */
+  openPreview: (p: { url: string; design: Design; art: Record<string, string>; page: string }) => Promise<void>;
+  fetchPictures: (hashes: string[], origin: string) => Promise<Pictures>;
+  /** The theme's CSS with its pictures kept in this browser. */
+  withPictures: (css: string, pictures: Pictures) => Promise<string>;
   /** Whether this person may take this theme from the library now: '' if so, else why not. */
   mayTake: (themeId: string) => Promise<string>;
   /** Signs the extension in, if it is the sign-in it asked for. */
@@ -107,9 +117,11 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
 
   switch (msg.type) {
     case 'whimsyweb:ping':
-      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'installed-list', 'draft-export'] };
+      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export'] };
     case 'whimsyweb:install':
       return install(msg, origin, deps);
+    case 'whimsyweb:preview':
+      return preview(msg, origin, deps);
     case 'whimsyweb:status':
       return status(msg, origin, deps);
     case 'whimsyweb:installed':
@@ -157,12 +169,12 @@ async function load(deps: Deps): Promise<Record<string, Req>> {
 
 // ------------------------------------------------------------------------------------------ install
 
-type Validated = { ok: true; payload: ThemeVersionPayload } | ExtError;
+type Validated = { ok: true; payload: ThemeVersionSummary } | ExtError;
 
-/** Everything about a payload is checked here, regardless of what the website promised. */
-export async function validatePayload(raw: unknown, want: { themeId: string; versionId?: string }, extensionVersion: string): Promise<Validated> {
+/** Everything about a theme is checked here and in cssProblem, regardless of what the website promised. */
+export function validateSummary(raw: unknown, want: { themeId: string; versionId?: string }, extensionVersion: string): Validated {
   if (!raw || typeof raw !== 'object') return err('invalid-theme', 'The theme data is malformed.');
-  const p = raw as Partial<ThemeVersionPayload>;
+  const p = raw as Partial<ThemeVersionSummary>;
   const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
   if (p.formatVersion !== THEME_FORMAT_VERSION) return err('invalid-theme', 'This theme uses a format this extension does not understand.');
   if (!str(p.themeId, 40) || p.themeId !== want.themeId) return err('invalid-theme', 'The theme does not match the request.');
@@ -170,16 +182,23 @@ export async function validatePayload(raw: unknown, want: { themeId: string; ver
   if (!Number.isInteger(p.version) || (p.version as number) < 1) return err('invalid-theme', 'Bad version number.');
   if (!str(p.title, 100) || !str(p.slug, 100) || !p.creator || !str(p.creator.displayName, 100) || !str(p.creator.username, 60)) return err('invalid-theme', 'Missing theme details.');
   if (p.appearance !== 'light' && p.appearance !== 'dark' && p.appearance !== 'mixed') return err('invalid-theme', 'Bad appearance.');
-  const hostname = normalizeHostname(p.hostname);
-  if (!hostname || hostname !== p.hostname) return err('invalid-theme', 'Bad target website.');
-  if (!supportedSite(hostname)) return err('unsupported-target', 'This website is not on the supported list.');
+  const target = themeTarget(p.hostname);
+  if ('problem' in target) return err('unsupported-target', target.problem);
+  if (target.hostname !== p.hostname) return err('invalid-theme', 'Bad target website.');
   if (validatePathScope(p.pathScope).length) return err('invalid-theme', 'The page scope is not valid.');
-  if (typeof p.css !== 'string' || p.css.length > LIMITS.cssBytes * 2) return err('invalid-theme', 'The style sheet is too large.');
-  const report = validateCommunityCss(p.css);
-  if (!report.ok) return err('invalid-theme', `The style sheet failed the safety checks: ${report.errors[0]?.message ?? 'invalid'}`);
-  if (!str(p.hash, 80) || (await versionHash({ hostname, pathScope: p.pathScope as PathScope, css: p.css })) !== p.hash) return err('integrity', 'The theme did not match its integrity hash.');
+  if (!Number.isInteger(p.cssBytes) || !str(p.hash, 80)) return err('invalid-theme', 'Missing theme details.');
+  if (!Array.isArray(p.pictures) || p.pictures.length > MAX_PICTURES || !p.pictures.every((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h))) return err('invalid-theme', 'Bad pictures.');
   if (p.minExtensionVersion && !versionAtLeast(extensionVersion, p.minExtensionVersion)) return err('too-old', `This theme needs extension version ${p.minExtensionVersion} or newer.`);
-  return { ok: true, payload: p as ThemeVersionPayload };
+  return { ok: true, payload: p as ThemeVersionSummary };
+}
+
+/** The CSS that was downloaded for a theme: safe, and the very one it said it has? */
+async function cssProblem(css: string, p: ThemeVersionSummary): Promise<ExtError | null> {
+  if (css.length > LIMITS.cssBytes * 2) return err('invalid-theme', 'The style sheet is too large.');
+  const report = validateCommunityCss(css);
+  if (!report.ok) return err('invalid-theme', `The style sheet failed the safety checks: ${report.errors[0]?.message ?? 'invalid'}`);
+  if ((await versionHash({ hostname: p.hostname, pathScope: p.pathScope, css })) !== p.hash) return err('integrity', 'The theme did not match its integrity hash.');
+  return pictureHashes(css).every((h) => p.pictures.includes(h)) ? null : err('invalid-theme', 'A picture is missing.');
 }
 
 async function fetchPayload(origin: string, themeId: string, versionId: string | undefined, deps: Deps): Promise<{ ok: true; json: unknown } | ExtError> {
@@ -204,15 +223,64 @@ async function fetchPayload(origin: string, themeId: string, versionId: string |
   }
 }
 
-async function install(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
+/** The theme a message is about, checked. */
+async function lookUp(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<Validated> {
+  const themeId = String(msg.themeId);
+  const versionId = msg.versionId as string | undefined;
+  const got = await fetchPayload(origin, themeId, versionId, deps);
+  return got.ok ? validateSummary(got.json, { themeId, versionId }, deps.extensionVersion()) : got;
+}
+function badIds(msg: Record<string, unknown>): ExtError | null {
   if (typeof msg.themeId !== 'string' || !UUID.test(msg.themeId)) return err('bad-request', 'Bad theme id.');
   if (msg.versionId !== undefined && (typeof msg.versionId !== 'string' || !UUID.test(msg.versionId))) return err('bad-request', 'Bad version id.');
+  return null;
+}
+
+const designFor = (p: ThemeVersionSummary, css: string, origin: string, deps: Deps): Design => {
+  const now = deps.now();
+  return {
+    id: deps.randomId(),
+    host: p.hostname,
+    scope: 'site',
+    name: p.title,
+    prompt: '',
+    css,
+    ops: [],
+    enabled: true,
+    createdAt: now,
+    updatedAt: now,
+    community: { themeId: p.themeId, versionId: p.versionId, version: p.version, slug: p.slug, hash: p.hash, creator: p.creator.displayName, pathScope: p.pathScope, displacedIds: [], origin, installedAt: now },
+  };
+};
+
+/** Nothing is kept, and it does not count as a download. */
+async function preview(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
+  const bad = badIds(msg);
+  if (bad) return bad;
+  const v = await lookUp(msg, origin, deps);
+  if (!v.ok) return v;
+  const p = v.payload;
+  const got = await deps.downloadCss(origin, p.themeId, p.versionId, true);
+  if ('whyNot' in got) return err('failed', got.whyNot);
+  const problem = await cssProblem(got.css, p);
+  if (problem) return problem;
+  try {
+    const { css, art } = placePictures(got.css, await deps.fetchPictures(p.pictures, origin));
+    const path = p.pathScope.mode === 'all' ? '/' : p.pathScope.paths[0];
+    await deps.openPreview({ url: `https://${p.hostname}${path}`, design: designFor(p, css, origin, deps), art: Object.fromEntries([...art].map(([token, picture]) => [token, picture.data])), page: `${origin}/themes/${encodeURIComponent(p.slug)}` });
+  } catch {
+    return err('network', 'The preview could not be opened.');
+  }
+  return { ok: true, previewing: true };
+}
+
+async function install(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
+  const bad = badIds(msg);
+  if (bad) return bad;
   const reqs = await load(deps);
   if (Object.values(reqs).some((r) => r.state === 'awaiting-confirmation')) return err('busy', 'Another theme is waiting for your confirmation.');
 
-  const got = await fetchPayload(origin, msg.themeId, msg.versionId as string | undefined, deps);
-  if (!got.ok) return got;
-  const v = await validatePayload(got.json, { themeId: msg.themeId, versionId: msg.versionId as string | undefined }, deps.extensionVersion());
+  const v = await lookUp(msg, origin, deps);
   if (!v.ok) return v;
   const payload = v.payload;
 
@@ -309,13 +377,13 @@ export async function summary(requestId: string, deps: Deps): Promise<ConfirmSum
     requestId,
     title: p.title,
     creator: p.creator.displayName,
-    siteName: supportedSite(p.hostname)?.name ?? p.hostname,
+    siteName: siteName(p.hostname),
     hostname: p.hostname,
     scope: describePathScope(p.pathScope),
     version: p.version,
     origin: r.origin,
     license: p.license,
-    cssBytes: p.css.length,
+    cssBytes: p.cssBytes,
     update: r.installed && r.installed.version !== p.version ? { from: r.installed.version } : null,
     reenable: !!r.installed && r.installed.versionId === p.versionId && !r.installed.enabled,
     willReplace: [],
@@ -333,36 +401,32 @@ export async function decide(requestId: string, approve: boolean, deps: Deps): P
     return { ok: true };
   }
   const p = r.payload;
+  const fail = async (code: ErrorCode, message: string) => {
+    reqs[requestId] = { ...r, state: 'failed', code, message };
+    await deps.saveRequests(reqs);
+    return { ok: false, message };
+  };
   // its pictures first: a theme that could not be had does not count as one of the month's
+  let pictures: Pictures;
+  try {
+    pictures = await deps.fetchPictures(p.pictures, r.origin);
+  } catch {
+    return fail('network', 'The theme’s pictures could not be downloaded. Please try again.');
+  }
+  // (one they had before, or a newer version of it, is not another theme)
+  const whyNot = await deps.mayTake(p.themeId);
+  if (whyNot) return fail('declined', whyNot);
+  const got = await deps.downloadCss(r.origin, p.themeId, p.versionId);
+  if ('whyNot' in got) return fail('network', got.whyNot);
+  const problem = await cssProblem(got.css, p);
+  if (problem) return fail(problem.code, problem.message);
   let css: string;
   try {
-    css = await deps.withPictures(p.css, r.origin);
+    css = await deps.withPictures(got.css, pictures);
   } catch {
-    reqs[requestId] = { ...r, state: 'failed', code: 'network', message: 'The theme’s pictures could not be downloaded. Please try again.' };
-    await deps.saveRequests(reqs);
-    return { ok: false, message: reqs[requestId].message };
+    return fail('failed', 'The extension could not save the theme’s pictures.');
   }
-  // a newer version of a theme they have is not another theme
-  const whyNot = r.installed ? '' : await deps.mayTake(p.themeId);
-  if (whyNot) {
-    reqs[requestId] = { ...r, state: 'failed', code: 'declined', message: whyNot };
-    await deps.saveRequests(reqs);
-    return { ok: false, message: whyNot };
-  }
-  const now = deps.now();
-  const design: Design = {
-    id: deps.randomId(),
-    host: p.hostname,
-    scope: 'site',
-    name: p.title,
-    prompt: '',
-    css,
-    ops: [],
-    enabled: true,
-    createdAt: now,
-    updatedAt: now,
-    community: { themeId: p.themeId, versionId: p.versionId, version: p.version, slug: p.slug, hash: p.hash, creator: p.creator.displayName, pathScope: p.pathScope, displacedIds: [], origin: r.origin, installedAt: now },
-  };
+  const design = designFor(p, css, r.origin, deps);
   try {
     const out = await deps.install(design);
     const stored = (await deps.communityDesigns()).find((d) => d.community?.themeId === p.themeId && d.community.origin === r.origin);

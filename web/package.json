@@ -1,20 +1,22 @@
 {
-  "name": "whimsyweb-web",
+  "name": "webwhimsy-library",
   "version": "0.1.0",
   "private": true,
-  "description": "Whimsy Web community theme gallery",
+  "description": "Web Whimsy's theme library",
   "scripts": {
     "dev": "next dev -p 3000 -H 127.0.0.1",
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "node scripts/run.mjs migrate",
     "db:seed": "node scripts/run.mjs seed",
-    "seed:capture": "node scripts/run.mjs capture-previews"
+    "seed:capture": "node scripts/run.mjs capture-previews",
+    "build:online": "node scripts/build-online.mjs",
+    "gcp-build": ""
   },
   "dependencies": {
     "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0",
     "next": "^15.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -29,5 +31,9 @@
   },
   "overrides": {
     "postcss": "^8.5.34"
+  },
+  "main": "function.cjs",
+  "engines": {
+    "node": "22"
   }
 }

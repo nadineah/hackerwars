@@ -7,7 +7,8 @@ import {
   normalizePath,
   pathInScope,
   sha256Hex,
-  supportedSite,
+  siteName,
+  themeTarget,
   urlInScope,
   validateCommunityCss,
   validatePathScope,
@@ -129,7 +130,9 @@ const accepts = (name: string, css: string) => {
   for (const bad of ['', 'localhost', '127.0.0.1', '[::1]', 'example.com:8080', '*.wikipedia.org', 'https://en.wikipedia.org', 'a b.com', 'evil.com/path', 'xn--', 'a..com', '-a.com', null, 42]) {
     ok(`rejects hostname ${JSON.stringify(bad)}`, normalizeHostname(bad) === null, normalizeHostname(bad));
   }
-  ok('curated site lookup', supportedSite('news.ycombinator.com')?.name === 'Hacker News' && supportedSite('evil.com') === undefined);
+  ok('websites have names people know', siteName('news.ycombinator.com') === 'Hacker News' && siteName('www.somewhere.org') === 'somewhere.org');
+  for (const good of ['www.twitch.tv', 'example.com', 'blog.example.co.uk', 'secure-notes.app', 'login.com']) ok(`a theme may be for ${good}`, 'hostname' in themeTarget(good));
+  for (const bad of ['localhost', '192.168.0.1', 'printer.local', 'wiki.corp', 'login.example.com', 'accounts.google.com', 'checkout.stripe.com', '*.example.com']) ok(`...but not for ${bad}`, 'problem' in themeTarget(bad));
 
   // ---------------------------------------------------------------- paths
   ok('normalizePath trims slashes and query/hash', normalizePath('/wiki/Cat/?a=1#x') === '/wiki/Cat' && normalizePath('') === '/' && normalizePath('//a//b//') === '/a/b');

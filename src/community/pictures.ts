@@ -23,13 +23,12 @@ export function forSharing(css: string, art: Map<string, ArtRecord>): { css: str
 
 const hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Downloads a theme's pictures, checks each against its fingerprint, and keeps them; the CSS then names them as this browser does. */
-export async function bringIn(css: string, origin: string, get: typeof fetch, save: (items: Record<string, ArtRecord>) => Promise<void>): Promise<string> {
-  const hashes = pictureHashes(css);
-  if (!hashes.length) return css;
+/** A theme's pictures, downloaded and checked against their fingerprints, by fingerprint; not kept yet. */
+export type Pictures = Map<string, ArtRecord>;
+
+export async function fetchPictures(hashes: string[], origin: string, get: typeof fetch): Promise<Pictures> {
   if (hashes.length > MAX_PICTURES) throw new Error('too many pictures');
-  const tokens = new Map<string, string>();
-  const items: Record<string, ArtRecord> = {};
+  const pictures: Pictures = new Map();
   await Promise.all(
     hashes.map(async (hash) => {
       const res = await get(`${origin}/api/v1/pictures/${hash}`, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000) });
@@ -40,11 +39,29 @@ export async function bringIn(css: string, origin: string, get: typeof fetch, sa
       for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const data = `data:image/webp;base64,${btoa(s)}`;
       if (!isArtDataUrl(data)) throw new Error('a picture could not be read');
-      const token = newArtToken();
-      tokens.set(hash, token);
-      items[artKey(token)] = { data, w: 0, h: 0, prompt: 'A picture that came with a shared theme' };
+      pictures.set(hash, { data, w: 0, h: 0, prompt: 'A picture that came with a shared theme' });
     }),
   );
-  await save(items);
-  return replacePictures(css, (h) => tokens.get(h)!);
+  return pictures;
+}
+
+/** A theme's CSS naming its pictures as this browser does, and those pictures by that name. */
+export function placePictures(css: string, pictures: Pictures): { css: string; art: Map<string, ArtRecord> } {
+  const tokens = new Map<string, string>();
+  const art = new Map<string, ArtRecord>();
+  for (const hash of pictureHashes(css)) {
+    const picture = pictures.get(hash);
+    if (!picture) throw new Error('a picture is missing');
+    const token = newArtToken();
+    tokens.set(hash, token);
+    art.set(token, picture);
+  }
+  return { css: replacePictures(css, (h) => tokens.get(h)!), art };
+}
+
+/** Keeps a theme's pictures in this browser; the CSS then names them as it does. */
+export async function bringIn(css: string, pictures: Pictures, save: (items: Record<string, ArtRecord>) => Promise<void>): Promise<string> {
+  const placed = placePictures(css, pictures);
+  if (placed.art.size) await save(Object.fromEntries([...placed.art].map(([token, picture]) => [artKey(token), picture])));
+  return placed.css;
 }

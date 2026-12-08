@@ -132,6 +132,22 @@ export async function mayTakeTheme(themeId: string): Promise<string> {
   return wordsFor(((await res?.json().catch(() => null)) as { code?: unknown } | null | undefined)?.code) || 'Could not reach Web Whimsy. Try again in a moment.';
 }
 
+/** The CSS of a theme that was taken (or, to preview it, of any), or why not. Only our own website is shown who is asking. */
+export async function downloadCss(origin: string, themeId: string, versionId: string, preview = false): Promise<{ css: string } | { whyNot: string }> {
+  const ours = origin === new URL(SITE_URL).origin || origin === 'https://webwhimsy.com';
+  try {
+    const token = ACCOUNT.api && ours ? await serverPass() : null;
+    const res = await fetch(`${origin}/api/v1/themes/${themeId}?version=${versionId}${preview ? '&preview=1' : ''}`, { method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20_000), headers: token ? { authorization: `Bearer ${token}` } : {} });
+    if (res.status === 401) return { whyNot: 'Sign in first: open Settings in the Web Whimsy side panel, then Account.' };
+    if (res.status === 404) return { whyNot: 'This theme is no longer available.' };
+    const body = res.ok ? ((await res.json()) as { css?: unknown }) : null;
+    if (typeof body?.css === 'string') return { css: body.css };
+  } catch {
+    /* said below */
+  }
+  return { whyNot: 'The theme could not be downloaded. Try again in a moment.' };
+}
+
 /** Opens Stripe's page to pay or manage the plan. */
 export type BillingPage = 'subscribe' | 'topup5' | 'topup10' | 'manage';
 const PAGES: readonly unknown[] = ['subscribe', 'topup5', 'topup10', 'manage'] satisfies BillingPage[];

@@ -1,7 +1,6 @@
 import sharp from 'sharp';
-import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { dataDir, get, newId, run, type Db } from './db';
+import { newId, type Db, type Reads } from './db';
+import { getFile, putFile } from './files';
 import { AppError, forbidden, notFound } from './validation';
 
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -59,43 +58,28 @@ export async function processImage(input: Buffer, kind: 'preview' | 'avatar' | '
   }
 }
 
-const uploadsDir = (): string => path.join(dataDir(), 'uploads');
-
-export function storeMedia(db: Db, ownerId: string, img: ProcessedImage): { id: string } {
+/** Keeps a picture; `hash` for artwork, which themes name it by. */
+export async function storeMedia(db: Db, ownerId: string, img: ProcessedImage, hash: string | null = null): Promise<{ id: string }> {
   const id = newId();
-  const file = `${id}.webp`;
-  mkdirSync(uploadsDir(), { recursive: true });
-  writeFileSync(path.join(uploadsDir(), file), img.data);
-  run(db, 'INSERT INTO media (id, owner_id, mime, width, height, bytes, file, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, ownerId, img.mime, img.width, img.height, img.data.length, file, Date.now());
+  await putFile(id, img.data);
+  await db.tx(async (t) => {
+    const known = hash ? await t.get('pictures', hash) : null;
+    t.set('media', { id, ownerId, mime: img.mime, width: img.width, height: img.height, bytes: img.data.length, hash, createdAt: Date.now() });
+    if (hash && !known) t.set('pictures', { id: hash, mediaId: id });
+  });
   return { id };
 }
 
-export function readMedia(db: Db, id: string): { data: Buffer; mime: string } | null {
+export async function readMedia(db: Reads, id: string): Promise<{ data: Buffer; mime: string } | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  const row = get<{ file: string; mime: string }>(db, 'SELECT file, mime FROM media WHERE id = ?', id);
-  if (!row || row.file.includes('/') || row.file.includes('\\')) return null;
-  try {
-    return { data: readFileSync(path.join(uploadsDir(), row.file)), mime: row.mime };
-  } catch {
-    return null;
-  }
-}
-
-/** Removes files from disk (after the database rows are gone). Best effort. */
-export function deleteMediaFiles(files: string[]): void {
-  for (const f of files) {
-    if (f.includes('/') || f.includes('\\')) continue;
-    try {
-      rmSync(path.join(uploadsDir(), f), { force: true });
-    } catch {
-      /* ignore */
-    }
-  }
+  const m = await db.get('media', id);
+  const data = m && (await getFile(id));
+  return data ? { data, mime: m.mime } : null;
 }
 
 /** A user may only attach media they uploaded themselves. */
-export function requireOwnMedia(db: Db, userId: string, mediaId: string): void {
-  const m = get<{ owner_id: string }>(db, 'SELECT owner_id FROM media WHERE id = ?', mediaId);
+export async function requireOwnMedia(db: Reads, userId: string, mediaId: string): Promise<void> {
+  const m = await db.get('media', mediaId);
   if (!m) throw notFound('That image');
-  if (m.owner_id !== userId) throw forbidden('You can only use images you uploaded.');
+  if (m.ownerId !== userId) throw forbidden('You can only use images you uploaded.');
 }

@@ -8,7 +8,7 @@ import { INTEGRATION_PROTOCOL_VERSION, type Appearance, type PathScope } from '.
  */
 export const PROTOCOL = INTEGRATION_PROTOCOL_VERSION;
 
-export type ExtCapability = 'install-theme' | 'installed-list' | 'draft-export';
+export type ExtCapability = 'install-theme' | 'preview-theme' | 'installed-list' | 'draft-export';
 
 export type PingRequest = { type: 'whimsyweb:ping'; protocol: number };
 export type InstallRequest = {
@@ -18,6 +18,8 @@ export type InstallRequest = {
   /** Pin an exact version (the one the visitor was looking at). Omit for "current". */
   versionId?: string;
 };
+/** Shows a theme on its website in a new tab, until that page is left. Nothing is installed. */
+export type PreviewRequest = { type: 'whimsyweb:preview'; protocol: number; themeId: string; versionId?: string };
 export type StatusRequest = { type: 'whimsyweb:status'; protocol: number; requestId: string };
 export type InstalledRequest = { type: 'whimsyweb:installed'; protocol: number };
 export type GetDraftRequest = { type: 'whimsyweb:get-draft'; protocol: number; draftId: string };
@@ -25,7 +27,7 @@ export type UninstallRequest = { type: 'whimsyweb:uninstall'; protocol: number; 
 
 /** Signs the extension in as the person signed in on the website. `state` is what the extension sent them there with. */
 export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string } & ({ token: string } | { refreshToken: string });
-export type ExtRequest = SignInRequest | PingRequest | InstallRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest;
+export type ExtRequest = SignInRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest;
 
 export type ErrorCode =
   | 'bad-request'
@@ -37,7 +39,7 @@ export type ErrorCode =
   | 'integrity' // hash mismatch
   | 'too-old' // extension older than the theme requires
   | 'network'
-  | 'unsupported-target' // site not in the curated list
+  | 'unsupported-target' // not a website themes can be for
   | 'busy'
   | 'declined'
   | 'failed';
@@ -46,6 +48,7 @@ export type ExtError = { ok: false; code: ErrorCode; message: string };
 
 export type PingResponse = { ok: true; protocol: number; extensionVersion: string; capabilities: ExtCapability[] };
 export type InstallResponse = { ok: true; requestId: string };
+export type PreviewResponse = { ok: true; previewing: true };
 
 /**
  * Lifecycle of an install request. "applied" is only reported once the extension has really stored the
@@ -89,7 +92,7 @@ export interface ExportedDraft {
 export type GetDraftResponse = { ok: true; draft: ExportedDraft };
 
 export type SignInResponse = { ok: true; signedIn: true };
-export type ExtResponse = SignInResponse | PingResponse | InstallResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | ExtError;
+export type ExtResponse = SignInResponse | PingResponse | InstallResponse | PreviewResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | ExtError;
 
 export const isExtError = (r: unknown): r is ExtError => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;
 

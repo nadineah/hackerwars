@@ -20,9 +20,9 @@ async function emailAction(_prev: ActionState, fd: FormData): Promise<ActionStat
   const state = await guard(async () => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) throw new AppError(400, 'Enter a valid email address.', 'email');
     // per address (no inbox is flooded), per visitor (no one sends to endless addresses), and for the whole site
-    enforceRateLimit(db(), `signin:${email}`, POLICY.signInEmail.limit, POLICY.signInEmail.windowMs);
-    enforceRateLimit(db(), `signin-from:${await clientKey()}`, POLICY.signInEmailSender.limit, POLICY.signInEmailSender.windowMs);
-    enforceRateLimit(db(), 'signin-all', POLICY.signInEmailAll.limit, POLICY.signInEmailAll.windowMs);
+    await enforceRateLimit(db(), `signin:${email}`, POLICY.signInEmail.limit, POLICY.signInEmail.windowMs);
+    await enforceRateLimit(db(), `signin-from:${await clientKey()}`, POLICY.signInEmailSender.limit, POLICY.signInEmailSender.windowMs);
+    await enforceRateLimit(db(), 'signin-all', POLICY.signInEmailAll.limit, POLICY.signInEmailAll.windowMs);
     const url = `${siteUrl()}/sign-in/finish?next=${encodeURIComponent(next)}`;
     await sendMail(signInEmail(email, await adminAuth().generateSignInWithEmailLink(email, { url, handleCodeInApp: true })));
   });

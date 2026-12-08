@@ -6,7 +6,7 @@ import { LIMITS, type PathScope } from './format';
  * declares and by the extension to decide where a theme may apply.
  */
 
-const HOSTNAME_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const HOSTNAME_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
 
 /** Lowercases and trims; returns null if it is not a plain DNS hostname (IPs, ports, wildcards, schemes...). */
 export function normalizeHostname(input: unknown): string | null {

@@ -1,4 +1,5 @@
-import { get, run, type Db } from './db';
+import { createHash } from 'node:crypto';
+import type { Db } from './db';
 import { AppError } from './validation';
 
 export interface RateResult {
@@ -8,33 +9,36 @@ export interface RateResult {
 }
 
 /**
- * Fixed-window counter stored in the database, so limits survive restarts and apply across server
- * processes sharing one database. `bucket` should combine the action and the actor, for example
- * "publish:user:<id>" or "report:ip:<hash>".
+ * Counts what someone does in a stretch of time, in the database, so limits hold across restarts and servers. `bucket`
+ * combines the action and the actor: "publish:user:<id>".
  */
-export function checkRateLimit(db: Db, bucket: string, limit: number, windowMs: number, now = Date.now()): RateResult {
-  const windowStart = Math.floor(now / windowMs) * windowMs;
-  run(db, 'INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1) ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1', bucket, windowStart);
-  const row = get<{ count: number }>(db, 'SELECT count FROM rate_limits WHERE bucket = ? AND window_start = ?', bucket, windowStart)!;
-  // Opportunistic cleanup of windows that can no longer matter.
-  if (Math.random() < 0.02) run(db, 'DELETE FROM rate_limits WHERE window_start < ?', now - 24 * 3600 * 1000);
-  return { ok: row.count <= limit, remaining: Math.max(0, limit - row.count), retryAfterMs: windowStart + windowMs - now };
+export async function checkRateLimit(db: Db, bucket: string, limit: number, windowMs: number, now = Date.now()): Promise<RateResult> {
+  const start = Math.floor(now / windowMs) * windowMs;
+  const id = `web-${createHash('sha256').update(bucket).digest('hex').slice(0, 32)}-${start}`;
+  const n = await db.tx(async (t) => {
+    const count = ((await t.get('counts', id))?.n ?? 0) + 1;
+    // past the limit there is nothing more to remember (and to pay for)
+    if (count <= limit + 1) t.set('counts', { id, n: count, gone: new Date(start + 2 * windowMs) });
+    return count;
+  });
+  return { ok: n <= limit, remaining: Math.max(0, limit - n), retryAfterMs: start + windowMs - now };
 }
 
 /** Throws a 429 AppError when the limit is exceeded. */
-export function enforceRateLimit(db: Db, bucket: string, limit: number, windowMs: number): void {
-  const r = checkRateLimit(db, bucket, limit, windowMs);
-  if (!r.ok) throw new AppError(429, `You are doing that too quickly. Try again in ${Math.ceil(r.retryAfterMs / 1000)} seconds.`);
+export async function enforceRateLimit(db: Db, bucket: string, limit: number, windowMs: number): Promise<void> {
+  const r = await checkRateLimit(db, bucket, limit, windowMs);
+  if (!r.ok) throw new AppError(429, `You are doing that too quickly. Try again in ${wait(r.retryAfterMs)}.`);
 }
+const wait = (ms: number): string => (ms > 5_400_000 ? `${Math.ceil(ms / 3_600_000)} hours` : ms > 90_000 ? `${Math.ceil(ms / 60_000)} minutes` : `${Math.ceil(ms / 1000)} seconds`);
 
 /** Per-action policies in one place. */
 export const POLICY = {
   /** New themes a person may start, and versions they may publish, in a day. */
   newTheme: { limit: 5, windowMs: 86_400_000 },
   publish: { limit: 10, windowMs: 86_400_000 },
-  /** Themes one visitor may download: at once, and in a day. */
-  download: { limit: 10, windowMs: 60_000 },
-  downloadDay: { limit: 100, windowMs: 86_400_000 },
+  /** Times one visitor may ask for a theme (two for each they download): at once, and in a day. */
+  download: { limit: 20, windowMs: 60_000 },
+  downloadDay: { limit: 200, windowMs: 86_400_000 },
   draftSave: { limit: 120, windowMs: 3600_000 },
   /** Pictures a person may upload in an hour (each at most MAX_UPLOAD_BYTES). */
   upload: { limit: 15, windowMs: 3600_000 },

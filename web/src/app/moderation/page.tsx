@@ -19,9 +19,9 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   if (!user || user.role !== 'moderator') notFound();
   const sp = await searchParams;
   const status = sp.status === 'actioned' || sp.status === 'dismissed' || sp.status === 'all' ? sp.status : 'open';
-  const reports = listReports(db(), user.id, status);
-  const appeals = listAppeals(db(), user.id);
-  const log = listModerationLog(db(), user.id, 50);
+  const reports = await listReports(db(), user.id, status);
+  const appeals = await listAppeals(db(), user.id);
+  const log = await listModerationLog(db(), user.id, 50);
   const reason = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
   return (

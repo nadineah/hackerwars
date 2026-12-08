@@ -83,7 +83,7 @@ code, pre { font-family: var(--mono); font-size: 0.86em; }
 
 label, .label { display: block; font-weight: 600; font-size: 0.92rem; margin-bottom: 6px; }
 .hint { font-weight: 400; color: var(--muted); font-size: 0.86rem; margin-top: 4px; }
-input[type='text'], input[type='email'], input[type='search'], input[type='url'], textarea, select {
+input:not([type]), input[type='text'], input[type='email'], input[type='search'], input[type='url'], textarea, select {
   width: 100%; min-height: 44px; padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line);
   background: var(--surface); color: var(--ink); font: inherit;
 }
@@ -206,3 +206,19 @@ tr:last-child td { border-bottom: 0; }
 .theme-pick button[data-pick='dark'] { --a: #1d2029; --b: #a58bf0; }
 .theme-pick button[data-pick='afterhours'] { --a: #2b211c; --b: #f0ae4b; }
 :root:not([data-theme='dark']):not([data-theme='afterhours']) .theme-pick [data-pick='light'], :root[data-theme='dark'] .theme-pick [data-pick='dark'], :root[data-theme='afterhours'] .theme-pick [data-pick='afterhours'] { border-color: var(--plum); box-shadow: 0 0 0 2px var(--plum); }
+
+/* ---- dialogs */
+dialog.dialog { margin: auto; }
+.dialog { width: min(480px, calc(100vw - 32px)); padding: 26px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--ink); box-shadow: 0 30px 80px var(--shadow); }
+.dialog::backdrop { background: rgba(20, 14, 30, .5); }
+.dialog h2 { margin: 0; }
+.dialog p { margin-bottom: 0; }
+.dialog .row { justify-content: flex-end; }
+
+/* ---- a form's sections */
+fieldset.card-surface { min-width: 0; margin-inline: 0; }
+fieldset.card-surface > legend { float: left; width: 100%; padding: 0; margin-bottom: 14px; font-size: 1.12rem; font-weight: 700; }
+fieldset.card-surface > legend + * { clear: both; margin-top: 0; }
+
+/* a picture on its own has the whole width */
+.ba figure:only-child { grid-column: 1 / -1; }

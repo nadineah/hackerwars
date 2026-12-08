@@ -9,11 +9,12 @@ import { pictureShows } from './pictureShows';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
 import { cancelSnip, snip } from './snip';
-import { loadArt } from './art';
+import { lendArt, loadArt } from './art';
 import { hasEdits, render as renderEdits, setAppliedEdits } from './editLayer';
 import { editClaims } from './claims';
 import { editorNavigated, pageLookup, startEditor, stopEditor } from './editor';
 import { targetsFor } from './identity';
+import { endTrying, leftTrying, startTrying, tried } from './trying';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
 
 /**
@@ -156,7 +157,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 async function sync(): Promise<void> {
   // This site's designs, stacked bottom to top: whole site, then page. Re-evaluated on every navigation.
-  const siteDesigns = await getDesignsForHost(host);
+  // A theme being tried out is seen by itself.
+  const trying = tried();
+  const siteDesigns = trying ? [trying] : await getDesignsForHost(host);
   const applicable = original
     ? []
     : siteDesigns
@@ -230,6 +233,7 @@ let lastPath = location.pathname;
 const SETTLED_MS = 3000;
 let settledTimer: number | undefined;
 const checkNavigation = () => {
+  if (leftTrying(lastAction)) queueSync();
   if (location.pathname === lastPath) return;
   lastPath = location.pathname;
   editorNavigated(); // Edit Mode lets go of what was selected on the page before
@@ -429,7 +433,12 @@ document.addEventListener('DOMContentLoaded', () => {
   else refresh();
 });
 // Single-page apps change the URL without a page load.
-window.addEventListener('popstate', checkNavigation);
+window.addEventListener('popstate', () => {
+  lastAction = Date.now(); // (the Back button)
+  checkNavigation();
+});
+// (the browser may keep a page that was left, and show it again as it was)
+window.addEventListener('pagehide', () => void endTrying());
 (window as unknown as { navigation?: EventTarget }).navigation?.addEventListener('navigatesuccess', checkNavigation);
 // Restored from the back/forward cache: nothing re-runs, so re-sync explicitly.
 window.addEventListener('pageshow', (e) => {
@@ -441,6 +450,12 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
   switch (msg.type) {
     case 'ww:extract':
       sendResponse(extractPageContext());
+      return;
+    case 'ww:try':
+      if (msg.design.host !== host || !appliesOn(msg.design, host, location.pathname)) return void sendResponse(false);
+      lendArt(msg.art);
+      startTrying({ design: msg.design, page: msg.page }, queueSync);
+      sendResponse(true);
       return;
     case 'ww:setOriginal':
       original = msg.original;

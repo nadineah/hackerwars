@@ -1,0 +1,9 @@
+rules_version = '2';
+// Only the server reads and writes pictures (it is not bound by these rules), after checking who may see them.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

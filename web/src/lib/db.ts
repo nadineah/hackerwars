@@ -1,76 +1,180 @@
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-import { MIGRATIONS } from './migrations';
-
-/** A thin synchronous wrapper over Node's built-in SQLite (no native add-on to build). */
-export type Db = DatabaseSync;
-
-export const dataDir = (): string => path.resolve(process.env.DATA_DIR || './data');
-
-const GLOBAL_KEY = Symbol.for('whimsyweb.db');
-type G = typeof globalThis & { [GLOBAL_KEY]?: Map<string, Db> };
+import type { Firestore, Query } from 'firebase-admin/firestore';
+import type { Account, Config, Count, Customer, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer } from './tables';
 
 /**
- * Opens (once per file, even across Next.js hot reloads) and migrates a database. `':memory:'` gives a
- * fresh private database, which is what the tests use.
+ * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
+ * memory in the tests, which keeps to the same rules. Whole documents are read and written; the typing is by collection.
  */
-export function openDb(file?: string): Db {
-  const target = file ?? path.join(dataDir(), 'whimsyweb.db');
-  if (target === ':memory:') return migrate(configure(new DatabaseSync(':memory:')));
-  const g = globalThis as G;
-  const cache = (g[GLOBAL_KEY] ??= new Map());
-  let db = cache.get(target);
-  if (!db) {
-    mkdirSync(path.dirname(target), { recursive: true });
-    db = migrate(configure(new DatabaseSync(target)));
-    cache.set(target, db);
-  }
-  return db;
+export interface Tables {
+  people: Person;
+  /** username -> person, slug -> theme: so that each is only taken once. */
+  names: Pointer;
+  slugs: Pointer;
+  themes: Theme;
+  versions: Version;
+  media: Media;
+  pictures: Picture;
+  refusedPictures: RefusedPicture;
+  saves: Save;
+  reports: Report;
+  modLog: ModLog;
+  takenDown: TakenDown;
+  /** "rev": changes whenever the gallery does. */
+  gallery: Pointer;
+  counts: Count;
+  /** The server's own (server/src): never written here. */
+  accounts: Account;
+  customers: Customer;
+  config: Config;
+}
+export type Table = keyof Tables;
+/** One equality, membership or "later than" test. Several in one search need an index Firestore does not make by itself. */
+export type Where<T> = [keyof T & string, '==' | 'array-contains' | '>', unknown];
+
+export interface Reads {
+  get<N extends Table>(table: N, id: string): Promise<Tables[N] | null>;
+  many<N extends Table>(table: N, ids: string[]): Promise<Map<string, Tables[N]>>;
+  find<N extends Table>(table: N, where: Where<Tables[N]> | null, opts?: { newest?: keyof Tables[N] & string; limit?: number }): Promise<Tables[N][]>;
+}
+/** All of it happens, or none. Everything is searched for first and written last; `fn` may run more than once. */
+export interface Tx extends Reads {
+  set<N extends Table>(table: N, doc: Tables[N]): void;
+  remove(table: Table, id: string): void;
+}
+export interface Db extends Reads {
+  tx<T>(fn: (t: Tx) => Promise<T>): Promise<T>;
+  /** Deletes a document and everything kept under it. */
+  wipe(table: Table, id: string): Promise<void>;
 }
 
-function configure(db: Db): Db {
-  db.exec('PRAGMA foreign_keys = ON');
-  db.exec('PRAGMA journal_mode = WAL');
-  db.exec('PRAGMA busy_timeout = 5000');
-  return db;
-}
-
-/** Applies every migration that has not run yet, each in its own transaction. Idempotent. */
-export function migrate(db: Db): Db {
-  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');
-  const done = new Set((db.prepare('SELECT id FROM schema_migrations').all() as { id: string }[]).map((r) => r.id));
-  for (const m of MIGRATIONS) {
-    if (done.has(m.id)) continue;
-    tx(db, () => {
-      db.exec(m.sql);
-      db.prepare('INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)').run(m.id, Date.now());
+/** Goes through however many documents there are, some at a time, each some all or nothing. `fn` must change or remove them, so that they are not found again; what it gives back is done once they have been. */
+export async function inParts<N extends Table>(db: Db, table: N, where: Where<Tables[N]>, fn: (t: Tx, docs: Tables[N][]) => Promise<void | (() => Promise<void>)>): Promise<void> {
+  for (let more = true; more; ) {
+    const then = await db.tx(async (t) => {
+      const docs = await t.find(table, where, { limit: 100 });
+      more = docs.length > 0;
+      return more ? fn(t, docs) : undefined;
     });
-  }
-  return db;
-}
-
-/** Runs `fn` in a write transaction: commits on return, rolls back on throw. Not re-entrant. */
-export function tx<T>(db: Db, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (e) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      /* already rolled back */
-    }
-    throw e;
+    await then?.();
   }
 }
-
-/** Typed helpers so callers do not sprinkle casts everywhere. */
-export const all = <T>(db: Db, sql: string, ...params: SqlParam[]): T[] => db.prepare(sql).all(...params) as T[];
-export const get = <T>(db: Db, sql: string, ...params: SqlParam[]): T | undefined => db.prepare(sql).get(...params) as T | undefined;
-export const run = (db: Db, sql: string, ...params: SqlParam[]) => db.prepare(sql).run(...params);
-export type SqlParam = string | number | bigint | null | Uint8Array;
 
 export const newId = (): string => crypto.randomUUID();
+
+type Write = { table: Table; id: string; doc: Tables[Table] | null };
+
+/** Writes wait until the end; reading one document again gives what was written. */
+function writer(reads: Reads): { t: Tx; writes: Map<string, Write> } {
+  const writes = new Map<string, Write>();
+  const key = (table: Table, id: string) => `${table}/${id}`;
+  const t: Tx = {
+    async get(table, id) {
+      const w = writes.get(key(table, id));
+      return w ? (w.doc as never) : reads.get(table, id);
+    },
+    async many(table, ids) {
+      const found = new Map<string, never>();
+      for (const id of new Set(ids)) {
+        const doc = await t.get(table, id);
+        if (doc) found.set(id, doc as never);
+      }
+      return found;
+    },
+    find(table, where, opts) {
+      for (const w of writes.values()) if (w.table === table) throw new Error(`"${table}" is searched after it was written to`);
+      return reads.find(table, where, opts);
+    },
+    set: (table, doc) => void writes.set(key(table, doc.id), { table, id: doc.id, doc }),
+    remove: (table, id) => void writes.set(key(table, id), { table, id, doc: null }),
+  };
+  return { t, writes };
+}
+
+/** (ids come from visitors, and Firestore will not even look for these) */
+const possible = (id: string): boolean => id.length > 0 && id.length < 500 && !/\/|^\.\.?$|^__.*__$/.test(id);
+
+export function firestoreDb(fs: Firestore): Db {
+  const search = (table: Table, where: Where<never> | null, opts: { newest?: string; limit?: number } = {}): Query => {
+    let q: Query = fs.collection(table);
+    if (where) q = q.where(where[0], where[1], where[2]);
+    if (opts.newest) q = q.orderBy(opts.newest, 'desc');
+    return opts.limit ? q.limit(opts.limit) : q;
+  };
+  const reads: Reads = {
+    get: async (table, id) => {
+      if (!possible(id)) return null;
+      const d = await fs.collection(table).doc(id).get();
+      return d.exists ? ({ ...d.data(), id } as never) : null;
+    },
+    many: async (table, ids) => {
+      const want = [...new Set(ids)].filter(possible);
+      const docs = want.length ? await fs.getAll(...want.map((id) => fs.collection(table).doc(id))) : [];
+      return new Map(docs.filter((d) => d.exists).map((d) => [d.id, { ...d.data(), id: d.id } as never]));
+    },
+    find: async (table, where, opts) => (await search(table, where as Where<never> | null, opts).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as never),
+  };
+  return {
+    ...reads,
+    wipe: (table, id) => fs.recursiveDelete(fs.collection(table).doc(id)),
+    tx: (fn) =>
+      fs.runTransaction(async (ft) => {
+        const { t, writes } = writer({
+          get: async (table, id) => {
+            if (!possible(id)) return null;
+            const d = await ft.get(fs.collection(table).doc(id));
+            return d.exists ? ({ ...d.data(), id } as never) : null;
+          },
+          many: reads.many, // (the writer asks one by one)
+          find: async (table, where, opts) => (await ft.get(search(table, where as Where<never> | null, opts))).docs.map((d) => ({ ...d.data(), id: d.id }) as never),
+        });
+        const result = await fn(t);
+        for (const w of writes.values()) {
+          const ref = fs.collection(w.table).doc(w.id);
+          if (w.doc) ft.set(ref, w.doc);
+          else ft.delete(ref);
+        }
+        return result;
+      }),
+  };
+}
+
+/** For the tests, and for development without the emulator. */
+export function memoryDb(): Db & { put<N extends Table>(table: N, doc: Tables[N]): void; drop(table: Table, id?: string): void } {
+  const tables = new Map<string, Map<string, Tables[Table]>>();
+  const of = (table: Table) => tables.get(table) ?? (tables.set(table, new Map()), tables.get(table)!);
+  const copy = <T>(x: T): T => structuredClone(x);
+  const reads: Reads = {
+    get: async (table, id) => copy((of(table).get(id) ?? null) as never),
+    many: async (table, ids) => new Map([...new Set(ids)].flatMap((id) => (of(table).has(id) ? [[id, copy(of(table).get(id)) as never] as const] : []))),
+    find: async (table, where, opts = {}) => {
+      let rows = [...of(table).values()] as unknown as Record<string, unknown>[];
+      if (where) {
+        const [field, op, value] = where;
+        rows = rows.filter((r) => (op === '==' ? r[field] === value : op === '>' ? Number(r[field]) > Number(value) : Array.isArray(r[field]) && (r[field] as unknown[]).includes(value)));
+      }
+      const { newest } = opts;
+      if (newest) rows = rows.map((r, i) => ({ r, i })).sort((a, b) => Number(b.r[newest]) - Number(a.r[newest]) || b.i - a.i).map((x) => x.r);
+      return copy(rows.slice(0, opts.limit ?? Infinity)) as never;
+    },
+  };
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    ...reads,
+    wipe: async (table, id) => void of(table).delete(id),
+    tx(fn) {
+      const mine = last.then(async () => {
+        const { t, writes } = writer(reads);
+        const result = await fn(t);
+        for (const w of writes.values()) {
+          if (w.doc) of(w.table).set(w.id, copy(w.doc));
+          else of(w.table).delete(w.id);
+        }
+        return result;
+      });
+      last = mine.catch(() => undefined);
+      return mine;
+    },
+    put: (table, doc) => void of(table).set(doc.id, copy(doc)),
+    drop: (table, id) => void (id ? of(table).delete(id) : of(table).clear()),
+  };
+}

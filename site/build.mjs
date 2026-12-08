@@ -31,7 +31,7 @@ const page = (title, body, script = '') => `<!doctype html>
 </head>
 <body>
 <header class="site-header"><div class="container"><a href="/" class="brand"><img src="/logo.png" alt="" width="34" height="34"><span>Web Whimsy</span></a>
-<nav class="nav"><a href="/account">${icon('GearIcon', 18)}Account</a></nav><div class="theme-pick" role="group" aria-label="Theme"><button type="button" data-pick="light" aria-label="Light" title="Light"></button><button type="button" data-pick="dark" aria-label="Dark" title="Dark"></button><button type="button" data-pick="afterhours" aria-label="After Hours" title="After Hours"></button></div></div></header>
+<nav class="nav"><a href="/explore">${icon('PageIcon', 18)}Explore</a><a href="/account">${icon('GearIcon', 18)}Account</a></nav><div class="theme-pick" role="group" aria-label="Theme"><button type="button" data-pick="light" aria-label="Light" title="Light"></button><button type="button" data-pick="dark" aria-label="Dark" title="Dark"></button><button type="button" data-pick="afterhours" aria-label="After Hours" title="After Hours"></button></div></div></header>
 ${body}
 <footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/privacy">Privacy</a><a href="mailto:hello@webwhimsy.com">hello@webwhimsy.com</a></nav></div></footer>
 ${script}
@@ -91,6 +91,7 @@ await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" r
 <section class="card-surface"><h2>Today</h2><div class="desk-now"><div><span>AI spending</span><b id="spent"></b></div><div><span>Sign-ups</span><b id="door"></b></div><div><span>AI</span><b id="ai"></b></div><div><span>Waitlist</span><b id="waiting"></b></div></div>
 <button class="btn secondary small" id="toggle-open" type="button"></button> <button class="btn danger small" id="toggle-ai" type="button"></button>
 <div class="desk-row"><div><label for="cap">Most to spend on AI in a day, in dollars</label><input id="cap" type="number" min="0" max="1000" step="1"></div><button class="btn small" id="save-cap" type="button">Save</button></div></section>
+<section class="card-surface"><h2>The library</h2><p class="muted">Reported themes, requests for a second look, and removing themes.</p><a class="btn small" href="/sign-in?next=/moderation">Open reports</a></section>
 <section class="card-surface"><h2>Testers</h2><p class="muted">Who can sign in while sign-ups are closed, one email to a line.</p><textarea id="emails" aria-label="Testers"></textarea><button class="btn small" id="save-emails" type="button">Save testers</button></section>
 <section class="card-surface"><h2>Admins</h2><p class="muted">Who can open this dashboard, one email to a line.</p><textarea id="admins" aria-label="Admins"></textarea><button class="btn small" id="save-admins" type="button">Save admins</button></section>
 <section class="card-surface"><h2>Accounts</h2><form class="desk-row" id="find"><div><label for="find-email">Find by email</label><input id="find-email" type="email" placeholder="Empty for the newest"></div><button class="btn small">Find</button></form><ul id="people"></ul></section>
@@ -105,6 +106,7 @@ await writeFile(path.join(out, 'account.html'), plain('Account', `<div class="si
 <progress id="meter" max="1" value="0" aria-label="Credits used this month"></progress>
 <p class="hint"><span id="ever"></span> credits used in all. <span id="renews"></span></p>
 <button class="btn block" id="subscribe" type="button" hidden>Subscribe, $7.50 a month</button><button class="btn block" id="topup5" type="button" hidden>Add credits, $5</button><button class="btn block" id="topup10" type="button" hidden>Add credits, $10</button><button class="btn secondary block" id="manage" type="button" hidden>Manage plan</button>
+<p class="hint"><a href="/settings">Profile, or delete your account</a></p>
 </div></div>`, '<script src="/account.js"></script>'));
 await writeFile(path.join(out, '404.html'), plain('Not found', '<div class="sign-in-page"><h1>Nothing here</h1><p class="muted">That page does not exist.</p></div>'));
 await writeFile(path.join(out, 'connect.html'), plain('Sign in', `<div class="sign-in-page">

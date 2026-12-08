@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { dataDir } from '@/lib/db';
+import { dataDir } from '@/lib/files';
 import { isProduction } from '@/lib/mail';
 
 export const dynamic = 'force-dynamic';

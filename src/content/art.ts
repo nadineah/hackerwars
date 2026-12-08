@@ -26,6 +26,11 @@ export async function loadArt(designs: Design[]): Promise<void> {
   }
 }
 
+/** Pictures for this page only (a theme being tried out). */
+export function lendArt(art: Record<string, string>): void {
+  for (const [token, data] of Object.entries(art)) cache.set(token, data);
+}
+
 /** Pictures named anywhere in this text (the editor's working edits, e.g. a replaced image). */
 export async function loadArtFor(text: string): Promise<void> {
   await loadArt([{ css: text, ops: [] } as unknown as Design]);

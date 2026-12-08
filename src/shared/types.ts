@@ -207,6 +207,8 @@ export interface PageContext {
 }
 
 export type ContentMessage =
+  /** Try out a theme from the library, with its pictures (by token): until the page is left. Answers whether it is on. */
+  | { type: 'ww:try'; design: Design; art: Record<string, string>; page: string }
   | { type: 'ww:extract' }
   | { type: 'ww:setOriginal'; original: boolean }
   | { type: 'ww:getState' }

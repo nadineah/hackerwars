@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AvatarForm, DeleteAccountForm, ProfileForm } from '@/components/SettingsForms';
+import DeleteAccount from '@/components/DeleteAccount';
+import { AvatarForm, ProfileForm } from '@/components/SettingsForms';
+import { hasPlan } from '@/lib/close-account';
 import { getProfile } from '@/lib/repo/accounts';
 import { db } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
@@ -10,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function Settings() {
   const user = await requireUserOrRedirect('/settings');
-  const profile = getProfile(db(), user.id)!;
+  const profile = (await getProfile(db(), user.id))!;
   return (
     <div className="narrow stack" style={{ margin: '0 auto', gap: 24 }}>
       <h1>Settings</h1>
@@ -36,7 +38,8 @@ export default async function Settings() {
       <section className="card-surface stack" aria-labelledby="account">
         <h2 id="account">Account</h2>
         <p className="muted small">Signed in as {user.email}. Your email is private and is never shown on your profile.</p>
-        <DeleteAccountForm />
+        <p className="small"><a href="/account">Plan and credits</a></p>
+        <DeleteAccount hasPlan={await hasPlan(db(), user.id)} />
       </section>
     </div>
   );

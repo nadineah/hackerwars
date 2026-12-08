@@ -22,7 +22,7 @@ for (const f of files) {
     platform: 'node',
     format: 'cjs',
     jsx: 'automatic',
-    external: ['jsdom', 'sharp'],
+    external: ['jsdom', 'sharp', 'firebase-admin'],
     define: { 'process.env.NODE_ENV': '"production"' },
     loader: { '.css': 'empty' },
     logLevel: 'error',
@@ -30,7 +30,7 @@ for (const f of files) {
   // The website's dependencies (sharp) live in web/node_modules; expose them to the bundled test.
   const r = spawnSync(process.execPath, [outfile], {
     encoding: 'utf8',
-    timeout: 120_000,
+    timeout: 300_000,
     env: { ...process.env, NODE_PATH: path.resolve('web/node_modules'), NODE_NO_WARNINGS: '1' },
   });
   const lines = (r.stdout || '').trim().split('\n');

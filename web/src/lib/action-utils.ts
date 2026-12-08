@@ -35,7 +35,8 @@ export function forwardedIp(forwardedFor: string | null, hopsSetting = process.e
 /** A stable, non-reversible key for rate limiting anonymous visitors. The IP itself is never stored. */
 export async function clientKey(): Promise<string> {
   const h = await headers();
-  const ip = forwardedIp(h.get('x-forwarded-for')) || h.get('x-real-ip') || 'unknown';
+  // (Firebase Hosting says who asked)
+  const ip = (process.env.K_SERVICE && h.get('fastly-client-ip')) || forwardedIp(h.get('x-forwarded-for')) || h.get('x-real-ip') || 'unknown';
   return createHash('sha256').update(`${ip}|${process.env.AUTH_SECRET ?? 'dev'}`).digest('hex').slice(0, 24);
 }
 

@@ -10,16 +10,16 @@ type Params = { username: string };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { username } = await params;
-  const p = getProfileByUsername(db(), username);
+  const p = await getProfileByUsername(db(), username);
   return { title: p ? `${p.displayName} (@${p.username})` : 'Creator not found' };
 }
 
 /** Public profile: display name, avatar, bio, join date and PUBLISHED themes only. Never email, drafts or saves. */
 export default async function Creator({ params }: { params: Promise<Params> }) {
   const { username } = await params;
-  const profile = getProfileByUsername(db(), username);
+  const profile = await getProfileByUsername(db(), username);
   if (!profile) notFound();
-  const published = listThemesByCreator(db(), profile.username);
+  const published = await listThemesByCreator(db(), profile.username);
   return (
     <>
       <div className="profile-head">

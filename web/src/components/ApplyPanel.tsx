@@ -20,7 +20,7 @@ type Phase =
   | { t: 'detecting' }
   | { t: 'missing'; detection: Extract<Detection, { found: false }> }
   | { t: 'too-old'; have: string; need: string }
-  | { t: 'ready'; extensionId: string }
+  | { t: 'ready'; extensionId: string; canPreview: boolean }
   | { t: 'sent'; extensionId: string; requestId: string }
   | { t: 'applied'; message?: string; activeOnOpenTab?: boolean; version: number }
   | { t: 'declined' }
@@ -32,7 +32,7 @@ const FRIENDLY: Record<string, string> = {
   integrity: 'The theme failed an integrity check, so it was not installed.',
   'too-old': 'Your extension is too old for this theme. Please update it.',
   network: 'The extension could not download the theme. Check your connection and try again.',
-  'unsupported-target': 'This website is not on the supported list in your extension.',
+  'unsupported-target': 'Your extension cannot use themes on this website. Try updating it.',
   busy: 'Another theme request is waiting for your confirmation in the extension window.',
   declined: 'You declined the request, so nothing changed.',
   timeout: 'The extension did not answer in time. Is it enabled?',
@@ -41,6 +41,7 @@ const FRIENDLY: Record<string, string> = {
 export default function ApplyPanel(p: Props) {
   const [phase, setPhase] = useState<Phase>({ t: 'detecting' });
   const [installed, setInstalled] = useState<InstalledTheme | null>(null);
+  const [preview, setPreview] = useState<{ busy?: boolean; open?: boolean; problem?: string }>({});
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopPolling = () => {
@@ -56,13 +57,19 @@ export default function ApplyPanel(p: Props) {
     if (need && !versionAtLeast(d.ping.extensionVersion, need)) return setPhase({ t: 'too-old', have: d.ping.extensionVersion, need });
     const mine = (await fetchInstalled(d.extensionId)).find((t) => t.themeId === p.themeId) ?? null;
     setInstalled(mine);
-    setPhase({ t: 'ready', extensionId: d.extensionId });
+    setPhase({ t: 'ready', extensionId: d.extensionId, canPreview: d.ping.capabilities.includes('preview-theme') });
   }, [p.extensionIds, p.minExtensionVersion, p.themeId]);
 
   useEffect(() => {
     void check();
     return stopPolling;
   }, [check]);
+
+  async function tryOut(extensionId: string) {
+    setPreview({ busy: true });
+    const r = await sendToExtension(extensionId, { type: 'whimsyweb:preview', protocol: PROTOCOL, themeId: p.themeId, versionId: p.versionId }, 60_000);
+    setPreview(r.ok ? { open: true } : { problem: FRIENDLY[r.code] ?? r.message });
+  }
 
   async function apply(extensionId: string) {
     const r = await sendToExtension(extensionId, { type: 'whimsyweb:install', protocol: PROTOCOL, themeId: p.themeId, versionId: p.versionId }, 20_000);
@@ -122,6 +129,13 @@ export default function ApplyPanel(p: Props) {
             <div className="alert ok">Version {installed.version} is installed{installed.enabled ? ' and on.' : ' but switched off in the extension.'}</div>
           )}
           {updateAvailable && <div className="alert info">You have version {installed!.version}. Version {p.version} is available.</div>}
+          {phase.canPreview && (
+            <button className="btn secondary" type="button" disabled={preview.busy} onClick={() => void tryOut(phase.extensionId)}>
+              {preview.busy ? 'Opening…' : `Preview on ${p.siteName}`}
+            </button>
+          )}
+          {preview.open && <p className="small muted">It’s open in a new tab. It goes away when you reload or leave that page.</p>}
+          {preview.problem && <div className="alert error" role="alert">{preview.problem}</div>}
           <button className="btn" type="button" onClick={() => void apply(phase.extensionId)}>
             {updateAvailable ? `Update to version ${p.version}` : installed ? 'Apply again' : 'Apply theme'}
           </button>

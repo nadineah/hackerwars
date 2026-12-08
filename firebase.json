@@ -12,6 +12,28 @@
         "npm --prefix \"$RESOURCE_DIR\" run typecheck",
         "npm --prefix \"$RESOURCE_DIR\" run build"
       ]
+    },
+    {
+      "source": "web",
+      "codebase": "library",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "src",
+        "data",
+        "data-*",
+        "seed",
+        "scripts",
+        ".build",
+        ".env.local",
+        "*.log",
+        "tsconfig.tsbuildinfo",
+        ".next/cache"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run typecheck",
+        "npm --prefix \"$RESOURCE_DIR\" run build:online"
+      ]
     }
   ],
   "emulators": {
@@ -31,19 +53,34 @@
     "cleanUrls": true,
     "trailingSlash": false,
     "predeploy": [
-      "node site/build.mjs"
+      "node site/build.mjs",
+      "node site/copy-library.mjs"
     ],
     "headers": [
       {
         "source": "**",
         "headers": [
           {
-            "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-          },
-          {
             "key": "X-Content-Type-Options",
             "value": "nosniff"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(js|css|svg|png|woff2)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
           },
           {
             "key": "Referrer-Policy",
@@ -54,16 +91,148 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/account",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/admin",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/connect",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/privacy",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/404",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://web-whimsy.firebaseapp.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/_next/static/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
       }
     ],
     "rewrites": [
+      {
+        "source": "/api/v1/**",
+        "function": {
+          "functionId": "library",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/session",
+        "function": {
+          "functionId": "library",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/pictures",
+        "function": {
+          "functionId": "library",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/extension-token",
+        "function": {
+          "functionId": "library",
+          "region": "us-central1"
+        }
+      },
       {
         "source": "/api/**",
         "function": {
           "functionId": "api",
           "region": "us-central1"
         }
+      },
+      {
+        "source": "**",
+        "function": {
+          "functionId": "library",
+          "region": "us-central1"
+        }
       }
     ]
+  },
+  "storage": {
+    "rules": "storage.rules"
   }
 }

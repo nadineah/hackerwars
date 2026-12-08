@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import ThemeCard from '@/components/ThemeCard';
 import { galleryFacets, listPublishedThemes } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
-import { SUPPORTED_SITES, normalizeHostname, supportedSite } from '../../../../theme-core/src';
+import { normalizeHostname, siteName } from '../../../../theme-core/src';
 
 export const metadata: Metadata = { title: 'Explore themes' };
 export const dynamic = 'force-dynamic';
@@ -23,8 +23,10 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
   const look = sp.look === 'light' || sp.look === 'dark' || sp.look === 'mixed' ? sp.look : undefined;
   const sort = sp.sort === 'saved' ? 'saved' : 'recent';
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
-  const result = listPublishedThemes(db(), { q: sp.q, hostname, tag: sp.tag, appearance: look, sort, page, pageSize: 12 });
-  const facets = galleryFacets(db());
+  const result = await listPublishedThemes(db(), { q: sp.q, hostname, tag: sp.tag, appearance: look, sort, page, pageSize: 12 });
+  const facets = await galleryFacets(db());
+  // the websites there are themes for (and the one asked for)
+  const sites = [...facets.hostnames, ...(hostname && !facets.hostnames.some((s) => s.hostname === hostname) ? [{ hostname, name: siteName(hostname) }] : [])].sort((a, b) => a.name.localeCompare(b.name));
   const filtered = !!(sp.q || hostname || sp.tag || look);
 
   return (
@@ -39,7 +41,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
           <label htmlFor="site">Website</label>
           <select id="site" name="site" defaultValue={hostname ?? ''}>
             <option value="">All websites</option>
-            {SUPPORTED_SITES.map((s) => (
+            {sites.map((s) => (
               <option key={s.hostname} value={s.hostname}>{s.name}</option>
             ))}
           </select>
@@ -76,7 +78,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
 
       <p className="muted" role="status">
         {result.total === 0 ? 'No themes match.' : `${result.total} ${result.total === 1 ? 'theme' : 'themes'}`}
-        {hostname && ` for ${supportedSite(hostname)?.name ?? hostname}`}
+        {hostname && ` for ${siteName(hostname)}`}
         {filtered && (
           <>
             {' · '}

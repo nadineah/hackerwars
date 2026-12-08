@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { deleteAccountAction, removeAvatarAction, updateProfileAction, uploadAvatarAction } from '@/app/actions';
+import { removeAvatarAction, updateProfileAction, uploadAvatarAction } from '@/app/actions';
 
 function Msg({ state }: { state: { error?: string; ok?: string } | null }) {
   return (
@@ -74,27 +74,5 @@ export function AvatarForm({ hasAvatar }: { hasAvatar: boolean }) {
         </form>
       )}
     </div>
-  );
-}
-
-export function DeleteAccountForm() {
-  const [state, action, pending] = useActionState(deleteAccountAction, null);
-  return (
-    <details>
-      <summary>Delete my account</summary>
-      <form action={action} className="stack" style={{ marginTop: 12 }}>
-        <p>This permanently removes your profile, saved themes, all themes you published, their screenshots and your uploads. It cannot be undone. Themes other people already installed keep working in their browsers.</p>
-        <div className="field">
-          <label htmlFor="confirm">Type “delete” to confirm</label>
-          <input id="confirm" name="confirm" autoComplete="off" required />
-        </div>
-        <Msg state={state} />
-        <div>
-          <button className="btn danger" disabled={pending}>
-            {pending ? 'Deleting…' : 'Delete account permanently'}
-          </button>
-        </div>
-      </form>
-    </details>
   );
 }

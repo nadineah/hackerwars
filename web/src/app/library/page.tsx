@@ -28,8 +28,8 @@ function Row({ t, ids, actions }: { t: Card; ids: string[]; actions: React.React
 export default async function Library({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const user = await requireUserOrRedirect('/library');
   const sp = await searchParams;
-  const saved = listSaved(db(), user.id);
-  const own = listOwnThemes(db(), user.id);
+  const saved = await listSaved(db(), user.id);
+  const own = await listOwnThemes(db(), user.id);
   const drafts = own.filter((t) => t.status === 'draft');
   const published = own.filter((t) => t.status !== 'draft');
   const ids = extensionIds();
@@ -62,7 +62,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           <ul className="grid" style={{ listStyle: 'none', padding: 0 }}>
             {saved.map((t) => (
               <li key={t.id} className="stack" style={{ gap: 8 }}>
-                <ThemeCard theme={t} />
+                {t.status === 'published' ? <ThemeCard theme={t} /> : <div className="empty"><p>This theme isn’t available right now.</p></div>}
                 <div className="row">
                   <InstalledBadge themeId={t.id} currentVersion={t.version} extensionIds={ids} />
                   <form action={toggleSaveAction.bind(null, t.id, t.slug, false)}>

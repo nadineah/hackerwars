@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { dataDir } from './db';
+import { dataDir } from './files';
 
 /**
  * Sends the sign-in link. Order of preference:

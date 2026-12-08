@@ -1,5 +1,5 @@
-import type { Firestore, Query } from 'firebase-admin/firestore';
-import type { Account, Config, Count, Customer, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer } from './tables';
+import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
+import type { Account, Config, Count, Customer, Hit, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer } from './tables';
 
 /**
  * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
@@ -25,6 +25,8 @@ export interface Tables {
   /** The server's own (server/src): never written here. */
   accounts: Account;
   customers: Customer;
+  journeys: JourneyDoc;
+  hits: Hit;
   config: Config;
 }
 export type Table = keyof Tables;
@@ -45,6 +47,8 @@ export interface Db extends Reads {
   tx<T>(fn: (t: Tx) => Promise<T>): Promise<T>;
   /** Deletes a document and everything kept under it. */
   wipe(table: Table, id: string): Promise<void>;
+  /** Adds to a day's numbers (lib/stats.ts). */
+  bump(day: string, by: { checks?: number; n?: Record<string, number> }): Promise<void>;
 }
 
 /** Goes through however many documents there are, some at a time, each some all or nothing. `fn` must change or remove them, so that they are not found again; what it gives back is done once they have been. */
@@ -116,6 +120,10 @@ export function firestoreDb(fs: Firestore): Db {
   return {
     ...reads,
     wipe: (table, id) => fs.recursiveDelete(fs.collection(table).doc(id)),
+    bump: async (day, { checks, n }) => {
+      const more = { ...(checks ? { checks: FieldValue.increment(checks) } : {}), ...(n ? { n: Object.fromEntries(Object.entries(n).map(([k, v]) => [k, FieldValue.increment(v)])) } : {}) };
+      await fs.collection('days').doc(day).set(more, { merge: true });
+    },
     tx: (fn) =>
       fs.runTransaction(async (ft) => {
         const { t, writes } = writer({
@@ -161,6 +169,7 @@ export function memoryDb(): Db & { put<N extends Table>(table: N, doc: Tables[N]
   return {
     ...reads,
     wipe: async (table, id) => void of(table).delete(id),
+    bump: async () => undefined,
     tx(fn) {
       const mine = last.then(async () => {
         const { t, writes } = writer(reads);

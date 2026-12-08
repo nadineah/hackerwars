@@ -40,6 +40,8 @@ export class Refused extends Error {
 }
 
 const monthlyLeft = (a: Account, now: number): Micro => (now < a.monthly.until ? a.monthly.left : 0);
+/** Has a plan (someone who cancelled keeps what they paid for until the month is over). */
+export const hasPlan = (a: Account, now: number): boolean => a.plan === 'plus' || now < a.monthly.until;
 export const balance = (a: Account, now: number): Micro => monthlyLeft(a, now) + a.topup;
 
 function dropOldHolds(a: Account, now: number): void {
@@ -92,8 +94,7 @@ export function takeTheme(a: Account, theme: string, now: number): void {
   if (t.had.includes(theme)) return;
   const month = new Date(now).toISOString().slice(0, 7);
   if (t.month !== month) Object.assign(t, { month, count: 0 });
-  // (someone who cancelled keeps what they paid for until the month is over)
-  if (t.count >= PLAN.themes[a.plan === 'plus' || now < a.monthly.until ? 'plus' : 'free']) throw new Refused('theme_limit');
+  if (t.count >= PLAN.themes[hasPlan(a, now) ? 'plus' : 'free']) throw new Refused('theme_limit');
   t.count++;
   t.had.push(theme);
 }

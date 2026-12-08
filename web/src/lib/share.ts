@@ -5,6 +5,7 @@ import { enforceRateLimit, POLICY } from './ratelimit';
 import { requireModerator } from './repo/accounts';
 import { log } from './repo/moderation';
 import { getThemeForOwner, publish, publishChecks, publishIn, putTheme, type ThemeDetail } from './repo/themes';
+import { note } from './stats';
 import type { CheckState, ThemeCheck } from './tables';
 import { AppError, cleanText } from './validation';
 
@@ -79,9 +80,14 @@ export async function shareTheme(db: Db, userId: string, themeId: string, opts: 
       await remember(t, themeId, { fingerprint: fingerprint(text), state: v.ok ? 'passed' : 'refused', reason: v.reason, appeal: '', createdAt: Date.now() });
       if (!v.ok) log(t, userId, v.reason === 'child_safety' ? 'URGENT refused-theme' : 'refused-theme', themeId, v.reason);
     });
-    if (!v.ok) throw new AppError(422, refusalWords(v.reason));
+    if (!v.ok) {
+      await note(db, 'refused');
+      throw new AppError(422, refusalWords(v.reason));
+    }
   }
-  return publish(db, userId, themeId, opts, same);
+  const published = await publish(db, userId, themeId, opts, same);
+  await note(db, 'shared');
+  return published;
 }
 
 /** Asks for a person to look at a theme that was refused. */

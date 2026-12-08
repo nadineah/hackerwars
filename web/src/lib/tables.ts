@@ -1,3 +1,4 @@
+import type { Journey } from '../../../server/src/core/stats';
 import type { Appearance, LicenseId, PathScope } from '../../../theme-core/src';
 
 /** What is kept, collection by collection (db.ts). Times are milliseconds. */
@@ -150,6 +151,12 @@ export interface Account {
   frozen?: boolean;
   /** Themes they have downloaded. */
   themes?: { had?: string[] };
+}
+/** When an account first took each step (the server's too: server/src/core/stats.ts), and the limits it ran into. */
+export type JourneyDoc = Journey & { id: string };
+export interface Hit {
+  id: string;
+  uid: string;
 }
 /** Who a Stripe customer is (the server's too). */
 export interface Customer {

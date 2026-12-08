@@ -26,6 +26,9 @@ export function firestoreStore(db: Firestore): Store {
     };
   }
 
+  /** First times that are known to be over. */
+  const known = new Set<string>();
+
   const spentOn = remembered(async (d) => Number((await day(d).get()).get('spent') ?? 0));
   const limits = remembered(async () => {
     const c = (await db.collection('config').doc('ai').get()).data();
@@ -64,20 +67,41 @@ export function firestoreStore(db: Firestore): Store {
     },
     linkCustomer: async (uid, customer) => void (await db.collection('customers').doc(customer).set({ uid })),
     spentOn,
-    addSpend: async (d, uid, what, cost) => {
+    addSpend: async (d, uid, what, cost, free) => {
+      const more = FieldValue.increment(cost);
       await Promise.all([
-        day(d).set({ spent: FieldValue.increment(cost) }, { merge: true }),
+        day(d).set({ spent: more, models: { [what]: more }, n: { aiRequests: FieldValue.increment(1) }, ...(free ? { freeSpent: more } : {}) }, { merge: true }),
         account(uid).collection('spending').add({ what, cost, at: FieldValue.serverTimestamp() }),
       ]);
     },
+    note: async (d, what) => void (await day(d).set({ n: { [what]: FieldValue.increment(1) } }, { merge: true })),
+    income: async (d, amount) => void (await day(d).set({ revenue: FieldValue.increment(amount) }, { merge: true })),
+    first: async (uid, step, at) => {
+      if (known.has(`${uid} ${step}`)) return false;
+      const doc = db.collection('journeys').doc(uid);
+      const isFirst = await db.runTransaction(async (t) => {
+        if ((await t.get(doc)).get(step) !== undefined) return false;
+        t.set(doc, { [step]: at }, { merge: true });
+        return true;
+      });
+      if (known.size > 20_000) known.clear();
+      known.add(`${uid} ${step}`);
+      return isFirst;
+    },
+    // one entry for each hour someone keeps running into it
+    hit: async (uid, limit, at) => void (await db.collection('hits').doc(`${uid}-${limit}-${Math.floor(at / 3_600_000)}`).set({ uid, limit, at, times: FieldValue.increment(1), gone: Timestamp.fromMillis(at + 90 * 86_400_000) }, { merge: true })),
     limits: () => limits('ai'),
     door: () => door('door'),
     addToWaitlist: async (email) => {
       // named after the address, so it is only there once
       const doc = db.collection('waitlist').doc(createHash('sha256').update(email).digest('hex'));
-      await doc.create({ email, at: FieldValue.serverTimestamp() }).catch((e: { code?: unknown }) => {
-        if (e.code !== 6) throw e; // (6: it is there already)
-      });
+      return doc.create({ email, at: FieldValue.serverTimestamp() }).then(
+        () => true,
+        (e: { code?: unknown }) => {
+          if (e.code !== 6) throw e; // (6: it is there already)
+          return false;
+        },
+      );
     },
     count: (what, from, length) =>
       db.runTransaction(async (t) => {

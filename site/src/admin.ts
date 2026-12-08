@@ -1,6 +1,8 @@
 import { initializeApp } from 'firebase/app';
 import { browserPopupRedirectResolver, GoogleAuthProvider, inMemoryPersistence, initializeAuth, signInWithPopup, type User } from 'firebase/auth';
 
+import { showStats, type Stats } from './stats';
+
 /** The admin dashboard. The server decides who is an admin; this page only shows what it answers. */
 declare const __FIREBASE__: { apiKey: string; authDomain: string; projectId: string };
 
@@ -76,6 +78,17 @@ async function refresh(): Promise<void> {
   $('log').replaceChildren(...(o.log.length ? o.log.map((l) => el('li', `${new Date(l.at).toLocaleString()}: ${l.who}: ${l.what}`)) : [el('li', 'Nothing yet.')]));
 }
 
+let range = 30;
+async function numbers(): Promise<void> {
+  showStats(await ask<Stats>('GET', `/stats?days=${range}`));
+  for (const b of document.querySelectorAll<HTMLElement>('[data-days]')) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === range));
+}
+for (const b of document.querySelectorAll<HTMLElement>('[data-days]'))
+  b.addEventListener('click', () => {
+    range = Number(b.dataset.days);
+    void act(numbers);
+  });
+
 async function people(email = ''): Promise<void> {
   const list = await ask<{ people: Person[] }>('POST', '/people', { email });
   $('people').replaceChildren(
@@ -111,6 +124,7 @@ $('sign-in').addEventListener('click', () => void act(async () => {
   }
   await refresh();
   await people();
+  await numbers();
   $('signed-out').hidden = true;
   $('desk').hidden = false;
 }));

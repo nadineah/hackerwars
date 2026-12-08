@@ -1,4 +1,7 @@
+import { textCost } from '../../../server/src/core/money';
 import { isProduction } from './mail';
+import { db } from './server';
+import { spentOnChecks } from './stats';
 import { AppError } from './validation';
 
 /**
@@ -63,6 +66,8 @@ export async function askAi(system: string, content: unknown[], deps: Deps = {})
     console.error('[check]', e instanceof Error ? e.message : e);
     throw new AppError(503, 'We could not check that just now. Please try again in a moment.');
   }
+  const u = ((body as { usage?: Record<string, unknown> } | null)?.usage ?? {}) as Record<string, number | undefined>;
+  await spentOnChecks(db(), textCost(MODEL, { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 }));
   return readVerdict(body);
 }
 

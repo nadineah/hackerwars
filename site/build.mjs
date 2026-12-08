@@ -28,6 +28,7 @@ const page = (title, body, script = '') => `<!doctype html>
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/home.css">
 <script src="/theme.js"></script>
+<script src="/visit.js" defer></script>
 </head>
 <body>
 <header class="site-header"><div class="container"><a href="/" class="brand"><img src="/logo.png" alt="" width="34" height="34"><span>Web Whimsy</span></a>
@@ -45,7 +46,7 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await cp(path.join(here, 'public'), out, { recursive: true });
 await writeFile(path.join(out, 'site.css'), (await readFile(path.join(here, '../src/shared/tokens.css'), 'utf8')) + (await readFile(path.join(here, '../web/src/app/globals.css'), 'utf8')));
-await cp(path.join(here, '../web/public/theme.js'), path.join(out, 'theme.js'));
+for (const f of ['theme.js', 'visit.js']) await cp(path.join(here, '../web/public', f), path.join(out, f));
 await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the internet yours', `<main>
 <section class="home-hero">
 <h1>Make the internet <em>yours</em></h1>
@@ -82,7 +83,8 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 await writeFile(path.join(out, 'privacy.html'), plain('Privacy', `<div class="reading"><h1>Privacy</h1>
 <p>Web Whimsy is not open yet. This is what we keep until it is.</p>
 <h2>The waitlist</h2><p>If you join, we keep your email address, to tell you when Web Whimsy opens and for nothing else. We don’t sell it or share it.</p>
-<h2>Testers’ accounts</h2><p>If you’re invited to test, we keep your email address, what your account has left to spend, and what each request cost. Google’s Firebase stores this for us, and Stripe handles payments: we never see your card.</p>
+<h2>Visits</h2><p>We count how many people visit and which kind of page they open. We don’t use cookies for this, and don’t keep anything that says who you are.</p>
+<h2>Testers’ accounts</h2><p>If you’re invited to test, we keep your email address, what your account has left to spend, what each request cost, and when you first did things like previewing a theme or subscribing (so we know what’s useful). Google’s Firebase stores this for us, and Stripe handles payments: we never see your card.</p>
 <h2>When you use the AI</h2><p>What you ask for, and the page you’re redesigning (its text, its layout and sometimes a screenshot), pass through our server to Anthropic, which makes the design. Descriptions of pictures go to OpenAI, which paints them. We don’t keep your requests or your pages.</p>
 <h2>Having it removed</h2><p>Write to <a href="mailto:hello@webwhimsy.com">hello@webwhimsy.com</a> and we’ll delete what we have about you.</p></div>`));
 await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" role="status" hidden></div>
@@ -91,13 +93,20 @@ await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" r
 <section class="card-surface"><h2>Today</h2><div class="desk-now"><div><span>AI spending</span><b id="spent"></b></div><div><span>Sign-ups</span><b id="door"></b></div><div><span>AI</span><b id="ai"></b></div><div><span>Waitlist</span><b id="waiting"></b></div></div>
 <button class="btn secondary small" id="toggle-open" type="button"></button> <button class="btn danger small" id="toggle-ai" type="button"></button>
 <div class="desk-row"><div><label for="cap">Most to spend on AI in a day, in dollars</label><input id="cap" type="number" min="0" max="1000" step="1"></div><button class="btn small" id="save-cap" type="button">Save</button></div></section>
+<section class="card-surface" id="numbers"><div class="desk-head"><h2>Numbers</h2><div class="desk-range" role="group" aria-label="How far back"><button class="btn secondary small" type="button" data-days="7">7 days</button><button class="btn secondary small" type="button" data-days="30">30 days</button><button class="btn secondary small" type="button" data-days="90">90 days</button></div></div>
+<div class="desk-tiles" id="tiles"></div></section>
+<section class="card-surface"><h2>AI spending by day</h2><div id="chart-spent" data-title="AI spending"></div></section>
+<section class="card-surface"><h2>Visitors by day</h2><div id="chart-visitors" data-title="Visitors"></div></section>
+<section class="card-surface"><h2>What leads to what</h2><p class="muted">Of the people who did the first thing in this time, how many went on to the second.</p><ul id="shares"></ul></section>
+<section class="card-surface"><h2>Spending by account</h2><p class="muted">The 100 who have used the most AI. A credit is one cent.</p><div class="table-wrap"><table class="desk-table" id="spenders"></table></div><h3>By AI model</h3><div class="table-wrap"><table class="desk-table" id="models"></table></div></section>
+<section class="card-surface"><h2>Limits people ran into</h2><div class="table-wrap"><table class="desk-table" id="limits"></table></div><h3>Latest</h3><div class="table-wrap"><table class="desk-table" id="hits"></table></div></section>
 <section class="card-surface"><h2>The library</h2><p class="muted">Reported themes, requests for a second look, and removing themes.</p><a class="btn small" href="/sign-in?next=/moderation">Open reports</a></section>
 <section class="card-surface"><h2>Testers</h2><p class="muted">Who can sign in while sign-ups are closed, one email to a line.</p><textarea id="emails" aria-label="Testers"></textarea><button class="btn small" id="save-emails" type="button">Save testers</button></section>
 <section class="card-surface"><h2>Admins</h2><p class="muted">Who can open this dashboard, one email to a line.</p><textarea id="admins" aria-label="Admins"></textarea><button class="btn small" id="save-admins" type="button">Save admins</button></section>
 <section class="card-surface"><h2>Accounts</h2><form class="desk-row" id="find"><div><label for="find-email">Find by email</label><input id="find-email" type="email" placeholder="Empty for the newest"></div><button class="btn small">Find</button></form><ul id="people"></ul></section>
 <section class="card-surface"><h2>Waitlist</h2><pre id="waitlist"></pre></section>
 <section class="card-surface"><h2>What admins did</h2><ul id="log" class="small"></ul></section>
-</div>`, '<script src="/admin.js"></script>').replace('</head>', '<meta name="robots" content="noindex">\n</head>'));
+</div>`, '<script src="/admin.js"></script>').replace('<script src="/visit.js" defer></script>\n', '<meta name="robots" content="noindex">\n'));
 await writeFile(path.join(out, 'account.html'), plain('Account', `<div class="sign-in-page"><div class="alert ok" id="thanks" hidden>Thank you! It can take a few seconds to show here and in the extension.</div>
 <h1>Your account</h1><p class="muted" id="who"></p><div class="alert error" id="problem" role="alert" hidden></div>
 <div class="sign-in card-surface" id="signed-out"><button class="btn secondary block" type="button" id="google">${google} Continue with Google</button></div>

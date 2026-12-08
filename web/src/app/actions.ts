@@ -14,6 +14,7 @@ import { createReport, moderatorUnpublish, resolveReport } from '@/lib/repo/mode
 import * as themes from '@/lib/repo/themes';
 import { enforceRateLimit, POLICY } from '@/lib/ratelimit';
 import { db } from '@/lib/server';
+import { note } from '@/lib/stats';
 import { currentUser, requireUserOrThrow } from '@/lib/session';
 import { AppError } from '@/lib/validation';
 
@@ -39,6 +40,7 @@ export async function reportThemeAction(_prev: ActionState, fd: FormData): Promi
     await enforceRateLimit(db(), `${bucket}:day`, POLICY.reportDay.limit, POLICY.reportDay.windowMs);
     if (!user) await enforceRateLimit(db(), 'report:visitors', POLICY.reportVisitors.limit, POLICY.reportVisitors.windowMs);
     const r = await createReport(db(), user?.id ?? null, str(fd, 'themeId'), str(fd, 'reason'), str(fd, 'detail'));
+    if (!r.duplicate) await note(db(), 'reported');
     if (r.hidden) return { ok: 'Thanks. This theme is hidden until we have looked at it.' };
     return { ok: r.duplicate ? 'You already reported this theme. A moderator will take a look.' : 'Thanks. A moderator will review this report.' };
   });

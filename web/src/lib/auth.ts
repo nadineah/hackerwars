@@ -4,6 +4,7 @@ import { cache } from 'react';
 import type { Db } from './db';
 import { adminAuth } from './firebase-admin';
 import { siteUrl } from './server';
+import { first, note } from './stats';
 import { createUser, getUserById, type User } from './repo/accounts';
 
 const COOKIE = '__session';
@@ -35,7 +36,12 @@ export async function endSession(): Promise<void> {
 
 /** The website's own record of a person (their profile and themes hang on it): found, or made. */
 export async function userFor(db: Db, who: { uid: string; email?: string; name?: string }): Promise<User | null> {
-  return (await getUserById(db, who.uid)) ?? (who.email ? createUser(db, { id: who.uid, email: who.email, name: who.name ?? null }) : null);
+  const known = await getUserById(db, who.uid);
+  if (known || !who.email) return known;
+  const made = await createUser(db, { id: who.uid, email: who.email, name: who.name ?? null });
+  // (they may have come in by the extension before)
+  if (await first(db, who.uid, 'joined')) await note(db, 'joined');
+  return made;
 }
 
 /** Only our own pages may use the cookie to do something. */

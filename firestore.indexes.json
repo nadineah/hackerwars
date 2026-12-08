@@ -1,0 +1,17 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "counts",
+      "fieldPath": "gone",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "hits",
+      "fieldPath": "gone",
+      "ttl": true,
+      "indexes": []
+    }
+  ]
+}

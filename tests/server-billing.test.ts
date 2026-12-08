@@ -4,7 +4,8 @@ import { cleanImage, cleanMessages, image, messages, summary, type Ai } from '..
 import { onStripeEvent, type StripeEvent } from '../server/src/core/billing';
 import { imageCost, PLAN, textCost, usd } from '../server/src/core/money';
 import { cleanSettings } from '../server/src/core/settings';
-import { joinWaitlist, letIn } from '../server/src/core/door';
+import { countVisit, joinWaitlist, letIn } from '../server/src/core/door';
+import { lastDays, report, wasStopped } from '../server/src/core/stats';
 import type { Store } from '../server/src/core/store';
 
 let fails = 0;
@@ -34,6 +35,8 @@ function memory() {
   const limits = { on: true, dailyCap: usd(25) };
   const waitlist = new Set<string>();
   const counts: Record<string, number> = {};
+  const seen: string[] = [];
+  const firsts = new Set<string>();
   const get = (uid: string) => structuredClone(accounts.get(uid) ?? freshAccount());
   const store: Store = {
     change: async (uid, fn) => {
@@ -54,13 +57,24 @@ function memory() {
     customerOf: async () => 'cus_1',
     linkCustomer: async () => undefined,
     spentOn: async (d) => days[d] ?? 0,
-    addSpend: async (d, _u, _w, cost) => void (days[d] = (days[d] ?? 0) + cost),
+    addSpend: async (d, _u, _w, cost, free) => {
+      days[d] = (days[d] ?? 0) + cost;
+      if (free) seen.push('free spending');
+    },
+    note: async (_d, what) => void seen.push(what),
+    income: async (_d, amount) => void seen.push(`income ${amount}`),
+    first: async (uid, step) => {
+      if (firsts.has(`${uid} ${step}`)) return false;
+      firsts.add(`${uid} ${step}`);
+      return true;
+    },
+    hit: async (uid, limit) => void seen.push(`hit ${uid} ${limit}`),
     limits: async () => limits,
     door: async () => ({ open: false, emails: [] }),
-    addToWaitlist: async (e) => void waitlist.add(e),
+    addToWaitlist: async (e) => !waitlist.has(e) && !!waitlist.add(e),
     count: async (what, from) => (counts[what + from] = (counts[what + from] ?? 0) + 1),
   };
-  return { store, accounts, days, limits, waitlist };
+  return { store, accounts, days, limits, waitlist, seen, firsts };
 }
 
 (async () => {
@@ -200,10 +214,17 @@ function memory() {
   await send('t2', 'checkout.session.completed', { ...session, metadata: { topup: '1000' } });
   await send('t3', 'charge.refunded', { refunded: true, metadata: { topup: '10' } });
   ok('a size that is not sold gives nothing; refunding the $10 one takes it all back', left() === PLAN.monthly);
+  const refund = (id: string, all: number, before: number | undefined, refunded: boolean) => onStripeEvent(s.store, { id, type: 'charge.refunded', data: { object: { customer: 'cus_1', amount: 750, amount_refunded: all, refunded }, previous_attributes: { amount_refunded: before } } } as StripeEvent, 'price_plan');
+  const had = left();
+  const was = s.seen.length;
+  await refund('p1', 250, 0, false);
+  await refund('p2', 750, 250, true);
+  ok('money sent back a part at a time is counted as it goes', s.seen.slice(was).join() === 'income -2500000,income -5000000' && left() === had, s.seen.slice(was));
   await send('e9', 'customer.subscription.deleted', {});
   ok('after cancelling, the month already paid for stays usable', s.accounts.get('u1')!.plan === 'free' && left() === PLAN.monthly);
   await send('e10', 'charge.dispute.created', {});
   ok('a disputed payment freezes the account', why(() => hold(s.accounts.get('u1')!, 'q', 1, NOW)) === 'frozen');
+  ok('the dashboard hears of payments, once each', s.seen.filter((x) => x === 'subscribed').length === 1 && s.seen.filter((x) => x === 'income 7500000').length === 1 && s.seen.includes('topups') && s.seen.includes('cancelled'), s.seen);
   const shown = await summary({ ...ai, store: s.store }, 'u1');
   ok('the extension is told the plan and what is left', shown.frozen && shown.plan === 'free' && shown.left === PLAN.monthly && shown.renews === MONTH, shown);
 
@@ -222,6 +243,31 @@ function memory() {
   endPlan(left2);
   takeTheme(left2, 'a', NOW);
   ok('after cancelling, the month paid for still counts', why(() => takeTheme(left2, 'b', NOW)) === '');
+
+  // ---- the dashboard's numbers
+  const q = memory();
+  await wasStopped(q.store, 'u', 'no_allowance', false, NOW);
+  await wasStopped(q.store, 'v', 'no_allowance', true, NOW);
+  await wasStopped(q.store, 'v', 'theme_limit', true, NOW);
+  await wasStopped(q.store, 'v', 'frozen', true, NOW);
+  ok('running into a limit is counted: no plan is not the same as a plan used up', q.seen.join() === 'noPlan,hit u noPlan,ranOut,hit v ranOut' && q.firsts.has('u noPlan') && q.firsts.size === 1, q.seen);
+  const broken = { ...ai, store: { ...memory().store, note: async () => Promise.reject(new Error('x')), hit: async () => Promise.reject(new Error('x')) } as Store };
+  const refusedAs = await messages(broken, 'nobody', { model: 'claude-sonnet-5-5', messages: [{ role: 'user', content: 'x' }] }, { head() {}, write() {}, end() {} }, new AbortController().signal).then(() => '', (e: { code?: string }) => e.code);
+  ok('counting that fails changes nothing', refusedAs === 'no_allowance', refusedAs);
+  for (let i = 0; i < 3; i++) await countVisit(q.store, 'a', i === 1, NOW);
+  await countVisit(q.store, 'b', false, NOW);
+  const times = (x: string) => q.seen.filter((y) => y === x).length;
+  ok('visitors are counted once a day, pages each time', times('visitors') === 2 && times('views') === 4 && times('themeViews') === 1);
+  const days = lastDays(30, NOW);
+  const at = (d: number) => NOW - d * 86_400_000;
+  const r = report(days, new Map([[days[29], { spent: 5, freeSpent: 2, revenue: 9, models: { a: 3, b: 2 }, n: { visitors: 4 } }], [days[0], { spent: 1, models: { b: 4 }, n: { visitors: 1 } }], ['2020-01-01', { spent: 1000 }]]), [
+    { joined: at(9), previewed: at(8), downloaded: at(7), paid: at(6) },
+    { joined: at(9), previewed: at(8) },
+    { joined: at(9), paid: at(8), previewed: at(5) },
+    { joined: at(400), previewed: at(300), paid: at(3) },
+  ]);
+  ok('days add up, and others do not count', days.length === 30 && days[29] === '2026-12-07' && r.spent === 6 && r.freeSpent === 2 && r.revenue === 9 && r.n.visitors === 5 && r.models[0].join() === 'b,6', r);
+  ok('what led to subscribing: of those who did it lately, not those who had subscribed already', r.led.previewedPaid.of === 2 && r.led.previewedPaid.became === 1 && r.led.previewedDownloaded.became === 1 && r.led.joinedPaid.of === 3 && r.led.joinedPaid.became === 2 && r.led.freeAiPaid.of === 0, r.led);
 
   // ---- before it opens
   const door = { open: false, emails: ['me@example.com'] };

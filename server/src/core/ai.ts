@@ -1,5 +1,6 @@
-import { balance, hold, Refused, settle } from './account';
+import { balance, hasPlan, hold, Refused, settle } from './account';
 import { IMAGE_MODEL, imageCost, MODELS, textCost, worstTextCost, type Micro, type Tokens } from './money';
+import { dayOf, quietly, wasStopped } from './stats';
 import type { Store } from './store';
 
 /**
@@ -88,15 +89,22 @@ export function cleanImage(raw: unknown): { body: Record<string, unknown>; token
   };
 }
 
-const dayOf = (now: number): string => new Date(now).toISOString().slice(0, 10);
-
 /** Sets the money aside (or refuses), runs the request, and takes what it cost, whatever happens to it. */
 async function paid(ai: Ai, uid: string, what: string, worst: Micro, run: () => Promise<Micro>): Promise<void> {
-  const limits = await ai.store.limits();
-  if (!limits.on) throw new Refused('ai_off');
-  if ((await ai.store.spentOn(dayOf(ai.now()))) >= limits.dailyCap) throw new Refused('busy_today');
   const id = ai.newId();
-  await ai.store.change(uid, (a) => hold(a, id, worst, ai.now()));
+  let plus = false;
+  try {
+    const limits = await ai.store.limits();
+    if (!limits.on) throw new Refused('ai_off');
+    if ((await ai.store.spentOn(dayOf(ai.now()))) >= limits.dailyCap) throw new Refused('busy_today');
+    await ai.store.change(uid, (a) => {
+      plus = hasPlan(a, ai.now());
+      hold(a, id, worst, ai.now());
+    });
+  } catch (e) {
+    if (e instanceof Refused) await quietly(wasStopped(ai.store, uid, e.code, plus, ai.now()), ai.warn);
+    throw e;
+  }
   let cost: Micro = 0;
   try {
     cost = await run();
@@ -107,7 +115,8 @@ async function paid(ai: Ai, uid: string, what: string, worst: Micro, run: () => 
   } finally {
     const now = ai.now();
     await ai.store.change(uid, (a) => settle(a, id, cost, now)).catch((e: unknown) => ai.warn(`not settled: ${uid} ${what} ${cost} ${String(e)}`));
-    if (cost > 0) await ai.store.addSpend(dayOf(now), uid, what, cost).catch((e: unknown) => ai.warn(`not counted: ${uid} ${what} ${cost} ${String(e)}`));
+    if (cost > 0 && !plus) await quietly(ai.store.first(uid, 'freeAi', now), ai.warn);
+    if (cost > 0) await ai.store.addSpend(dayOf(now), uid, what, cost, !plus).catch((e: unknown) => ai.warn(`not counted: ${uid} ${what} ${cost} ${String(e)}`));
   }
 }
 

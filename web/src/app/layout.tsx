@@ -20,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* before anything is drawn: the theme someone picked */}
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/theme.js" />
+        <script src="/visit.js" defer />
       </head>
       <body>
         <a href="#main" className="skip-link">Skip to content</a>

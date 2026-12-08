@@ -7,11 +7,12 @@ import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest, type Request } from 'firebase-functions/v2/https';
 import type { Response } from 'express';
 import Stripe from 'stripe';
-import { Refused, takeTheme } from './core/account';
+import { hasPlan, Refused, takeTheme } from './core/account';
 import { BadRequest, image, messages, summary, type Ai, type Out } from './core/ai';
 import { onStripeEvent, type StripeEvent } from './core/billing';
-import { joinWaitlist, letIn } from './core/door';
+import { countVisit, joinWaitlist, letIn } from './core/door';
 import { isTopupSize } from './core/money';
+import { dayOf, quietly, wasStopped } from './core/stats';
 import { adminDesk } from './admin';
 import { firestoreStore } from './firestore';
 
@@ -94,6 +95,8 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
   switch (path) {
     case 'GET /admin':
       return void res.json(await desk.overview());
+    case 'GET /admin/stats':
+      return void res.json(await desk.stats(Number(req.query.days)));
     case 'POST /admin/settings':
       return done(await desk.change(who.email, req.body));
     case 'POST /admin/people':
@@ -109,9 +112,15 @@ async function route(req: Request, res: Response): Promise<void> {
   // (through the website's own address, everything is under /api)
   const path = `${req.method} ${req.path.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '')}`;
   if (path === 'POST /stripe') return stripeWebhook(req, res);
+  // a visitor's address is never kept, only a one-way mark of it, for a little while
+  const mark = (more = '') => createHash('sha256').update(`${req.get('fastly-client-ip') ?? req.ip ?? ''}|${STRIPE_WEBHOOK.value()}${more}`).digest('hex').slice(0, 24);
+  if (path === 'POST /visit') {
+    const robot = /bot|crawl|spider|preview|headless|lighthouse/i.test(req.get('user-agent') ?? '');
+    if (!robot) await quietly(countVisit(store, mark(`|${req.get('user-agent') ?? ''}|${dayOf(Date.now())}`), req.query.at === 'theme', Date.now()), warn);
+    return void res.status(204).end();
+  }
   if (path === 'POST /waitlist') {
-    // the visitor's address is never kept, only a one-way mark of it, for an hour or two
-    const visitor = createHash('sha256').update(`${req.get('fastly-client-ip') ?? req.ip ?? ''}|${STRIPE_WEBHOOK.value()}`).digest('hex').slice(0, 24);
+    const visitor = mark();
     const r = await joinWaitlist(store, (req.body as { email?: unknown } | undefined)?.email, visitor, Date.now());
     return void res.status(r === 'ok' ? 200 : r === 'bad' ? 400 : 429).json({ code: r });
   }
@@ -119,12 +128,26 @@ async function route(req: Request, res: Response): Promise<void> {
   if (!who) return void res.status(401).json({ code: 'sign_in' });
   if (/^[A-Z]+ \/admin(\/|$)/.test(path)) return admin(path, req, res, who);
   if (!letIn(await store.door(), who.email) && !(await desk.isAdmin(who.email))) return void res.status(403).json({ code: 'not_open' });
+  await quietly(store.first(who.uid, 'joined', Date.now()).then((isFirst) => (isFirst ? store.note(dayOf(Date.now()), 'joined') : undefined)), warn);
   const gone = new AbortController();
   res.on('close', () => gone.abort());
   const out: Out = { head: (status, type) => void res.status(status).set({ 'content-type': type, 'cache-control': 'no-store' }), write: (c) => void res.write(c), end: () => void res.end() };
   const theme = /^POST \/themes\/([0-9a-f-]{36})$/.exec(path)?.[1];
   if (theme) {
-    await store.change(who.uid, (a) => takeTheme(a, theme, Date.now()));
+    const now = Date.now();
+    let plus = false;
+    const isNew = await store
+      .change(who.uid, (a) => {
+        plus = hasPlan(a, now);
+        const had = a.themes.had.includes(theme);
+        takeTheme(a, theme, now);
+        return !had;
+      })
+      .catch(async (e: unknown) => {
+        if (e instanceof Refused) await quietly(wasStopped(store, who.uid, e.code, plus, now), warn);
+        throw e;
+      });
+    if (isNew) await quietly(Promise.all([store.note(dayOf(now), 'downloads'), store.first(who.uid, 'downloaded', now)]), warn);
     return void res.json({ code: 'ok' });
   }
   switch (path) {

@@ -4,6 +4,7 @@ import { checkRateLimit, POLICY } from '@/lib/ratelimit';
 import { isSuspended, letIn } from '@/lib/repo/accounts';
 import { getVersionPayload, getVersionSummary, hasDownloaded } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
+import { first, note } from '@/lib/stats';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,20 +37,23 @@ export const GET = (req: Request, ctx: Ctx): Promise<Response> =>
 
 export const POST = (req: Request, ctx: Ctx): Promise<Response> =>
   answer(req, ctx, async (id, version) => {
-    const refused = await whyNot(req, id);
-    if (refused) return refused;
+    const who = await allowed(req, id);
+    if (who instanceof Response) return who;
     const p = await getVersionPayload(db(), id, version);
+    if (p && who.previews) await Promise.all([note(db(), 'previews'), first(db(), who.previews, 'previewed')]);
     return p && json({ css: p.css }, 200);
   });
 
-async function whyNot(req: Request, themeId: string): Promise<Response | null> {
+/** Why not, or (when it is for a preview) who previews it. */
+async function allowed(req: Request, themeId: string): Promise<Response | { previews?: string }> {
   const token = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   // (a development site has no accounts to ask about)
-  if (!token && process.env.NODE_ENV !== 'production') return null;
+  if (!token && process.env.NODE_ENV !== 'production') return {};
   const who = token ? await adminAuth().verifyIdToken(token).catch(() => null) : null;
   if (!who) return json({ error: 'sign_in' }, 401);
-  if (new URL(req.url).searchParams.get('preview') === '1') return who.email && who.email_verified && (await letIn(db(), who.email)) && !(await isSuspended(db(), who.uid)) ? null : json({ error: 'not_open' }, 403);
-  return (await hasDownloaded(db(), who.uid, themeId)) ? null : json({ error: 'not_downloaded' }, 403);
+  if (new URL(req.url).searchParams.get('preview') !== '1') return (await hasDownloaded(db(), who.uid, themeId)) ? {} : json({ error: 'not_downloaded' }, 403);
+  const fine = who.email && who.email_verified && (await letIn(db(), who.email)) && !(await isSuspended(db(), who.uid));
+  return fine ? { previews: who.uid } : json({ error: 'not_open' }, 403);
 }
 
 async function answer(req: Request, ctx: Ctx, work: (id: string, version?: string) => Promise<Response | null>): Promise<Response> {

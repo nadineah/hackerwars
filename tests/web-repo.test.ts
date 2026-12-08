@@ -409,6 +409,9 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('compareVersions orders dotted versions', compareVersions('0.2.0', '0.10.0') < 0 && compareVersions('1.0', '1.0.0') === 0 && compareVersions('2.0.0', '1.9.9') > 0);
 
   // =================================================================== at the same time
+  const { first } = await import('../web/src/lib/stats');
+  const joins = await Promise.all(Array.from({ length: 5 }, () => first(db, 'newcomer', 'joined')));
+  ok('a first time is only one, however often it is asked at once', joins.filter(Boolean).length === 1 && !(await first(db, 'newcomer', 'joined')) && (await first(db, 'newcomer', 'previewed')), joins);
   const [n1, n2] = await Promise.allSettled([bob, mod].map((u) => accounts.updateProfile(db, u.id, { username: 'same_name', displayName: 'Someone', bio: '' })));
   ok('two people cannot take the same name at once', [n1, n2].filter((x) => x.status === 'fulfilled').length === 1);
   const rush = await Promise.all(Array.from({ length: 10 }, () => checkRateLimit(db, 'rush', 3, 60_000, t0)));

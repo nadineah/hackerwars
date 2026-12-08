@@ -1,4 +1,4 @@
-import type { Db, Reads } from './db';
+import { inParts, type Db, type Reads } from './db';
 import { deleteAccount } from './repo/accounts';
 import { AppError } from './validation';
 
@@ -16,6 +16,8 @@ export async function closeAccount(db: Db, userId: string, opts: { cancelPlan: b
   for (const c of customers) await cancelPlans(c.id, deps);
   // what they had and used, and who they are to Stripe (which keeps its own records of payments, as it has to)
   await db.wipe('accounts', userId);
+  await db.wipe('journeys', userId);
+  await inParts(db, 'hits', ['uid', '==', userId], async (t, hits) => hits.forEach((h) => t.remove('hits', h.id)));
   for (const c of customers) await db.wipe('customers', c.id);
   await deleteAccount(db, userId);
 }

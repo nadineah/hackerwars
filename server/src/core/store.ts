@@ -1,6 +1,7 @@
 import type { Account } from './account';
 import type { Door } from './door';
 import type { Micro } from './money';
+import type { Happening, Limit, Step } from './stats';
 
 /** Everything the server keeps. Firestore in production (../firestore.ts), memory in the tests. */
 export interface Store {
@@ -14,12 +15,19 @@ export interface Store {
   linkCustomer(uid: string, customer: string): Promise<void>;
   /** What everyone's AI has cost on a day. */
   spentOn(day: string): Promise<Micro>;
-  addSpend(day: string, uid: string, what: string, cost: Micro): Promise<void>;
+  /** `free`: by someone without a plan. */
+  addSpend(day: string, uid: string, what: string, cost: Micro, free: boolean): Promise<void>;
+  /** For the dashboard (stats.ts): something happened; money came in (or went back); an account's first time at something (false: not the first); a limit someone ran into. */
+  note(day: string, what: Happening): Promise<void>;
+  income(day: string, amount: Micro): Promise<void>;
+  first(uid: string, step: Step, at: number): Promise<boolean>;
+  hit(uid: string, limit: Limit, at: number): Promise<void>;
   /** The switches (config/ai): AI off, and the most to spend in a day. */
   limits(): Promise<{ on: boolean; dailyCap: Micro }>;
   /** Whether it is open, and who is let in before then (config/door). */
   door(): Promise<Door>;
-  addToWaitlist(email: string): Promise<void>;
+  /** False: it was on it already. */
+  addToWaitlist(email: string): Promise<boolean>;
   /** Counts one more of something in a stretch of time; how many that makes. */
   count(what: string, from: number, length: number): Promise<number>;
 }

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { getAuth, type UserRecord } from 'firebase-admin/auth';
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { AggregateField, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { balance, freshAccount, type Account } from './core/account';
 import { cleanSettings } from './core/settings';
+import { lastDays, report, STEPS, type Day, type Journey } from './core/stats';
 import type { Store } from './core/store';
 
 /** The admin dashboard's side of the server. Everything an admin changes is written down (adminLog). */
@@ -41,6 +42,46 @@ export function adminDesk(db: Firestore, store: Store) {
         spentToday: spent,
         waitlist: { count: waiting.data().count, latest: latest.docs.map((d) => String(d.get('email'))) },
         log: entries.docs.map((d) => ({ who: String(d.get('who')), what: String(d.get('what')), at: d.createTime.toMillis() })),
+      };
+    },
+
+    /** The numbers, for the last so many days (core/stats.ts). */
+    async stats(count: number) {
+      const now = Date.now();
+      const days = lastDays(count === 7 || count === 90 ? count : 30, now);
+      const from = Date.parse(days[0]);
+      const [dayDocs, journeys, ever, topups, subscribers, spenders, hits, themes, reports] = await Promise.all([
+        db.getAll(...days.map((d) => db.collection('days').doc(d))),
+        // everyone who took a step in this time
+        Promise.all(STEPS.map((step) => db.collection('journeys').where(step, '>=', from).get())),
+        db.collection('days').aggregate({ spent: AggregateField.sum('spent') }).get(),
+        db.collection('accounts').aggregate({ left: AggregateField.sum('topup') }).get(),
+        db.collection('accounts').where('plan', '==', 'plus').select('monthly').get(),
+        db.collection('accounts').orderBy('used.ever', 'desc').limit(100).get(),
+        db.collection('hits').orderBy('at', 'desc').limit(30).get(),
+        db.collection('themes').where('status', '==', 'published').count().get(),
+        db.collection('reports').where('status', '==', 'open').count().get(),
+      ]);
+      const uids = [...new Set([...spenders.docs.map((d) => d.id), ...hits.docs.map((d) => String(d.get('uid')))])];
+      const emails = new Map<string, string>();
+      for (let i = 0; i < uids.length; i += 100) {
+        const { users } = await getAuth().getUsers(uids.slice(i, i + 100).map((uid) => ({ uid })));
+        for (const u of users) emails.set(u.uid, u.email ?? u.uid);
+      }
+      const who = (uid: string): string => emails.get(uid) ?? '(deleted account)';
+      const monthly = subscribers.docs.map((d) => d.get('monthly') as Account['monthly'] | undefined);
+      return {
+        ...report(days, new Map(dayDocs.map((d) => [d.id, (d.data() ?? {}) as Day])), [...new Map(journeys.flatMap((found) => found.docs.map((d) => [d.id, d.data() as Journey]))).values()]),
+        spentEver: ever.data().spent,
+        owed: topups.data().left + monthly.reduce((sum, m) => sum + (m && now < m.until ? m.left : 0), 0),
+        subscribers: subscribers.size,
+        themes: themes.data().count,
+        openReports: reports.data().count,
+        accounts: spenders.docs
+          .map((d) => ({ uid: d.id, a: { ...freshAccount(), ...(d.data() as Partial<Account>) } }))
+          .filter(({ a }) => a.used.ever > 0)
+          .map(({ uid, a }) => ({ email: who(uid), plan: a.plan, suspended: a.frozen, month: a.used.month, ever: a.used.ever, left: Math.max(0, balance(a, now)) })),
+        hits: hits.docs.map((d) => ({ email: who(String(d.get('uid'))), limit: String(d.get('limit')), at: Number(d.get('at')), times: Number(d.get('times')) })),
       };
     },
 

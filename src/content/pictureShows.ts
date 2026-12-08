@@ -29,7 +29,7 @@ function holdsPicture(el: Element): boolean {
 }
 
 /** How much an element hides what is behind it, 0 to 1. */
-function covers(el: Element): number {
+export function coverOf(el: Element): number {
   const cs = getComputedStyle(el);
   const opacity = Number(cs.opacity || 1);
   if (el.matches(MEDIA) || hasPicture(cs)) return opacity;
@@ -38,7 +38,7 @@ function covers(el: Element): number {
   return (1 - (1 - flat) * (1 - gradient)) * opacity;
 }
 
-const nameOf = (el: Element): string => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + [...el.classList].slice(0, 3).map((c) => `.${c}`).join('');
+export const nameOf = (el: Element): string => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + [...el.classList].slice(0, 3).map((c) => `.${c}`).join('');
 
 /** What to tell the AI, or '' when the design has no background picture (or nothing can be seen now). */
 export function pictureShows(): string {
@@ -53,7 +53,7 @@ export function pictureShows(): string {
     let byMedia = false;
     for (const el of document.elementsFromPoint(x, y)) {
       if (el === document.body || el === document.documentElement || holdsPicture(el)) break;
-      const alpha = covers(el);
+      const alpha = coverOf(el);
       if (alpha < 0.05) continue;
       left *= 1 - alpha;
       if (el.matches(MEDIA)) byMedia = true;

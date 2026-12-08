@@ -21,6 +21,14 @@
   "background": {
     "service_worker": "background.js"
   },
+  "sandbox": {
+    "pages": [
+      "studio.html"
+    ]
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' blob:; worker-src blob:"
+  },
   "side_panel": {
     "default_path": "sidepanel.html"
   },

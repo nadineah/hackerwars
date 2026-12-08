@@ -33,6 +33,10 @@ Look (answered by the page, in or out of Edit Mode):
 | `around` | What the selection sits in, next to it, like it, the page; with refs |
 | `design` | The Web Whimsy design on the page: its layers (a chat's theme, the editor's element edits, Claude's own) and their CSS, searched or read in parts |
 | `interact` | Point at (hover), focus or scroll to something, like a person; the page shows that look (its own and Web Whimsy's) and the person sees a dashed outline with "✦ Claude is pointing here". `leave`, or the end of the request, puts it back |
+| `tour` | The chat: every screen of the page, top to bottom (up to 6), then back to where the person was |
+| `measure` | The chat: the size, place and computed CSS of everything a selector finds |
+| `try` | The chat: CSS on the page without saving it, with a screenshot; gone when a design is saved or the request ends |
+| `film` | The chat: something moving, as stills at chosen moments (as the page loads, pointed at, or always) |
 
 Selectors in lookups: `&` is the selection; one without `&` is anywhere on the page; or a ref.
 

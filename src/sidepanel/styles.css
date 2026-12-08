@@ -1021,6 +1021,15 @@ body .cp { width: 244px; }
 .level-seg button:hover:not(:disabled):not(.on) { color: var(--ink); background: var(--accent-soft); }
 .level-seg button.on { background: var(--active-pill); color: var(--on-active); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
 .level-seg button:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
+/* Ultra: a small star at the end, which says what it is when it is pointed at or chosen */
+.level-seg { align-items: center; }
+.level-seg button.ultra { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 4px 7px; margin-left: 3px; font-size: 12px; opacity: .65; transition: opacity .2s; }
+.level-seg .ultra i { font-style: normal; }
+.level-seg .ultra span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width .25s, margin .25s; }
+.level-seg .ultra:is(:hover, :focus-visible, .on):not(:disabled) { opacity: 1; }
+.level-seg .ultra:is(:hover, :focus-visible, .on):not(:disabled) span, .level-seg .ultra.on span { max-width: 50px; margin-left: 5px; }
+.level-seg .ultra.on { background: linear-gradient(100deg, #7a4fd0, #b04a9c); color: #fff; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .level-seg .ultra span { transition: none; } }
 /* the File menu: Open recent, and a line above the current design's own actions */
 .file-sub { padding: 8px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .file-pop .menu-item.file-recent { padding-left: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

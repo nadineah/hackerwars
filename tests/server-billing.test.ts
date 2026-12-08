@@ -116,7 +116,7 @@ function memory() {
   startMonth(busy, MONTH);
   for (let i = 0; i < 4; i++) hold(busy, `b${i}`, 1000, NOW);
   ok('only a few requests at once', why(() => hold(busy, 'b5', 1000, NOW)) === 'too_many');
-  ok('one that never reported back is let go after a while', why(() => hold(busy, 'b6', 1000, NOW + 16 * 60_000)) === '');
+  ok('one that never reported back is let go after a while', why(() => hold(busy, 'b6', 1000, NOW + 46 * 60_000)) === '');
   const fast = freshAccount();
   startMonth(fast, MONTH);
   for (let i = 0; i < 40; i++) (hold(fast, `f${i}`, 1, NOW), settle(fast, `f${i}`, 1, NOW));
@@ -127,8 +127,8 @@ function memory() {
   ok('the extension’s own request passes unchanged', JSON.stringify(Object.entries(cleanMessages(good).body).sort()) === JSON.stringify(Object.entries(good).sort()), cleanMessages(good).body);
   const bad = (over: object) => why(() => cleanMessages({ ...good, ...over }));
   ok('another model, a built-in tool, a fetched picture or the long cache is refused', !!bad({ model: 'claude-mythos-5-2' }) && !!bad({ model: '__proto__' }) && !!bad({ tools: [{ type: 'web_search_20260209', name: 'web_search' }] }) && !!bad({ messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'url', url: 'https://x' } }] }] }) && !!bad({ system: [{ type: 'text', text: 'x', cache_control: { type: 'ephemeral', ttl: '1h' } }] }));
-  const extra = cleanMessages({ ...good, speed: 'fast', service_tier: 'auto', mcp_servers: [{}], max_tokens: 999_999, output_config: { effort: 'max' } }).body;
-  ok('anything that costs extra is dropped', !('speed' in extra) && !('service_tier' in extra) && !('mcp_servers' in extra) && extra.max_tokens === 20_000 && !('output_config' in extra), extra);
+  const extra = cleanMessages({ ...good, speed: 'fast', service_tier: 'auto', mcp_servers: [{}], max_tokens: 999_999, output_config: { effort: 'endless' } }).body;
+  ok('anything that costs extra is dropped', !('speed' in extra) && !('service_tier' in extra) && !('mcp_servers' in extra) && extra.max_tokens === 128_000 && !('output_config' in extra), extra);
   ok('a picture: only sizes and qualities that have a price, one at a time', cleanImage({ prompt: 'x', size: '2560x1440', quality: 'medium', n: 10, model: 'other' }).body.n === 1 && !!why(() => cleanImage({ prompt: 'x', size: '3840x2160', quality: 'medium' })) && !!why(() => cleanImage({ prompt: 'x', size: '1024x1024', quality: 'max' })));
 
   // ---- the gateway

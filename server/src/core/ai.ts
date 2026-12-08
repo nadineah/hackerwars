@@ -25,7 +25,9 @@ export interface Out {
   end(): void;
 }
 
-const MAX_OUTPUT = 20_000;
+const USUAL_OUTPUT = 20_000;
+/** All the models can write: the illustrator's drawings are long. */
+const MAX_OUTPUT = 128_000;
 const MAX_BODY = 25_000_000;
 /** Generous: a request is never thought to be cheaper than it can be. */
 const CHARS_PER_TOKEN = 2.5;
@@ -44,7 +46,7 @@ export function cleanMessages(raw: unknown): { body: Record<string, unknown>; mo
   const tools = Array.isArray(raw.tools) ? raw.tools : [];
   // our own tools have no type; Anthropic's (web search, code) do, and are billed on top
   if (!tools.every((t) => isObject(t) && t.type === undefined && typeof t.name === 'string')) throw new BadRequest('That tool is not available.');
-  const maxOutput = Math.min(MAX_OUTPUT, Math.max(1, Math.floor(Number(raw.max_tokens)) || MAX_OUTPUT));
+  const maxOutput = Math.min(MAX_OUTPUT, Math.max(1, Math.floor(Number(raw.max_tokens)) || USUAL_OUTPUT));
   const effort = isObject(raw.output_config) ? raw.output_config.effort : undefined;
   const body = {
     model,
@@ -52,7 +54,7 @@ export function cleanMessages(raw: unknown): { body: Record<string, unknown>; mo
     messages: raw.messages,
     ...(raw.system !== undefined ? { system: raw.system } : {}),
     ...(tools.length ? { tools } : {}),
-    ...(effort === 'low' || effort === 'medium' ? { output_config: { effort } } : {}),
+    ...(['low', 'medium', 'high', 'max'].includes(String(effort)) ? { output_config: { effort } } : {}),
     ...(raw.stream === true ? { stream: true } : {}),
   };
   let images = 0;

@@ -47,6 +47,7 @@ const options = {
     background: 'src/background/index.ts',
     content: 'src/content/index.ts',
     sidepanel: 'src/sidepanel/main.tsx',
+    studio: 'src/illustrator/studio.ts',
     confirm: 'src/community/confirm.ts',
   },
   outdir: OUT,

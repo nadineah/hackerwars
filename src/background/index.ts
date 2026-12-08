@@ -48,13 +48,14 @@ import type {
   PaintMessage,
   PaintResponse,
 } from '../shared/types';
-import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
+import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL, ULTRA } from '../shared/types';
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
-import { modelFor } from '../shared/router';
+import { drawingModel, modelFor } from '../shared/router';
 import { initAccount, isSignedIn, VIA_ACCOUNT } from './account';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
+import { DRAW_TOOL, drawPictures } from '../illustrator/illustrator';
 import { validateEdits, type VisualEdit } from '../shared/edits';
 import { applyClaims, takeEditRules, type EditClaim } from '../shared/claudeEdits';
 import { behaviorEdits, behaviourCatalogue, readChatBehaviors, selectorsOf, type ChatBehavior, type Found } from '../shared/chatBehaviors';
@@ -1009,6 +1010,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const fresh1 = !existing || (!existing.session && !existing.messages.some((m) => m.role === 'user'));
   const session = !fresh1 ? undefined : { level: clampLevel(msg.level) };
   const level = session?.level ?? levelOf(existing?.session) ?? levelOf(base) ?? DEFAULT_LEVEL;
+  const ultra = level === ULTRA && (fresh1 || msg.whole === true);
   const wantArt = msg.illustrations === true && !!imageKey;
   const imageUsage = (u: Usage) => usageWrites.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
   const existingArt = base ? await loadArtRecords(tokensIn(`${base.css}\n${JSON.stringify(base.ops)}`)) : new Map<string, ArtRecord>();
@@ -1034,6 +1036,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     designState: existing ? designHistoryNote(existing) : undefined,
     images,
     illustrations: wantArt,
+    // Ultra is for making something new: a small change afterwards is not worth that much thought
+    ...(ultra ? { effort: 'max' as const } : {}),
     level,
     refinement: !!existing,
     // no count in the instructions; this is only a safety stop against a runaway reply
@@ -1044,15 +1048,24 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   };
   // Claude works as an agent (docs/spec-claude-agent.md): it looks, tries and paints as it needs, then submits; after
   // the design is saved it checks and refines it as it sees fit.
-  const progress = (doing: string, tokens: number) => void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens` })?.catch(() => undefined);
+  const progress = (doing: string, tokens: number) => void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing}${tokens ? ` · ${Math.round(tokens / 100) / 10}k tokens` : ''}` })?.catch(() => undefined);
   const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
-  const look = chatAnswer(msg.tabId);
-  const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
+  const look = chatAnswer(msg.tabId, signal);
+  /** What the illustrator used, shown with the design's own (docs/illustrator.md). */
+  const drawing: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  const countDrawing = (u: Usage, model?: string) => {
+    onUsage(u, model);
+    for (const k of ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'] as const) drawing[k]! += u[k] ?? 0;
+  };
+  const illustrator = { apiKey, model: drawingModel(settings.model), ultra: level === ULTRA, signal, onUsage: countDrawing, progress: (doing: string) => progress(doing, 0) };
+  const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : c.name === DRAW_TOOL.name ? drawPictures(c, illustrator) : look(c));
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   try {
     if (provider === 'anthropic') {
       agent = await designAgentStart(designInput, answer, progress);
+      await chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'tryEnd' }).catch(() => undefined);
       out = agent.out;
+      for (const k of ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'] as const) out.usage = { ...out.usage, [k]: (out.usage[k] ?? 0) + drawing[k]! };
     } else {
       out = await generateDesign(designInput);
     }
@@ -1269,8 +1282,60 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 
 // ---- the chat's Claude as an agent (docs/spec-claude-agent.md) ------------------------------------------------------
 
+type Look = { text: string; shot?: CaptureMessage['crop']; stops?: number[] } | null;
+const look = (tabId: number, name: string, input: Record<string, unknown>): Promise<Look> => chrome.tabs.sendMessage(tabId, { type: 'ww:look', name, input }).catch(() => null);
+
+/** Why the tab cannot be photographed now, if it cannot. */
+async function unseen(tabId: number): Promise<string> {
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (!tab) return 'The tab was closed.';
+  if (tab.incognito) return 'Screenshots are never taken in private windows.';
+  return tab.active ? '' : 'The tab is not on screen, so no screenshot can be taken now.';
+}
+
+/** One look at the page, with a picture of it. */
+async function photograph(tabId: number, name: string, input: Record<string, unknown>): Promise<Omit<ToolAnswer, 'id'>> {
+  const no = await unseen(tabId);
+  // (what is tried goes on the page all the same)
+  if (no && name !== 'try') return { text: no, error: true };
+  const r = await look(tabId, name, input);
+  try {
+    if (!r?.shot || no) return { text: `${r?.text ?? 'The page did not answer.'}${r && no ? ` (${no})` : ''}` };
+    const cap = await capture({ type: 'ww:capture', tabId, crop: r.shot });
+    return cap.ok ? { text: r.text, image: cap.data } : { text: `${r.text} (it could not be taken: ${cap.error})` };
+  } finally {
+    await look(tabId, 'shotDone', {});
+  }
+}
+
+/** Chrome takes two pictures a second at most. */
+const BETWEEN_PICTURES = 550;
+
+/** Several: going through the page (tour), or watching it move (film). The page is put back after. */
+async function photographs(tabId: number, name: 'tour' | 'film', input: Record<string, unknown>, signal: AbortSignal): Promise<Omit<ToolAnswer, 'id'>> {
+  const no = await unseen(tabId);
+  if (no) return { text: no, error: true };
+  const images: string[] = [];
+  const trouble: string[] = [];
+  let start: Look = null;
+  try {
+    start = await look(tabId, name, input);
+    for (const at of start?.stops ?? []) {
+      if (signal.aborted) break;
+      const p = await photograph(tabId, `${name}At`, { at });
+      if (p.image) images.push(p.image);
+      else trouble.push(`(at ${at}: ${p.text})`);
+      await new Promise((r) => setTimeout(r, BETWEEN_PICTURES));
+    }
+  } finally {
+    await look(tabId, `${name}End`, {});
+    if (name === 'film') await look(tabId, 'interact', { action: 'leave' });
+  }
+  return { text: [start?.text ?? 'The page did not answer.', ...trouble].join(' '), ...(images.length ? { images } : {}) };
+}
+
 /** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
-function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
+function chatAnswer(tabId: number, signal: AbortSignal): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
     if (c.name === 'paint_picture') {
       const id = String(c.input.id ?? '');
@@ -1278,20 +1343,8 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
       return r.ok ? { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("${r.token}") in CSS, or as an inserted img's src "${r.token}".`, image: r.image } : { id: c.id, text: `It could not be painted: ${r.error}`, error: true };
     }
     const input = { ...c.input, ...(c.input.ref === 'view' ? { view: true } : {}) };
-    if (c.name === 'screenshot') {
-      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-      if (!tab) return { id: c.id, text: 'The tab was closed.', error: true };
-      if (tab.incognito) return { id: c.id, text: 'Screenshots are never taken in private windows.', error: true };
-      if (!tab.active) return { id: c.id, text: 'The tab is not on screen, so no screenshot can be taken now.', error: true };
-      const r = (await chrome.tabs.sendMessage(tabId, { type: 'ww:look', name: 'screenshot', input }).catch(() => null)) as { text: string; shot?: CaptureMessage['crop'] } | null;
-      try {
-        if (!r?.shot) return { id: c.id, text: r?.text ?? 'The page did not answer.' };
-        const cap = await capture({ type: 'ww:capture', tabId, crop: r.shot });
-        return cap.ok ? { id: c.id, text: r.text, image: cap.data } : { id: c.id, text: `${r.text} (it could not be taken: ${cap.error})` };
-      } finally {
-        await chrome.tabs.sendMessage(tabId, { type: 'ww:look', name: 'shotDone' }).catch(() => undefined);
-      }
-    }
+    if (c.name === 'screenshot' || c.name === 'try') return { id: c.id, ...(await photograph(tabId, c.name, input)) };
+    if (c.name === 'tour' || c.name === 'film') return { id: c.id, ...(await photographs(tabId, c.name, input, signal)) };
     const r = (await chrome.tabs.sendMessage(tabId, { type: 'ww:look', name: c.name, input }).catch(() => null)) as { text?: string } | null;
     return { id: c.id, text: r?.text ?? 'The page did not answer.' };
   };
@@ -1343,6 +1396,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     return d;
   };
   const end = await runAgent(agent.setup, agent.run, 'submit_design', answer, async (call) => {
+    await look(ctx.tabId, 'tryEnd', {});
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     if (design.css !== lastCss) return { id: call.id, text: 'The design was changed meanwhile (by the user or elsewhere), so this was not saved: end here, saying so.', error: true };

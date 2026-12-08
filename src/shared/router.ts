@@ -12,6 +12,9 @@ const BEST = 'claude-opus-5-5';
 /** The model for a request: the one chosen in Settings, always; when Web Whimsy chooses, the best for a whole design or once handed over. */
 export const modelFor = (chosen: string, best: boolean): string => (chosen !== AUTO_MODEL ? chosen : best ? BEST : BALANCED);
 
+/** Drawing is where a lesser model shows most: it is always one of the best's (docs/illustrator.md). */
+export const drawingModel = (chosen: string): string => (/^claude-(fable|opus)-/.test(chosen) ? chosen : BEST);
+
 export const HAND_OVER = {
   name: 'hand_over',
   description:

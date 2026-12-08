@@ -51,6 +51,11 @@ const MAX_OUTPUT_TOKENS = 20_000;
 // A design is real work but not a research problem: medium effort keeps quality while leaving room in the budget.
 // Sent only to models documented to accept it, because an unrecognized id could be rejected with a 400.
 const DESIGN_EFFORT = 'medium';
+/** More than that, for the illustrator and Ultra: how hard to think, with all the room a current model has to write (always streamed). */
+export type Effort = 'low' | 'medium' | 'high' | 'max';
+const ALL_THE_ROOM = 128_000;
+/** Only the best models are asked for the most. */
+const effortFor = (model: string, effort: Effort): Effort => (effort === 'max' && !/^claude-(fable|opus)-/.test(model) ? 'high' : effort);
 export const supportsClaudeEffort = (model: string): boolean => /^claude-(fable|mythos|opus|sonnet|haiku)-5/i.test(model);
 export const supportsOpenAIReasoningEffort = (model: string): boolean => /^(gpt-5|o3|o4)/i.test(model);
 
@@ -221,7 +226,7 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
   return { content: blocks.filter(Boolean), stop_reason: stop, usage };
 }
 
-export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void }): Promise<{ content: unknown[]; stop: string; usage: Usage }> {
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; effort?: Effort; signal?: AbortSignal; onDoing?: (words: string) => void }): Promise<{ content: unknown[]; stop: string; usage: Usage }> {
   const messages = a.messages.map((m, i) => {
     if (i !== a.messages.length - 1) return m;
     const msg = m as { role: string; content: unknown };
@@ -232,8 +237,8 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
   });
   const body = JSON.stringify({
     model: a.model,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    ...(supportsClaudeEffort(a.model) ? { output_config: { effort: DESIGN_EFFORT } } : {}),
+    max_tokens: a.effort && a.onDoing && supportsClaudeEffort(a.model) ? ALL_THE_ROOM : MAX_OUTPUT_TOKENS,
+    ...(supportsClaudeEffort(a.model) ? { output_config: { effort: a.effort ? effortFor(a.model, a.effort) : DESIGN_EFFORT } } : {}),
     system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
     tools: a.tools,
     messages,

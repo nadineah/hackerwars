@@ -195,7 +195,7 @@ async function route(req: Request, res: Response): Promise<void> {
 }
 
 /** The whole server. maxInstances is the ceiling on what a rush (or an attack) can cost: beyond it, people wait. */
-export const api = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, OPENAI_KEY, STRIPE_KEY, STRIPE_WEBHOOK], maxInstances: 5, concurrency: 40, timeoutSeconds: 600, memory: '512MiB' }, async (req, res) => {
+export const api = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, OPENAI_KEY, STRIPE_KEY, STRIPE_WEBHOOK], maxInstances: 5, concurrency: 40, timeoutSeconds: 1800, memory: '512MiB' }, async (req, res) => {
   try {
     await route(req, res as unknown as Response);
   } catch (e) {

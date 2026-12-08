@@ -1,10 +1,12 @@
 import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { setUpDrawing } from '../illustrator/panel';
 import './styles.css';
 import { applyTheme, cachedTheme } from './theme';
 
 applyTheme(cachedTheme());
+setUpDrawing();
 
 /** A bug while drawing the panel shows what went wrong and a way back, instead of an empty panel. */
 class Crash extends Component<{ children: ReactNode }, { error: Error | null }> {

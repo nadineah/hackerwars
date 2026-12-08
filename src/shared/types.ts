@@ -47,7 +47,7 @@ export interface CommunityMeta {
 }
 
 export interface Design {
-  /** Its Intensity (1-3, see INTENSITY_LEVELS), when known. */
+  /** Its Intensity (1-4, see INTENSITY_LEVELS), when known. */
   level?: number;
   /** The old five-step Intensity (1-5), on designs saved before the three levels: read through levelOf. */
   intensity?: number;
@@ -269,7 +269,7 @@ export type BackgroundMessage = {
   whole?: boolean;
   /** Allow images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
-  /** How far the redesign goes, 1-3 (see INTENSITY_LEVELS): the first message of a chat only. */
+  /** How far the redesign goes, 1-4 (see INTENSITY_LEVELS): the first message of a chat only. */
   level?: number;
   /** Images for THIS message only: reference uploads and/or a screenshot. Requires an image-capable model. */
   images?: ImageAttachment[];
@@ -380,6 +380,12 @@ export type ClaudeMessage = {
 };
 /** The Claude box: paint one picture now (Claude sees it before using it). */
 export type PaintMessage = { type: 'ww:paint'; id: string; prompt: string; shape?: string; transparent?: boolean; quality?: string };
+/** The illustrator's code, and which of its pictures the side panel is to make (the illustrator, docs/illustrator.md). */
+export type RenderMessage = { type: 'ww:render'; program: string; id: string; kind: ArtKind };
+/** Scenery behind the page, something on its own, a frame that stretches round things, a strip that repeats, or a button of any width. */
+export type ArtKind = 'background' | 'ornament' | 'frame' | 'band' | 'button';
+/** The picture as it is kept, and a small JPEG to look at. */
+export type RenderResponse = { ok: true; data: string; still?: string; w: number; h: number; look: string } | { ok: false; error: string };
 export type PaintResponse = { ok: true; token: string; image: string; w: number; h: number } | { ok: false; error: string };
 /**
  * One step of a Claude box request: lookups Claude asked for, an answer to apply (painted pictures already stored, drawn
@@ -454,12 +460,16 @@ export const INTENSITY_LEVELS = [
   { level: 1, name: 'Subtle', hint: 'New colours, fonts and shapes; the layout stays' },
   { level: 2, name: 'Themed', hint: 'A cohesive themed setting' },
   { level: 3, name: 'Bold', hint: 'A bold rework of the page' },
+  { level: 4, name: 'Ultra', hint: 'All it can do: slow, uses a lot of credit' },
 ] as const;
 export const DEFAULT_LEVEL = 1;
-/** A safe level from anything (messages, storage): 1-3. */
+export const BOLD = 3;
+/** Off to the side: chosen on purpose, for one new design at a time. */
+export const ULTRA = 4;
+/** A safe level from anything (messages, storage); one that is not known is never Ultra. */
 export const clampLevel = (v: unknown): number => {
   const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.min(3, Math.max(1, n)) : DEFAULT_LEVEL;
+  return n === ULTRA ? ULTRA : Number.isFinite(n) ? Math.min(BOLD, Math.max(1, n)) : DEFAULT_LEVEL;
 };
 /** The level of a design or chat, also when it was saved with the old five-step Intensity (1-2 Subtle, 3-4 Themed, 5 Bold). */
 export const levelOf = (x?: { level?: number; intensity?: number } | null): number | undefined => {

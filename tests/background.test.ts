@@ -536,7 +536,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const ca = await send({ type: 'ww:generate', tabId: 1, prompt: 'moonlit garden', scope: 'site', requestId: 'a5', illustrations: true });
   const antCalls = log().filter((c) => c.u.includes('anthropic.com'));
   const imgCall = log().find((c) => c.u.includes('/images/generations'));
-  ok('Claude gets its tools, with paint_picture when pictures are on', /design engine/.test(antCalls[0].body.system[0].text) && /paint_picture has the image model paint/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'outline,inspect,screenshot,interact,design,behavior,paint_picture,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
+  ok('Claude gets its tools, with paint_picture when pictures are on', /design engine/.test(antCalls[0].body.system[0].text) && /paint_picture has the image model paint/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'outline,inspect,screenshot,interact,design,tour,measure,try,film,behavior,room,fit,draw_pictures,paint_picture,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
   ok('the picture is painted as Claude described it, with the OpenAI key', !!imgCall && /Soft gouache/.test(imgCall.body.prompt) && /crescent moon/.test(imgCall.body.prompt) && imgCall.body.background === 'transparent', imgCall?.body);
   const step2 = JSON.stringify(antCalls[1]?.body.messages.at(-1) ?? {});
   ok('Claude sees the picture before using it, with the token to use', /"type":"tool_result"/.test(step2) && /Painted \\"moon\\"/.test(step2) && /ww-asset-art:[a-f0-9]{12}/.test(step2) && JSON.stringify(antCalls[1].body.tools) === JSON.stringify(antCalls[0].body.tools), step2.slice(0, 400));
@@ -685,10 +685,14 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const boldPlain = await sysFor(3, false, 'i3');
   const without = (s: string) => s.replace(/The user chose Intensity: \w+\./, '').replace(/Images (are allowed|are not allowed)[^\n]*/, '');
   ok('Subtle with images allowed: painting is offered and left to Claude', subtleArt.tools.includes('paint_picture') && /whether to paint any, and how many, is your call at every intensity/.test(subtleArt.sys) && /The user chose Intensity: Subtle\./.test(subtleArt.sys), subtleArt.tools);
-  ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,behavior,submit_design', boldPlain.tools);
+  ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,tour,measure,try,film,behavior,submit_design', boldPlain.tools);
   ok('every level gets the same instructions (all three explained); only the choice and the images line differ', without(subtleArt.sys).replace(/, paint_picture[^.]*?gives you/, '') === without(boldPlain.sys) && /- Subtle: /.test(boldPlain.sys) && /- Themed: /.test(boldPlain.sys) && /- Bold: /.test(boldPlain.sys));
   ok('the common brief and usability floor at every level, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(boldPlain.sys) && /Never make any link, button/.test(boldPlain.sys) && /painted pictures cost the most/.test(subtleArt.sys) && !/Keep CSS under/.test(subtleArt.sys) && !/Keep ops few/.test(subtleArt.sys));
   const odd = await sysFor(9 as any, false, 'i9');
+  log().length = 0;
+  await send({ type: 'ww:generate', tabId: 1, prompt: 'frogs', scope: 'site', requestId: 'u4', level: 4, illustrations: true });
+  const ultra = log().find((x) => x.u.includes('anthropic.com'))?.body;
+  ok('Ultra: told so, the hardest thinking (on the best models) and the illustrator', /The user chose Intensity: Ultra./.test(ultra.system[0].text) && ultra.output_config.effort === (/opus|fable/.test(ultra.model) ? 'max' : 'high') && ultra.tools.some((t: any) => t.name === 'draw_pictures'), [ultra.model, ultra.output_config]);
   ok('an out-of-range level is clamped (9 becomes Bold)', /The user chose Intensity: Bold\./.test(odd.sys));
   (globalThis as any).__antQueue = undefined;
   await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });

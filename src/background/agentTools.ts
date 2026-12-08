@@ -132,6 +132,18 @@ export const CHAT_LOOKUPS: ToolDef[] = LOOKUPS.filter((t) => t.name !== 'around'
   if (t.name === 'screenshot') return { ...t, description: 'A picture of the page as the user sees it ("view", the default), or of one part close up (selector or ref).', input_schema: { ...t.input_schema, properties: { ...own, ref: { type: 'string', description: 'A ref (r3), or "view".' } } } };
   return { ...t, input_schema: { ...t.input_schema, properties: own } };
 });
+/** Working on the page as someone at a browser does (content/workbench.ts): nothing of it is saved or stays. */
+export const WORKBENCH: ToolDef[] = [
+  { name: 'tour', description: 'Goes through the whole page from top to bottom and shows you each screen (up to 6), then goes back to where the user was.', input_schema: { type: 'object', properties: { doing: DOING } } },
+  { name: 'measure', description: 'The size, place and any computed CSS properties of everything a selector finds (up to 40): whether things line up, what really applies, what your rule did.', input_schema: { type: 'object', properties: { doing: DOING, selector: CHAT_SELECTOR, properties: { type: 'array', items: { type: 'string' }, description: 'CSS properties, such as "background-color", "z-index", "font-size".' } }, required: ['selector'] } },
+  { name: 'try', description: 'Puts CSS on the page without saving it, over the design as it is, and shows you the window: to find out what works before it goes into the design. Each try replaces the one before; empty css takes it off. (For experiments: a whole design is submitted, not tried first.)', input_schema: { type: 'object', properties: { doing: DOING, css: { type: 'string' } }, required: ['css'] } },
+  { name: 'film', description: 'Shows you something moving, as a few still pictures of moments you choose: an animation as the page loads, what happens when something is pointed at, or what is always moving. The only way to see motion: a screenshot catches one instant.', input_schema: { type: 'object', properties: { doing: DOING, moment: { type: 'string', enum: ['load', 'hover', 'always'] }, selector: { type: 'string', description: 'What to watch (and for hover, point at); the window if left out.' }, at: { type: 'array', items: { type: 'number' }, description: 'Which moments, in milliseconds (up to 6), such as [0, 120, 260, 600].' } }, required: ['moment'] } },
+];
+/** For artwork (docs/illustrator.md): measured on the page, so that it need not be guessed from a screenshot. */
+export const ARTWORK_LOOKUPS: ToolDef[] = [
+  { name: 'room', description: 'Measures the window as it is now for artwork: its empty spaces, the page-wide backgrounds that would hide a picture behind the page, its main parts and the things alike (cards, rows) with their sizes and whether they cut off what sticks out.', input_schema: { type: 'object', properties: { doing: DOING } } },
+  { name: 'fit', description: 'Measures how the design\'s artwork sits in the window as it is now: how much of the background picture shows and what hides it, the elements you inserted that cover or block something, are cut off or do not show, words with no panel behind them, sideways scrolling. (Not ::before and ::after: look at those in a screenshot.) Scroll first (interact) to measure further down.', input_schema: { type: 'object', properties: { doing: DOING } } },
+];
 /** Only when painted pictures are allowed: Claude sees the painting before it uses it. */
 export const PAINT_TOOL: ToolDef = {
   name: 'paint_picture',
@@ -151,14 +163,14 @@ export const PAINT_TOOL: ToolDef = {
 };
 
 /** What one step answers: each tool call's result (text, and a screenshot or picture), then the tokens used so far. */
-export function toolResults(results: { id: string; text: string; image?: string; error?: boolean }[], spentTokens: number): unknown[] {
+export function toolResults(results: { id: string; text: string; image?: string; images?: string[]; error?: boolean }[], spentTokens: number): unknown[] {
   return [
     ...results.map((r) => ({
       type: 'tool_result',
       tool_use_id: r.id,
       content: [
         { type: 'text', text: `<lookup_result>\n${neutralize(String(r.text ?? '').slice(0, 40_000))}\n</lookup_result>` },
-        ...(r.image ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.image } }] : []),
+        ...[...(r.image ? [r.image] : []), ...(r.images ?? [])].map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
       ],
       ...(r.error ? { is_error: true } : {}),
     })),

@@ -56,6 +56,8 @@ import {
   INTENSITY_LEVELS,
   DEFAULT_LEVEL,
   clampLevel,
+  BOLD,
+  ULTRA,
   levelOf,
 } from '../shared/types';
 
@@ -290,9 +292,15 @@ function LevelChoice({ label, levels, value, onChange, disabled }: { label: stri
         <span className="intensity-hint">{cur.hint}</span>
       </div>
       <div className="level-seg" role="radiogroup" aria-label={label}>
-        {levels.map((l) => (
+        {levels.filter((l) => l.level !== ULTRA).map((l) => (
           <button key={l.level} type="button" role="radio" aria-checked={l.level === value} className={l.level === value ? 'on' : ''} disabled={disabled} title={l.hint} onClick={() => onChange(l.level)}>
             {l.name}
+          </button>
+        ))}
+        {levels.filter((l) => l.level === ULTRA).map((l) => (
+          <button key={l.level} type="button" role="radio" aria-checked={value === ULTRA} aria-label={l.name} className={value === ULTRA ? 'ultra on' : 'ultra'} disabled={disabled} title={`${l.name}: ${l.hint}`} onClick={() => onChange(l.level)}>
+            <i aria-hidden="true">✦</i>
+            <span aria-hidden="true">{l.name}</span>
           </button>
         ))}
       </div>
@@ -341,11 +349,11 @@ export function App() {
   const [histQuery, setHistQuery] = useState('');
   const faviconTried = useRef(new Set<string>());
   const [input, setInput] = useState('');
-  // Intensity 1-3, and Allow images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
+  // Intensity (not Ultra), and Allow images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
   const [level, setLevel] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('ww.level');
-      if (saved) return clampLevel(saved);
+      if (saved) return Math.min(BOLD, clampLevel(saved));
       const old = localStorage.getItem('ww.intensity'); // the five-step slider
       return old ? levelOf({ intensity: Number(old) }) ?? DEFAULT_LEVEL : DEFAULT_LEVEL;
     } catch {
@@ -354,6 +362,7 @@ export function App() {
   });
   const chooseLevel = (n: number) => {
     setLevel(n);
+    if (n === ULTRA) return; // asked for each time
     try {
       localStorage.setItem('ww.level', String(n));
     } catch {
@@ -1102,6 +1111,8 @@ export function App() {
       startedAt: Date.now(),
     };
     jobsRef.current = [...jobsRef.current, job];
+    // Ultra is for one design: the next starts at Bold
+    if (newSession && level === ULTRA) setLevel(BOLD);
     setJobs((js) => [...js, job]);
     // This tab now shows the chat being worked on (a new chat: its waiting bubble) until the tab moves on.
     pinTab(tab.id, continuing, tab);
@@ -1127,7 +1138,7 @@ export function App() {
         // the session settings go with the first design only; later messages are refinements
         ...(newSession ? { level } : {}),
         ...(ready === FINISH_PAGE ? { whole: true } : {}),
-        // Allow images (and an OpenAI key): the model may have pictures painted
+        // Allow images (and an OpenAI key): the model may have pictures drawn and painted
         illustrations,
         images: sentImages.map(({ mediaType, data, label }) => ({
           mediaType,
@@ -1590,7 +1601,7 @@ export function App() {
             className="art-check"
             title={
               imageKeyOn
-                ? 'Web Whimsy may paint pictures where they make the design better. Whether to paint any is its call.'
+                ? 'Web Whimsy may draw and paint pictures where they make the design better. Whether to make any is its call.'
                 : NEEDS_FOR_IMAGES
             }
           >

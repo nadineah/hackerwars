@@ -6,6 +6,8 @@ import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureCon
 import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
 import { pictureShows } from './pictureShows';
+import { fit, room } from './room';
+import { putBack, workbench } from './workbench';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
 import { cancelSnip, snip } from './snip';
@@ -493,8 +495,13 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       sendResponse(original ? [] : editClaims(msg.designId, msg.css));
       return;
     case 'ww:look':
+      if (msg.name === 'room' || msg.name === 'fit') {
+        sendResponse({ text: msg.name === 'room' ? room() : fit() });
+        return;
+      }
       // the chat's Claude looks at and tries the page (docs/spec-claude-agent.md)
-      void pageLookup(msg.name, msg.input ?? {}).then(sendResponse, (e: unknown) => sendResponse({ text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}` }));
+      if (msg.name === 'interactDone') putBack();
+      void workbench(msg.name, msg.input ?? {}).then((r) => r ?? pageLookup(msg.name, msg.input ?? {})).then(sendResponse, (e: unknown) => sendResponse({ text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}` }));
       return true;
     case 'ww:getState': {
       const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), borders: getBordersFixed() };

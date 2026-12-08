@@ -2,11 +2,13 @@ import type { Design, DesignScope, DomOp, ImageAttachment, Provider, Usage } fro
 import { INTENSITY_LEVELS, DEFAULT_LEVEL, clampLevel } from '../shared/types';
 import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
-import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
+import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef, type Effort } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
 import { HAND_OVER } from '../shared/router';
-import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL } from './agentTools';
+import { HOW_TO_BUILD_A_WORLD } from '../illustrator/guide';
+import { DRAW_TOOL } from '../illustrator/illustrator';
+import { ARTWORK_LOOKUPS, BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL, WORKBENCH } from './agentTools';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 import { readChatBehaviors, type ChatBehavior } from '../shared/chatBehaviors';
 
@@ -152,11 +154,12 @@ const ROLE = `You are Web Whimsy's design engine: a world-class web designer and
 /** How to design at levels 1 and 2 (and for OpenAI without pictures). Levels 3-5 have their own section instead. */
 const DESIGN_STEPS = `Build the design around one clear visual idea from the user's request. Use the layout summary to find the main content, repeated elements and existing focal point. Reinforce that focus and make dense content easy to scan. Use a small, coherent palette and typography that suits the brief. Choose the amount of decoration, texture and motion the idea needs. Keep links, controls and text easy to use at narrow and wide widths.`;
 
-/** The three Intensity levels, all explained in every prompt; which one the user chose is said at the end. */
+/** The Intensity levels, all explained in every prompt; which one the user chose is said at the end. */
 const LEVELS = `Intensity: the user chooses how far the redesign goes, and you build to that level. At every level the page stays easy to use.
 - Subtle: restyle colours, type, shapes and surfaces. Keep the site's layout, visual hierarchy and local contrast: prominent text stays prominent, and readable text and controls stay at least as easy to read. Artwork sits beside text (margins, frames, dividers, separate decorative areas), with the surface directly behind text solid (that text's own card or block, not the whole page area).
 - Themed: a cohesive themed setting carried through the page. Give the high-impact components a distinctive treatment, and keep content and navigation where people expect them and dense areas easy to scan. Artwork can sit behind text that has a readable backing.
 - Bold: recompose the page around one bold concept, changing layout and visual hierarchy where that serves it. The main task stays legible and easy to complete.
+- Ultra: Bold, with nothing held back. The user asked for the best you can possibly do, and has agreed to the time and the cost: put far more thought, craft and checking into whatever the request calls for (a richer world, more to discover, finer type, details and motion), look at every part of the page, and keep improving until you would show it as your best work. More care, not more clutter: a minimal request gets the most perfect minimalism. In follow-ups, do only what is asked, at the size it is asked.
 Suggestions only (you are responsible for the overall direction, and choose what serves the idea): at Bold, a background image across the page often carries the concept; at any level, a gentle animation in the page background can bring it to life; when images are allowed, paint a large background picture at high quality so it stays sharp.`;
 
 /** The level the user chose, said last. */
@@ -434,7 +437,9 @@ export interface GenerateInput {
   designState?: string;
   /** Pictures may be painted (Claude: with paint_picture as it works; OpenAI: listed in its one answer). */
   illustrations?: boolean;
-  /** Intensity 1-3 (every level is explained; this says which one the user chose). */
+  /** As hard as it can think, with all the room there is to write (Ultra's new designs). */
+  effort?: Effort;
+  /** Intensity 1-4 (every level is explained; this says which one the user chose). */
   level?: number;
   /** Refine an existing session without repeating the first-turn design brief. */
   refinement?: boolean;
@@ -656,13 +661,17 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
 
 // ---- the chat as Claude's agent (docs/spec-claude-agent.md)
 
+/** How someone good at this goes about it; how much of it a request deserves is the AI's call. */
+const AT_WORK = 'Work as a fine designer does at a real browser, with their own eyes and hands. Before: go through the page (tour), point at and open things (interact), find out how it is really built (outline, inspect, measure), and have an idea worth making. While: when unsure whether something will work, try it; look closely at one part rather than guessing from the whole. After: visit it as a stranger would, from top to bottom, pointing at the cards and buttons, opening the menus, typing in the search box, watching what moves (film); notice what they would (what is half-styled, hard to read, misaligned, cut off, stiff, or dull), fix it, and look again at what you fixed, because a fix often breaks its neighbour. Never say something works that you have not seen work. A small change needs one glance; a whole new design deserves the full visit. Several looks that do not depend on each other go in one reply.';
+
 /** How the chat works with tools, and what costs money (added to the design instructions). */
 function chatAgentNote(pictures: boolean): string {
   return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view", what the user sees, or one part close up), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}, behavior makes things on the page do something (a clock, a show/hide button, a link, …; it lists them all when asked). Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs. ${SUMMARY}
 Changes made by hand in Edit Mode are the element edits at the end of the current design: build on them. They win over your CSS, so to change one write a rule for its exact selector; never add again what they added or moved.
 ${GOAL}
+${AT_WORK}
 ${COST}
-${pictures ? 'Images are allowed, and the user may expect a background picture: whether to paint any, and how many, is your call at every intensity.' : 'Images are not allowed for this request: draw with CSS and SVG.'}`;
+${pictures ? 'Images are allowed, and the user may expect a background picture: whether to paint any, and how many, is your call at every intensity. ' + HOW_TO_BUILD_A_WORLD : 'Images are not allowed for this request: draw with CSS and SVG.'}`;
 }
 
 /** The design instructions for the agent: the chat's own, without the limits a single answer needed. */
@@ -681,7 +690,7 @@ function chatTools(pictures: boolean, auto: boolean): ToolDef[] {
   // behaviours have their own tool here (checked and answered at once), so the design tool goes without its field
   const design = toolFor(false) as unknown as ToolDef & { input_schema: { properties: Record<string, unknown> } };
   const { behaviors: _inTool, ...properties } = design.input_schema.properties;
-  return [...(auto ? [HAND_OVER] : []), ...CHAT_LOOKUPS, BEHAVIOR_TOOL, ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
+  return [...(auto ? [HAND_OVER] : []), ...CHAT_LOOKUPS, ...WORKBENCH, BEHAVIOR_TOOL, ...(pictures ? [...ARTWORK_LOOKUPS, DRAW_TOOL, PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
 }
 
 /**
@@ -690,7 +699,7 @@ function chatTools(pictures: boolean, auto: boolean): ToolDef[] {
  */
 export async function designAgentStart(input: GenerateInput, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
   const { messages, assets } = buildRequest(input);
-  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations, !!input.auto), signal: input.signal, onUsage: input.onUsage, progress };
+  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations, !!input.auto), effort: input.effort, signal: input.signal, onUsage: input.onUsage, progress };
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
   const r = await runAgent(setup, run, 'submit_design', answer);
   if (!r.submitted) throw new Error(r.text ? `Web Whimsy answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');

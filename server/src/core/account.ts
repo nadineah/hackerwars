@@ -31,7 +31,7 @@ const MIN_TO_START: Micro = 20_000;
 const MAX_AT_ONCE = 4;
 const MAX_PER_MINUTE = 40;
 /** A request that never reported back (the server stopped) is let go after this. */
-const HOLD_MS = 15 * 60_000;
+const HOLD_MS = 45 * 60_000;
 
 /** Why a request cannot be made; the extension says it in its own words. */
 export type Refusal = 'frozen' | 'no_allowance' | 'too_many' | 'ai_off' | 'busy_today' | 'theme_limit';

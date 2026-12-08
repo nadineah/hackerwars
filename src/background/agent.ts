@@ -1,7 +1,7 @@
 import type { Usage } from '../shared/types';
 import { HAND_OVER, handOver } from '../shared/router';
 import { toolResults } from './agentTools';
-import { sendAnthropicTurn, type ToolDef } from './providers';
+import { sendAnthropicTurn, type Effort, type ToolDef } from './providers';
 
 /**
  * Claude's tool loop (docs/spec-claude-agent.md), for the chat: Claude looks, tries and paints with its tools as much
@@ -20,6 +20,8 @@ export interface ToolAnswer {
   text: string;
   /** A screenshot or a picture (base64 JPEG). */
   image?: string;
+  /** Several. */
+  images?: string[];
   error?: boolean;
 }
 
@@ -36,6 +38,8 @@ export interface AgentSetup {
   model: string;
   system: string;
   tools: ToolDef[];
+  /** How hard it thinks, with all the room there is to write (the illustrator, Ultra); otherwise as usual. */
+  effort?: Effort;
   signal?: AbortSignal;
   onUsage?: (u: Usage, model: string) => void;
   /** Claude's own few words about what it is doing (every tool call carries them), and the tokens so far. */
@@ -60,7 +64,7 @@ async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; 
   }
   // its own words as soon as it writes them (a whole design takes a while to write); meanwhile, what it is at
   s.progress?.(run.messages.length > 1 ? 'Thinking about what it saw' : 'Reading the page', total(run.usage));
-  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage)) } : {}) });
+  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, effort: s.effort, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage)) } : {}) });
   s.onUsage?.(res.usage, s.model);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');
@@ -116,7 +120,7 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         fresh++;
       }
       // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
-      if (c.name === 'interact' || c.name === 'behavior') seen.clear(); // a behaviour saved changes the page too
+      if (['interact', 'behavior', 'try'].includes(c.name)) seen.clear(); // a behaviour saved changes the page too
       else if (seen.has(key)) {
         run.pending.push({ id: c.id, text: 'You looked at exactly this already, and nothing has changed since.' });
         continue;

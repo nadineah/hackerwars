@@ -320,6 +320,9 @@ function compileCss(design: Pick<Design, 'css' | 'scope' | 'ops'>, boundary: str
   return withArt(sanitizeCss(`${design.css}\n${hides}\n${scrollbarReset(design.css)}`, mediaExclusion(boundary), `:where(:not(:has(:is(${boundary}))))`));
 }
 
+/** CSS to try on the page, as a design's would be. */
+export const trialCss = (css: string): string => compileCss({ css, scope: undefined, ops: [] }, MEDIA_BOUNDARY);
+
 function ensureStyleEl(applied: Applied): void {
   // The style lives on <html> (present at document_start). Re-attach if a page wipes it,
   // and keep it last so it wins the cascade over late-added site styles.

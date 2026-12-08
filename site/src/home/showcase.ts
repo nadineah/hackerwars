@@ -16,6 +16,9 @@ interface Site {
 }
 const r = (x: number, y: number, w: number, h: number, c: string, round = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${round}" class="${c}"/>`;
 const dot = (x: number, y: number, size: number, c: string) => `<circle cx="${x}" cy="${y}" r="${size}" class="${c}"/>`;
+/** Where the theme's own picture shows (mock.ts), a different part of it in each. */
+const CROPS = ['xMidYMax', 'xMinYMid', 'xMaxYMax', 'xMaxYMid', 'xMinYMax', 'xMidYMid'];
+const pic = (x: number, y: number, w: number, h: number, round: number, i: number) => `<svg x="${x}" y="${y}" width="${w}" height="${h}"><image class="v-pic${round > 6 ? ' v-round' : ''}" width="${w}" height="${h}" preserveAspectRatio="${CROPS[i % 6]} slice"/></svg>`;
 const row = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const bar = r(0, 0, 320, 20, 'v-bar', 0) + r(8, 6, 34, 8, 'v-on') + r(112, 5, 96, 10, 'v-field', 5) + dot(306, 10, 5, 'v-accent');
 const svg = (body: string) => `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${body}</svg>`;
@@ -23,20 +26,20 @@ const svg = (body: string) => `<svg viewBox="0 0 320 180" preserveAspectRatio="x
 const videos = row(6, (i) => {
   const x = 62 + (i % 3) * 86;
   const y = 28 + Math.floor(i / 3) * 76;
-  return r(x, y, 78, 46, i % 2 ? 'v-a' : 'v-b', 6) + `<path d="M${x + 34} ${y + 15}l13 8l-13 8z" class="v-play"/>` + dot(x + 6, y + 56, 5, 'v-accent') + r(x + 15, y + 51, 52, 4, 'v-ink') + r(x + 15, y + 59, 32, 3, 'v-soft');
+  return r(x, y, 78, 46, i % 2 ? 'v-a' : 'v-b', 6) + pic(x, y, 78, 46, 6, i) + `<path d="M${x + 34} ${y + 15}l13 8l-13 8z" class="v-play"/>` + dot(x + 6, y + 56, 5, 'v-accent') + r(x + 15, y + 51, 52, 4, 'v-ink') + r(x + 15, y + 59, 32, 3, 'v-soft');
 });
 const chatter = row(7, (i) => dot(248, 34 + i * 18, 4, ['v-a', 'v-b', 'v-c'][i % 3]) + r(256, 30 + i * 18, 30 + ((i * 17) % 26), 4, 'v-ink') + r(256, 37 + i * 18, 20 + ((i * 11) % 24), 3, 'v-soft'));
 const pins = row(6, (i) => {
   const x = 8 + i * 51.5;
   const h = [62, 88, 50, 76, 58, 92][i];
-  return r(x, 28, 45, h, ['v-a', 'v-b', 'v-c'][i % 3], 8) + r(x + 4, 32 + h, 28, 3, 'v-soft') + r(x, 42 + h, 45, 150 - h, ['v-c', 'v-a', 'v-b'][i % 3], 8);
+  return r(x, 28, 45, h, ['v-a', 'v-b', 'v-c'][i % 3], 8) + (i % 2 ? pic(x, 28, 45, h, 8, i) : '') + r(x + 4, 32 + h, 28, 3, 'v-soft') + r(x, 42 + h, 45, 150 - h, ['v-c', 'v-a', 'v-b'][i % 3], 8) + (i % 2 ? '' : pic(x, 42 + h, 45, 150 - h, 8, i + 1));
 });
 const channels = row(7, (i) => r(34, 30 + i * 16, 52, 11, i === 1 ? 'v-chip' : 'v-none', 4) + r(40, 33 + i * 16, 30 + ((i * 7) % 12), 4, 'v-soft'));
 const messages = row(5, (i) => dot(108, 22 + i * 28, 8, ['v-a', 'v-c', 'v-b'][i % 3]) + r(122, 15 + i * 28, 34, 4, 'v-accent') + r(122, 23 + i * 28, 90 + ((i * 37) % 90), 4, 'v-ink') + r(122, 30 + i * 28, 60 + ((i * 23) % 70), 3, 'v-soft'));
 
 export const SITES: Site[] = [
   { id: 'youtube', name: 'YouTube', kind: 'Video site', about: 'Videos', draw: svg(bar + row(6, (i) => r(8, 30 + i * 16, 8, 8, 'v-accent', 4) + r(20, 32 + i * 16, 28, 4, 'v-soft')) + videos) },
-  { id: 'twitch', name: 'Twitch', kind: 'Livestream', about: 'Live', draw: svg(bar + r(0, 20, 22, 160, 'v-panel', 0) + row(6, (i) => dot(11, 34 + i * 20, 6, i % 2 ? 'v-a' : 'v-c')) + r(30, 28, 200, 108, 'v-b', 8) + dot(130, 82, 18, 'v-chip') + '<path d="M124 72l16 10l-16 10z" class="v-accent"/>' + r(36, 34, 26, 10, 'v-accent', 4) + dot(42, 152, 9, 'v-c') + r(56, 146, 92, 5, 'v-ink') + r(56, 155, 56, 4, 'v-soft') + r(190, 145, 40, 14, 'v-accent', 7) + r(238, 20, 82, 160, 'v-panel', 0) + chatter + r(244, 160, 70, 12, 'v-field', 6)) },
+  { id: 'twitch', name: 'Twitch', kind: 'Livestream', about: 'Live', draw: svg(bar + r(0, 20, 22, 160, 'v-panel', 0) + row(6, (i) => dot(11, 34 + i * 20, 6, i % 2 ? 'v-a' : 'v-c')) + r(30, 28, 200, 108, 'v-b', 8) + pic(30, 28, 200, 108, 8, 5) + dot(130, 82, 18, 'v-chip') + '<path d="M124 72l16 10l-16 10z" class="v-accent"/>' + r(36, 34, 26, 10, 'v-accent', 4) + dot(42, 152, 9, 'v-c') + r(56, 146, 92, 5, 'v-ink') + r(56, 155, 56, 4, 'v-soft') + r(190, 145, 40, 14, 'v-accent', 7) + r(238, 20, 82, 160, 'v-panel', 0) + chatter + r(244, 160, 70, 12, 'v-field', 6)) },
   { id: 'pinterest', name: 'Pinterest', kind: 'Inspiration board', about: 'Ideas', draw: svg(bar + pins) },
   { id: 'discord', name: 'Discord', kind: 'Group chat', about: 'Friends', draw: svg(r(0, 0, 26, 180, 'v-bar', 0) + row(6, (i) => dot(13, 18 + i * 24, 8, ['v-accent', 'v-a', 'v-b', 'v-c'][i % 4])) + r(26, 0, 68, 180, 'v-panel', 0) + r(34, 10, 44, 6, 'v-ink') + channels + messages + r(102, 160, 210, 13, 'v-field', 7)) },
 ];

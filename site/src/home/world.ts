@@ -22,6 +22,18 @@ function source(layer: HTMLElement): void {
   dress(layer, { '--x': `${from.left + from.width / 2 - over.left}px`, '--y': `${from.top + from.height / 2 - over.top}px` });
 }
 
+const POP_MS = 520;
+
+/** What decorates the page pops away: a little bigger, and gone. (The scenery stays until the next covers it.) */
+export function popOut(next: Theme | null): void {
+  if (!shown || shown === next) return;
+  shown = null;
+  root.dataset.changing = '';
+  const going = [...document.querySelectorAll('#worlds .sprite, #perch .sprite')];
+  for (const s of going) s.classList.add('leaving');
+  void wait(POP_MS).then(() => going.forEach((s) => s.remove()));
+}
+
 export async function spill(theme: Theme): Promise<void> {
   if (shown === theme) return;
   const mine = ++turn;
@@ -36,7 +48,9 @@ export async function spill(theme: Theme): Promise<void> {
   dress(world, theme.page);
   worlds.append(world);
   source(world);
-  $('perch').replaceChildren(...theme.perch.map(sprite));
+  for (const o of old) o.classList.add('covered');
+  $('perch').append(...theme.perch.map(sprite));
+  delete root.dataset.changing;
   // (drawn once as it starts, so that there is something to go from)
   void world.offsetWidth;
   world.classList.add('spread');
@@ -49,16 +63,15 @@ export async function spill(theme: Theme): Promise<void> {
 
 /** Back to the page as it usually is. */
 export function settle(): void {
-  const mine = ++turn;
+  turn++;
+  popOut(null);
   shown = null;
   delete root.dataset.world;
   for (const w of $('worlds').children) {
     w.classList.add('leaving');
     void wait(700).then(() => w.remove());
   }
-  const perch = $('perch');
-  for (const s of perch.children) s.classList.add('leaving');
-  void wait(450).then(() => mine === turn && perch.replaceChildren());
+  void wait(POP_MS).then(() => delete root.dataset.changing);
 }
 
 /** A handful of sparks flying out from the edges of the demonstration. */

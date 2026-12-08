@@ -15,12 +15,19 @@ let picked: HTMLElement | null = null;
 let changed: () => void = () => undefined;
 
 export const editing = (): boolean => on;
+/** The page itself, behind everything on it: it only has a colour. */
+const isPage = (e: HTMLElement): boolean => e.id === 'mock-behind';
 const parts = (): HTMLElement[] => all('[data-edit]', $('mock'));
 
 function apply(e: HTMLElement): void {
   const x = edits.get(e) ?? {};
   const set = (prop: string, v: string | undefined) => (v === undefined ? e.style.removeProperty(prop) : e.style.setProperty(prop, v, 'important'));
+  if (isPage(e)) return void (x.background ? e.style.setProperty('--tint', x.background) : e.style.removeProperty('--tint'));
   set('background', x.background);
+  // a card is all picture: its colour is the one behind what is drawn on it
+  const shot = e.querySelector<HTMLElement>('.shot');
+  if (x.background) shot?.style.setProperty('background', x.background);
+  else shot?.style.removeProperty('background');
   set('border-radius', x.round === undefined ? undefined : `${x.round}px`);
   set('border', x.border === undefined ? undefined : `${x.border}px solid currentColor`);
   set('box-shadow', x.shadow === undefined ? undefined : `0 ${x.shadow / 3}px ${x.shadow}px rgba(0, 0, 0, .35)`);
@@ -64,10 +71,10 @@ export function setUpEditor(onChange: () => void): void {
   // while editing, a click picks: nothing on the pretend website does what it otherwise would
   const take = (e: Event) => {
     if (!on) return;
-    const t = (e.target as Element).closest<HTMLElement>('[data-edit]');
+    const t = (e.target as Element).closest<HTMLElement>('[data-edit]') ?? $('mock-behind');
     e.preventDefault();
     e.stopPropagation();
-    if (t) pick(t);
+    pick(t);
   };
   mock.addEventListener('click', take, true);
   mock.addEventListener('keydown', (e) => {
@@ -89,7 +96,7 @@ const slider = (name: string, value: number, max: number, set: (v: number) => vo
 export function editorView(): HTMLElement[] {
   const reset = el('button', { cls: 'p-quiet', text: 'Undo all changes', attrs: { type: 'button' }, on: resetEdits });
   if (!picked) reset.disabled = !edits.size;
-  if (!picked) return [el('p', { cls: 'p-note', text: 'Click anything on the page to change it: a card, the search bar, the heading…' }), reset];
+  if (!picked) return [el('p', { cls: 'p-note', text: 'Click anything on the page to change it: a card, the search bar, the background…' }), reset];
   const x = edits.get(picked) ?? {};
   const now = getComputedStyle(picked);
   const color = el('input', { attrs: { type: 'color', value: '#b39bff', 'aria-label': 'Another color' } });
@@ -106,9 +113,9 @@ export function editorView(): HTMLElement[] {
       b.style.background = c;
       return b;
     }), color),
-    slider('Corners', x.round ?? Math.min(60, Math.round(parseFloat(now.borderTopLeftRadius) || 0)), 60, (v) => change({ round: v })),
+    ...(isPage(picked) ? [reset] : [slider('Corners', x.round ?? Math.min(60, Math.round(parseFloat(now.borderTopLeftRadius) || 0)), 60, (v) => change({ round: v })),
     slider('Border', x.border ?? Math.round(parseFloat(now.borderTopWidth) || 0), 10, (v) => change({ border: v })),
     slider('Shadow', x.shadow ?? 0, 60, (v) => change({ shadow: v })),
-    el('div', { cls: 'p-row' }, hide, reset),
+    el('div', { cls: 'p-row' }, hide, reset)]),
   ];
 }

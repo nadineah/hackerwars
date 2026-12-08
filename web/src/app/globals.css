@@ -72,6 +72,8 @@ code, pre { font-family: var(--mono); font-size: 0.86em; }
 .site-footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 0.9rem; }
 .site-footer .container { display: flex; gap: 18px; flex-wrap: wrap; justify-content: space-between; }
 .site-footer nav { display: flex; gap: 16px; flex-wrap: wrap; }
+.site-footer a { text-decoration: none; }
+.site-footer a:hover { color: var(--ink); }
 
 /* ---------- buttons / forms ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
@@ -210,11 +212,11 @@ tr:last-child td { border-bottom: 0; }
 /* ---- Light or Dark */
 .theme-pick { display: flex; gap: 10px; align-items: center; margin-left: auto; }
 .nav + .theme-pick { margin-left: 6px; }
-.theme-pick button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; background: none; position: relative; transition: scale .2s; }
-.theme-pick button:hover { scale: 1.1; }
-.theme-pick svg { width: 100%; height: 100%; display: block; border-radius: 50%; }
+.theme-pick button { width: 36px; height: 38px; padding: 5px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; background: none; color: var(--ink); opacity: .5; position: relative; transition: scale .2s, opacity .2s; }
+.theme-pick button:hover { scale: 1.1; opacity: 1; }
+.theme-pick svg { width: 100%; height: 100%; display: block; }
 .theme-pick button::after { content: ''; position: absolute; inset: -7px -5px; }
-:root:not([data-theme='dark']) .theme-pick [data-pick='light'], :root[data-theme='dark'] .theme-pick [data-pick='dark'] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+:root:not([data-theme='dark']) .theme-pick [data-pick='light'], :root[data-theme='dark'] .theme-pick [data-pick='dark'] { border-color: currentColor; opacity: 1; }
 
 /* ---- dialogs */
 dialog.dialog { margin: auto; }

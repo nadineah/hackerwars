@@ -19,6 +19,8 @@ const icon = (name, size = 20) => {
 };
 // the library's own buttons, as plain HTML
 const themePick = (await readFile(path.join(here, '../web/src/components/ThemePick.tsx'), 'utf8')).match(/<div[\s\S]*<\/div>/)[0].replaceAll('className=', 'class=').replaceAll('strokeWidth', 'stroke-width').replaceAll('strokeLinecap', 'stroke-linecap').replace(/\s*\n\s*/g, '');
+// "yours", in the logo's letters
+const yours = '<svg class="yours" viewBox="-24 -24 516 180" aria-hidden="true"><path d="M0 2V42Q0 78 33 78Q66 78 66 42M66 2V90Q66 132 32 132Q16 132 8 124"/><ellipse cx="147" cy="40" rx="35" ry="38"/><path d="M227 2V44Q227 78 260 78Q293 78 293 44M293 2V78"/><path d="M340 2V78M340 40Q344 4 378 4"/><path class="s" transform="translate(16 0)" d="M449 10Q438 0 422 0Q399 0 399 19Q399 36 424 39Q450 42 450 60Q450 80 423 80Q404 80 395 69"/></svg>';
 const page = (title, body, script = '') => `<!doctype html>
 <html lang="en" data-theme="light">
 <head>
@@ -52,10 +54,11 @@ await writeFile(path.join(out, 'site.css'), (await readFile(path.join(here, '../
 for (const f of ['theme.js', 'visit.js', 'contact.js']) await cp(path.join(here, '../web/public', f), path.join(out, f));
 await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the internet yours', `<main>
 <div class="worlds" id="worlds" aria-hidden="true"></div>
+<div class="first">
 <section class="home-hero">
-<h1>Make the internet <em>yours</em></h1>
-<div><p>Describe a look, and Web Whimsy redesigns any website for you: colors, fonts, pictures and all.</p>
-<form class="join" id="join"><input id="join-email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address"><button class="btn" id="join-send">Join the waitlist</button></form>
+<div><h1>Make the internet <em><span class="visually-hidden">yours</span>${yours}</em></h1>
+<p>Describe a look, and Web Whimsy redesigns any website for you.</p></div>
+<div><form class="join" id="join"><input id="join-email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address"><button class="btn" id="join-send">Join the waitlist</button></form>
 <p class="join-note" id="join-note" role="status">We’ll email you when it’s ready.</p></div>
 </section>
 <section class="stage" aria-label="Interactive demo">
@@ -64,10 +67,8 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 <div class="stage-in" id="stage">
 <div class="browser"><span class="browser-dots"><i></i><i></i><i></i></span><span class="browser-address">your-favorite-website.com</span><span class="browser-label">Interactive demo</span><button class="p-icon" id="p-over" type="button" aria-label="Start over" title="Start over" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.900M4 4v5h5"/></svg></button><button class="panel-toggle" id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel" aria-label="Hide Web Whimsy" title="Hide Web Whimsy"><img src="/logo.png" alt=""></button></div>
 <div class="mock" id="mock" data-look="plain">
-<div class="mock-behind" id="mock-behind"></div>
-<div class="mock-bar" data-edit="Menu bar"><span class="mock-home" data-edit="Home button">${icon('PageIcon', 18)}</span><b>Home</b><b>Popular</b><b>Saved</b><span class="mock-search" data-edit="Search bar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.500L21 21"/></svg>Search</span><span class="mock-face" data-edit="Profile picture"></span></div>
-<div class="mock-chips"><span data-edit="Button">For you</span><span data-edit="Button">Watch</span><span data-edit="Button">Live</span><span data-edit="Button">Make</span></div>
-<h2 class="mock-title" data-edit="Heading">Your favorite places</h2>
+<div class="mock-behind" id="mock-behind" data-edit="Page background"></div>
+<div class="mock-bar" data-edit="Menu bar"><span class="mock-home" data-edit="Logo"></span><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><span class="mock-search" data-edit="Search bar"></span><span class="mock-face" data-edit="Profile picture"></span></div>
 <div class="cards" id="cards"></div>
 <div class="mock-decor" id="mock-decor" aria-hidden="true"></div>
 </div>
@@ -82,9 +83,10 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 <div class="sparks" id="sparks" aria-hidden="true"></div>
 </div>
 </section>
+</div>
 <section class="features" aria-label="What it does">
 <article class="feature"><div class="demo dream" aria-hidden="true"><div class="dream-ask"><span class="dream-words" id="dream-words"></span></div><div class="dream-site" id="dream-site"></div></div><h2>Dream it up.</h2><p>Turn a few words or a favorite picture into an entirely new look for your favorite website.</p></article>
-<article class="feature"><div class="demo make"><div class="make-card" id="make-card"><span>${icon('SparkleIcon', 30)}</span><b></b><small></small><i></i><i></i><i></i><i></i></div><div class="make-tools">${[['Pink', '#ff8fba'], ['Gold', '#f5b75a'], ['Green', '#8fd4a4'], ['Blue', '#7fc4f5'], ['Violet', '#b39bff']].map(([n, c], i) => `<button type="button" data-color="${c}" aria-label="${n}" aria-pressed="${!i}"></button>`).join('')}<input id="make-round" type="range" min="0" max="44" value="16" aria-label="Corners"></div></div><h2>Make it yours.</h2><p>Move things around, change colors, add decorations, and perfect every little detail.</p></article>
+<article class="feature"><div class="demo make"><div class="make-card" id="make-card"><span><svg width="54" height="46" viewBox="0 0 54 46" aria-hidden="true"><path d="M27 43C4 29 2 17 5 10C9 2 21 1 27 11C33 1 45 2 49 10C52 17 50 29 27 43Z" fill="var(--make, #ff8fba)"/><path d="M12 12q3 -5 8 -4" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></span><b></b><small></small><i></i><i></i><i></i><i></i></div><div class="make-tools">${[['Pink', '#ff8fba'], ['Gold', '#f5b75a'], ['Green', '#8fd4a4'], ['Blue', '#7fc4f5'], ['Violet', '#b39bff']].map(([n, c], i) => `<button type="button" data-color="${c}" aria-label="${n}" aria-pressed="${!i}"></button>`).join('')}<input id="make-round" type="range" min="0" max="44" value="16" aria-label="Corners"></div></div><h2>Make it yours.</h2><p>Move things around, change colors, add decorations, and perfect every little detail.</p></article>
 <article class="feature"><div class="demo" id="collect"></div><h2>Collect little worlds.</h2><p>Save your favorite designs, discover community creations, and switch up your surroundings whenever you like.</p></article>
 </section>
 <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-name"><div id="lightbox-shot"></div><div class="lightbox-foot"><span id="lightbox-name"></span><button class="p-icon" id="lightbox-close" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></dialog>

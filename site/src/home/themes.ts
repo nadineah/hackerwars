@@ -19,8 +19,6 @@ export interface Theme {
   featured: boolean;
   prompt: string;
   reply: string;
-  /** When the history says the chat was. */
-  when: string;
   scene: string;
   thumb: string;
   /** How the pretend website is dressed: custom properties (landing.css, .mock). */
@@ -41,9 +39,15 @@ const w = (file: string): string => `/worlds/${file}.webp`;
 const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
 const ROUND = "ui-rounded, 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold', Figtree, sans-serif";
 
-export const PLAIN: Record<string, string> = {
-  '--m-page': '#ffffff', '--m-bar': '#f3f3f4', '--m-bar-ink': '#26262a', '--m-card': '#ffffff', '--m-ink': '#26262a', '--m-soft': '#6c6c74', '--m-edge': '#dcdce0', '--m-border': '1px', '--m-accent': '#4a4a52', '--m-on': '#ffffff', '--m-chip': '#ececee', '--m-round': '6px', '--m-pill': '6px', '--m-shadow': '0 0 0 rgba(0,0,0,0)', '--m-glow': 'rgba(60,60,70,.28)', '--m-font': 'Arial, Helvetica, sans-serif', '--m-head': 'Arial, Helvetica, sans-serif', '--m-a': '#e4e4e7', '--m-b': '#cfcfd4', '--m-c': '#b9b9c0',
+/** The pretend website with no theme on, in light and in dark. */
+const PLAIN: Record<string, string> = {
+  '--m-page': '#fbf4ee', '--m-bar': '#f3e9e0', '--m-bar-ink': '#26262a', '--m-card': '#fffdfb', '--m-ink': '#26262a', '--m-soft': '#6c6c74', '--m-edge': '#e3d8cd', '--m-border': '1px', '--m-accent': '#4a4a52', '--m-on': '#ffffff', '--m-chip': '#f0e5db', '--m-round': '14px', '--m-pill': '999px', '--m-shadow': '0 0 0 rgba(0,0,0,0)', '--m-glow': 'rgba(60,60,70,.28)', '--m-font': 'Figtree, sans-serif', '--m-head': 'Figtree, sans-serif', '--m-a': '#ebe1d8', '--m-b': '#dccfc4', '--m-c': '#c9bbaf',
 };
+
+const PLAIN_DARK: Record<string, string> = {
+  ...PLAIN, '--m-page': '#17171a', '--m-bar': '#202025', '--m-bar-ink': '#dcdce2', '--m-card': '#24242a', '--m-ink': '#d4d4db', '--m-soft': '#8d8d98', '--m-edge': '#383840', '--m-accent': '#c4c4ce', '--m-on': '#17171a', '--m-chip': '#2d2d34', '--m-glow': 'rgba(255,255,255,.22)', '--m-a': '#2f2f37', '--m-b': '#3a3a44', '--m-c': '#4b4b57',
+};
+export const plain = (): Record<string, string> => (document.documentElement.dataset.theme === 'dark' ? PLAIN_DARK : PLAIN);
 
 export const THEMES: Theme[] = [
   {
@@ -52,26 +56,25 @@ export const THEMES: Theme[] = [
     featured: true,
     prompt: 'A cozy panda tea house with bamboo, playful pandas, and warm lantern light.',
     reply: 'The kettle’s on! I wrapped everything in rice-paper cream and bamboo green, and lit a few lanterns.',
-    when: 'Today',
     scene: w('panda'),
     thumb: w('panda-small'),
     focus: '50% 100%',
     backdrop: 'repeating-linear-gradient(92deg, rgba(74,141,85,.13) 0 10px, transparent 10px 74px), radial-gradient(80% 60% at 80% 0%, #ffe6ad 0%, transparent 70%), linear-gradient(#fbf5e4, #dfecc9)',
     mock: { '--m-page': '#f7f3e1', '--m-bar': '#3f6b4c', '--m-bar-ink': '#fdf6e3', '--m-card': '#fffaf0', '--m-ink': '#2c3d30', '--m-soft': '#5f6e57', '--m-edge': '#a98a5f', '--m-border': '3px', '--m-accent': '#e07b3c', '--m-on': '#fffaf0', '--m-chip': '#e6efd4', '--m-round': '18px', '--m-pill': '999px', '--m-shadow': '0 10px 24px rgba(63,107,76,.24)', '--m-glow': 'rgba(86,176,120,.75)', '--m-font': 'Figtree, sans-serif', '--m-head': SERIF, '--m-a': '#dcebc6', '--m-b': '#8fbf82', '--m-c': '#f0a25a' },
     mockSprites: [
-      { src: w('panda-lantern'), at: { top: '44px', right: '3%', width: '92px' }, move: 'sway' },
-      { src: w('panda-lantern'), at: { top: '40px', right: '13%', width: '64px' }, move: 'sway' },
-      { src: w('panda-sleep'), at: { bottom: '-6px', left: '2%', width: '170px' }, move: 'breathe' },
-      { src: w('panda-sit'), at: { bottom: '10px', right: '3%', width: '140px' }, move: 'breathe' },
+      { src: w('panda-lantern'), at: { top: '40px', right: '0.5%', width: '62px' }, move: 'sway' },
+      { src: w('panda-lantern'), at: { top: '40px', left: '0.5%', width: '62px' }, move: 'sway' },
+      { src: w('panda-sleep'), at: { bottom: '-8px', left: '1%', width: '132px' }, move: 'breathe' },
+      { src: w('panda-sit'), at: { bottom: '6px', right: '0.5%', width: '84px' }, move: 'breathe' },
     ],
-    page: { '--t-1': '#2f7d4f', '--t-2': '#6bb58a', '--t-3': '#e0c37a', '--t-glow': 'rgba(86,176,120,.55)', '--t-sky': '#f3f3dc', '--t-ink': '#24402c', '--t-soft': '#4f6a52', '--t-frame': '#fff9ea', '--t-edge': '#a98a5f', '--t-accent': '#3f7d55', '--t-round': '26px', '--t-trim': 'repeating-linear-gradient(90deg, #6fa35f 0 46px, #4c7f49 46px 52px)' },
+    page: { '--t-1': '#2f7d4f', '--t-2': '#6bb58a', '--t-mid': '#a9bf82', '--t-3': '#e0c37a', '--t-glow': 'rgba(86,176,120,.55)', '--t-sky': '#f3f3dc', '--t-ink': '#24402c', '--t-soft': '#4f6a52', '--t-frame': '#fff9ea', '--t-edge': '#a98a5f', '--t-accent': '#3f7d55', '--t-round': '26px', '--t-trim': 'repeating-linear-gradient(90deg, #6fa35f 0 46px, #4c7f49 46px 52px)' },
     perch: [
-      { src: w('panda-peek'), at: { left: '53%', width: '118px' }, move: 'peek' },
-      { src: w('panda-peek'), at: { right: '6%', width: '92px' }, move: 'peek', flip: true },
+      { src: w('panda-peek'), at: { left: '54%', width: '96px' }, move: 'peek' },
+      { src: w('panda-peek'), at: { right: '5%', width: '84px' }, move: 'peek', flip: true },
     ],
     around: [
-      { src: w('panda-bamboo'), at: { left: '-150px', top: '236px', height: '820px' }, move: 'sway' },
-      { src: w('panda-bamboo'), at: { right: '-150px', top: '296px', height: '820px' }, move: 'sway', flip: true },
+      { src: w('panda-bamboo'), at: { left: '-150px', top: '90px', height: '820px' }, move: 'sway' },
+      { src: w('panda-bamboo'), at: { right: '-150px', top: '110px', height: '820px' }, move: 'sway', flip: true },
       { src: w('panda-sit'), at: { right: '3%', bottom: '10px', width: '190px' }, move: 'breathe' },
       { src: w('panda-sleep'), at: { left: '3%', bottom: '10px', width: '220px' }, move: 'breathe' },
     ],
@@ -82,21 +85,19 @@ export const THEMES: Theme[] = [
     featured: true,
     prompt: 'A storybook at sunrise, with mountains and gold trim.',
     reply: 'Once upon a morning… I set everything in storybook type on warm paper, with gold trim and the sun just coming up.',
-    when: 'Yesterday',
     scene: w('storybook'),
     thumb: w('storybook-small'),
     focus: '50% 62%',
     backdrop: 'radial-gradient(70% 70% at 50% 108%, #fff1bf 0%, #fbc988 34%, transparent 72%), linear-gradient(#8ea5d2, #d9b3bd 52%, #f9cf9c)',
     mock: { '--m-page': '#fbe9cb', '--m-bar': '#26335f', '--m-bar-ink': '#ffe7b0', '--m-card': '#fff8e8', '--m-ink': '#26305a', '--m-soft': '#615b7d', '--m-edge': '#d9a441', '--m-border': '2px', '--m-accent': '#b3462f', '--m-on': '#fff3d6', '--m-chip': '#f6e2b8', '--m-round': '10px', '--m-pill': '10px', '--m-shadow': '0 10px 26px rgba(60,50,90,.28), inset 0 0 0 4px #fff8e8, inset 0 0 0 5px rgba(217,164,65,.6)', '--m-glow': 'rgba(255,196,86,.9)', '--m-font': SERIF, '--m-head': SERIF, '--m-a': '#f8d79a', '--m-b': '#c98f9a', '--m-c': '#6b7bb4' },
     mockSprites: [
-      { src: w('storybook-balloon'), at: { top: '64px', right: '4%', width: '84px' }, move: 'float' },
-      { src: w('storybook-cloud'), at: { top: '96px', right: '15%', width: '170px' }, move: 'float' },
+      { src: w('storybook-balloon'), at: { top: '74px', left: '46.5%', width: '70px' }, move: 'float' },
       { src: w('storybook-flourish'), at: { bottom: '8px', left: '8px', width: '110px', rotate: '-90deg' }, move: 'still' },
     ],
-    page: { '--t-1': '#c2762b', '--t-2': '#eeb04c', '--t-3': '#6f8fc4', '--t-glow': 'rgba(255,190,80,.6)', '--t-sky': '#ffe3bd', '--t-ink': '#26305a', '--t-soft': '#5d5a7c', '--t-frame': '#fff6e2', '--t-edge': '#d9a441', '--t-accent': '#a3512c', '--t-round': '12px', '--t-trim': 'linear-gradient(90deg, #b8822a, #f6dc93 30%, #c99335 60%, #f6dc93 85%, #b8822a)' },
-    perch: [{ src: w('storybook-balloon'), at: { left: '57%', width: '74px', bottom: '6px' }, move: 'float' }],
+    page: { '--t-1': '#d9822f', '--t-2': '#f2b04a', '--t-mid': '#e98f86', '--t-3': '#7d93d1', '--t-glow': 'rgba(255,190,80,.6)', '--t-sky': '#ffe3bd', '--t-ink': '#26305a', '--t-soft': '#5d5a7c', '--t-frame': '#fff6e2', '--t-edge': '#d9a441', '--t-accent': '#a3512c', '--t-round': '12px', '--t-trim': 'linear-gradient(90deg, #b8822a, #f6dc93 30%, #c99335 60%, #f6dc93 85%, #b8822a)' },
+    perch: [{ src: w('storybook-balloon'), at: { left: '53%', width: '58px', bottom: '6px' }, move: 'float' }],
     around: [
-      { src: w('storybook-cloud'), at: { left: '-40px', top: '420px', width: '300px' }, move: 'float' },
+      { src: w('storybook-cloud'), at: { left: '-40px', top: '300px', width: '300px' }, move: 'float' },
       { src: w('storybook-cloud'), at: { right: '-60px', bottom: '760px', width: '340px' }, move: 'float' },
     ],
   },
@@ -106,20 +107,19 @@ export const THEMES: Theme[] = [
     featured: true,
     prompt: 'A kawaii wonderland with pastel colors, adorable characters, ribbons, and playful details.',
     reply: 'Ta-da! Pillowy corners, strawberry-milk pinks and a bow on top. A bunny moved in, too.',
-    when: 'Yesterday',
     scene: w('kawaii'),
     thumb: w('kawaii-small'),
     focus: '60% 88%',
     backdrop: 'radial-gradient(circle, rgba(255,255,255,.85) 0 7px, transparent 8px) 0 0 / 54px 54px, radial-gradient(circle, rgba(255,159,198,.35) 0 5px, transparent 6px) 27px 27px / 54px 54px, linear-gradient(120deg, #ffd9ec, #eadfff 55%, #d4ecff)',
     mock: { '--m-page': '#ffe4f1', '--m-bar': '#ff9cc4', '--m-bar-ink': '#5e2148', '--m-card': '#fffafd', '--m-ink': '#7a3f66', '--m-soft': '#8f5c86', '--m-edge': '#ffc2dc', '--m-border': '4px', '--m-accent': '#b592ff', '--m-on': '#ffffff', '--m-chip': '#f0e5ff', '--m-round': '30px', '--m-pill': '999px', '--m-shadow': '0 8px 0 rgba(255,170,206,.45), inset 0 -6px 0 rgba(214,196,255,.35)', '--m-glow': 'rgba(255,140,196,.85)', '--m-font': ROUND, '--m-head': ROUND, '--m-a': '#ffd0e4', '--m-b': '#d7c4ff', '--m-c': '#b3dcff' },
     mockSprites: [
-      { src: w('kawaii-cloud'), at: { top: '66px', right: '4%', width: '124px' }, move: 'float' },
-      { src: w('kawaii-star'), at: { top: '72px', right: '17%', width: '58px' }, move: 'sway' },
-      { src: w('kawaii-bunny'), at: { bottom: '-8px', right: '1%', width: '120px' }, move: 'breathe' },
+      { src: w('kawaii-cloud'), at: { top: '62px', left: '44.5%', width: '108px' }, move: 'float' },
+      { src: w('kawaii-star'), at: { top: '70px', right: '1.4%', width: '46px' }, move: 'sway' },
+      { src: w('kawaii-bunny'), at: { bottom: '-6px', right: '0.5%', width: '88px' }, move: 'breathe' },
       { src: w('kawaii-berry'), at: { bottom: '8px', left: '1.2%', width: '70px' }, move: 'sway' },
     ],
-    page: { '--t-1': '#ff6fae', '--t-2': '#b57bff', '--t-3': '#6bb9ff', '--t-glow': 'rgba(255,140,196,.6)', '--t-sky': '#ffe3f2', '--t-ink': '#6b3560', '--t-soft': '#85557d', '--t-frame': '#fffafd', '--t-edge': '#ffbcd9', '--t-accent': '#c4407f', '--t-round': '40px', '--t-trim': 'radial-gradient(circle at 50% 0, #ffbcd9 0 13px, transparent 14px) 0 0 / 30px 16px repeat-x' },
-    perch: [{ src: w('kawaii-bow'), at: { left: 'calc(50% - 90px)', width: '180px', bottom: '-52px' }, move: 'sway' }, { src: w('kawaii-star'), at: { right: '5%', width: '62px' }, move: 'sway' }],
+    page: { '--t-1': '#ff6fae', '--t-2': '#b57bff', '--t-mid': '#9098ff', '--t-3': '#6bb9ff', '--t-glow': 'rgba(255,140,196,.6)', '--t-sky': '#ffe3f2', '--t-ink': '#6b3560', '--t-soft': '#85557d', '--t-frame': '#fffafd', '--t-edge': '#ffbcd9', '--t-accent': '#c4407f', '--t-round': '40px', '--t-trim': 'radial-gradient(circle at 50% 0, #ffbcd9 0 13px, transparent 14px) 0 0 / 30px 16px repeat-x' },
+    perch: [{ src: w('kawaii-bow'), at: { left: '52%', width: '110px', bottom: '-18px' }, move: 'sway' }, { src: w('kawaii-star'), at: { right: '4%', width: '50px', bottom: '2px' }, move: 'sway' }],
     around: [
       { src: w('kawaii-kitty'), at: { left: '2.5%', bottom: '10px', width: '190px' }, move: 'breathe' },
       { src: w('kawaii-bunny'), at: { right: '3%', bottom: '10px', width: '180px' }, move: 'breathe' },
@@ -131,25 +131,24 @@ export const THEMES: Theme[] = [
     featured: true,
     prompt: 'A moonlit enchanted forest with glowing flowers, waterfalls, and luminous butterflies.',
     reply: 'Shh… the forest is awake. I dimmed the lights to moonlit violet, and the flowers started to glow.',
-    when: 'Friday',
     scene: w('night'),
     thumb: w('night-small'),
     focus: '50% 100%',
     backdrop: 'radial-gradient(46% 56% at 82% 4%, rgba(190,170,255,.5), transparent 70%), radial-gradient(50% 50% at 10% 100%, rgba(69,214,214,.35), transparent 70%), radial-gradient(50% 50% at 92% 100%, rgba(255,127,208,.3), transparent 70%), linear-gradient(#120d3a, #2b1d66 55%, #155063)',
     mock: { '--m-page': '#1a1448', '--m-bar': '#120d38', '--m-bar-ink': '#e9e2ff', '--m-card': '#221b5cee', '--m-ink': '#f1ecff', '--m-soft': '#b6adde', '--m-edge': '#7c6bff', '--m-border': '1px', '--m-accent': '#58e0d8', '--m-on': '#0f1238', '--m-chip': '#312877', '--m-round': '16px', '--m-pill': '999px', '--m-shadow': '0 0 22px rgba(124,107,255,.45)', '--m-glow': 'rgba(150,120,255,.95)', '--m-font': 'Figtree, sans-serif', '--m-head': SERIF, '--m-a': '#3a2f8f', '--m-b': '#1c6f8c', '--m-c': '#b16bff' },
     mockSprites: [
-      { src: w('night-vine'), at: { top: '54px', right: '-20px', width: '130px' }, move: 'sway', flip: true },
-      { src: w('night-butterfly'), at: { top: '74px', right: '20%', width: '84px' }, move: 'flutter' },
-      { src: w('night-flowers'), at: { bottom: '-12px', right: '-20px', width: '200px' }, move: 'breathe' },
+      { src: w('night-vine'), at: { top: '54px', right: '-26px', width: '104px' }, move: 'sway', flip: true },
+      { src: w('night-butterfly'), at: { top: '90px', left: '46%', width: '84px' }, move: 'flutter' },
+      { src: w('night-flowers'), at: { bottom: '-12px', right: '-20px', width: '150px' }, move: 'breathe' },
     ],
-    page: { '--t-1': '#9a6bff', '--t-2': '#35cfd0', '--t-3': '#6aa8ff', '--t-glow': 'rgba(150,120,255,.7)', '--t-sky': '#2b1d66', '--t-ink': '#f4efff', '--t-soft': '#c9c0ee', '--t-frame': 'rgba(24,18,66,.9)', '--t-edge': '#7c6bff', '--t-accent': '#58e0d8', '--t-round': '22px', '--t-trim': 'linear-gradient(90deg, transparent, #58e0d8 20%, #b592ff 50%, #ff9fe0 80%, transparent)' },
+    page: { '--t-1': '#9a6bff', '--t-2': '#35cfd0', '--t-mid': '#4fbce8', '--t-3': '#6aa8ff', '--t-glow': 'rgba(150,120,255,.7)', '--t-sky': '#2b1d66', '--t-ink': '#f4efff', '--t-soft': '#c9c0ee', '--t-frame': 'rgba(24,18,66,.9)', '--t-edge': '#7c6bff', '--t-accent': '#58e0d8', '--t-round': '22px', '--t-trim': 'linear-gradient(90deg, transparent, #58e0d8 20%, #b592ff 50%, #ff9fe0 80%, transparent)' },
     perch: [
-      { src: w('night-butterfly'), at: { left: '9%', width: '92px', bottom: '-18px' }, move: 'flutter' },
-      { src: w('night-butterfly'), at: { right: '36%', width: '64px', bottom: '4px' }, move: 'flutter', flip: true },
+      { src: w('night-butterfly'), at: { left: '53%', width: '76px', bottom: '2px' }, move: 'flutter' },
+      { src: w('night-butterfly'), at: { right: '5%', width: '56px', bottom: '4px' }, move: 'flutter', flip: true },
     ],
     around: [
-      { src: w('night-vine'), at: { left: '-110px', top: '328px', width: '190px' }, move: 'sway' },
-      { src: w('night-vine'), at: { right: '-110px', top: '328px', width: '190px' }, move: 'sway', flip: true },
+      { src: w('night-vine'), at: { left: '-110px', top: '172px', width: '190px' }, move: 'sway' },
+      { src: w('night-vine'), at: { right: '-110px', top: '172px', width: '190px' }, move: 'sway', flip: true },
       { src: w('night-butterfly'), at: { right: '5%', bottom: '560px', width: '110px' }, move: 'flutter' },
       { src: w('night-firefly'), at: { left: '12%', bottom: '520px', width: '46px' }, move: 'float' },
       { src: w('night-firefly'), at: { left: '46%', bottom: '360px', width: '60px' }, move: 'float' },

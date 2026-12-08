@@ -11,7 +11,7 @@ interface Message {
   text: string;
 }
 const SPILL_AFTER = 1400;
-/** The dots pulse three times (landing.css, .busy): when the last of them has landed, everything changes. */
+/** The dots pulse three times (landing.css, .busy): when the last of them has landed, it answers. */
 const THINKING_MS = 2 * 800 + 260 + 600 + 60;
 const MELT_MS = 650;
 
@@ -32,15 +32,24 @@ async function show(next: Theme, thinking?: () => Promise<void>): Promise<void> 
   const mine = ++turn;
   await Promise.all([prepare(next, pictures), thinking?.()]);
   if (mine !== turn) return;
+  // first it answers; once its bubble is there in full, it happens
+  let said: HTMLElement | null = null;
+  if (thinking) {
+    answer(next);
+    said = tab === 'chat' && !editing() ? $('p-body').querySelector<HTMLElement>('.busy') : null;
+    if (said) {
+      melt(said, chat.at(-1)?.text ?? '');
+      await wait(calm() ? 0 : MELT_MS - 75);
+      if (mine !== turn) return;
+    }
+  }
   theme = next;
   on = true;
   wear(next, pictures);
   gleam();
   popOut(next);
-  if (thinking) answer(next);
-  const dots = thinking && tab === 'chat' && !editing() ? $('p-body').querySelector<HTMLElement>('.busy') : null;
-  render(!!dots);
-  if (dots) melt(dots, chat.at(-1)?.text ?? '');
+  // (the bubble it just grew stays, if it is still there)
+  render(!!said?.isConnected && tab === 'chat' && !editing());
   await wait(calm() ? 0 : SPILL_AFTER);
   if (mine === turn) void spill(next);
 }

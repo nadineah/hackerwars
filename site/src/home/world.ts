@@ -8,7 +8,8 @@ let shown: Theme | null = null;
 let turn = 0;
 
 export function sprite(s: Sprite, i: number): HTMLElement {
-  const img = el('img', { attrs: { src: s.src, alt: '', draggable: 'false' } });
+  // (drawn at once: Chrome otherwise works big pictures out on the side, and they blink while they move)
+  const img = el('img', { attrs: { decoding: 'sync', src: s.src, alt: '', draggable: 'false' } });
   if (s.flip) img.className = 'flip';
   const box = el('span', { cls: `sprite move-${s.move}` }, img);
   dress(box, { ...s.at, '--i': String(i) });
@@ -22,28 +23,36 @@ function source(layer: HTMLElement): void {
   dress(layer, { '--x': `${from.left + from.width / 2 - over.left}px`, '--y': `${from.top + from.height / 2 - over.top}px` });
 }
 
-const POP_MS = 520;
+const POP_MS = 640;
+
+/** They pop away (landing.css, .leaving). One that has not come in yet just does not: it would flash into view to leave. */
+export function pop(sprites: Iterable<Element>): void {
+  const going = [...sprites].filter((s) => !s.classList.contains('leaving'));
+  const waiting = going.filter((s) => Number(getComputedStyle(s).opacity) < 0.4);
+  for (const s of waiting) s.remove();
+  for (const s of going) s.classList.add('leaving');
+  void wait(POP_MS).then(() => going.forEach((s) => s.remove()));
+}
 
 /** What decorates the page pops away: a little bigger, and gone. (The scenery stays until the next covers it.) */
 export function popOut(next: Theme | null): void {
   if (!shown || shown === next) return;
   shown = null;
   root.dataset.changing = '';
-  const going = [...document.querySelectorAll('#worlds .sprite, #perch .sprite')];
-  for (const s of going) s.classList.add('leaving');
-  void wait(POP_MS).then(() => going.forEach((s) => s.remove()));
+  pop(document.querySelectorAll('#worlds .sprite, #perch .sprite'));
 }
 
 export async function spill(theme: Theme): Promise<void> {
   if (shown === theme) return;
   const mine = ++turn;
-  await ready([theme.scene, ...theme.around.map((s) => s.src), ...theme.perch.map((s) => s.src)]);
+  const picture = theme.outside ?? theme.scene;
+  await ready([picture, ...theme.around.map((s) => s.src), ...theme.perch.map((s) => s.src)]);
   if (mine !== turn) return;
   shown = theme;
   const worlds = $('worlds');
   const old = [...worlds.children];
   const scene = el('div', { cls: 'world-scene' });
-  dress(scene, { 'background-image': `url("${theme.scene}")` });
+  dress(scene, { 'background-image': `url("${picture}")` });
   const world = el('div', { cls: 'world' }, el('div', { cls: 'world-paint' }, scene), ...theme.around.map(sprite));
   dress(world, theme.page);
   worlds.append(world);

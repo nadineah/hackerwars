@@ -22,6 +22,7 @@ for (const [name, world] of Object.entries({ panda, storybook, kawaii, night }))
   const scene = Buffer.from(world.scene());
   await save(`${name}.webp`, sharp(scene).resize(2000).webp({ quality: 78 }));
   await save(`${name}-small.webp`, sharp(scene).resize(720).webp({ quality: 74 }));
+  if (world.outside) await save(`${name}-outside.webp`, sharp(Buffer.from(world.outside())).resize(2000).webp({ quality: 78 }));
   for (const [sprite, [w, , draw]] of Object.entries(world.sprites)) await save(`${name}-${sprite}.webp`, sharp(Buffer.from(draw())).resize(Math.min(w, 520)).webp({ quality: 84, alphaQuality: 88 }));
 }
 console.log(`worlds drawn, ${Math.round(total / 1024)} KB in all`);

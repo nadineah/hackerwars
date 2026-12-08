@@ -3,7 +3,7 @@
  * the pretend website with and without pictures, and how it spills out over the page. All of it is prepared: nothing here
  * asks any AI. The pictures are drawn by site/art; real screenshots go in site/public/showcase (see showcase.ts).
  */
-export type Move = 'float' | 'sway' | 'breathe' | 'flutter' | 'peek' | 'still';
+export type Move = 'float' | 'sway' | 'breathe' | 'flutter' | 'peek' | 'fall' | 'still';
 export interface Sprite {
   src: string;
   /** CSS lengths and places, within whatever it decorates. */
@@ -20,6 +20,8 @@ export interface Theme {
   prompt: string;
   reply: string;
   scene: string;
+  /** Round the page, when that is another picture. */
+  outside?: string;
   thumb: string;
   /** How the pretend website is dressed: custom properties (landing.css, .mock). */
   mock: Record<string, string>;
@@ -62,12 +64,12 @@ export const THEMES: Theme[] = [
     backdrop: 'repeating-linear-gradient(92deg, rgba(74,141,85,.13) 0 10px, transparent 10px 74px), radial-gradient(80% 60% at 80% 0%, #ffe6ad 0%, transparent 70%), linear-gradient(#fbf5e4, #dfecc9)',
     mock: { '--m-page': '#f7f3e1', '--m-bar': '#3f6b4c', '--m-bar-ink': '#fdf6e3', '--m-card': '#fffaf0', '--m-ink': '#2c3d30', '--m-soft': '#5f6e57', '--m-edge': '#a98a5f', '--m-border': '3px', '--m-accent': '#e07b3c', '--m-on': '#fffaf0', '--m-chip': '#e6efd4', '--m-round': '18px', '--m-pill': '999px', '--m-shadow': '0 10px 24px rgba(63,107,76,.24)', '--m-glow': 'rgba(86,176,120,.75)', '--m-font': 'Figtree, sans-serif', '--m-head': SERIF, '--m-a': '#dcebc6', '--m-b': '#8fbf82', '--m-c': '#f0a25a' },
     mockSprites: [
-      { src: w('panda-lantern'), at: { top: '40px', right: '0.5%', width: '62px' }, move: 'sway' },
-      { src: w('panda-lantern'), at: { top: '40px', left: '0.5%', width: '62px' }, move: 'sway' },
+      { src: w('panda-lantern'), at: { top: '28px', right: '0.5%', width: '62px' }, move: 'sway' },
+      { src: w('panda-lantern'), at: { top: '28px', left: '0.5%', width: '62px' }, move: 'sway' },
       { src: w('panda-sleep'), at: { bottom: '-8px', left: '1%', width: '132px' }, move: 'breathe' },
       { src: w('panda-sit'), at: { bottom: '6px', right: '0.5%', width: '84px' }, move: 'breathe' },
     ],
-    page: { '--t-1': '#2f7d4f', '--t-2': '#6bb58a', '--t-mid': '#a9bf82', '--t-3': '#e0c37a', '--t-glow': 'rgba(86,176,120,.55)', '--t-sky': '#f3f3dc', '--t-ink': '#24402c', '--t-soft': '#4f6a52', '--t-frame': '#fff9ea', '--t-edge': '#a98a5f', '--t-accent': '#3f7d55', '--t-round': '26px', '--t-trim': 'repeating-linear-gradient(90deg, #6fa35f 0 46px, #4c7f49 46px 52px)' },
+    page: { '--t-1': '#2f7d4f', '--t-2': '#6bb58a', '--t-mid': '#a9bf82', '--t-3': '#e0c37a', '--t-glow': 'rgba(86,176,120,.55)', '--t-sky': '#f3f3dc', '--t-ink': '#24402c', '--t-soft': '#4f6a52', '--t-frame': '#fff9ea', '--t-edge': '#a98a5f', '--t-accent': '#3f7d55', '--t-round': '26px', '--t-trim': 'none' },
     perch: [
       { src: w('panda-peek'), at: { left: '54%', width: '96px' }, move: 'peek' },
       { src: w('panda-peek'), at: { right: '5%', width: '84px' }, move: 'peek', flip: true },
@@ -105,24 +107,44 @@ export const THEMES: Theme[] = [
     id: 'kawaii',
     name: 'Kawaii Dream',
     featured: true,
-    prompt: 'A kawaii wonderland with pastel colors, adorable characters, ribbons, and playful details.',
-    reply: 'Ta-da! Pillowy corners, strawberry-milk pinks and a bow on top. A bunny moved in, too.',
+    prompt: 'A kawaii Japanese spring, with cherry blossoms, a lucky cat, rice ball friends, and pastel clouds.',
+    reply: 'Irasshaimase! I painted the sky at sunset, shook out the cherry blossoms, and the lucky cat is already waving you in.',
     scene: w('kawaii'),
+    outside: w('kawaii-outside'),
     thumb: w('kawaii-small'),
-    focus: '60% 88%',
-    backdrop: 'radial-gradient(circle, rgba(255,255,255,.85) 0 7px, transparent 8px) 0 0 / 54px 54px, radial-gradient(circle, rgba(255,159,198,.35) 0 5px, transparent 6px) 27px 27px / 54px 54px, linear-gradient(120deg, #ffd9ec, #eadfff 55%, #d4ecff)',
-    mock: { '--m-page': '#ffe4f1', '--m-bar': '#ff9cc4', '--m-bar-ink': '#5e2148', '--m-card': '#fffafd', '--m-ink': '#7a3f66', '--m-soft': '#8f5c86', '--m-edge': '#ffc2dc', '--m-border': '4px', '--m-accent': '#b592ff', '--m-on': '#ffffff', '--m-chip': '#f0e5ff', '--m-round': '30px', '--m-pill': '999px', '--m-shadow': '0 8px 0 rgba(255,170,206,.45), inset 0 -6px 0 rgba(214,196,255,.35)', '--m-glow': 'rgba(255,140,196,.85)', '--m-font': ROUND, '--m-head': ROUND, '--m-a': '#ffd0e4', '--m-b': '#d7c4ff', '--m-c': '#b3dcff' },
+    focus: '50% 70%',
+    // (without pictures: waves, as on a cotton tea towel)
+    backdrop: 'radial-gradient(circle at 100% 150%, #ffe9ec 24%, #ffd3dc 24% 28%, #ffe9ec 28% 36%, #ffd3dc 36% 40%, transparent 40%) 0 0 / 100px 50px, radial-gradient(circle at 0 150%, #ffe9ec 24%, #ffd3dc 24% 28%, #ffe9ec 28% 36%, #ffd3dc 36% 40%, transparent 40%) 0 0 / 100px 50px, radial-gradient(circle at 50% 100%, #ffd3dc 10%, #ffe9ec 10% 23%, #ffd3dc 23% 30%, #ffe9ec 30% 43%, #ffd3dc 43% 50%, #ffe9ec 50% 63%, #ffd3dc 63% 71%, transparent 71%) 0 0 / 100px 50px, radial-gradient(circle at 100% 50%, #ffd3dc 5%, #ffe9ec 5% 15%, #ffd3dc 15% 20%, #ffe9ec 20% 29%, #ffd3dc 29% 34%, #ffe9ec 34% 44%, #ffd3dc 44% 49%, transparent 49%) 0 0 / 100px 50px, radial-gradient(circle at 0 50%, #ffd3dc 5%, #ffe9ec 5% 15%, #ffd3dc 15% 20%, #ffe9ec 20% 29%, #ffd3dc 29% 34%, #ffe9ec 34% 44%, #ffd3dc 44% 49%, transparent 49%) 0 0 / 100px 50px, #ffe9ec',
+    mock: { '--m-page': '#ffe9ec', '--m-bar': '#f7a3b5', '--m-bar-ink': '#5a3a48', '--m-card': '#fffaf5', '--m-ink': '#5a3a48', '--m-soft': '#85606f', '--m-edge': '#c08f9b', '--m-border': '2px', '--m-accent': '#ea5f56', '--m-on': '#fffaf5', '--m-chip': '#ffe1e6', '--m-round': '18px', '--m-pill': '999px', '--m-shadow': '0 6px 0 rgba(236,140,160,.55)', '--m-glow': 'rgba(234,95,86,.6)', '--m-font': ROUND, '--m-head': ROUND, '--m-a': '#ffd5de', '--m-b': '#f9b4c5', '--m-c': '#c3dfe4' },
     mockSprites: [
-      { src: w('kawaii-cloud'), at: { top: '62px', left: '44.5%', width: '108px' }, move: 'float' },
-      { src: w('kawaii-star'), at: { top: '70px', right: '1.4%', width: '46px' }, move: 'sway' },
-      { src: w('kawaii-bunny'), at: { bottom: '-6px', right: '0.5%', width: '88px' }, move: 'breathe' },
-      { src: w('kawaii-berry'), at: { bottom: '8px', left: '1.2%', width: '70px' }, move: 'sway' },
+      { src: w('kawaii-lantern'), at: { top: '28px', right: '0.8%', width: '66px' }, move: 'sway' },
+      { src: w('kawaii-onigiri'), at: { bottom: '3px', left: '3.2%', width: '88px' }, move: 'breathe' },
+      { src: w('kawaii-neko'), at: { bottom: '2px', right: '2.6%', width: '84px' }, move: 'breathe' },
+      { src: w('kawaii-petal'), at: { top: '50px', left: '6%', width: '16px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '50px', left: '38%', width: '13px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '50px', left: '47%', width: '18px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '50px', left: '56%', width: '14px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '50px', left: '70%', width: '12px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '50px', left: '95%', width: '17px' }, move: 'fall' },
     ],
-    page: { '--t-1': '#ff6fae', '--t-2': '#b57bff', '--t-mid': '#9098ff', '--t-3': '#6bb9ff', '--t-glow': 'rgba(255,140,196,.6)', '--t-sky': '#ffe3f2', '--t-ink': '#6b3560', '--t-soft': '#85557d', '--t-frame': '#fffafd', '--t-edge': '#ffbcd9', '--t-accent': '#c4407f', '--t-round': '40px', '--t-trim': 'radial-gradient(circle at 50% 0, #ffbcd9 0 13px, transparent 14px) 0 0 / 30px 16px repeat-x' },
-    perch: [{ src: w('kawaii-bow'), at: { left: '52%', width: '110px', bottom: '-18px' }, move: 'sway' }, { src: w('kawaii-star'), at: { right: '4%', width: '50px', bottom: '2px' }, move: 'sway' }],
+    page: { '--t-1': '#ea5f6a', '--t-2': '#f58fae', '--t-mid': '#d7a0dd', '--t-3': '#9fb7ea', '--t-glow': 'rgba(240,130,155,.55)', '--t-sky': '#f9d3de', '--t-ink': '#5a3a48', '--t-soft': '#7d5868', '--t-frame': '#fffaf5', '--t-edge': '#d3a1ad', '--t-accent': '#cf464e', '--t-round': '26px', '--t-trim': 'none' },
+    perch: [
+      { src: w('kawaii-peek'), at: { left: '53%', width: '100px' }, move: 'peek' },
+      { src: w('kawaii-star'), at: { right: '4.5%', width: '50px', bottom: '2px' }, move: 'sway' },
+    ],
     around: [
-      { src: w('kawaii-kitty'), at: { left: '2.5%', bottom: '10px', width: '190px' }, move: 'breathe' },
-      { src: w('kawaii-bunny'), at: { right: '3%', bottom: '10px', width: '180px' }, move: 'breathe' },
+      { src: w('kawaii-branch'), at: { left: '-50px', bottom: '690px', width: '380px' }, move: 'sway' },
+      { src: w('kawaii-branch'), at: { right: '-50px', bottom: '690px', width: '380px' }, move: 'sway', flip: true },
+      { src: w('kawaii-onigiri'), at: { left: '4%', bottom: '8px', width: '150px' }, move: 'breathe' },
+      { src: w('kawaii-dango'), at: { left: '15%', bottom: '10px', width: '78px' }, move: 'sway' },
+      { src: w('kawaii-neko'), at: { right: '4%', bottom: '4px', width: '180px' }, move: 'breathe' },
+      { src: w('kawaii-petal'), at: { top: '640px', left: '1%', width: '20px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '640px', left: '33%', width: '16px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '640px', left: '65.5%', width: '18px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '640px', left: '98%', width: '20px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '640px', left: '50%', width: '15px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '640px', left: '18%', width: '14px' }, move: 'fall' },
+      { src: w('kawaii-petal'), at: { top: '640px', left: '82%', width: '16px' }, move: 'fall' },
     ],
   },
   {

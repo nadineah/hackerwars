@@ -1,7 +1,7 @@
 import { $, all, dress, el, ready } from './dom';
 import { labels, shot, SITES } from './showcase';
 import { plain, type Theme } from './themes';
-import { sprite } from './world';
+import { pop, sprite } from './world';
 
 /** The pretend website: dressed in a theme (with or without its pictures), or as it usually is. */
 let worn: { theme: Theme | null; pictures: boolean } = { theme: null, pictures: true };
@@ -77,9 +77,7 @@ export function wear(theme: Theme | null, pictures: boolean): void {
   setTimeout(() => old.forEach((o) => o.remove()), 700);
 
   const decor = $('mock-decor');
-  const leaving = [...decor.children];
-  leaving.forEach((d) => d.classList.add('leaving'));
-  setTimeout(() => leaving.forEach((d) => d.remove()), 520);
+  pop(decor.children);
   if (theme && pictures) decor.append(...theme.mockSprites.map(sprite));
 }
 

@@ -1,5 +1,5 @@
 import { $, calm, dress, el, ready, wait } from './dom';
-import type { Sprite, Theme } from './themes';
+import { fit, type Sprite, type Theme } from './themes';
 
 /** The theme spilling out of the demonstration over the page: strongest at the bottom, gone by the menu. */
 const SPREAD_MS = 2600;
@@ -45,20 +45,21 @@ export function popOut(next: Theme | null): void {
 export async function spill(theme: Theme): Promise<void> {
   if (shown === theme) return;
   const mine = ++turn;
-  const picture = theme.outside ?? theme.scene;
-  await ready([picture, ...theme.around.map((s) => s.src), ...theme.perch.map((s) => s.src)]);
+  const { scene: inside, outside, around, perch } = fit(theme);
+  const picture = outside ?? inside;
+  await ready([picture, ...around.map((s) => s.src), ...perch.map((s) => s.src)]);
   if (mine !== turn) return;
   shown = theme;
   const worlds = $('worlds');
   const old = [...worlds.children];
   const scene = el('div', { cls: 'world-scene' });
   dress(scene, { 'background-image': `url("${picture}")` });
-  const world = el('div', { cls: 'world' }, el('div', { cls: 'world-paint' }, scene), ...theme.around.map(sprite));
+  const world = el('div', { cls: 'world' }, el('div', { cls: 'world-paint' }, scene), ...around.map(sprite));
   dress(world, theme.page);
   worlds.append(world);
   source(world);
   for (const o of old) o.classList.add('covered');
-  $('perch').append(...theme.perch.map(sprite));
+  $('perch').append(...perch.map(sprite));
   delete root.dataset.changing;
   // (drawn once as it starts, so that there is something to go from)
   void world.offsetWidth;

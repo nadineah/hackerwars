@@ -44,6 +44,12 @@ export const SITES: Site[] = [
   { id: 'discord', name: 'Discord', kind: 'Group chat', about: 'Friends', draw: svg(r(0, 0, 26, 180, 'v-bar', 0) + row(6, (i) => dot(13, 18 + i * 24, 8, ['v-accent', 'v-a', 'v-b', 'v-c'][i % 4])) + r(26, 0, 68, 180, 'v-panel', 0) + r(34, 10, 44, 6, 'v-ink') + channels + messages + r(102, 160, 210, 13, 'v-field', 7)) },
 ];
 
+/** On a phone, where there is only room for a hint of a website. */
+export const SIMPLE = [
+  svg(bar + r(14, 34, 292, 100, 'v-b', 10) + pic(14, 34, 292, 100, 8, 5) + r(14, 146, 150, 8, 'v-ink', 4) + r(14, 162, 96, 6, 'v-soft', 3)),
+  svg(bar + row(3, (i) => r(14 + i * 100, 34, 92, 134, ['v-a', 'v-b', 'v-c'][i], 10) + (i % 2 ? pic(14 + i * 100, 34, 92, 134, 8, 5) : ''))),
+];
+
 export const shot = (theme: Theme | null, site: Site): string => {
   const file = `${theme?.id ?? 'plain'}/${site.id}.webp`;
   return __SHOWCASE__.includes(file) ? `/showcase/${file}` : '';

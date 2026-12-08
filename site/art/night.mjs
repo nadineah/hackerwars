@@ -65,6 +65,21 @@ export function scene() {
   for (let i = 0; i < 240; i++) grass += line(`M${d.between(0, W)} ${H + 10}q${d.between(-16, 16)} ${-d.between(30, 60)} ${d.between(-30, 30)} ${-d.between(60, 130)}`, d.pick(['#0c3d52', '#0f4d5c', '#0a2f47']), d.between(4, 8));
   return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + stars + circle(1700, 290, 460, 'url(#moon)') + circle(1700, 290, 128, '#f6f1ff') + circle(1660, 262, 24, '#ddd3f5') + circle(1738, 322, 32, '#e1d8f7') + circle(1722, 240, 14, '#ddd3f5') + far + rect(0, 560, W, 420, 'url(#fog)') + path('M420 1100L520 900L610 860L690 700L800 660L860 540L980 500L1110 520V1100Z', '#1b1a57') + path('M1990 1100L1880 920L1790 870L1720 710L1600 660L1540 560L1420 505L1285 520V1100Z', '#1b1a57') + path('M690 700L800 660L860 540L980 500L940 640L860 720L830 900L740 960L760 800Z', '#2c2b80', 'opacity=".8"') + path('M1720 710L1600 660L1540 560L1420 505L1470 650L1540 730L1570 900L1650 950L1640 800Z', '#252470', 'opacity=".8"') + circle(1195, 760, 330, 'url(#hb)') + strand(1195, 200, 520, 985) + threads + oval(1195, 990, 330, 46, '#dff8ff', 0, 'opacity=".55" filter="url(#tiny)"') + hills(d, 1010, 40, 5, '#17205f') + oval(1200, 1120, 520, 110, 'url(#pool)') + oval(1200, 1104, 400, 66, '#b9f3ff', 0, 'opacity=".4" filter="url(#tiny)"') + [0, 1, 2, 3].map((i) => line(`M${960 + i * 40} ${1090 + i * 34}h${400 - i * 60}`, '#e8fdff', 4, 'opacity=".5"')).join('') + mid + path(`M0 1150Q360 1080 720 1170T980 1360H0Z`, '#0f2a56') + path(`M${W} 1140Q2060 1080 1700 1170T1440 1360H${W}Z`, '#0f2a56') + shrooms + flowers + grass + near + flies, DEFS);
 }
+/** For phones: the same place with much less in it, and what matters in the middle (build.mjs cuts out a square). */
+export function phone() {
+  const d = dice(77);
+  let stars = '';
+  for (let i = 0; i < 46; i++) stars += circle(d.between(620, 1780), d.between(150, 760), d.between(1.6, 3.6), '#fff', `opacity="${d.between(0.4, 1)}"`);
+  let trees = '';
+  for (const x of [520, 1880]) trees += tree(d, x, 1330, 1150, '#0c0a2c', ['#151345', '#1a1853', '#17265c']);
+  let flowers = '';
+  for (const [i, [x, h, s]] of [[690, 190, 1.25], [800, 130, 1.1], [900, 80, 0.9], [1500, 80, 0.9], [1600, 130, 1.1], [1710, 190, 1.25]].entries()) flowers += bloom(d, x, 1350, h, s, BLOOMS[i % BLOOMS.length]);
+  let flies = '';
+  for (const [x, y] of [[820, 900], [950, 1060], [1010, 840], [1420, 870], [1500, 1040], [1610, 930]]) flies += circle(x, y, 34, 'url(#hg)') + circle(x, y, 4, '#fffbe0');
+  const fall = path('M1110 660Q1098 900 1090 1090H1300Q1292 900 1280 660Z', 'url(#fall)') + [1140, 1180, 1215, 1250].map((x, i) => line(`M${x} ${690 + i * 22}V${960 + (i % 2) * 80}`, '#fff', 4, 'opacity=".5"')).join('');
+  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + stars + circle(1195, 500, 420, 'url(#moon)') + circle(1195, 500, 140, '#f6f1ff') + circle(1150, 470, 24, '#ddd3f5') + circle(1240, 535, 32, '#e1d8f7') + path('M420 1200L620 960L760 900L860 760L1000 690L1115 660V1200Z', '#1b1a57') + path('M1990 1200L1780 960L1640 900L1540 760L1400 690L1275 660V1200Z', '#1b1a57') + path('M760 900L860 760L1000 690L960 820L900 1060L800 1080Z', '#2c2b80', 'opacity=".8"') + path('M1640 900L1540 760L1400 690L1440 820L1500 1060L1600 1080Z', '#252470', 'opacity=".8"') + circle(1195, 900, 300, 'url(#hb)') + fall + rect(0, 1090, W, 300, '#12235a') + oval(1195, 1180, 470, 110, 'url(#pool)') + oval(1195, 1100, 220, 34, '#dff8ff', 0, 'opacity=".55" filter="url(#tiny)"') + [0, 1, 2].map((i) => line(`M${1035 + i * 30} ${1150 + i * 34}h${320 - i * 60}`, '#e8fdff', 4, 'opacity=".5"')).join('') + path('M0 1180Q520 1140 840 1230T1080 1360H0Z', '#0f2a56') + path(`M${W} 1180Q1880 1140 1560 1230T1320 1360H${W}Z`, '#0f2a56') + trees + flowers + flies, DEFS);
+}
+
 
 function wing(flip, a, b) {
   return `<g transform="scale(${flip} 1)">${path('M6 -10C40 -120 150 -140 168 -84C180 -30 96 14 8 10Z', `url(#${a})`)}${path('M8 8C70 14 124 56 100 104C74 138 20 84 6 22Z', `url(#${b})`)}${line('M10 -6C60 -60 110 -90 150 -92M10 0C60 -22 110 -40 152 -50', '#fff', 3, 'opacity=".55"')}${circle(138, -86, 12, '#fff', 'opacity=".75"')}${circle(86, 88, 8, '#fff', 'opacity=".7"')}</g>`;

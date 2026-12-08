@@ -1,5 +1,6 @@
 import { $, all, calm, el, wait } from './dom';
 import { editorView, editing, resetEdits, setUpEditor, startEditing } from './editor';
+import { setUpLooks, showLook } from './looks';
 import { gleam, prepare, wear } from './mock';
 import { THEMES, type Theme } from './themes';
 import { popOut, settle, spill } from './world';
@@ -222,6 +223,7 @@ function render(keep = false): void {
   main.setAttribute('aria-checked', String(on));
   main.toggleAttribute('disabled', !theme);
   $('p-state').textContent = !theme ? 'Pick a look to begin' : on ? `${theme.name} is on` : `${theme.name} is off`;
+  showLook(on ? theme : null);
   $('p-edit').setAttribute('aria-pressed', String(edits));
   $('p-over').hidden = !theme && !edits;
   const body = $('p-body');
@@ -249,5 +251,6 @@ export function setUpPanel(): void {
   $('p-edit').addEventListener('click', () => edit(!editing()));
   $('p-over').addEventListener('click', startOver);
   setUpEditor(() => render());
+  setUpLooks((t) => (t ? choose(t) : turnOn(false)));
   render();
 }

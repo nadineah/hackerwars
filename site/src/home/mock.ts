@@ -1,6 +1,6 @@
 import { $, all, dress, el, ready } from './dom';
-import { labels, shot, SITES } from './showcase';
-import { plain, type Theme } from './themes';
+import { labels, shot, SIMPLE, SITES } from './showcase';
+import { fit, onPhone, plain, type Theme } from './themes';
 import { pop, sprite } from './world';
 
 /** The pretend website: dressed in a theme (with or without its pictures), or as it usually is. */
@@ -9,12 +9,14 @@ export const wearing = () => worn;
 
 export function buildCards(open: (index: number) => void): void {
   $('cards').replaceChildren(
-    ...SITES.map((s, i) => {
+    ...SITES.slice(0, onPhone.matches ? 2 : undefined).map((s, i) => {
       const frame = el('span', { cls: 'shot' });
-      frame.innerHTML = s.draw; // (our own drawing: showcase.ts)
+      frame.innerHTML = onPhone.matches ? SIMPLE[i] : s.draw; // (our own drawing: showcase.ts)
       return el('button', { cls: 'card', attrs: { type: 'button', 'data-edit': 'Card' }, on: () => open(i) }, frame);
     }),
   );
+  // (on a phone they are only to be looked at)
+  $('cards').inert = onPhone.matches;
   label();
 }
 
@@ -37,7 +39,10 @@ function label(): void {
 }
 
 /** Fetches what a theme needs, so that it goes on all at once. */
-export const prepare = (t: Theme, pictures: boolean): Promise<void> => ready([t.thumb, ...(pictures ? [t.scene, ...t.mockSprites.map((s) => s.src)] : []), ...SITES.map((s) => shot(t, s)).filter(Boolean)]);
+export function prepare(t: Theme, pictures: boolean): Promise<void> {
+  const { thumb, scene, mockSprites } = fit(t);
+  return ready([thumb, ...(pictures ? [scene, ...mockSprites.map((s) => s.src)] : []), ...SITES.map((s) => shot(t, s)).filter(Boolean)]);
+}
 
 /** The little pictures on the cards; from one theme to another, they fade out in between. */
 let swap = 0;
@@ -45,7 +50,7 @@ function showThumbs(mock: HTMLElement, theme: Theme, fade: boolean): void {
   clearTimeout(swap);
   mock.classList.toggle('swapping', fade);
   swap = window.setTimeout(() => {
-    for (const p of all<SVGImageElement>('.v-pic', mock)) p.setAttribute('href', theme.thumb);
+    for (const p of all<SVGImageElement>('.v-pic', mock)) p.setAttribute('href', fit(theme).thumb);
     mock.classList.remove('swapping');
   }, fade ? 220 : 0);
 }
@@ -67,7 +72,8 @@ export function wear(theme: Theme | null, pictures: boolean): void {
   dress(layer, { background: theme?.backdrop ?? 'var(--m-page)' });
   if (theme && pictures) {
     const scene = el('div', { cls: 'mock-scene' });
-    dress(scene, { 'background-image': `url("${theme.scene}")`, 'background-position': theme.focus });
+    const look = fit(theme);
+    dress(scene, { 'background-image': `url("${look.scene}")`, 'background-position': look.focus });
     layer.append(scene);
   }
   const old = [...behind.children];
@@ -78,7 +84,7 @@ export function wear(theme: Theme | null, pictures: boolean): void {
 
   const decor = $('mock-decor');
   pop(decor.children);
-  if (theme && pictures) decor.append(...theme.mockSprites.map(sprite));
+  if (theme && pictures) decor.append(...fit(theme).mockSprites.map(sprite));
 }
 
 /** Light or dark was picked: with no theme on, the pretend website follows. */

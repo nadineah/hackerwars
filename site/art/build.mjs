@@ -22,6 +22,9 @@ for (const [name, world] of Object.entries({ panda, storybook, kawaii, night }))
   const scene = Buffer.from(world.scene());
   await save(`${name}.webp`, sharp(scene).resize(2000).webp({ quality: 78 }));
   await save(`${name}-small.webp`, sharp(scene).resize(720).webp({ quality: 74 }));
+  // (the middle of it)
+  const square = await sharp(Buffer.from(world.phone())).extract({ left: 625, top: 200, width: 1150, height: 1150 }).toBuffer();
+  await save(`${name}-phone.webp`, sharp(square).resize(900).webp({ quality: 78 }));
   if (world.outside) await save(`${name}-outside.webp`, sharp(Buffer.from(world.outside())).resize(2000).webp({ quality: 78 }));
   for (const [sprite, [w, , draw]] of Object.entries(world.sprites)) await save(`${name}-${sprite}.webp`, sharp(Buffer.from(draw())).resize(Math.min(w, 520)).webp({ quality: 84, alphaQuality: 88 }));
 }

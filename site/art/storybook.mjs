@@ -56,6 +56,22 @@ export function scene() {
   for (const [x, y, s] of [[860, 420, 1], [930, 380, 0.8], [980, 440, 0.65], [1560, 400, 0.9], [1620, 440, 0.6]]) birds += at(x, y, s, line('M-34 0q18 -20 34 0q16 -20 34 0', '#4a4f82', 6));
   return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + stars + circle(1200, 800, 620, 'url(#sun)') + circle(1200, 790, 150, '#fff7d6') + clouds + range(d, 860, 420, 5, ['#9aa4d0', '#d7bcc8', '#fff3e0']) + range(d, 930, 330, 7, ['#7584ba', '#c79cac', '#ffeacb']) + rect(0, 640, W, 420, 'url(#haze)') + birds + range(d, 1010, 250, 8, ['#54649c', '#a67b94', '']) + castle(720, 930, 1.3) + hills(d, 1010, 46, 5, '#46548a') + path('M1170 985Q1330 1030 1180 1075T1090 1190T1330 1290T1180 1360H1560Q1660 1290 1450 1220T1330 1120T1300 1040T1230 985Z', 'url(#river)') + `<g style="mix-blend-mode:normal">${hills(d, 1180, 46, 5, '#33406f', W, H, 'opacity=".0"')}</g>` + path('M0 1120Q420 1040 860 1150T1130 1360H0Z', '#33406f') + path(`M${W} 1110Q1980 1040 1640 1140T1440 1360H${W}Z`, '#33406f') + front + path('M0 1260Q360 1200 760 1290T1000 1360H0Z', '#1c2549') + path(`M${W} 1250Q2060 1200 1720 1290T1560 1360H${W}Z`, '#1c2549') + near, DEFS);
 }
+/** For phones: the same place with much less in it, and what matters in the middle (build.mjs cuts out a square). */
+export function phone() {
+  const d = dice(8);
+  let rays = '';
+  for (let i = 0; i < 14; i++) {
+    const a = Math.PI + (Math.PI * (i + 0.5)) / 14;
+    const ray = (k) => `${1200 + Math.cos(a + k * 0.045) * 2000} ${860 + Math.sin(a + k * 0.045) * 2000}`;
+    rays += path(`M1200 860L${ray(-1)}L${ray(1)}Z`, '#fff3c4', 'opacity=".16"');
+  }
+  let clouds = '';
+  for (const [x, y, w, s] of [[600, 520, 330, 44], [1500, 470, 330, 46]]) clouds += puffs(d, x, y, w, s, '#fff0dc', 'opacity=".94"', '#f4b9a4');
+  let pines = '';
+  for (const [x, h] of [[640, 330], [745, 240], [1660, 250], [1760, 340]]) pines += pine(x, H + 10, h, '#1f2a52');
+  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + circle(1200, 860, 560, 'url(#sun)') + circle(1200, 800, 190, '#fff7d6') + clouds + range(d, 1000, 330, 5, ['#a7b0d6', '#dcc0ca', '#fff3e0']) + range(d, 1040, 230, 7, ['#8391c2', '#c5a3b5', '#ffeacb']) + rect(0, 760, W, 300, 'url(#haze)') + hills(d, 1010, 40, 5, '#6373ab') + castle(1200, 1120, 1.45) + hills(d, 1120, 34, 5, '#46548a') + path('M1188 1118C1196 1170 1120 1180 1110 1230C1102 1280 1150 1300 1090 1360H1390C1400 1300 1280 1290 1268 1235C1258 1190 1236 1170 1216 1118Z', 'url(#river)') + path('M0 1230Q420 1160 820 1230T1100 1360H0Z', '#33406f') + path(`M${W} 1220Q1980 1160 1600 1230T1390 1360H${W}Z`, '#33406f') + pines, DEFS);
+}
+
 
 const curl = (d, w = 12) => line(d, GOLD, w);
 export const sprites = {

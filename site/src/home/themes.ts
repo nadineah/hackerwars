@@ -12,9 +12,14 @@ export interface Sprite {
   flip?: boolean;
 }
 
+/** On a phone: a simpler picture of it, wherever it is shown, and only a few decorations. */
+type Phone = Pick<Theme, 'scene' | 'thumb' | 'focus' | 'mockSprites' | 'perch' | 'around'>;
+
 export interface Theme {
   id: string;
   name: string;
+  /** Its name in a word, on a phone. */
+  short: string;
   /** Among the ideas in the chat. */
   featured: boolean;
   prompt: string;
@@ -35,6 +40,17 @@ export interface Theme {
   /** Sitting on the demonstration, and around the page. */
   perch: Sprite[];
   around: Sprite[];
+  phone: Pick<Phone, 'mockSprites' | 'perch' | 'around'>;
+}
+
+/** (landing.css changes at the same width) */
+export const onPhone = matchMedia('(max-width: 640px)');
+/** What of it to show, on this screen. */
+export function fit(t: Theme): Theme {
+  if (!onPhone.matches) return t;
+  const picture = w(`${t.id}-phone`);
+  const phone: Phone = { scene: picture, thumb: picture, focus: '50% 100%', ...t.phone };
+  return { ...t, outside: undefined, ...phone };
 }
 
 const w = (file: string): string => `/worlds/${file}.webp`;
@@ -55,6 +71,7 @@ export const THEMES: Theme[] = [
   {
     id: 'panda',
     name: 'Panda Tea House',
+    short: 'Tea House',
     featured: true,
     prompt: 'A cozy panda tea house with bamboo, playful pandas, and warm lantern light.',
     reply: 'The kettle’s on! I wrapped everything in rice-paper cream and bamboo green, and lit a few lanterns.',
@@ -80,10 +97,16 @@ export const THEMES: Theme[] = [
       { src: w('panda-sit'), at: { right: '3%', bottom: '10px', width: '190px' }, move: 'breathe' },
       { src: w('panda-sleep'), at: { left: '3%', bottom: '10px', width: '220px' }, move: 'breathe' },
     ],
+    phone: {
+      mockSprites: [{ src: w('panda-sit'), at: { bottom: '2px', right: '5%', width: '58px' }, move: 'breathe' }],
+      perch: [{ src: w('panda-peek'), at: { right: '9%', width: '46px' }, move: 'peek' }],
+      around: [{ src: w('panda-sleep'), at: { left: '6%', bottom: '8px', width: '120px' }, move: 'breathe' }],
+    },
   },
   {
     id: 'storybook',
     name: 'Storybook Sunrise',
+    short: 'Sunrise',
     featured: true,
     prompt: 'A storybook at sunrise, with mountains and gold trim.',
     reply: 'Once upon a morning… I set everything in storybook type on warm paper, with gold trim and the sun just coming up.',
@@ -102,10 +125,16 @@ export const THEMES: Theme[] = [
       { src: w('storybook-cloud'), at: { left: '-40px', top: '300px', width: '300px' }, move: 'float' },
       { src: w('storybook-cloud'), at: { right: '-60px', bottom: '760px', width: '340px' }, move: 'float' },
     ],
+    phone: {
+      mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '56px', right: '7%', width: '40px' }, move: 'float' }],
+      perch: [],
+      around: [{ src: w('storybook-balloon'), at: { left: '9%', bottom: '120px', width: '54px' }, move: 'float' }],
+    },
   },
   {
     id: 'kawaii',
     name: 'Kawaii Dream',
+    short: 'Kawaii',
     featured: true,
     prompt: 'A kawaii Japanese spring, with cherry blossoms, a lucky cat, rice ball friends, and pastel clouds.',
     reply: 'Irasshaimase! I painted the sky at sunset, shook out the cherry blossoms, and the lucky cat is already waving you in.',
@@ -146,10 +175,20 @@ export const THEMES: Theme[] = [
       { src: w('kawaii-petal'), at: { top: '640px', left: '18%', width: '14px' }, move: 'fall' },
       { src: w('kawaii-petal'), at: { top: '640px', left: '82%', width: '16px' }, move: 'fall' },
     ],
+    phone: {
+      mockSprites: [
+        { src: w('kawaii-neko'), at: { bottom: '2px', right: '5%', width: '58px' }, move: 'breathe' },
+        { src: w('kawaii-petal'), at: { top: '36px', left: '24%', width: '11px' }, move: 'fall' },
+        { src: w('kawaii-petal'), at: { top: '36px', left: '66%', width: '12px' }, move: 'fall' },
+      ],
+      perch: [{ src: w('kawaii-peek'), at: { right: '9%', width: '46px' }, move: 'peek' }],
+      around: [{ src: w('kawaii-onigiri'), at: { left: '8%', bottom: '8px', width: '84px' }, move: 'breathe' }],
+    },
   },
   {
     id: 'night',
     name: 'Enchanted Night',
+    short: 'Night',
     featured: true,
     prompt: 'A moonlit enchanted forest with glowing flowers, waterfalls, and luminous butterflies.',
     reply: 'Shh… the forest is awake. I dimmed the lights to moonlit violet, and the flowers started to glow.',
@@ -178,5 +217,10 @@ export const THEMES: Theme[] = [
       { src: w('night-flowers'), at: { left: '-40px', bottom: '-6px', width: '340px' }, move: 'breathe' },
       { src: w('night-flowers'), at: { right: '-40px', bottom: '-6px', width: '340px' }, move: 'breathe', flip: true },
     ],
+    phone: {
+      mockSprites: [{ src: w('night-butterfly'), at: { bottom: '64px', left: '12%', width: '42px' }, move: 'flutter' }],
+      perch: [{ src: w('night-butterfly'), at: { right: '9%', width: '34px', bottom: '2px' }, move: 'flutter' }],
+      around: [{ src: w('night-firefly'), at: { right: '20%', bottom: '150px', width: '34px' }, move: 'float' }],
+    },
   },
 ];

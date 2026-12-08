@@ -54,6 +54,18 @@ export function scene() {
   for (let i = 0; i < 7; i++) stones += oval(1290 + i * 34 + d.between(-16, 16) - i * i * 6, 1010 + i * 44, 44 + i * 9, 14 + i * 4, '#e9dfc9', 0, 'opacity=".95"');
   return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + circle(820, 360, 420, 'url(#sun)') + circle(820, 360, 190, '#fff1c2') + hills(d, 640, 120, 5, '#d2e5c2') + `<g opacity=".75">${far}</g>` + hills(d, 800, 90, 6, '#b5d3a4') + rect(0, 520, W, 420, 'url(#mist)') + hills(d, 900, 60, 5, '#98c18a') + mid + teaHouse(1330, 900, 1.02) + hills(d, 1030, 34, 5, '#79ab70') + stones + hills(d, 1190, 40, 6, '#568f57') + near + grass, DEFS);
 }
+/** For phones: the same place with much less in it, and what matters in the middle (build.mjs cuts out a square). */
+export function phone() {
+  const d = dice(11);
+  let far = '';
+  for (const x of [800, 960, 1440, 1600]) far += bamboo(d, x, 100, 1100, 18, FAR, d.between(-2, 2));
+  let near = '';
+  for (const [x, lean] of [[655, -2], [755, 1.5], [1655, -1.5], [1750, 2]]) near += bamboo(d, x, -40, H + 20, 46, NEAR, lean);
+  let stones = '';
+  for (let i = 0; i < 3; i++) stones += oval(1204 + i * 8, 1142 + i * 54, 52 + i * 14, 16 + i * 5, '#e9dfc9');
+  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + circle(1200, 600, 420, 'url(#sun)') + circle(1200, 600, 220, '#fff1c2') + hills(d, 820, 80, 5, '#d2e5c2') + `<g opacity=".7">${far}</g>` + hills(d, 960, 50, 5, '#98c18a') + teaHouse(1200, 1090, 1.05) + hills(d, 1110, 24, 5, '#79ab70') + stones + hills(d, 1290, 26, 6, '#568f57') + near, DEFS);
+}
+
 
 /** Pandas: the head, then each one's body round it. */
 function head(x, y, s, asleep = false) {

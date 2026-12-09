@@ -27,12 +27,12 @@ export function invitation(to: string, site: string, leave: string, from: string
   return { to, from: `Web Whimsy <${from}>`, subject: 'You’re in! Welcome to Web Whimsy', text, html };
 }
 
-/** That they are on the list. (The picture is drawn by site/art/build.mjs.) */
+/** That they are on the list. (The picture is drawn by site/art/build.mjs. Inboxes keep it by its address: when it changes, so must v.) */
 export function welcome(to: string, site: string, leave: string, from: string): MailMessage {
   const stop = `${site}/api/waitlist/leave?k=${leave}`;
   const words = 'You’re on the Web Whimsy waitlist. We’ll email you when it’s your turn.';
   const text = `Hi!\n\n${words}\n\nWeb Whimsy\n${site}\n\n--\nDidn’t sign up, or don’t want these emails? ${stop}`;
-  const friends = `<tr><td align="center" style="padding:0 24px 24px"><a href="${site}"><img src="${site}/friends.png" width="440" alt="A panda, an owl, a hot air balloon and a lucky cat" style="display:block;width:100%;max-width:440px;height:auto;border:0"></a></td></tr>`;
+  const friends = `<tr><td align="center" style="padding:0 24px 24px"><a href="${site}"><img src="${site}/friends.png?v=2" width="440" alt="A panda, an owl, a hot air balloon and a lucky cat" style="display:block;width:100%;max-width:440px;height:auto;border:0"></a></td></tr>`;
   const html = letter(site, 'You’re on the list!', `<p style="margin:0;font-size:16px;line-height:1.55">Hi! ${words}</p>`, `Didn’t sign up, or don’t want these emails? ${stopLink(stop)}`, friends);
   return { to, from: `Web Whimsy <${from}>`, subject: 'You’re on the list!', text, html };
 }
@@ -50,6 +50,7 @@ async function sendAll(db: Db, kind: 'mail' | 'hello', compose: (w: Waiting) => 
       sent = true;
     } catch (e) {
       error = String(e);
+      console.error('[worker]', kind === 'mail' ? 'invitation:' : 'welcome:', error);
     }
     // too many at once, or out of emails for today: the rest can wait
     const tooMany = /\b429\b/.test(error);

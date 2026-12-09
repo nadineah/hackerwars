@@ -29,7 +29,7 @@ for (const [name, world] of Object.entries({ panda, storybook, kawaii, night }))
   for (const [sprite, [w, , draw]] of Object.entries(world.sprites)) await save(`${name}-${sprite}.webp`, sharp(Buffer.from(draw())).resize(Math.min(w, 520)).webp({ quality: 84, alphaQuality: 88 }));
 }
 // some of them in a row, for emails (which want a PNG): all on the same ground, but the balloon
-const row = [[panda.sprites.sit, 220, 0], [night.sprites.owl, 185, 0], [storybook.sprites.balloon, 215, 34], [kawaii.sprites.neko, 220, 0]];
+const row = [[panda.sprites.sit, 220, 0], [night.sprites.owl, 185, 0], [storybook.sprites.balloon, 215, 14], [kawaii.sprites.neko, 220, 0]];
 const friends = await Promise.all(row.map(async ([[, , draw], height, up], i) => {
   const { data, info } = await sharp(Buffer.from(draw())).resize({ height }).png().toBuffer({ resolveWithObject: true });
   return { input: data, left: Math.round(120 + i * 240 - info.width / 2), top: 270 - height - up };

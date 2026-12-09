@@ -36,7 +36,7 @@ export async function sendMail(msg: MailMessage): Promise<void> {
       headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json', ...(msg.once ? { 'idempotency-key': msg.once } : {}) },
       body: JSON.stringify({ from: msg.from || process.env.EMAIL_FROM || 'Web Whimsy <onboarding@resend.dev>', to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
     });
-    if (!res.ok) throw new Error(`Email provider rejected the message (${res.status}).`);
+    if (!res.ok) throw new Error(`Email provider rejected the message (${res.status}). ${(await res.text().catch(() => '')).replace(/S+@S+/g, '(address)').slice(0, 200)}`);
     return;
   }
   if (mode === 'dev-file') {

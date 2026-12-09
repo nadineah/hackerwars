@@ -1,3 +1,4 @@
+import { HELP_EMAIL } from '../../server/src/core/contact';
 import { readSignedIn, writeSignedIn } from '../shared/accountSecrets';
 import { ACCOUNT, SITE_URL } from '../shared/site';
 import type { AccountState } from '../shared/types';
@@ -98,7 +99,7 @@ const WORDS: Record<string, string> = {
   not_open: 'Web Whimsy isn’t open yet. We’ll email you when it is.',
   theme_limit: 'You’ve had your free theme for this month. Subscribe in Settings, Account for more.',
   no_allowance: 'You’ve used up your AI allowance. Add more in Settings, Account.',
-  frozen: 'Your account is paused. Write to us to sort it out: our address is at the bottom of webwhimsy.com.',
+  frozen: `Your account is paused. Email ${HELP_EMAIL} and we’ll sort it out.`,
   too_many: 'That’s a lot at once. Wait a minute and try again.',
   ai_off: 'Web Whimsy’s AI is taking a short break. Your themes still work; try again later.',
   busy_today: 'Web Whimsy’s AI is very busy today. Your themes still work; try again tomorrow.',

@@ -743,6 +743,10 @@ textarea { scrollbar-gutter: auto; }
 .account-credits { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 15px; }
 .account-credits strong { font-size: 20px; }
 .account-meter { width: 100%; height: 10px; accent-color: var(--plum); margin: 6px 0 2px; }
+.contact-list { margin: 0; display: flex; flex-direction: column; gap: 12px; font-size: 15px; line-height: 1.45; }
+.contact-list dt { color: var(--muted); }
+.contact-list dd { margin: 0; }
+.contact-list a { color: var(--plum); }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* "Finish this page", and its one-time tip just above it */

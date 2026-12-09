@@ -32,7 +32,7 @@ export async function readiness(db: Reads): Promise<{ checks: Check[]; ready: bo
 export async function requireSharing(db: Reads, person: Pick<Person, 'id' | 'email' | 'sharingPaused'> | null): Promise<void> {
   if (!person) throw new AppError(401, 'Please sign in to continue.');
   // (it does not say why)
-  if (person.sharingPaused || (await isHidden(db, person.id))) throw new AppError(403, `Sharing is turned off for your account. Write to ${(await contact(db)).support} if you have a question.`);
+  if (person.sharingPaused || (await isHidden(db, person.id))) throw new AppError(403, `Sharing is turned off for your account. Write to ${(await contact(db)).safety} if you have a question.`);
   if (process.env.NODE_ENV !== 'production' || (await readiness(db)).open) return;
   const testers = (await db.get('config', 'door'))?.emails ?? [];
   if (testers.some((e) => String(e).trim().toLowerCase() === person.email.toLowerCase()) || (await isAdmin(db, person.email))) return;

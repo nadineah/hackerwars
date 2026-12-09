@@ -1,4 +1,4 @@
-// The address to write to, as it is set now (the page itself has the usual one).
+// The addresses to write to, as they are set now (the page itself has the usual ones).
 (function () {
   var links = document.querySelectorAll('a[data-contact]');
   if (!links.length) return;
@@ -10,5 +10,5 @@
       a.href = 'mailto:' + email;
       a.textContent = email;
     });
-  }).catch(function () { /* the usual one stays */ });
+  }).catch(function () { /* the usual ones stay */ });
 })();

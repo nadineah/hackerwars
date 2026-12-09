@@ -1,4 +1,4 @@
-import { isEmail, WAITLIST_EMAIL, type Contact } from './contact';
+import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL, isEmail, type Contact } from './contact';
 
 /** What the admin dashboard may set, checked. Only what is given changes. */
 export interface SettingsChange {
@@ -40,9 +40,8 @@ export function cleanSettings(raw: unknown, me: string): SettingsChange | string
   if ('contact' in r) {
     const c = (r.contact && typeof r.contact === 'object' ? r.contact : {}) as Record<string, unknown>;
     const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-    const support = text(c.support).toLowerCase();
-    const other = (v: unknown): string => text(v).toLowerCase() || support;
-    const contact = { support, safety: other(c.safety), copyright: other(c.copyright), waitlist: text(c.waitlist).toLowerCase() || WAITLIST_EMAIL, address: text(c.address).slice(0, 300), agent: text(c.agent).slice(0, 500) };
+    const or = (v: unknown, usual: string): string => text(v).toLowerCase() || usual;
+    const contact = { support: or(c.support, HELP_EMAIL), safety: or(c.safety, ABUSE_EMAIL), copyright: or(c.copyright, ABUSE_EMAIL), waitlist: or(c.waitlist, HELLO_EMAIL), address: text(c.address).slice(0, 300), agent: text(c.agent).slice(0, 500) };
     if (![contact.support, contact.safety, contact.copyright, contact.waitlist].every(isEmail)) return 'One of those is not an email address.';
     out.contact = contact;
   }

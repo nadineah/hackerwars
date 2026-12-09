@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import DeleteAccount from '@/components/DeleteAccount';
 import PlanCard from '@/components/PlanCard';
 import { AvatarForm, ProfileForm } from '@/components/SettingsForms';
+import { contact } from '@/lib/contact';
 import { hasPlan } from '@/lib/close-account';
 import { endSession } from '@/lib/auth';
 import { getProfile } from '@/lib/repo/accounts';
@@ -23,6 +24,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   const { paid } = await searchParams;
   const user = await requireUserOrRedirect('/account');
   const profile = (await getProfile(db(), user.id))!;
+  const { support } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto', gap: 24 }}>
       <div>
@@ -33,6 +35,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <section className="card-surface stack" id="plan" aria-labelledby="plan-h">
         <h2 id="plan-h">Plan and credits</h2>
         <PlanCard />
+        <p className="muted small">Trouble with your account or a payment? Email <a href={`mailto:${support}`}>{support}</a>.</p>
       </section>
       <section className="card-surface stack" aria-labelledby="profile">
         <h2 id="profile">Profile</h2>

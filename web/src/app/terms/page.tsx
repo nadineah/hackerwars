@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
 import { LegalNotice } from '@/components/LegalNotice';
+import { contact } from '@/lib/contact';
+import { db } from '@/lib/server';
 
 export const metadata: Metadata = { title: 'Terms' };
 
-export default function Terms() {
+export const dynamic = 'force-dynamic';
+
+export default async function Terms() {
+  const { support } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Terms of use</h1>
@@ -22,6 +27,7 @@ export default function Terms() {
           <strong>Third-party websites</strong> are not affiliated with Web Whimsy. Themes only change how a page looks in your own browser.
         </li>
       </ul>
+      <p>Questions? Email <a href={`mailto:${support}`}>{support}</a>.</p>
       <p className="muted small">Governing law and liability wording must be added by the site owner.</p>
     </div>
   );

@@ -287,9 +287,9 @@ function memory() {
   ok('only what is given changes; addresses are tidied', JSON.stringify(admin({ open: true, emails: [' A@b.co', 'a@b.co', ''], other: 1 })) === JSON.stringify({ open: true, emails: ['a@b.co'] }));
   ok('nonsense is refused, with why', [{ open: 'yes' }, { dailyCapUsd: -1 }, { dailyCapUsd: NaN }, { dailyCapUsd: 1e9 }, { emails: 'a@b.co' }, { emails: ['nope'] }].every((r) => typeof admin(r) === 'string'));
   const asked = admin({ contact: { support: ' Help@Example.com ', safety: '', agent: ' A. Gent ' } });
-  ok('addresses to write to: the others are the first one, unless they are given', typeof asked === 'object' && JSON.stringify(asked.contact) === JSON.stringify({ support: 'help@example.com', safety: 'help@example.com', copyright: 'help@example.com', waitlist: 'hello@webwhimsy.com', address: '', agent: 'A. Gent' }), asked);
-  ok('...which have to be addresses', [{ contact: {} }, { contact: { support: 'x' } }, { contact: { support: 'a@b.co', safety: '"><x@y.zz' } }, { contact: null }].every((r) => typeof admin(r) === 'string'));
-  ok('until they are set, there is one', contactFrom(undefined).support === 'admin@webwhimsy.com' && contactFrom({ support: 'nonsense', copyright: 'c@d.co' }).support === 'admin@webwhimsy.com' && contactFrom({ support: 'nonsense', copyright: 'c@d.co' }).copyright === 'c@d.co');
+  ok('addresses to write to: any left empty is the usual one', typeof asked === 'object' && JSON.stringify(asked.contact) === JSON.stringify({ support: 'help@example.com', safety: 'abuse@webwhimsy.com', copyright: 'abuse@webwhimsy.com', waitlist: 'hello@webwhimsy.com', address: '', agent: 'A. Gent' }), asked);
+  ok('...which have to be addresses', [{ contact: { support: 'x' } }, { contact: { support: 'a@b.co', safety: '"><x@y.zz' } }].every((r) => typeof admin(r) === 'string'));
+  ok('until they are set, there are the usual ones', contactFrom(undefined).support === 'help@webwhimsy.com' && contactFrom(undefined).safety === 'abuse@webwhimsy.com' && contactFrom(undefined).waitlist === 'hello@webwhimsy.com' && contactFrom({ support: 'nonsense', copyright: 'c@d.co' }).support === 'help@webwhimsy.com' && contactFrom({ support: 'nonsense', copyright: 'c@d.co' }).copyright === 'c@d.co');
   ok('an admin cannot remove themselves', typeof admin({ admins: ['x@y.co'] }) === 'string' && typeof admin({ admins: ['me@example.com', 'x@y.co'] }) === 'object');
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

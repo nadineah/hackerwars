@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import ExtensionStatus from '@/components/ExtensionStatus';
-import { extensionIds } from '@/lib/server';
+import { contact } from '@/lib/contact';
+import { db, extensionIds } from '@/lib/server';
 
 export const metadata: Metadata = { title: 'Get the extension' };
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,7 @@ export default async function Install({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const theme = typeof sp.theme === 'string' && /^[a-z0-9-]{1,80}$/.test(sp.theme) ? sp.theme : null;
   const store = process.env.EXTENSION_STORE_URL;
+  const { support } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Get the Web Whimsy extension</h1>
@@ -55,7 +57,7 @@ export default async function Install({ searchParams }: { searchParams: Promise<
           <li>This site only learns what you choose to send: it never receives your browsing history, page contents, cookies or tokens.</li>
         </ul>
       </section>
-      <p className="muted small">Firefox and Safari are not supported yet.</p>
+      <p className="muted small">Firefox and Safari are not supported yet. Stuck? Email <a href={`mailto:${support}`}>{support}</a>.</p>
     </div>
   );
 }

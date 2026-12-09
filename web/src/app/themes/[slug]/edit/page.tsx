@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { AppealForm, DeleteThemeForm, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons } from '@/components/ThemeActions';
+import { contact } from '@/lib/contact';
 import { currentCheck, refusalWords } from '@/lib/share';
 import ThemeForm from '@/components/ThemeForm';
 import { scopeToForm } from '@/lib/theme-form';
@@ -22,6 +23,7 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
   const hasChanges = !!t.draft;
   const check = await currentCheck(db(), t);
   const isUpdate = t.status !== 'draft';
+  const { safety } = await contact(db());
   void extensionIds;
 
   return (
@@ -47,7 +49,7 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
       )}
       {!t.forCopyright && t.unpublishedBy === 'moderation' && (
         <div className="alert error" role="alert">
-          A moderator unpublished this theme. It cannot be republished. Contact the site owner if you think this was a mistake.
+          A moderator unpublished this theme. It cannot be republished. If you think this was a mistake, email <a href={`mailto:${safety}`}>{safety}</a>.
         </div>
       )}
 

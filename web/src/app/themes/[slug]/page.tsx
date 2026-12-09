@@ -119,7 +119,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             minExtensionVersion={theme.current.minExtensionVersion ?? undefined}
             extensionIds={extensionIds()}
           />
-          {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} {...(await contact(db()))} />}
+          {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} safety={(await contact(db())).safety} />}
           <div className="card-surface">
             <h3>Details</h3>
             <dl className="facts">

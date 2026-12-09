@@ -6,6 +6,7 @@ import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
 import { useAttachments, type Attachment } from './useAttachments';
 import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
+import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL } from '../../server/src/core/contact';
 import { AccountCard, useAccount } from './Account';
 import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
@@ -178,6 +179,11 @@ const fmt = (t: number) =>
 const fmtTokens = (n: number): string =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 
+const CONTACTS = [
+  ['Questions or problems', HELP_EMAIL],
+  ['Report a theme or a person', ABUSE_EMAIL],
+  ['Say hello', HELLO_EMAIL],
+];
 const NEEDS_FOR_IMAGES = OWN_KEYS ? 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.' : 'Sign in first, in Settings.';
 const PROVIDER_LABEL: Record<Provider, string> = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI (GPT)' };
 
@@ -2132,6 +2138,20 @@ export function App() {
           <p className="set-sub">What your requests have used so far, from the providers' own counts.</p>
         </div>
         <UsageSection usage={usage} selected={providerOf(settings.model)} onReset={resetUsageCounts} />
+      </section>
+
+      <section className="set-card" aria-labelledby="set-contact">
+        <div className="set-head">
+          <h2 id="set-contact">Help and contact</h2>
+        </div>
+        <dl className="contact-list">
+          {CONTACTS.map(([why, email]) => (
+            <div key={email}>
+              <dt>{why}</dt>
+              <dd><a href={`mailto:${email}`} target="_blank" rel="noreferrer">{email}</a></dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </div>
   );

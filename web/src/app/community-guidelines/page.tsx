@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
 import { LegalNotice } from '@/components/LegalNotice';
+import { contact } from '@/lib/contact';
+import { db } from '@/lib/server';
 
 export const metadata: Metadata = { title: 'Community guidelines' };
 
-export default function Guidelines() {
+export const dynamic = 'force-dynamic';
+
+export default async function Guidelines() {
+  const { safety } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Community guidelines</h1>
@@ -33,7 +38,7 @@ export default function Guidelines() {
       </ul>
       <h2>Reports and removal</h2>
       <p>
-        Anyone can report a theme. Moderators can unpublish a theme and their actions are logged. Unpublished themes can no longer be installed. Themes people already installed are not changed remotely: they can switch them off in the extension.
+        To report a theme, press <strong>Report</strong> on its page, or email <a href={`mailto:${safety}`}>{safety}</a>. Moderators can unpublish a theme and their actions are logged. Unpublished themes can no longer be installed. Themes people already installed are not changed remotely: they can switch them off in the extension.
       </p>
       <p className="muted small">Validation reduces risk but cannot make arbitrary styles harmless. Review what a theme does before you apply it.</p>
     </div>

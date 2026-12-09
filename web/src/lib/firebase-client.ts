@@ -1,4 +1,5 @@
 'use client';
+import { ABUSE_EMAIL } from '../../../server/src/core/contact';
 import { getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, inMemoryPersistence, initializeAuth, browserPopupRedirectResolver, type Auth, type User } from 'firebase/auth';
 
@@ -26,7 +27,7 @@ export async function finishSignIn(user: User, next: string): Promise<void> {
 
 const CLOSED: Record<string, string> = {
   not_open: 'Web Whimsy isn’t open to everyone yet. Join the waitlist on our homepage, and we’ll email you when it’s your turn.',
-  suspended: 'This account is suspended.',
+  suspended: `This account is suspended. If you think that’s a mistake, email ${ABUSE_EMAIL}.`,
 };
 /** Why someone who did sign in is not let in, if that is what went wrong. */
 export const whyClosed = (e: unknown): string => (e instanceof Error && CLOSED[e.message]) || '';

@@ -65,14 +65,14 @@ export default function ReportForm({ themeId, pictures }: { themeId: string; pic
 }
 
 /** Reporting here takes an account; anyone can still write to us, or to NCMEC. */
-export function ReportSignedOut({ slug, support, safety, copyright }: { slug: string; support: string; safety: string; copyright: string }) {
+export function ReportSignedOut({ slug, safety }: { slug: string; safety: string }) {
   return (
     <details className="report">
       <summary className="btn danger small">Report</summary>
       <div className="card-surface stack">
         <a className="btn small block" href={`/sign-in?next=${encodeURIComponent(`/themes/${slug}`)}`}>Sign in to report</a>
-        <p className="hint">No account? Email <a href={`mailto:${support}`}>{support}</a>. For copyright, <a href={`mailto:${copyright}`}>{copyright}</a> (<a href="/copyright">what to include</a>).</p>
-        <p className="hint">If it sexualizes a child, email <a href={`mailto:${safety}`}>{safety}</a> in words only, or report it to the <a href="https://report.cybertip.org" target="_blank" rel="noopener noreferrer">NCMEC CyberTipline</a> or 1-800-843-5678. If a child is in danger right now, call 911.</p>
+        <p className="hint">No account? Email <a href={`mailto:${safety}?subject=${encodeURIComponent(`Report: /themes/${slug}`)}`}>{safety}</a>. For copyright, <a href="/copyright">here’s what to include</a>.</p>
+        <p className="hint">If it sexualizes a child, tell us in words only, or report it to the <a href="https://report.cybertip.org" target="_blank" rel="noopener noreferrer">NCMEC CyberTipline</a> or 1-800-843-5678. If a child is in danger right now, call 911.</p>
       </div>
     </details>
   );

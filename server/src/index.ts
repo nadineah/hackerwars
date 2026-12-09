@@ -132,8 +132,8 @@ async function route(req: Request, res: Response): Promise<void> {
     return void res.status(204).end();
   }
   if (path === 'GET /contact') {
-    const { support, copyright } = contactFrom((await getFirestore().collection('config').doc('contact').get()).data());
-    return void res.set('cache-control', 'public, max-age=300').json({ support, copyright });
+    const { support, safety, waitlist } = contactFrom((await getFirestore().collection('config').doc('contact').get()).data());
+    return void res.set('cache-control', 'public, max-age=300').json({ help: support, abuse: safety, hello: waitlist });
   }
   // from an email: opening the link only asks (programs that look at emails open links too)
   if (path === 'GET /waitlist/leave' || path === 'POST /waitlist/leave') {

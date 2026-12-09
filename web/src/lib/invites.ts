@@ -9,8 +9,8 @@ const PER_RUN = 40;
 const TRIES = 5;
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-/** A card, with whatever it says in it, and the small print under it. */
-const letter = (site: string, title: string, body: string, small: string, last = ''): string => `<!doctype html><html><body style="margin:0;background:#fbf4ee;font-family:Figtree,Helvetica,Arial,sans-serif;color:#2b2631"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:36px 16px"><table role="presentation" width="100%" style="max-width:520px;background:#fffaf6;border:1px solid #e7ddd3;border-radius:22px" cellpadding="0" cellspacing="0"><tr><td style="padding:36px 32px">
+/** A card, with whatever it says in it, and the small print under it. On cream, said in every way inboxes listen to (but someone who reads in dark mode gets it dark). */
+const letter = (site: string, title: string, body: string, small: string, last = ''): string => `<!doctype html><html><head><meta charset="utf-8"></head><body bgcolor="#fbf4ee" style="margin:0;background:#fbf4ee;font-family:Figtree,Helvetica,Arial,sans-serif;color:#2b2631"><table role="presentation" width="100%" bgcolor="#fbf4ee" style="background:#fbf4ee" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#fbf4ee" style="padding:36px 16px;background:#fbf4ee"><table role="presentation" width="100%" bgcolor="#fffaf6" style="max-width:520px;background:#fffaf6;border:1px solid #e7ddd3;border-radius:22px" cellpadding="0" cellspacing="0"><tr><td style="padding:36px 32px">
 <p style="margin:0 0 22px;font-size:17px;font-weight:bold"><img src="${site}/logo.png" width="34" height="34" alt="" style="border-radius:9px;vertical-align:middle;margin-right:10px">Web Whimsy</p>
 <h1 style="margin:0 0 12px;font-size:32px;line-height:1.1">${title}</h1>
 ${body}
@@ -32,7 +32,7 @@ export function welcome(to: string, site: string, leave: string, from: string): 
   const stop = `${site}/api/waitlist/leave?k=${leave}`;
   const words = 'You’re on the Web Whimsy waitlist. We’ll email you when it’s your turn.';
   const text = `Hi!\n\n${words}\n\nWeb Whimsy\n${site}\n\n--\nDidn’t sign up, or don’t want these emails? ${stop}`;
-  const friends = `<tr><td align="center" style="padding:0 24px 24px"><a href="${site}"><img src="${site}/friends.png?v=2" width="440" alt="A panda, an owl, a hot air balloon and a lucky cat" style="display:block;width:100%;max-width:440px;height:auto;border:0"></a></td></tr>`;
+  const friends = `<tr><td align="center" style="padding:0 24px 24px"><a href="${site}"><img src="${site}/friends.png?v=3" width="440" alt="A panda, an owl, a hot air balloon and a lucky cat" style="display:block;width:100%;max-width:440px;height:auto;border:0"></a></td></tr>`;
   const html = letter(site, 'You’re on the list!', `<p style="margin:0;font-size:16px;line-height:1.55">Hi! ${words}</p>`, `Didn’t sign up, or don’t want these emails? ${stopLink(stop)}`, friends);
   return { to, from: `Web Whimsy <${from}>`, subject: 'You’re on the list!', text, html };
 }

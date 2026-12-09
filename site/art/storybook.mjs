@@ -6,11 +6,6 @@ const GOLD = '#d9a441';
 const FARTHEST = [[-200, 489, 510], [221, 574, 439], [823, 615, 401], [1263, 465, 371], [1776, 509, 442], [2016, 469, 465], [2755, 477, 381]];
 const MIDDLE = [[-259, 606, 273], [124, 705, 263], [469, 744, 331], [801, 708, 337], [1286, 662, 301], [1589, 741, 333], [1826, 747, 278], [2292, 699, 333], [2561, 638, 315]];
 const NEAREST = [[-195, 811, 295], [245, 806, 260], [417, 822, 300], [687, 790, 296], [1037, 851, 273], [1363, 854, 245], [1710, 806, 300], [2028, 812, 240], [2460, 822, 250]];
-/** Some of them. */
-function peaks(d, base, height, n) {
-  const step = W / n;
-  return Array.from({ length: n + 2 }, (_, i) => [(i - 1 + d.between(0.2, 0.8)) * step, base - height * d.between(0.55, 1), step * d.between(0.75, 1.1)]);
-}
 /** A range of them: jagged, lit from the sun's side, with snow on the tops. */
 function range(tops, base, [shade, lit, snow]) {
   let out = '';
@@ -110,7 +105,6 @@ export function scene() {
 }
 /** For phones: the same place with much less in it, and what matters in the middle (build.mjs cuts out a square). */
 export function phone() {
-  const d = dice(8);
   let rays = '';
   for (let i = 0; i < 14; i++) {
     const a = Math.PI + (Math.PI * (i + 0.5)) / 14;
@@ -118,12 +112,12 @@ export function phone() {
     rays += path(`M1200 860L${ray(-1)}L${ray(1)}Z`, '#fff3c4', 'opacity=".16"');
   }
   let clouds = '';
-  [[610, 470, 300], [1530, 420, 250]].forEach(([x, y, w], i) => (clouds += cloud(x, y, w, i === 1)));
+  [[735, 600, 210], [1490, 540, 190]].forEach(([x, y, w], i) => (clouds += cloud(x, y, w, i === 1)));
   const far = (x) => 1124 - 10 * Math.cos((x - 1200) / 260);
   const near = (x) => 1206 - 24 * Math.exp(-(((x - 1250) / 200) ** 2));
-  const farther = [[690, 80], [740, 100], [790, 76], [850, 92], [905, 74], [1440, 78], [1490, 96], [1550, 80], [1610, 104], [1690, 84]].map(([x, h]) => [x, 1178 + (x % 3) * 8, h, '#35427a']);
-  const pines = [[700, 1318, 300], [800, 1270, 190], [1600, 1270, 200], [1705, 1318, 310]].map(([x, y, h]) => [x, y, h, '#1f2a52']);
-  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + circle(1200, 860, 560, 'url(#sun)') + circle(1200, 800, 190, '#fff7d6') + clouds + range(peaks(d, 1000, 330, 5), 1000, ['#a7b0d6', '#dcc0ca', '#fff3e0']) + range(peaks(d, 1040, 230, 7), 1040, ['#8391c2', '#c5a3b5', '#ffeacb']) + rect(0, 760, W, 300, 'url(#haze)') + ground((x) => 1010 + 16 * Math.sin(x / 210), '#6373ab') + castle(1200, 1124, 1.45) + bushes(1200, far, 154, '#3a4779') + ground(far, '#46548a') + road([1200, 1116], [[[1206, 1140], [1240, 1150], [1216, 1225]]], (y) => 8 + Math.max(0, y - 1116) * 0.26) + wood(farther) + ground(near, '#3b4878') + on('over', near, road([1304, 1166], [[[1312, 1226], [1130, 1226], [1140, 1290]], [[1146, 1330], [1200, 1360], [1230, 1420]]], (y) => 26 + Math.max(0, y - 1170) * 0.42)) + wood(pines), DEFS);
+  const farther = [[690, 80], [740, 100], [790, 76], [850, 92], [905, 74], [950, 88], [1000, 70], [1395, 72], [1440, 78], [1490, 96], [1550, 80], [1610, 104], [1690, 84]].map(([x, h]) => [x, 1178 + (x % 3) * 8, h, '#35427a']);
+  const pines = [[700, 1318, 300], [770, 1262, 190], [835, 1300, 230], [915, 1268, 150], [980, 1322, 170], [1480, 1268, 150], [1415, 1326, 160], [1560, 1300, 220], [1630, 1262, 190], [1705, 1318, 310]].map(([x, y, h]) => [x, y, h, '#1f2a52']);
+  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + circle(1200, 860, 560, 'url(#sun)') + circle(1200, 800, 190, '#fff7d6') + clouds + range([[560, 760, 250], [880, 700, 260], [1240, 780, 200], [1560, 690, 270], [1860, 760, 250]], 1000, ['#a7b0d6', '#dcc0ca', '#fff3e0']) + range([[690, 880, 190], [1010, 900, 190], [1390, 890, 200], [1730, 870, 200]], 1040, ['#8391c2', '#c5a3b5', '#ffeacb']) + rect(0, 760, W, 300, 'url(#haze)') + ground((x) => 1010 + 16 * Math.sin(x / 210), '#6373ab') + castle(1200, 1124, 1.45) + bushes(1200, far, 154, '#3a4779') + ground(far, '#46548a') + road([1200, 1116], [[[1202, 1138], [1226, 1148], [1220, 1225]]], (y) => 9 + Math.max(0, y - 1116) * 0.2) + wood(farther) + ground(near, '#3b4878') + on('over', near, road([1300, 1166], [[[1308, 1226], [1130, 1230], [1140, 1290]], [[1146, 1330], [1200, 1360], [1230, 1420]]], (y) => 26 + Math.max(0, y - 1170) * 0.42)) + wood(pines), DEFS);
 }
 
 

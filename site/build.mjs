@@ -59,7 +59,7 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 <div class="first">
 <section class="home-hero">
 <div><h1>Make the internet <em><span class="visually-hidden">yours</span>${yours}</em></h1>
-<p>Describe a look, and Web Whimsy redesigns any website for you.</p></div>
+<p>A Chrome web extension. Describe a look, and Web Whimsy redesigns any website for you.</p></div>
 <div><form class="join" id="join"><input id="join-email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address"><button class="btn" id="join-send">Join the waitlist</button></form>
 <p class="join-note" id="join-note" role="status">We’ll email you when it’s ready.</p></div>
 </section>

@@ -132,7 +132,7 @@ export const THEMES: Theme[] = [
       { src: w('storybook-cloud'), at: { right: '-60px', bottom: '760px', width: '340px' }, move: 'float' },
     ],
     phone: {
-      mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '56px', right: '7%', width: '40px' }, move: 'float' }],
+      mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '46%', right: '8%', width: '42px' }, move: 'float' }],
       perch: [],
       around: [{ src: w('storybook-balloon2'), at: { left: '9%', bottom: '120px', width: '54px' }, move: 'float' }],
     },
@@ -223,7 +223,7 @@ export const THEMES: Theme[] = [
       { src: w('night-flowers'), at: { right: '-40px', bottom: '-6px', width: '340px' }, move: 'breathe', flip: true },
     ],
     phone: {
-      mockSprites: [{ src: w('night-butterfly'), at: { bottom: '64px', left: '12%', width: '42px' }, move: 'flutter' }],
+      mockSprites: [{ src: w('night-butterfly'), at: { bottom: '42%', left: '15%', width: '44px' }, move: 'flutter' }],
       perch: [{ src: w('night-owl'), at: { right: '9%', width: '34px', bottom: '-2px' }, move: 'breathe' }],
       around: [{ src: w('night-firefly'), at: { right: '20%', bottom: '150px', width: '34px' }, move: 'float' }],
     },

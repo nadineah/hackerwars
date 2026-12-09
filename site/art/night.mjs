@@ -79,6 +79,8 @@ function ripples(cx, cy, s) {
   return at(cx, cy, s, rings.map(([rx, ry, pieces, t, o]) => ring(0, 0, rx, ry, pieces, t, o)).join('') + glints.map(([x, y, w]) => path(`M${x - w} ${y}Q${x - w * 0.5} ${y - 7} ${x} ${y}T${x + w} ${y}Q${x + w * 0.5} ${y + 10} ${x} ${y + 4}T${x - w} ${y}Z`, '#fff', 'opacity=".5"')).join(''));
 }
 
+const rock = (x, y, k) => at(x, y, k, oval(0, 10, 66, 30, '#0c1c4c', 0, 'opacity=".6"') + path('M-58 14C-66 -22 -30 -44 4 -40C42 -38 66 -14 56 14Q0 26 -58 14Z', '#333a86') + path('M-40 -10C-30 -34 4 -40 28 -28C10 -14 -20 -6 -40 -10Z', '#5560b8'));
+
 export function scene() {
   const d = dice(77);
   let stars = '';
@@ -89,7 +91,6 @@ export function scene() {
   const ground = path(`M0 1010Q300 985 520 1034H1880Q2100 985 ${W} 1010V${H}H0Z`, 'url(#ground)');
   // the pool has no edge: it fades into the ground
   const pool = `<clipPath id="low">${rect(0, 1034, W, 400, '#000')}</clipPath><g clip-path="url(#low)">${oval(1200, 1070, 860, 250, 'url(#pool)')}${oval(1200, 1046, 420, 110, 'url(#shine)')}${ripples(1200, 1044, 1.16)}</g>`;
-  const rock = (x, y, k) => at(x, y, k, oval(0, 10, 66, 30, '#0c1c4c', 0, 'opacity=".6"') + path('M-58 14C-66 -22 -30 -44 4 -40C42 -38 66 -14 56 14Q0 26 -58 14Z', '#333a86') + path('M-40 -10C-30 -34 4 -40 28 -28C10 -14 -20 -6 -40 -10Z', '#5560b8'));
   const rocks = rock(790, 1076, 0.8) + rock(716, 1108, 1.1) + rock(1620, 1078, 0.9) + rock(1700, 1118, 1.15) + rock(830, 1196, 0.8) + rock(1560, 1206, 0.75);
   const mid = tree(250, 1080, 0.52, 1.2, FARTHER) + tree(450, 1120, 0.72, 1.25, MID);
   const near = tree(30, 1370, 1.2, 1.8, NEAR);
@@ -128,10 +129,13 @@ export function phone() {
   const water = rect(0, 1100, W, 260, 'url(#pond)') + `<g clip-path="url(#wet)">${oval(1200, 1140, 420, 120, 'url(#shine)')}${ripples(1200, 1140, 0.78)}</g>` + FOAM;
   // the banks: they come down to the water, and round it
   const edge = 'M560 1085C700 1080 800 1105 850 1150C890 1190 900 1230 960 1262C1010 1290 1050 1310 1070 1360';
-  const bank = path(`${edge}H560Z`, 'url(#bank)') + line(edge, '#3fa0a6', 9);
-  const boulders = oval(905, 1172, 54, 34, '#39408f') + oval(896, 1160, 36, 17, '#5560b8') + oval(978, 1262, 38, 24, '#333a86') + oval(972, 1253, 25, 12, '#5560b8');
-  let flowers = mushroom(806, 1250, 0.62, '#8f7bff', 'hv') + mushroom(1612, 1262, 0.5, '#57b4ff', 'hb');
-  for (const [i, [x, h, k]] of [[700, 200, 1.2], [885, 70, 0.75], [770, 92, 1], [1700, 210, 1.2], [1520, 70, 0.75], [1650, 88, 1]].entries()) flowers += bloom(d, x, 1352, h, k, BLOOMS[i % BLOOMS.length]);
+  // (soft where they meet it)
+  const bank = [70, 46, 24].map((w) => line(edge, '#1d5c7c', w, 'opacity=".28"')).join('') + path(`${edge}H560Z`, 'url(#bank)');
+  const boulders = rock(905, 1176, 0.8) + rock(992, 1268, 0.55);
+  let flowers = '';
+  for (let x = 690; x < 1720; x += 14) if (Math.abs(x - 1200) > 190) flowers += line(`M${x} ${H + 4}q${d.between(-8, 8)} -24 ${d.between(-16, 16)} ${-d.between(34, 66)}`, d.pick(['#146073', '#12596a', '#0f4a60']), 5);
+  for (const [i, [x, h, k]] of [[672, 230, 1], [738, 130, 0.9], [812, 190, 0.8], [880, 110, 0.72], [948, 62, 0.6], [1728, 220, 1], [1662, 140, 0.9], [1588, 180, 0.8], [1520, 105, 0.72], [1452, 66, 0.6]].entries()) flowers += bloom(d, x, 1352, h, k, BLOOMS[(i * 3 + (i > 4 ? 1 : 0)) % 4]);
+  flowers += mushroom(782, 1340, 0.56, '#8f7bff', 'hv') + mushroom(846, 1346, 0.36, '#ff8fd8', 'hp') + mushroom(1622, 1340, 0.56, '#57b4ff', 'hb') + mushroom(1556, 1346, 0.36, '#57d4dd', 'ht');
   let flies = '';
   for (const [x, y] of [[840, 1030], [960, 960], [1010, 1080], [1400, 900], [1450, 1060], [1570, 990]]) flies += circle(x, y, 36, 'url(#hg)') + circle(x, y, 5, '#fffbe0');
   const defs = `<clipPath id="wet">${rect(0, 1100, W, 260, '#000')}</clipPath>` + down('pond', [[0, '#7fe0fa'], [0.45, '#3f93d8'], [1, '#274fa6']]) + down('dusk', [[0, '#1a1150'], [0.45, '#3a2a86'], [0.8, '#5c57b8'], [1, '#5f7ccb']]);

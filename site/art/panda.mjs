@@ -104,11 +104,14 @@ export function scene() {
 export function phone() {
   const d = dice(11);
   let far = '';
-  for (const x of [800, 960, 1440, 1600]) far += bamboo(d, x, 100, 1100, 18, FAR, d.between(-2, 2));
+  for (const [x, top] of [[820, 300], [900, 420], [985, 340], [1415, 360], [1505, 430], [1585, 310]]) far += bamboo(d, x, top, 1100, 18, FAR, d.between(-2, 2));
   let near = '';
-  for (const [x, lean] of [[655, -2], [755, 1.5], [1655, -1.5], [1750, 2]]) near += bamboo(d, x, -40, H + 20, 46, NEAR, lean, 0.3);
+  // (their leaves are put where they are clear of the house)
+  for (const [x, w, lean, leaves] of [[668, 40, -1, [[520, 1], [1010, -1]]], [748, 48, 1, [[330, 1], [760, -1]]], [1652, 48, -1, [[420, -1], [880, 1]]], [1732, 40, 1, [[300, -1], [640, 1]]]]) near += bamboo(d, x, -40, H + 20, w, NEAR, lean, 0) + leaves.map(([y, side]) => spray(d, x + (side * w) / 2 + lean * (H - y) * 0.0175, y, w * 0.9, side, NEAR)).join('');
+  let grass = '';
+  for (const [i, [x, y]] of [[840, 1318], [905, 1338], [975, 1312], [1040, 1344], [1385, 1340], [1440, 1314], [1500, 1342], [1565, 1320]].entries()) grass += tuft(d, x, y, 46) + (i % 3 === 1 ? circle(x + 30, y - 10, 9, '#fff6dc') + circle(x + 30, y - 10, 3.5, '#f2b24d') : '');
   const lawn = path(`M0 1140C400 1110 800 1116 1200 1116S2000 1110 ${W} 1140V${H}H0Z`, '#79ab70');
-  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + circle(1200, 600, 420, 'url(#sun)') + circle(1200, 600, 220, '#fff1c2') + hills(d, 820, 80, 5, '#d2e5c2') + `<g opacity=".7">${far}</g>` + hills(d, 960, 50, 5, '#98c18a') + lawn + shrub(856, 1146, 0.8) + shrub(1544, 1146, 0.8) + teaHouse(1200, 1052, 1) + path(`M0 1296C500 1270 900 1296 1300 1284S2000 1276 ${W} 1290V${H}H0Z`, '#5f9a5d') + stones(1200, 1168, 4) + near, DEFS);
+  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + circle(1200, 600, 420, 'url(#sun)') + circle(1200, 600, 220, '#fff1c2') + hills(d, 820, 80, 5, '#d2e5c2') + `<g opacity=".7">${far}</g>` + hills(d, 960, 50, 5, '#98c18a') + lawn + shrub(856, 1146, 0.8) + shrub(1544, 1146, 0.8) + teaHouse(1200, 1052, 1) + path(`M0 1296C500 1270 900 1296 1300 1284S2000 1276 ${W} 1290V${H}H0Z`, '#5f9a5d') + stones(1200, 1164, 4, 0.94) + grass + near, DEFS);
 }
 
 

@@ -205,9 +205,11 @@ export function phone() {
   const hill = 'M0 1080C240 1000 520 1000 800 1066C940 1098 1040 1040 1200 1032C1360 1026 1460 1096 1620 1066C1900 1006 2180 1000 2400 1076';
   const way = road(1364, 1028, (y) => 1200 - 22 * Math.max(0, (1140 - y) / 110) ** 2, (y) => 0.46 * (y - 942) * (1 - 0.2 * Math.max(0, (1050 - y) / 22) ** 2));
   const stars = [[780, 330], [1010, 270], [1420, 300], [1640, 380]].map(([x, y]) => twinkle(x, y, 16, '#fffdf5')).join('');
-  const lawn = [[760, 1200], [880, 1290], [960, 1180], [690, 1310], [1450, 1180], [1530, 1290], [1640, 1200], [1720, 1310]].map(([x, y], i) => blossom(x, y, 15, i * 17, ['#fff', '#ffe3eb', '#fff3c4'][i % 3], '#f2c56e')).join('');
-  const tree = `<g transform="translate(285 60)">${sakura(7)}</g>`;
-  return svg(W, H, `${rect(0, 0, W, H, 'url(#sky)')}${circle(1200, 560, 440, 'url(#halo)')}${circle(1200, 560, 190, 'url(#sun)')}${stars}<g transform="translate(456 240) scale(.62 .72)">${fuji(1200, 400)}</g>${cloud(d, 760, 900, 560, 0.3, soft)}${cloud(d, 1650, 900, 560, 0.3, soft)}${path(`M0 960C400 880 800 900 1200 960S2000 900 2400 950V${H}H0Z`, 'url(#hill2)')}${path(`${hill}V${H}H0Z`, 'url(#hill3)')}${line(hill, '#d9efbd', 7)}${way}${torii(1200, 1180, 1.05, 10)}${lawn}${tree}<g transform="translate(${W} 0) scale(-1 1)">${tree}</g>`, DEFS);
+  const lawn = [[770, 1262], [880, 1306], [955, 1226], [690, 1320], [1445, 1226], [1525, 1306], [1700, 1250], [1480, 1326]].map(([x, y], i) => blossom(x, y, 15, i * 17, ['#fff', '#ffe3eb', '#fff3c4'][i % 3], '#f2c56e')).join('');
+  // (far enough in that its trunk shows, with grass round the foot of it)
+  const tree = `<g transform="translate(676 370) scale(.6)">${sakura(7)}</g>${oval(730, 1200, 140, 24, '#a5cb87')}`;
+  const trees = `${tree}<g transform="translate(${W} 0) scale(-1 1)">${tree}</g>`;
+  return svg(W, H, `${rect(0, 0, W, H, 'url(#sky)')}${circle(1200, 560, 440, 'url(#halo)')}${circle(1200, 560, 190, 'url(#sun)')}${stars}<g transform="translate(456 240) scale(.62 .72)">${fuji(1200, 400)}</g>${cloud(d, 760, 900, 560, 0.3, soft)}${cloud(d, 1650, 900, 560, 0.3, soft)}${path(`M0 960C400 880 800 900 1200 960S2000 900 2400 950V${H}H0Z`, 'url(#hill2)')}${path(`${hill}V${H}H0Z`, 'url(#hill3)')}${line(hill, '#d9efbd', 7)}${trees}${way}${torii(1200, 1180, 1.05, 10)}${lawn}`, DEFS);
 }
 
 

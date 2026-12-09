@@ -2,6 +2,11 @@
  * The homepage. Outside the demonstration it is black and white on cream (--n-*), until a theme spills over it (--t-*, from
  * src/home/themes.ts). The panel keeps the extension's own colours (tokens.css); the pretend website wears --m-*.
  */
+@property --t-1 { syntax: '<color>'; inherits: true; initial-value: #888; }
+@property --t-2 { syntax: '<color>'; inherits: true; initial-value: #888; }
+@property --t-mid { syntax: '<color>'; inherits: true; initial-value: #888; }
+@property --t-3 { syntax: '<color>'; inherits: true; initial-value: #888; }
+@property --t-glow { syntax: '<color>'; inherits: true; initial-value: #888; }
 @property --r { syntax: '<length>'; inherits: false; initial-value: 0px; }
 :root { --n-bg: #fbf4ee; --n-card: #fffaf6; --n-ink: #0b0b0c; --n-outline: #1c1a1b; --n-soft: #635c66; --n-line: #e7ddd3; --n-tint: #f3e9e0; --side: clamp(16px, 2.4vw, 40px); --ease: cubic-bezier(.22, .8, .3, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
 :root[data-theme='dark'] { --n-bg: #111113; --n-ink: #f6f6f7; --n-outline: #5a5a63; --n-soft: #a9a9b2; --n-line: #303035; --n-tint: #1b1b1f; --n-card: #17171a; }
@@ -12,13 +17,14 @@
 .home .site-header { background: var(--n-bg); border-color: var(--n-line); backdrop-filter: none; z-index: 30; }
 .home .site-header .container { flex-wrap: nowrap; padding-block: 0; }
 .home .theme-pick { margin-left: auto; }
-/* plain, until a theme colours them */
-.home .theme-pick button::before { content: ''; position: absolute; inset: -2px; z-index: -1; border-radius: 50%; opacity: 0; transition: opacity 1.2s; background: linear-gradient(135deg, var(--t-2, #888), var(--t-mid, #888)); }
+/* plain, until a theme colours them; from one theme to another, the colours themselves fade (world.ts, colorTop) */
+[data-hue] :is(.home .theme-pick, .home-hero h1 em) { transition: color .8s, --t-1 .9s ease, --t-2 .9s ease, --t-mid .9s ease, --t-3 .9s ease, --t-glow .9s ease; }
+.home .theme-pick button::before { content: ''; position: absolute; inset: -2px; z-index: -1; border-radius: 50%; opacity: 0; transition: opacity .8s; background: linear-gradient(135deg, var(--t-2, #888), var(--t-mid, #888)); }
 .home .theme-pick [data-pick='dark']::before { background: linear-gradient(135deg, var(--t-mid, #888), var(--t-3, #888)); }
-.home .theme-pick button { color: var(--n-ink); isolation: isolate; transition: scale .2s, opacity .2s, color 1.2s; }
-[data-world] .home .theme-pick button { color: #fff; opacity: .7; border-color: transparent; }
-[data-world] .home .theme-pick button:hover, [data-world]:not([data-theme='dark']) .home .theme-pick [data-pick='light'], [data-world][data-theme='dark'] .home .theme-pick [data-pick='dark'] { opacity: 1; box-shadow: 0 0 0 2px var(--n-bg), 0 0 0 4px var(--t-1), 0 4px 18px var(--t-glow); }
-[data-world] .home .theme-pick button::before { opacity: 1; }
+.home .theme-pick button { color: var(--n-ink); isolation: isolate; transition: scale .2s, opacity .2s, color .8s; }
+[data-hue] .home .theme-pick button { color: #fff; opacity: .7; border-color: transparent; }
+[data-hue] .home .theme-pick button:hover, [data-hue]:not([data-theme='dark']) .home .theme-pick [data-pick='light'], [data-hue][data-theme='dark'] .home .theme-pick [data-pick='dark'] { opacity: 1; box-shadow: 0 0 0 2px var(--n-bg), 0 0 0 4px var(--t-1), 0 4px 18px var(--t-glow); }
+[data-hue] .home .theme-pick button::before { opacity: 1; }
 .home main, .home .site-footer { position: relative; z-index: 1; }
 
 /* ---- the top */
@@ -33,11 +39,11 @@
 .home-hero > div { display: grid; align-content: center; }
 .home-hero h1 { white-space: nowrap; font-size: clamp(2.2rem, min(4.3vw, 8svh), 4.8rem); line-height: 1.02; margin: 0; font-weight: 900; letter-spacing: -.045em; }
 /* "yours", as the logo is: fat white letters on a black block, which a theme colours */
-.home-hero h1 em { position: relative; isolation: isolate; overflow: hidden; display: inline-block; vertical-align: -.31em; padding: .13em .17em .09em; border-radius: .26em; background: var(--n-ink); color: var(--n-yours, #fff); line-height: 0; transition: color 1.2s; }
+.home-hero h1 em { position: relative; isolation: isolate; overflow: hidden; display: inline-block; vertical-align: -.31em; padding: .13em .17em .09em; border-radius: .26em; background: var(--n-ink); color: var(--n-yours, #fff); line-height: 0; transition: color .8s; }
 :root[data-theme='dark'] { --n-yours: #0b0b0c; }
-[data-world] .home-hero h1 em { color: #fff; }
-.home-hero h1 em::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, var(--t-1, #888), var(--t-2, #aaa) 20%, var(--t-mid, #999) 36%, var(--t-3, #888) 52%, var(--t-mid, #999) 68%, var(--t-2, #aaa) 82%, var(--t-1, #888)) 0 0 / 220% 100%; opacity: 0; transition: opacity 1.2s ease; }
-[data-world] .home-hero h1 em::before { opacity: 1; animation: shimmer 9s ease-in-out infinite alternate; }
+[data-hue] .home-hero h1 em { color: #fff; }
+.home-hero h1 em::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, var(--t-1, #888), var(--t-2, #aaa) 20%, var(--t-mid, #999) 36%, var(--t-3, #888) 52%, var(--t-mid, #999) 68%, var(--t-2, #aaa) 82%, var(--t-1, #888)) 0 0 / 220% 100%; opacity: 0; transition: opacity .8s ease; }
+[data-hue] .home-hero h1 em::before { opacity: 1; animation: shimmer 9s ease-in-out infinite alternate; }
 .yours { height: .86em; width: auto; overflow: visible; fill: none; stroke: currentColor; stroke-width: 38; stroke-linecap: round; stroke-linejoin: round; }
 .yours .s { stroke-width: 33; }
 @keyframes shimmer { to { background-position: 100% 0; } }
@@ -249,20 +255,20 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
 [data-world] .feature::before, [data-world] .feature::after { opacity: 1; }
 [data-world][data-changing] .feature::before, [data-world][data-changing] .feature::after { opacity: 0; scale: 1.25; transition: opacity .35s, scale .35s; }
 [data-world='panda'] .feature { border-width: 2px; box-shadow: inset 0 0 0 5px #fff9ea, inset 0 0 0 7px #d9c39a, 0 18px 50px var(--t-glow); }
-[data-world='panda'] .feature::after { width: 120px; height: 72px; right: 40px; top: -72px; background-image: url('/worlds/panda-peek.webp'); background-position: bottom; }
+[data-world='panda'] .feature::after { width: 120px; height: 72px; right: 40px; top: -72px; background-image: var(--trim-pic, url('/worlds/panda-peek.webp')); background-position: bottom; }
 [data-world='panda'] .feature:not(:nth-child(2))::after { display: none; }
 [data-world='storybook'] .feature { box-shadow: inset 0 0 0 6px #fff6e2, inset 0 0 0 7px #d9a441, 0 18px 50px var(--t-glow); background-image: radial-gradient(120% 90% at 50% 40%, transparent 60%, rgba(217, 164, 65, .22)); }
 [data-world='storybook'] .feature::before { height: 5px; top: -4px; }
-[data-world='storybook'] .feature::after { width: 84px; height: 84px; right: 24px; top: 24px; rotate: 90deg; background-image: url('/worlds/storybook-flourish.webp'); }
+[data-world='storybook'] .feature::after { width: 84px; height: 84px; right: 24px; top: 24px; rotate: 90deg; background-image: var(--trim-pic, url('/worlds/storybook-flourish.webp')); }
 [data-world='storybook'] .feature h2, [data-world='storybook'] .feature p { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
-[data-world='kawaii'] .feature { box-shadow: 0 8px 0 #eda2b4, 0 24px 50px var(--t-glow); }
+[data-world='kawaii'] .feature { box-shadow: 0 8px 0 color-mix(in srgb, var(--t-2) 78%, #ddd), 0 24px 50px var(--t-glow); }
 /* waves, as on a cotton tea towel */
-[data-world='kawaii'] .demo { --a: #ffeef1; --b: #ffe0e7; background: radial-gradient(circle at 100% 150%, var(--a) 24%, var(--b) 24% 28%, var(--a) 28% 36%, var(--b) 36% 40%, transparent 40%), radial-gradient(circle at 0 150%, var(--a) 24%, var(--b) 24% 28%, var(--a) 28% 36%, var(--b) 36% 40%, transparent 40%), radial-gradient(circle at 50% 100%, var(--b) 10%, var(--a) 10% 23%, var(--b) 23% 30%, var(--a) 30% 43%, var(--b) 43% 50%, var(--a) 50% 63%, var(--b) 63% 71%, transparent 71%), radial-gradient(circle at 100% 50%, var(--b) 5%, var(--a) 5% 15%, var(--b) 15% 20%, var(--a) 20% 29%, var(--b) 29% 34%, var(--a) 34% 44%, var(--b) 44% 49%, transparent 49%), radial-gradient(circle at 0 50%, var(--b) 5%, var(--a) 5% 15%, var(--b) 15% 20%, var(--a) 20% 29%, var(--b) 29% 34%, var(--a) 34% 44%, var(--b) 44% 49%, transparent 49%), var(--a); background-size: 80px 40px; }
+[data-world='kawaii'] .demo { --a: color-mix(in srgb, var(--t-2) 14%, #fff); --b: color-mix(in srgb, var(--t-2) 27%, #fff); background: radial-gradient(circle at 100% 150%, var(--a) 24%, var(--b) 24% 28%, var(--a) 28% 36%, var(--b) 36% 40%, transparent 40%), radial-gradient(circle at 0 150%, var(--a) 24%, var(--b) 24% 28%, var(--a) 28% 36%, var(--b) 36% 40%, transparent 40%), radial-gradient(circle at 50% 100%, var(--b) 10%, var(--a) 10% 23%, var(--b) 23% 30%, var(--a) 30% 43%, var(--b) 43% 50%, var(--a) 50% 63%, var(--b) 63% 71%, transparent 71%), radial-gradient(circle at 100% 50%, var(--b) 5%, var(--a) 5% 15%, var(--b) 15% 20%, var(--a) 20% 29%, var(--b) 29% 34%, var(--a) 34% 44%, var(--b) 44% 49%, transparent 49%), radial-gradient(circle at 0 50%, var(--b) 5%, var(--a) 5% 15%, var(--b) 15% 20%, var(--a) 20% 29%, var(--b) 29% 34%, var(--a) 34% 44%, var(--b) 44% 49%, transparent 49%), var(--a); background-size: 80px 40px; }
 :is([data-world='kawaii'], [data-world='panda']) .feature::before { display: none; }
 [data-world='kawaii'] .feature::after { display: none; }
 [data-world='night'] .feature { box-shadow: 0 0 0 1px rgba(88, 224, 216, .4), 0 0 46px rgba(124, 107, 255, .65); }
 [data-world='night'] .feature::before { height: 3px; top: -2px; }
-[data-world='night'] .feature::after { width: 84px; height: 62px; right: 10px; bottom: 0; background-image: url('/worlds/night-flowers.webp'); }
+[data-world='night'] .feature::after { width: 84px; height: 62px; right: 10px; bottom: 0; background-image: var(--trim-pic, url('/worlds/night-flowers.webp')); }
 .feature h2 { font-size: clamp(1.5rem, 2.2vw, 2.1rem); font-weight: 800; letter-spacing: -.03em; margin: 20px 8px 6px; }
 .feature p { margin: 0 8px; color: var(--f-soft); max-width: 44ch; font-size: 1.04rem; transition: color 1s 1s; }
 .demo { position: relative; height: 270px; border-radius: 16px; background: var(--f-tint); overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; transition: background-color 1s 1s; }

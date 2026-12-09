@@ -1,7 +1,8 @@
 import { $, all, dress, el, picture, ready, wait } from './dom';
 import { labels, shot, SIMPLE, SITES } from './showcase';
 import { fit, onPhone, plain, type Theme } from './themes';
-import { pop, sprite } from './world';
+import { paintAll, pic, tintCss, tintProps } from './tint';
+import { colorTop, pop, repaint, sprite } from './world';
 
 /** The pretend website: dressed in a theme (with or without its pictures), or as it usually is. */
 let worn: { theme: Theme | null; pictures: boolean } = { theme: null, pictures: true };
@@ -39,7 +40,8 @@ function label(): void {
 }
 
 /** Fetches what a theme needs, so that it goes on all at once. */
-export function prepare(t: Theme, pictures: boolean): Promise<void> {
+export async function prepare(t: Theme, pictures: boolean): Promise<void> {
+  await paintAll(t);
   const { thumb, scene, mockSprites } = fit(t);
   return ready([thumb, ...(pictures ? [scene, ...mockSprites.map((s) => s.src)] : []), ...SITES.map((s) => shot(t, s)).filter(Boolean)]);
 }
@@ -50,9 +52,21 @@ function showThumbs(mock: HTMLElement, theme: Theme, fade: boolean): void {
   clearTimeout(swap);
   mock.classList.toggle('swapping', fade);
   swap = window.setTimeout(() => {
-    for (const p of all<SVGImageElement>('.v-pic', mock)) p.setAttribute('href', fit(theme).thumb);
+    for (const p of all<SVGImageElement>('.v-pic', mock)) p.setAttribute('href', pic(fit(theme).thumb));
     mock.classList.remove('swapping');
   }, fade ? 220 : 0);
+}
+
+const dressUp = (): void => dress($('mock'), tintProps(worn.theme?.mock ?? plain(), worn.theme));
+
+/** The colour picked changed: so does all that is on. */
+export function recolorMock(): void {
+  const { theme, pictures } = worn;
+  dressUp();
+  if (!theme) return;
+  if (pictures) showThumbs($('mock'), theme, true);
+  dress($('mock-behind').lastElementChild as HTMLElement, { background: tintCss(theme.backdrop, theme) });
+  repaint($('mock'));
 }
 
 /** Whatever was put behind it last is what counts. */
@@ -74,7 +88,8 @@ export function wear(theme: Theme | null, pictures: boolean): void {
   const before = worn;
   worn = { theme, pictures };
   const mock = $('mock');
-  dress(mock, theme?.mock ?? plain());
+  dressUp();
+  if (!theme) colorTop(null);
   mock.dataset.look = theme?.id ?? 'plain';
   mock.toggleAttribute('data-pictures', !!theme && pictures);
   if (theme && pictures) showThumbs(mock, theme, !!before.theme && before.theme !== theme);
@@ -84,10 +99,10 @@ export function wear(theme: Theme | null, pictures: boolean): void {
   // backgrounds cannot be faded from one to another, so a new one is faded in over the old
   let drawn: Promise<void> | undefined;
   const layer = el('div', { cls: 'mock-sky' });
-  dress(layer, { background: theme?.backdrop ?? 'var(--m-page)' });
+  dress(layer, { background: theme ? tintCss(theme.backdrop, theme) : 'var(--m-page)' });
   if (theme && pictures) {
     const look = fit(theme);
-    const scene = picture(look.scene, 'mock-scene');
+    const scene = picture(look.scene, 'mock-scene', pic(look.scene));
     dress(scene.img, { 'object-position': look.focus });
     layer.append(scene.img);
     drawn = scene.drawn;
@@ -101,7 +116,7 @@ export function wear(theme: Theme | null, pictures: boolean): void {
 
 /** Light or dark was picked: with no theme on, the pretend website follows. */
 new MutationObserver(() => {
-  if (!worn.theme) dress($('mock'), plain());
+  if (!worn.theme) dressUp();
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 /** A gleam across the page as it changes. */

@@ -16,8 +16,8 @@ export const dress = (e: HTMLElement, props: Record<string, string>): void => {
 };
 
 /** A picture to show at once: wait for `drawn` before it covers anything, or what was there goes before it comes. */
-export function picture(src: string, cls: string): { img: HTMLImageElement; drawn: Promise<void> } {
-  const img = el('img', { cls, attrs: { decoding: 'sync', src, alt: '', draggable: 'false' } });
+export function picture(src: string, cls: string, shown = src): { img: HTMLImageElement; drawn: Promise<void> } {
+  const img = el('img', { cls, attrs: { decoding: 'sync', src: shown, 'data-pic': src, alt: '', draggable: 'false' } });
   return { img, drawn: Promise.race([img.decode().catch(() => undefined), wait(2500)]) };
 }
 

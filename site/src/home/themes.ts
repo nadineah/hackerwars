@@ -25,6 +25,8 @@ export interface Theme {
   prompt: string;
   reply: string;
   scene: string;
+  /** On the cards at the bottom of the page. */
+  trim?: string;
   /** Round the page, when that is another picture. */
   outside?: string;
   thumb: string;
@@ -76,6 +78,7 @@ export const THEMES: Theme[] = [
     prompt: 'A cozy panda tea house with bamboo, playful pandas, and warm lantern light.',
     reply: 'The kettle’s on! I wrapped everything in rice-paper cream and bamboo green, and lit a few lanterns.',
     scene: w('panda'),
+    trim: w('panda-peek'),
     thumb: w('panda-small'),
     focus: '50% 100%',
     backdrop: 'repeating-linear-gradient(92deg, rgba(74,141,85,.13) 0 10px, transparent 10px 74px), radial-gradient(80% 60% at 80% 0%, #ffe6ad 0%, transparent 70%), linear-gradient(#fbf5e4, #dfecc9)',
@@ -111,6 +114,7 @@ export const THEMES: Theme[] = [
     prompt: 'A storybook at sunrise, with mountains and gold trim.',
     reply: 'Once upon a morning… I set everything in storybook type on warm paper, with gold trim and the sun just coming up.',
     scene: w('storybook'),
+    trim: w('storybook-flourish'),
     thumb: w('storybook-small'),
     focus: '50% 62%',
     backdrop: 'radial-gradient(70% 70% at 50% 108%, #fff1bf 0%, #fbc988 34%, transparent 72%), linear-gradient(#8ea5d2, #d9b3bd 52%, #f9cf9c)',
@@ -193,6 +197,7 @@ export const THEMES: Theme[] = [
     prompt: 'A moonlit enchanted forest with glowing flowers, waterfalls, and luminous butterflies.',
     reply: 'Shh… the forest is awake. I dimmed the lights to moonlit violet, and the flowers started to glow.',
     scene: w('night'),
+    trim: w('night-flowers'),
     thumb: w('night-small'),
     focus: '50% 100%',
     backdrop: 'radial-gradient(46% 56% at 82% 4%, rgba(190,170,255,.5), transparent 70%), radial-gradient(50% 50% at 10% 100%, rgba(69,214,214,.35), transparent 70%), radial-gradient(50% 50% at 92% 100%, rgba(255,127,208,.3), transparent 70%), linear-gradient(#120d3a, #2b1d66 55%, #155063)',

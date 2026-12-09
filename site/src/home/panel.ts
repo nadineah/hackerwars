@@ -3,6 +3,7 @@ import { editorView, editing, resetEdits, setUpEditor, startEditing } from './ed
 import { setUpLooks, showLook } from './looks';
 import { gleam, prepare, wear } from './mock';
 import { THEMES, type Theme } from './themes';
+import { setTint } from './tint';
 import { popOut, settle, spill } from './world';
 
 /** The extension's side panel, as a demonstration: everything in it works, on the pretend website, with prepared looks. */
@@ -11,7 +12,7 @@ interface Message {
   from: 'you' | 'whimsy' | 'busy';
   text: string;
 }
-const SPILL_AFTER = 1400;
+const SPILL_AFTER = 650;
 /** The dots pulse three times (landing.css, .busy): when the last of them has landed, it answers. */
 const THINKING_MS = 2 * 800 + 260 + 600 + 60;
 const MELT_MS = 650;
@@ -44,6 +45,8 @@ async function show(next: Theme, thinking?: () => Promise<void>): Promise<void> 
       if (mine !== turn) return;
     }
   }
+  // (another theme starts in its own colours: features.ts)
+  if (next !== theme) setTint(null);
   theme = next;
   on = true;
   wear(next, pictures);
@@ -83,6 +86,7 @@ function turnOn(yes: boolean): void {
     return void show(theme);
   }
   turn++;
+  setTint(null);
   wear(null, pictures);
   gleam();
   settle();

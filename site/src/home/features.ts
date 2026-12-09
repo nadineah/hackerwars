@@ -1,13 +1,34 @@
 import { $, all, calm, dress, el } from './dom';
+import { recolorMock, wearing } from './mock';
 import { choose } from './panel';
 import { THEMES } from './themes';
+import { ownColor, paintAll, setTint, tinted } from './tint';
+import { recolorWorld } from './world';
 
 /** The three things Web Whimsy does, each shown small. */
 const EVERY = 3600;
 
 const root = document.documentElement;
-/** The page's corners as they were. */
-export function resetCorners(): void {
+/** The whole page, in this colour; or in its own. */
+async function recolor(color: string | null): Promise<void> {
+  setTint(color);
+  await paintAll(wearing().theme);
+  if (tinted() !== color) return;
+  recolorMock();
+  recolorWorld();
+}
+
+/** The colour picked; or if none is, the theme's own. */
+function showColor(): void {
+  const color = tinted() ?? ownColor(wearing().theme) ?? all('[data-color]')[0].dataset.color!;
+  $('make-card').style.setProperty('--make', color);
+  for (const b of all('[data-color]')) b.setAttribute('aria-pressed', String(b.dataset.color === color));
+}
+
+/** The page's colours and corners as they were. */
+export function resetMake(): void {
+  void recolor(null);
+  showColor();
   delete root.dataset.rounded;
   root.style.removeProperty('--round');
   const slider = $<HTMLInputElement>('make-round');
@@ -45,14 +66,16 @@ function dream(): void {
 
 /** A card to try the editor on. */
 function make(): void {
-  const card = $('make-card');
   for (const b of all<HTMLButtonElement>('[data-color]')) {
     b.style.background = b.dataset.color!;
     b.addEventListener('click', () => {
-      card.style.setProperty('--make', b.dataset.color!);
-      for (const o of all('[data-color]')) o.setAttribute('aria-pressed', String(o === b));
+      const color = b.dataset.color!;
+      // (the theme's own, or the same again: back to how it was)
+      void recolor(color === ownColor(wearing().theme) || color === tinted() ? null : color);
+      showColor();
     });
   }
+  new MutationObserver(showColor).observe($('mock'), { attributes: true, attributeFilter: ['data-look'] });
   // its corners are the whole page's
   $<HTMLInputElement>('make-round').addEventListener('input', (e) => {
     root.style.setProperty('--round', `${(e.target as HTMLInputElement).value}px`);

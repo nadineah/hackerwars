@@ -1,5 +1,5 @@
 import { $ } from './home/dom';
-import { resetCorners, setUpFeatures } from './home/features';
+import { resetMake, setUpFeatures } from './home/features';
 import { enlarge, setUpLightbox } from './home/lightbox';
 import { buildCards, prepare, wear } from './home/mock';
 import { setUpPanel } from './home/panel';
@@ -11,7 +11,7 @@ wear(null, true);
 setUpLightbox();
 setUpPanel();
 setUpFeatures();
-$('p-over').addEventListener('click', resetCorners);
+$('p-over').addEventListener('click', resetMake);
 // the first idea is fetched when there is time to; another when someone is about to pick it
 const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1200));
 addEventListener('load', () => idle(() => void prepare(THEMES[0], true)));

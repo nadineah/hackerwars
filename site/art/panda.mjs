@@ -58,7 +58,7 @@ const teaHouse = (x, y, s) => {
   const below = rect(-260, -190, 520, 192, '#f5e3c3') + rect(-260, -190, 520, 30, '#cbb48c', 'opacity=".55"') + shoji(-234, -158, 124, 158) + shoji(110, -158, 124, 158) + rect(-68, -166, 136, 168, '#5b3c2a') + shoji(-60, -158, 120, 158) + [-266, 252, -96, 82].map((px) => rect(px + 3, -186, 8, 188, '#6b4530')).join('');
   const above = rect(-156, -400, 312, 112, '#f5e3c3') + rect(-156, -400, 312, 26, '#cbb48c', 'opacity=".55"') + [-155, -52, 51].map((px) => shoji(px + 17, -371, 70, 78, 2, 2)).join('') + [-162, -59, 45, 148].map((px) => rect(px + 3, -400, 8, 112, '#6b4530')).join('');
   const tip = rect(-4, -548, 8, 44, '#c98a35', 'rx="4"') + circle(0, -520, 13, '#f2b24d') + circle(0, -545, 8, '#f2b24d');
-  return at(x, y, s, `${circle(0, -150, 470, 'url(#lamp)')}${ground}${rect(-336, 0, 672, 30, '#8a5f40', 'rx="6"')}${rect(-336, 22, 672, 8, '#63422d', 'rx="4"')}${steps}${below}${roof(-180, 336, 200, 106, '#4d6b55', '#2f4a3b')}${above}${tip}${roof(-390, 222, 70, 108, '#56775d', '#2f4a3b')}${lantern(-310, -152, 0.42)}${lantern(310, -152, 0.42)}`);
+  return at(x, y, s, `${circle(0, -150, 470, 'url(#lamp)')}${ground}${rect(-336, 0, 672, 30, '#8a5f40', 'rx="6"')}${rect(-336, 22, 672, 8, '#63422d', 'rx="4"')}${steps}${below}${above}${roof(-180, 336, 200, 106, '#4d6b55', '#2f4a3b')}${tip}${roof(-390, 222, 70, 108, '#56775d', '#2f4a3b')}${lantern(-310, -152, 0.42)}${lantern(310, -152, 0.42)}`);
 };
 /** Stepping stones down from the house, larger the nearer they are. */
 function stones(x, y, n, s = 1) {

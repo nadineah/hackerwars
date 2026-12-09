@@ -28,4 +28,11 @@ for (const [name, world] of Object.entries({ panda, storybook, kawaii, night }))
   if (world.outside) await save(`${name}-outside.webp`, sharp(Buffer.from(world.outside())).resize(2000).webp({ quality: 78 }));
   for (const [sprite, [w, , draw]] of Object.entries(world.sprites)) await save(`${name}-${sprite}.webp`, sharp(Buffer.from(draw())).resize(Math.min(w, 520)).webp({ quality: 84, alphaQuality: 88 }));
 }
+// some of them in a row, for emails (which want a PNG): all on the same ground, but the balloon
+const row = [[panda.sprites.sit, 220, 0], [night.sprites.owl, 185, 0], [storybook.sprites.balloon, 215, 34], [kawaii.sprites.neko, 220, 0]];
+const friends = await Promise.all(row.map(async ([[, , draw], height, up], i) => {
+  const { data, info } = await sharp(Buffer.from(draw())).resize({ height }).png().toBuffer({ resolveWithObject: true });
+  return { input: data, left: Math.round(120 + i * 240 - info.width / 2), top: 270 - height - up };
+}));
+await writeFile(path.join(here, '../public/friends.png'), await sharp({ create: { width: 960, height: 276, channels: 4, background: '#0000' } }).composite(friends).png({ palette: true, quality: 90 }).toBuffer());
 console.log(`worlds drawn, ${Math.round(total / 1024)} KB in all`);

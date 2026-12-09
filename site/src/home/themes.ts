@@ -71,6 +71,9 @@ const PLAIN_DARK: Record<string, string> = {
 };
 export const plain = (): Record<string, string> => (document.documentElement.dataset.theme === 'dark' ? PLAIN_DARK : PLAIN);
 
+/** Cherry blossom coming down on a phone, spread out from side to side. */
+const petals = (n: number, from: Record<string, string>): Sprite[] => Array.from({ length: n }, (_, i) => ({ src: w('kawaii-petal'), at: { ...from, left: `${4 + ((i * 37) % 88)}%`, width: `${13 + (i % 3) * 3}px` }, move: 'fall' }));
+
 export const THEMES: Theme[] = [
   {
     id: 'panda',
@@ -132,7 +135,7 @@ export const THEMES: Theme[] = [
       { src: w('storybook-cloud'), at: { right: '-60px', bottom: '760px', width: '340px' }, move: 'float' },
     ],
     phone: {
-      mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '46%', right: '8%', width: '42px' }, move: 'float' }],
+      mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '37%', left: '7%', width: '42px' }, move: 'float' }],
       perch: [{ src: w('storybook-balloon2'), at: { right: '10%', width: '25px', bottom: '10px' }, move: 'float' }],
       around: [{ src: w('storybook-balloon2'), at: { left: '9%', bottom: '120px', width: '54px' }, move: 'float' }],
     },
@@ -184,11 +187,10 @@ export const THEMES: Theme[] = [
     phone: {
       mockSprites: [
         { src: w('kawaii-neko'), at: { bottom: '2px', right: '5%', width: '58px' }, move: 'breathe' },
-        { src: w('kawaii-petal'), at: { top: '36px', left: '24%', width: '11px' }, move: 'fall' },
-        { src: w('kawaii-petal'), at: { top: '36px', left: '66%', width: '12px' }, move: 'fall' },
+        ...petals(18, { top: '-10px' }),
       ],
       perch: [{ src: w('kawaii-peek'), at: { right: '9%', width: '46px' }, move: 'peek' }],
-      around: [{ src: w('kawaii-onigiri'), at: { left: '8%', bottom: '8px', width: '84px' }, move: 'breathe' }],
+      around: [...petals(10, { bottom: '250px' }), { src: w('kawaii-onigiri'), at: { left: '8%', bottom: '8px', width: '84px' }, move: 'breathe' }],
     },
   },
   {

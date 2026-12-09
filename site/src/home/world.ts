@@ -5,7 +5,7 @@ import { paintAll, pic, tinted, tintProps } from './tint';
 /** The theme spilling out of the demonstration over the page: strongest at the bottom, gone by the menu. */
 const SPREAD_MS = 2600;
 /** By when it has spread as far as can be seen. */
-const SEEN_MS = 1600;
+const SEEN_MS = 1450;
 const root = document.documentElement;
 let shown: Theme | null = null;
 let turn = 0;

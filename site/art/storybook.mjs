@@ -1,13 +1,19 @@
-import { at, blur, circle, dice, down, glow, H, hills, line, oval, path, puffs, rect, svg, twinkle, W } from './kit.mjs';
+import { at, circle, dice, down, glow, H, line, oval, path, rect, svg, twinkle, W } from './kit.mjs';
 
 const GOLD = '#d9a441';
 
-/** A range: jagged, lit from the sun's side, with snow on the tops. */
-function range(d, base, height, peaks, [shade, lit, snow]) {
-  const step = W / peaks;
+/** Mountains: the top of each, and how far it reaches to either side. (No top is where the snow of one behind it ends.) */
+const FARTHEST = [[-200, 489, 510], [221, 574, 439], [823, 615, 401], [1263, 465, 371], [1776, 509, 442], [2016, 469, 465], [2755, 477, 381]];
+const MIDDLE = [[-259, 606, 273], [124, 705, 263], [469, 744, 331], [801, 708, 337], [1286, 662, 301], [1589, 741, 333], [1826, 747, 278], [2292, 699, 333], [2561, 638, 315]];
+const NEAREST = [[-195, 811, 295], [245, 806, 260], [417, 822, 300], [687, 790, 296], [1037, 851, 273], [1363, 854, 245], [1710, 806, 300], [2028, 812, 240], [2460, 822, 250]];
+/** Some of them. */
+function peaks(d, base, height, n) {
+  const step = W / n;
+  return Array.from({ length: n + 2 }, (_, i) => [(i - 1 + d.between(0.2, 0.8)) * step, base - height * d.between(0.55, 1), step * d.between(0.75, 1.1)]);
+}
+/** A range of them: jagged, lit from the sun's side, with snow on the tops. */
+function range(tops, base, [shade, lit, snow]) {
   let out = '';
-  const tops = [];
-  for (let i = -1; i <= peaks; i++) tops.push([i * step + d.between(0.2, 0.8) * step, base - height * d.between(0.55, 1), step * d.between(0.75, 1.1)]);
   for (const [x, y, w] of tops) {
     const lean = x < 1200 ? 1 : -1; // the sun is in the middle
     const l = x - w;
@@ -21,20 +27,56 @@ function range(d, base, height, peaks, [shade, lit, snow]) {
   }
   return out;
 }
+/** Its trunk stands at (x, y). */
 function pine(x, y, h, fill) {
-  let out = rect(x - h * 0.03, y - h * 0.14, h * 0.06, h * 0.14, '#1b2346');
+  let out = oval(x, y, h * 0.24, h * 0.028, '#141b3a', 0, 'opacity=".4"') + rect(x - h * 0.03, y - h * 0.16, h * 0.06, h * 0.16, '#161d3c');
   for (let i = 0; i < 4; i++) {
     const t = y - h * (0.1 + i * 0.2);
-    const w = h * (0.3 - i * 0.058);
+    const w = h * (0.28 - i * 0.055);
     out += path(`M${x - w} ${t}Q${x - w * 0.3} ${t - h * 0.1} ${x} ${t - h * 0.34}Q${x + w * 0.3} ${t - h * 0.1} ${x + w} ${t}Q${x} ${t + h * 0.04} ${x - w} ${t}Z`, fill);
   }
   return out;
 }
+/** A wood: [x, how high up its ground is, height, colour], the nearest in front. */
+const wood = (trees) => trees.sort((a, b) => a[1] - b[1]).map((t) => pine(...t)).join('');
+/** Ground, with its top edge where the function says. */
+function land(top, from = 0, to = W) {
+  let p = `M${from} ${H}`;
+  for (let x = from; x <= to; x += 20) p += `L${x} ${Math.round(top(x) * 10) / 10}`;
+  return `${p}L${to} ${H}Z`;
+}
+const ground = (top, fill, from, to) => path(land(top, from, to), fill);
+/** Only what is on that ground: a road over the top of it goes out of sight. */
+const on = (id, top, body) => `<clipPath id="${id}"><path d="${land(top)}"/></clipPath><g clip-path="url(#${id})">${body}</g>`;
+/** A road lying flat on the ground along these curves (as in an SVG path: each is three places), wider the nearer it is. */
+function road(from, curves, width) {
+  let out = '';
+  let a = from;
+  for (const [b, c, d] of curves) {
+    for (let n = 0; n < 220; n++) {
+      const t = n / 220;
+      const at3 = (k) => (1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t * t * c[k] + t ** 3 * d[k];
+      const w = width(at3(1));
+      out += `<ellipse cx="${at3(0).toFixed(2)}" cy="${at3(1).toFixed(2)}" rx="${w.toFixed(2)}" ry="${(w * 0.34).toFixed(2)}" fill="url(#road)"/>`;
+    }
+    a = d;
+  }
+  return out;
+}
+/** Bushes round the foot of the castle, which is this far to either side of x. */
+function bushes(x, y, reach, fill) {
+  let out = '';
+  for (const [k, r] of [[-1.16, 15], [-0.98, 24], [-0.76, 19], [-0.52, 15], [0.52, 15], [0.76, 20], [0.98, 24], [1.16, 15]]) out += circle(x + k * reach, y(x + k * reach) + 4, r, fill);
+  return out;
+}
+/** A cloud this wide, blushing underneath. */
+const cloud = (x, y, w, flip = false) => `<g transform="translate(${flip ? x + w : x} ${y}) scale(${(flip ? -w : w) / 200} ${w / 200})">${path('M30 80C2 80 0 48 27 45C24 17 62 8 78 25C92 -5 142 -2 149 30C178 24 200 44 192 63C189 75 180 80 168 80Z', 'url(#cloud)')}</g>`;
 const castle = (x, y, s) => {
   const tower = (tx, w, h, roof) => rect(tx - w / 2, -h, w, h, '#5d5f8f') + rect(tx, -h, w / 2, h, '#8483ad', 'opacity=".7"') + path(`M${tx - w * 0.68} ${-h}L${tx} ${-h - roof}L${tx + w * 0.68} ${-h}Z`, '#b3462f') + path(`M${tx} ${-h - roof}L${tx + w * 0.68} ${-h}H${tx}Z`, '#e07a4a') + rect(tx - 5, -h + 20, 10, 20, '#ffe08a', 'rx="5"') + line(`M${tx} ${-h - roof}v-34`, '#3b3f6d', 3) + path(`M${tx} ${-h - roof - 34}l30 10l-30 10Z`, GOLD);
   return at(x, y, s, `${tower(-84, 44, 130, 74)}${tower(88, 44, 148, 78)}${rect(-100, -84, 200, 84, '#5d5f8f')}${rect(0, -84, 100, 84, '#8483ad', 'opacity=".6"')}${tower(-30, 54, 190, 92)}${tower(34, 42, 158, 70)}${path('M-20 0V-34Q0 -56 20 -34V0Z', '#2c2f59')}${rect(-72, -56, 10, 18, '#ffe08a', 'rx="5"')}${rect(58, -56, 10, 18, '#ffe08a', 'rx="5"')}`);
 };
-const DEFS = down('sky', [[0, '#6f8fc4'], [0.26, '#a9a9d2'], [0.46, '#eab3ac'], [0.62, '#fbc988'], [1, '#ffe7a8']]) + glow('sun', [[0, '#fffbe6'], [0.18, '#fff0b8', 0.95], [0.5, '#ffd98a', 0.4], [1, '#ffd98a', 0]]) + down('river', [[0, '#fff4c9'], [1, '#f2b25c']]) + blur('soft', 14) + down('haze', [[0, '#ffd9a0', 0], [1, '#ffd9a0', 0.7]]) + down('cloud', [[0, '#fff6e4'], [1, '#f4b9a4']]);
+const CLOUD = down('cloud', [[0, '#fffaf0'], [0.55, '#fff1df'], [1, '#f6cdb6']]);
+const DEFS = down('sky', [[0, '#6f8fc4'], [0.26, '#a9a9d2'], [0.46, '#eab3ac'], [0.62, '#fbc988'], [1, '#ffe7a8']]) + glow('sun', [[0, '#fffbe6'], [0.18, '#fff0b8', 0.95], [0.5, '#ffd98a', 0.4], [1, '#ffd98a', 0]]) + down('road', [[0, '#fff0c0'], [1, '#f0b25f']]).replace('x1="0" y1="0" x2="0" y2="1"', `gradientUnits="userSpaceOnUse" x1="0" y1="980" x2="0" y2="${H}"`) + down('haze', [[0, '#ffd9a0', 0], [1, '#ffd9a0', 0.7]]) + CLOUD;
 
 export function scene() {
   const d = dice(8);
@@ -47,14 +89,24 @@ export function scene() {
   let stars = '';
   for (let i = 0; i < 60; i++) stars += twinkle(d.between(0, W), d.between(0, 330), d.between(3, 13), '#fff6dc', `opacity="${d.between(0.4, 0.95)}"`);
   let clouds = '';
-  for (const [x, y, w, s] of [[90, 330, 460, 56], [1780, 290, 520, 62], [640, 200, 300, 36], [1420, 170, 260, 32], [2050, 520, 420, 44], [-120, 540, 420, 48]]) clouds += puffs(d, x, y, w, s, '#fff0dc', 'opacity=".94"', '#f4b9a4') + line(`M${x + 30} ${y + s * 0.62}H${x + w - 30}`, GOLD, 4, 'opacity=".55"');
-  let front = '';
-  for (let i = 0; i < 46; i++) front += pine(d.between(-20, 900) ** 1 * (d.chance(0.5) ? 1 : 0) || d.between(1520, W + 20), d.between(1170, 1260), d.between(120, 240), d.pick(['#27335f', '#1f2a52', '#2f3d6d']));
-  let near = '';
-  for (const x of [-10, 90, 210, 330, 2080, 2190, 2300, 2400]) near += pine(x, H + d.between(0, 30), d.between(330, 520), '#151d3f');
+  [[110, 270, 330], [1850, 250, 380], [690, 150, 210], [1440, 130, 180], [2130, 470, 290], [-90, 500, 300]].forEach(([x, y, w], i) => (clouds += cloud(x, y, w, i % 2 === 1)));
+  // the ground: up to the castle, half way, and in front at the sides
+  const far = (x) => 985 + 14 * Math.sin(x / 260 + 1) - 46 * Math.exp(-(((x - 720) / 260) ** 4));
+  const mid = (x) => 1130 + 18 * Math.sin(x / 330 + 0.5) - 34 * Math.exp(-(((x - 1230) / 330) ** 2));
+  const left = (x) => 1235 + 130 * (x / 1000) ** 2;
+  const right = (x) => left(W - x);
+  const back = [];
+  for (const x of [40, 120, 160, 205, 290, 335, 380, 470, 540, 620, 1480, 1550, 1590, 1640, 1680, 1770, 1860, 1950, 2035, 2120, 2205, 2290, 2370]) back.push([x, mid(x) + d.between(10, 70), d.between(120, 200), d.pick(['#27335f', '#1f2a52', '#2c3968'])]);
+  const farther = [];
+  for (let i = 0; i < 46; i++) {
+    const x = i < 14 ? 20 + i * 42 + d.between(-12, 12) : 1360 + (i - 14) * 33 + d.between(-10, 10);
+    farther.push([x, far(x) + d.between(12, 70), d.between(55, 95), d.pick(['#35427a', '#2f3b6d', '#3a4779'])]);
+  }
+  const front = [];
+  for (const [x, h] of [[70, 350], [215, 280], [345, 220], [455, 250], [560, 170], [1850, 180], [1955, 240], [2060, 210], [2190, 290], [2335, 360]]) front.push([x, (x < 1200 ? left(x) : right(x)) + 50, h, '#151d3f']);
   let birds = '';
   for (const [x, y, s] of [[860, 420, 1], [930, 380, 0.8], [980, 440, 0.65], [1560, 400, 0.9], [1620, 440, 0.6]]) birds += at(x, y, s, line('M-34 0q18 -20 34 0q16 -20 34 0', '#4a4f82', 6));
-  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + stars + circle(1200, 800, 620, 'url(#sun)') + circle(1200, 790, 150, '#fff7d6') + clouds + range(d, 860, 420, 5, ['#9aa4d0', '#d7bcc8', '#fff3e0']) + range(d, 930, 330, 7, ['#7584ba', '#c79cac', '#ffeacb']) + rect(0, 640, W, 420, 'url(#haze)') + birds + range(d, 1010, 250, 8, ['#54649c', '#a67b94', '']) + castle(720, 930, 1.3) + hills(d, 1010, 46, 5, '#46548a') + path('M1170 985Q1330 1030 1180 1075T1090 1190T1330 1290T1180 1360H1560Q1660 1290 1450 1220T1330 1120T1300 1040T1230 985Z', 'url(#river)') + `<g style="mix-blend-mode:normal">${hills(d, 1180, 46, 5, '#33406f', W, H, 'opacity=".0"')}</g>` + path('M0 1120Q420 1040 860 1150T1130 1360H0Z', '#33406f') + path(`M${W} 1110Q1980 1040 1640 1140T1440 1360H${W}Z`, '#33406f') + front + path('M0 1260Q360 1200 760 1290T1000 1360H0Z', '#1c2549') + path(`M${W} 1250Q2060 1200 1720 1290T1560 1360H${W}Z`, '#1c2549') + near, DEFS);
+  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + stars + circle(1200, 800, 620, 'url(#sun)') + circle(1200, 790, 150, '#fff7d6') + clouds + range(FARTHEST, 860, ['#9aa4d0', '#d7bcc8', '#fff3e0']) + range(MIDDLE, 930, ['#7584ba', '#c79cac', '#ffeacb']) + rect(0, 640, W, 420, 'url(#haze)') + birds + range(NEAREST, 1010, ['#54649c', '#a67b94', '']) + castle(720, far(720) + 14, 1.3) + bushes(720, far, 140, '#3a4779') + ground(far, '#46548a') + road([720, far(720)], [[[726, 1004], [850, 1000], [960, 1018]], [[1060, 1035], [1124, 1060], [1110, 1140]]], (y) => 6 + Math.max(0, y - 950) * 0.17) + wood(farther) + ground(mid, '#3b4878') + ground(left, '#232d57', 0, 1000) + ground(right, '#232d57', 1400) + on('over', mid, road([1262, 1066], [[[1272, 1150], [1010, 1170], [1010, 1280]], [[1010, 1350], [1090, 1390], [1150, 1430]]], (y) => 25 + Math.max(0, y - 1072) * 0.3)) + wood([...back, ...front]), DEFS);
 }
 /** For phones: the same place with much less in it, and what matters in the middle (build.mjs cuts out a square). */
 export function phone() {
@@ -66,16 +118,29 @@ export function phone() {
     rays += path(`M1200 860L${ray(-1)}L${ray(1)}Z`, '#fff3c4', 'opacity=".16"');
   }
   let clouds = '';
-  for (const [x, y, w, s] of [[600, 520, 330, 44], [1500, 470, 330, 46]]) clouds += puffs(d, x, y, w, s, '#fff0dc', 'opacity=".94"', '#f4b9a4');
-  let pines = '';
-  for (const [x, h] of [[640, 330], [745, 240], [1660, 250], [1760, 340]]) pines += pine(x, H + 10, h, '#1f2a52');
-  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + circle(1200, 860, 560, 'url(#sun)') + circle(1200, 800, 190, '#fff7d6') + clouds + range(d, 1000, 330, 5, ['#a7b0d6', '#dcc0ca', '#fff3e0']) + range(d, 1040, 230, 7, ['#8391c2', '#c5a3b5', '#ffeacb']) + rect(0, 760, W, 300, 'url(#haze)') + hills(d, 1010, 40, 5, '#6373ab') + castle(1200, 1120, 1.45) + hills(d, 1120, 34, 5, '#46548a') + path('M1188 1118C1196 1170 1120 1180 1110 1230C1102 1280 1150 1300 1090 1360H1390C1400 1300 1280 1290 1268 1235C1258 1190 1236 1170 1216 1118Z', 'url(#river)') + path('M0 1230Q420 1160 820 1230T1100 1360H0Z', '#33406f') + path(`M${W} 1220Q1980 1160 1600 1230T1390 1360H${W}Z`, '#33406f') + pines, DEFS);
+  [[610, 470, 300], [1530, 420, 250]].forEach(([x, y, w], i) => (clouds += cloud(x, y, w, i === 1)));
+  const far = (x) => 1124 - 10 * Math.cos((x - 1200) / 260);
+  const near = (x) => 1206 - 24 * Math.exp(-(((x - 1250) / 200) ** 2));
+  const farther = [[690, 80], [740, 100], [790, 76], [850, 92], [905, 74], [1440, 78], [1490, 96], [1550, 80], [1610, 104], [1690, 84]].map(([x, h]) => [x, 1178 + (x % 3) * 8, h, '#35427a']);
+  const pines = [[700, 1318, 300], [800, 1270, 190], [1600, 1270, 200], [1705, 1318, 310]].map(([x, y, h]) => [x, y, h, '#1f2a52']);
+  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + rays + circle(1200, 860, 560, 'url(#sun)') + circle(1200, 800, 190, '#fff7d6') + clouds + range(peaks(d, 1000, 330, 5), 1000, ['#a7b0d6', '#dcc0ca', '#fff3e0']) + range(peaks(d, 1040, 230, 7), 1040, ['#8391c2', '#c5a3b5', '#ffeacb']) + rect(0, 760, W, 300, 'url(#haze)') + ground((x) => 1010 + 16 * Math.sin(x / 210), '#6373ab') + castle(1200, 1124, 1.45) + bushes(1200, far, 154, '#3a4779') + ground(far, '#46548a') + road([1200, 1116], [[[1206, 1140], [1240, 1150], [1216, 1225]]], (y) => 8 + Math.max(0, y - 1116) * 0.26) + wood(farther) + ground(near, '#3b4878') + on('over', near, road([1304, 1166], [[[1312, 1226], [1130, 1226], [1140, 1290]], [[1146, 1330], [1200, 1360], [1230, 1420]]], (y) => 26 + Math.max(0, y - 1170) * 0.42)) + wood(pines), DEFS);
 }
 
 
-const curl = (d, w = 12) => line(d, GOLD, w);
+function balloon(one, other) {
+  const shape = 'M160 20C238 20 290 76 290 148C290 222 226 262 184 316H136C94 262 30 222 30 148C30 76 82 20 160 20Z';
+  // (each stripe is the whole of it, narrower)
+  const stripe = (k, fill) => `<g transform="translate(160 0) scale(${k} 1) translate(-160 0)">${path(shape, fill)}</g>`;
+  const basket = line('M140 324L134 384M152 324L150 384M168 324L170 384M180 324L186 384', '#7a5238', 4) + path('M128 382H192L186 426Q185 436 174 436H146Q135 436 134 426Z', '#8f6656') + line('M133 402H187M135 418H185', '#745044', 4) + rect(122, 376, 76, 13, '#a97d66', 'rx="6.5"');
+  return svg(320, 460, `${basket}${stripe(1, one)}${stripe(0.76, other)}${stripe(0.46, one)}${stripe(0.16, other)}${rect(132, 310, 56, 14, '#d9a441', 'rx="7"')}`);
+}
 export const sprites = {
-  flourish: [460, 460, () => svg(460, 460, `${curl('M20 440V120Q20 20 120 20H440', 10)}${curl('M48 440V150Q48 48 150 48H440', 4)}${curl('M60 60Q160 70 190 150Q205 210 150 222Q100 226 104 180Q112 148 146 160')}${curl('M190 150Q250 118 300 150Q336 182 300 208Q266 220 262 188')}${curl('M150 190Q118 250 150 300Q182 336 208 300Q220 266 188 262')}${[[330, 100, 20], [100, 330, 20], [230, 230, 26]].map(([x, y, r]) => twinkle(x, y, r, '#f0c869')).join('')}${path('M62 62q44 -14 70 26q-46 14 -70 -26Z', '#f0c869')}${circle(52, 52, 18, GOLD)}${circle(47, 47, 7, '#fff0c0')}`)],
-  cloud: [560, 240, () => svg(560, 240, puffs(dice(3), 50, 150, 460, 78, '#fff6e8', '', '#f4b9a4') + curl('M120 206H440', 5) + curl('M180 222H360', 3), down('c', [[0, '#fffaf0'], [1, '#f7c6ae']]))],
-  balloon: [320, 480, () => svg(320, 480, `${line('M112 296L136 392M208 296L184 392', '#7a5238', 5)}${path('M160 20C60 20 24 104 34 172C44 238 112 292 130 318H190C208 292 276 238 286 172C296 104 260 20 160 20Z', '#c8553d')}${path('M160 20C116 40 96 110 102 176C106 240 136 292 146 318H174C184 292 214 240 218 176C224 110 204 40 160 20Z', '#f3c15f')}${path('M160 20C142 60 138 120 139 178C140 240 152 292 156 318H164C168 292 180 240 181 178C182 120 178 60 160 20Z', '#fff1cf')}${line('M38 190Q160 236 282 190', GOLD, 9)}${rect(128, 388, 64, 54, '#8a5d3b', 'rx="12"')}${line('M128 406H192M128 424H192', '#6b4530', 4)}${rect(122, 382, 76, 14, GOLD, 'rx="7"')}${oval(112, 110, 22, 44, '#fff', 18, 'opacity=".28"')}`)],
+  // the corner of a frame: the same both ways from it
+  flourish: [460, 460, () => {
+    const half = line('M440 22H112Q22 22 22 112', GOLD, 11) + line('M400 50H130Q88 50 72 72', GOLD, 5) + circle(440, 22, 13, GOLD) + circle(400, 50, 8, GOLD) + line('M78 78C120 138 214 152 252 112C276 84 250 60 228 72C214 82 222 100 236 96', GOLD, 10);
+    return svg(460, 460, `${half}<g transform="matrix(0 1 1 0 0 0)">${half}</g>${path('M78 78Q148 100 168 168Q100 148 78 78Z', '#f0c869')}${circle(74, 74, 17, GOLD)}${twinkle(206, 206, 24, '#f0c869')}`);
+  }],
+  cloud: [560, 240, () => svg(560, 240, cloud(10, 10, 540), CLOUD)],
+  balloon: [320, 460, () => balloon('#b9573f', '#f3cd97')],
+  balloon2: [320, 460, () => balloon('#6373ab', '#f6dfcc')],
 };

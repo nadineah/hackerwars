@@ -14,7 +14,12 @@ export function sprite(s: Sprite, i: number): HTMLElement {
   // (drawn at once: Chrome otherwise works big pictures out on the side, and they blink while they move)
   const img = el('img', { attrs: { decoding: 'sync', src: pic(s.src), 'data-pic': s.src, alt: '', draggable: 'false' } });
   if (s.flip) img.className = 'flip';
-  const box = el('span', { cls: `sprite move-${s.move}` }, img);
+  const zs = s.asleep ? [0, 1, 2].map((n) => {
+    const z = el('i', { cls: 'z', text: 'z' });
+    dress(z, { '--n': String(n) });
+    return z;
+  }) : [];
+  const box = el('span', { cls: `sprite move-${s.move}` }, img, ...zs);
   dress(box, { ...s.at, '--i': String(i) });
   return box;
 }
@@ -143,15 +148,15 @@ export function settle(): void {
   void wait(POP_MS).then(() => delete root.dataset.changing);
 }
 
-/** A handful of sparks flying out from the edges of the demonstration. */
+/** A handful of sparks flying out from the edges of the demonstration (some more to the top right), gone one by one. */
 function sparkle(): void {
   const box = $('sparks');
-  const sparks = Array.from({ length: 26 }, (_, i) => {
-    const a = (i / 26) * Math.PI * 2;
+  const sparks = Array.from({ length: 32 }, (_, i) => {
+    const a = i < 26 ? (i / 26) * Math.PI * 2 : -0.25 - (i - 26) * 0.16;
     const s = el('i');
-    dress(s, { left: `${50 + Math.cos(a) * 49}%`, top: `${50 + Math.sin(a) * 48}%`, '--dx': `${Math.cos(a) * (120 + (i % 5) * 46)}px`, '--dy': `${Math.sin(a) * (120 + (i % 4) * 46)}px`, '--i': String(i % 9), '--s': String(0.6 + (i % 4) * 0.3) });
+    dress(s, { left: `${50 + Math.cos(a) * 49}%`, top: `${50 + Math.sin(a) * 48}%`, '--dx': `${Math.cos(a) * (120 + (i % 5) * 46)}px`, '--dy': `${Math.sin(a) * (120 + (i % 4) * 46)}px`, '--i': String(i % 9), '--s': String(0.6 + (i % 4) * 0.3), '--time': `${1.7 + (i % 5) * 0.32}s` });
     return s;
   });
   box.append(...sparks);
-  void wait(2600).then(() => sparks.forEach((s) => s.remove()));
+  void wait(4000).then(() => sparks.forEach((s) => s.remove()));
 }

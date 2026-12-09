@@ -3,13 +3,15 @@
  * the pretend website with and without pictures, and how it spills out over the page. All of it is prepared: nothing here
  * asks any AI. The pictures are drawn by site/art; real screenshots go in site/public/showcase (see showcase.ts).
  */
-export type Move = 'float' | 'sway' | 'breathe' | 'flutter' | 'peek' | 'fall' | 'still';
+export type Move = 'float' | 'sway' | 'grow' | 'breathe' | 'flutter' | 'peek' | 'fall' | 'still';
 export interface Sprite {
   src: string;
   /** CSS lengths and places, within whatever it decorates. */
   at: Record<string, string>;
   move: Move;
   flip?: boolean;
+  /** Fast asleep: z's float up from it. */
+  asleep?: boolean;
 }
 
 /** On a phone: a simpler picture of it, wherever it is shown, and only a few decorations. */
@@ -86,24 +88,23 @@ export const THEMES: Theme[] = [
     mockSprites: [
       { src: w('panda-lantern'), at: { top: '28px', right: '0.5%', width: '62px' }, move: 'sway' },
       { src: w('panda-lantern'), at: { top: '28px', left: '0.5%', width: '62px' }, move: 'sway' },
-      { src: w('panda-sleep'), at: { bottom: '-8px', left: '1%', width: '132px' }, move: 'breathe' },
+      { src: w('panda-sleep'), at: { bottom: '6px', left: '1%', width: '126px' }, move: 'breathe', asleep: true },
       { src: w('panda-sit'), at: { bottom: '6px', right: '0.5%', width: '84px' }, move: 'breathe' },
     ],
     page: { '--t-1': '#2f7d4f', '--t-2': '#6bb58a', '--t-mid': '#a9bf82', '--t-3': '#e0c37a', '--t-glow': 'rgba(86,176,120,.55)', '--t-sky': '#f3f3dc', '--t-ink': '#24402c', '--t-soft': '#4f6a52', '--t-frame': '#fff9ea', '--t-edge': '#a98a5f', '--t-accent': '#3f7d55', '--t-round': '26px', '--t-trim': 'none' },
     perch: [
       { src: w('panda-peek'), at: { left: '54%', width: '96px' }, move: 'peek' },
-      { src: w('panda-peek'), at: { right: '5%', width: '84px' }, move: 'peek', flip: true },
     ],
     around: [
-      { src: w('panda-bamboo'), at: { left: '-150px', top: '90px', height: '820px' }, move: 'sway' },
-      { src: w('panda-bamboo'), at: { right: '-150px', top: '110px', height: '820px' }, move: 'sway', flip: true },
+      { src: w('panda-bamboo'), at: { left: '-128px', bottom: '-14px', height: 'calc(100% - 150px)' }, move: 'grow' },
+      { src: w('panda-bamboo'), at: { right: '-128px', bottom: '-14px', height: 'calc(100% - 180px)' }, move: 'grow', flip: true },
       { src: w('panda-sit'), at: { right: '3%', bottom: '10px', width: '190px' }, move: 'breathe' },
-      { src: w('panda-sleep'), at: { left: '3%', bottom: '10px', width: '220px' }, move: 'breathe' },
+      { src: w('panda-sleep'), at: { left: '3%', bottom: '10px', width: '220px' }, move: 'breathe', asleep: true },
     ],
     phone: {
       mockSprites: [{ src: w('panda-sit'), at: { bottom: '2px', right: '5%', width: '58px' }, move: 'breathe' }],
       perch: [{ src: w('panda-peek'), at: { right: '9%', width: '46px' }, move: 'peek' }],
-      around: [{ src: w('panda-sleep'), at: { left: '6%', bottom: '8px', width: '120px' }, move: 'breathe' }],
+      around: [{ src: w('panda-sleep'), at: { left: '6%', bottom: '8px', width: '120px' }, move: 'breathe', asleep: true }],
     },
   },
   {
@@ -121,10 +122,11 @@ export const THEMES: Theme[] = [
     mock: { '--m-page': '#fbe9cb', '--m-bar': '#26335f', '--m-bar-ink': '#ffe7b0', '--m-card': '#fff8e8', '--m-ink': '#26305a', '--m-soft': '#615b7d', '--m-edge': '#d9a441', '--m-border': '2px', '--m-accent': '#b3462f', '--m-on': '#fff3d6', '--m-chip': '#f6e2b8', '--m-round': '10px', '--m-pill': '10px', '--m-shadow': '0 10px 26px rgba(60,50,90,.28), inset 0 0 0 4px #fff8e8, inset 0 0 0 5px rgba(217,164,65,.6)', '--m-glow': 'rgba(255,196,86,.9)', '--m-font': SERIF, '--m-head': SERIF, '--m-a': '#f8d79a', '--m-b': '#c98f9a', '--m-c': '#6b7bb4' },
     mockSprites: [
       { src: w('storybook-balloon'), at: { top: '74px', left: '46.5%', width: '70px' }, move: 'float' },
-      { src: w('storybook-flourish'), at: { bottom: '8px', left: '8px', width: '110px', rotate: '-90deg' }, move: 'still' },
+      { src: w('storybook-flourish'), at: { bottom: '10px', left: '10px', width: '62px', rotate: '-90deg' }, move: 'still' },
+      { src: w('storybook-flourish'), at: { bottom: '10px', right: '10px', width: '62px', rotate: '180deg' }, move: 'still' },
     ],
-    page: { '--t-1': '#d9822f', '--t-2': '#f2b04a', '--t-mid': '#e98f86', '--t-3': '#7d93d1', '--t-glow': 'rgba(255,190,80,.6)', '--t-sky': '#ffe3bd', '--t-ink': '#26305a', '--t-soft': '#5d5a7c', '--t-frame': '#fff6e2', '--t-edge': '#d9a441', '--t-accent': '#a3512c', '--t-round': '12px', '--t-trim': 'linear-gradient(90deg, #b8822a, #f6dc93 30%, #c99335 60%, #f6dc93 85%, #b8822a)' },
-    perch: [{ src: w('storybook-balloon'), at: { left: '53%', width: '58px', bottom: '6px' }, move: 'float' }],
+    page: { '--t-1': '#d9822f', '--t-2': '#f2b04a', '--t-mid': '#e98f86', '--t-3': '#7d93d1', '--t-glow': 'rgba(255,190,80,.6)', '--t-sky': '#ffe3bd', '--t-ink': '#26305a', '--t-soft': '#5d5a7c', '--t-frame': '#fff6e2', '--t-edge': '#d9a441', '--t-accent': '#a3512c', '--t-round': '12px', '--t-trim': 'none' },
+    perch: [{ src: w('storybook-balloon2'), at: { left: '56%', width: '58px', bottom: '22px' }, move: 'float' }],
     around: [
       { src: w('storybook-cloud'), at: { left: '-40px', top: '300px', width: '300px' }, move: 'float' },
       { src: w('storybook-cloud'), at: { right: '-60px', bottom: '760px', width: '340px' }, move: 'float' },
@@ -132,7 +134,7 @@ export const THEMES: Theme[] = [
     phone: {
       mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '56px', right: '7%', width: '40px' }, move: 'float' }],
       perch: [],
-      around: [{ src: w('storybook-balloon'), at: { left: '9%', bottom: '120px', width: '54px' }, move: 'float' }],
+      around: [{ src: w('storybook-balloon2'), at: { left: '9%', bottom: '120px', width: '54px' }, move: 'float' }],
     },
   },
   {
@@ -205,17 +207,15 @@ export const THEMES: Theme[] = [
     mockSprites: [
       { src: w('night-vine'), at: { top: '54px', right: '-26px', width: '104px' }, move: 'sway', flip: true },
       { src: w('night-butterfly'), at: { top: '90px', left: '46%', width: '84px' }, move: 'flutter' },
-      { src: w('night-flowers'), at: { bottom: '-12px', right: '-20px', width: '150px' }, move: 'breathe' },
+      { src: w('night-flowers'), at: { bottom: '0', right: '0', width: '140px' }, move: 'breathe' },
     ],
     page: { '--t-1': '#9a6bff', '--t-2': '#35cfd0', '--t-mid': '#4fbce8', '--t-3': '#6aa8ff', '--t-glow': 'rgba(150,120,255,.7)', '--t-sky': '#2b1d66', '--t-ink': '#f4efff', '--t-soft': '#c9c0ee', '--t-frame': 'rgba(24,18,66,.9)', '--t-edge': '#7c6bff', '--t-accent': '#58e0d8', '--t-round': '22px', '--t-trim': 'linear-gradient(90deg, transparent, #58e0d8 20%, #b592ff 50%, #ff9fe0 80%, transparent)' },
     perch: [
-      { src: w('night-butterfly'), at: { left: '53%', width: '76px', bottom: '2px' }, move: 'flutter' },
-      { src: w('night-butterfly'), at: { right: '5%', width: '56px', bottom: '4px' }, move: 'flutter', flip: true },
+      { src: w('night-owl'), at: { left: '63%', width: '58px', bottom: '-3px' }, move: 'breathe' },
     ],
     around: [
-      { src: w('night-vine'), at: { left: '-110px', top: '172px', width: '190px' }, move: 'sway' },
-      { src: w('night-vine'), at: { right: '-110px', top: '172px', width: '190px' }, move: 'sway', flip: true },
-      { src: w('night-butterfly'), at: { right: '5%', bottom: '560px', width: '110px' }, move: 'flutter' },
+      { src: w('night-vine2'), at: { left: '-110px', top: '172px', width: '190px' }, move: 'sway' },
+      { src: w('night-vine2'), at: { right: '-110px', top: '172px', width: '190px' }, move: 'sway', flip: true },
       { src: w('night-firefly'), at: { left: '12%', bottom: '520px', width: '46px' }, move: 'float' },
       { src: w('night-firefly'), at: { left: '46%', bottom: '360px', width: '60px' }, move: 'float' },
       { src: w('night-firefly'), at: { right: '22%', bottom: '250px', width: '50px' }, move: 'float' },
@@ -224,7 +224,7 @@ export const THEMES: Theme[] = [
     ],
     phone: {
       mockSprites: [{ src: w('night-butterfly'), at: { bottom: '64px', left: '12%', width: '42px' }, move: 'flutter' }],
-      perch: [{ src: w('night-butterfly'), at: { right: '9%', width: '34px', bottom: '2px' }, move: 'flutter' }],
+      perch: [{ src: w('night-owl'), at: { right: '9%', width: '34px', bottom: '-2px' }, move: 'breathe' }],
       around: [{ src: w('night-firefly'), at: { right: '20%', bottom: '150px', width: '34px' }, move: 'float' }],
     },
   },

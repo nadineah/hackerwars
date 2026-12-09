@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { freshAccount, type Account } from './core/account';
 import { usd } from './core/money';
@@ -96,7 +96,7 @@ export function firestoreStore(db: Firestore): Store {
     limits: () => limits('ai'),
     door: () => door('door'),
     addToWaitlist: async (email) => {
-      return waiting(email).create({ email, at: FieldValue.serverTimestamp() }).then(
+      return waiting(email).create({ email, at: FieldValue.serverTimestamp(), leave: randomUUID(), hello: 'pending', news: 'pending' }).then(
         () => true,
         (e: { code?: unknown }) => {
           if (e.code !== 6) throw e; // (6: it is there already)
@@ -107,7 +107,7 @@ export function firestoreStore(db: Firestore): Store {
     invited: async (email) => (await waiting(email.trim().toLowerCase()).get()).get('invitedAt') !== undefined,
     stopMail: async (key) => {
       const found = await db.collection('waitlist').where('leave', '==', key).limit(1).get();
-      await found.docs[0]?.ref.update({ noMail: true, mail: 'off' });
+      await found.docs[0]?.ref.update({ noMail: true, mail: 'off', hello: 'off' });
       return !found.empty;
     },
     count: (what, from, length) =>

@@ -1,7 +1,7 @@
 import { contact } from './lib/contact';
 import { tellOfCosts } from './lib/costs';
 import { adminAuth } from './lib/firebase-admin';
-import { sendInvites } from './lib/invites';
+import { sendInvites, sendWelcomes, tellOfSignups } from './lib/invites';
 import { sendMail } from './lib/mail';
 import { detectors } from './lib/safety/detect';
 import { ncmecFrom, runWorker, type Deps } from './lib/safety/worker';
@@ -32,5 +32,7 @@ export async function run(): Promise<void> {
   await runWorker(db(), { now: Date.now, detectors: detectors(), setSignIn, ncmec: ncmecFrom(process.env), siteUrl: siteUrl(), mail: canMail ? mail : null, warn });
   if (!canMail) return;
   await tellOfCosts(db(), Date.now(), (subject, text) => mail(subject, text, 'support')).catch((e: unknown) => warn(`costs: ${String(e)}`));
+  await tellOfSignups(db(), siteUrl(), sendMail).catch((e: unknown) => warn(`sign-ups: ${String(e)}`));
+  await sendWelcomes(db(), siteUrl(), sendMail).catch((e: unknown) => warn(`welcomes: ${String(e)}`));
   await sendInvites(db(), siteUrl(), sendMail).catch((e: unknown) => warn(`invitations: ${String(e)}`));
 }

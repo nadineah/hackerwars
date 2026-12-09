@@ -96,7 +96,7 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 </main>`, '<script src="/home.js"></script>').replace('/home.css', '/landing.css').replace('<body>', '<body class="home">'));
 await writeFile(path.join(out, 'privacy.html'), plain('Privacy', `<div class="reading"><h1>Privacy</h1>
 <p>What Web Whimsy’s website and browser extension know about you, and what happens to it.</p>
-<h2>The waitlist</h2><p>If you join, we keep your email address, to invite you and for nothing else. We don’t sell it or share it.</p>
+<h2>The waitlist</h2><p>If you join, we keep your email address, to tell you you’re on it and to invite you, and for nothing else. Resend delivers those emails for us. We don’t sell your address.</p>
 <h2>Visits</h2><p>We count how many people visit and which kind of page they open. We don’t use cookies for this, and don’t keep anything that says who you are.</p>
 <h2>Your account</h2><p>If you make an account, we keep your email address, what your account has left to spend, what each request cost, and when you first did things like previewing a theme or subscribing (so we know what’s useful). Google’s Firebase stores this for us, and Stripe handles payments: we never see your card.</p>
 <h2>The extension</h2><p>Your designs stay on your own computer. The extension runs on the pages you visit so it can put your designs on them, but it only reads a page’s content when you ask it to work on that page, and we never receive a list of the sites you visit. Your sign-in is kept on your computer too.</p>
@@ -108,6 +108,7 @@ await writeFile(path.join(out, 'privacy.html'), plain('Privacy', `<div class="re
 await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" role="status" hidden></div>
 <div class="sign-in-page" id="signed-out"><h1>Admin</h1><div class="sign-in card-surface"><button class="btn secondary block" id="sign-in" type="button">${google} Continue with Google</button></div></div>
 <div class="desk" id="desk" hidden>
+<section class="card-surface desk-fresh" id="fresh" hidden><h2 id="fresh-count"></h2><pre id="fresh-list"></pre><button class="btn small" id="fresh-seen" type="button">Got it</button></section>
 <section class="card-surface"><h2>Today</h2><div class="desk-now"><div><span>AI spending</span><b id="spent"></b></div><div><span>Sign-ups</span><b id="door"></b></div><div><span>AI</span><b id="ai"></b></div><div><span>Waitlist</span><b id="waiting"></b></div></div>
 <button class="btn secondary small" id="toggle-open" type="button"></button> <button class="btn danger small" id="toggle-ai" type="button"></button>
 <div class="desk-row"><div><label for="cap">Most to spend on AI in a day, in dollars</label><input id="cap" type="number" min="0" max="1000" step="1"></div><button class="btn small" id="save-cap" type="button">Save</button></div></section>

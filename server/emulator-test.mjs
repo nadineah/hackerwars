@@ -27,7 +27,7 @@ let r = await call('GET', '/account', token);
 ok('before it opens, someone not on the list is kept out', r.status === 403 && r.body.code === 'not_open', r);
 const joined = [await call('POST', '/waitlist', null, { email: 'New@Example.com' }), await call('POST', '/api/waitlist', null, { email: 'new@example.com' }), await call('POST', '/waitlist', null, { email: 'x' })];
 const list = await getFirestore().collection('waitlist').get();
-ok('...and can join the waitlist, once', joined.map((j) => j.status).join() === '200,200,400' && list.size === 1 && list.docs[0].get('email') === 'new@example.com', joined);
+ok('...and can join the waitlist, once', joined.map((j) => j.status).join() === '200,200,400' && list.size === 1 && list.docs[0].get('email') === 'new@example.com' && list.docs[0].get('hello') === 'pending', joined);
 await getFirestore().collection('config').doc('door').set({ open: false, emails: ['ANN@example.com', 'bob@example.com'] });
 await new Promise((done) => setTimeout(done, 11_000)); // (it is remembered for ten seconds)
 r = await call('GET', '/account');
@@ -63,6 +63,8 @@ ok('the dashboard is only for admins', r.status === 403 && (await call('POST', '
 await getFirestore().collection('config').doc('admins').set({ emails: ['boss@example.com'] });
 r = await call('GET', '/admin', boss);
 ok('an admin sees it (and gets past the closed door)', r.status === 200 && r.body.waitlist.count === 1 && r.body.admins.length === 1 && (await call('GET', '/account', boss)).status === 200, r);
+const [fresh] = r.body.waitlist.latest;
+ok('...and who is new on the waitlist, until it was seen', fresh.email === 'new@example.com' && fresh.at > r.body.waitlist.seen && (await call('POST', '/admin/seen', boss, { until: fresh.at })).status === 200 && (await call('GET', '/admin', boss)).body.waitlist.seen === fresh.at, r.body.waitlist);
 r = await call('POST', '/admin/settings', boss, { admins: ['someone@example.com'] });
 ok('...cannot remove themselves', r.status === 400, r);
 r = await call('POST', '/admin/people', boss, { email: 'ann@example.com' });

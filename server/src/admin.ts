@@ -26,7 +26,7 @@ export function adminDesk(db: Firestore, store: Store) {
     isAdmin: async (email: string) => (await admins()).includes(email.trim().toLowerCase()),
 
     async overview() {
-      const [door, ai, spent, waiting, latest, entries, invited, unsent] = await Promise.all([
+      const [door, ai, spent, waiting, latest, entries, invited, unsent, desk] = await Promise.all([
         config('door').get(),
         config('ai').get(),
         store.spentOn(new Date().toISOString().slice(0, 10)),
@@ -35,6 +35,7 @@ export function adminDesk(db: Firestore, store: Store) {
         db.collection('adminLog').orderBy('at', 'desc').limit(30).get(),
         db.collection('waitlist').where('invitedAt', '>', 0).count().get(),
         db.collection('waitlist').where('mail', '==', 'pending').count().get(),
+        config('desk').get(),
       ]);
       return {
         open: door.get('open') === true,
@@ -44,7 +45,7 @@ export function adminDesk(db: Firestore, store: Store) {
         admins: await admins(),
         contact: contactFrom((await config('contact').get()).data()),
         spentToday: spent,
-        waitlist: { invited: invited.data().count, unsent: unsent.data().count, count: waiting.data().count, latest: latest.docs.map((d) => String(d.get('email'))) },
+        waitlist: { invited: invited.data().count, unsent: unsent.data().count, count: waiting.data().count, seen: Number(desk.get('waitlistSeen') ?? 0), latest: latest.docs.map((d) => ({ email: String(d.get('email')), at: d.createTime.toMillis() })) },
         log: entries.docs.map((d) => ({ who: String(d.get('who')), what: String(d.get('what')), at: d.createTime.toMillis() })),
       };
     },
@@ -103,12 +104,19 @@ export function adminDesk(db: Firestore, store: Store) {
         after = page.docs[page.docs.length - 1];
         const next = page.docs.filter((d) => d.get('invitedAt') === undefined).slice(0, count - invited);
         const batch = db.batch();
-        for (const d of next) batch.update(d.ref, { invitedAt: Date.now(), mail: d.get('noMail') ? 'off' : 'pending', leave: randomUUID(), tries: 0 });
+        for (const d of next) batch.update(d.ref, { invitedAt: Date.now(), mail: d.get('noMail') ? 'off' : 'pending', leave: (d.get('leave') as string | undefined) ?? randomUUID(), tries: 0 });
         await batch.commit();
         invited += next.length;
       }
       if (invited) await log(me, `Invited ${invited} from the waitlist`);
       return invited;
+    },
+
+    /** Whoever joined the waitlist until then is no longer new; '' or why not. */
+    async sawWaitlist(until: unknown): Promise<string> {
+      if (typeof until !== 'number' || !(until > 0)) return 'That was not understood.';
+      await config('desk').set({ waitlistSeen: until }, { merge: true });
+      return '';
     },
 
     /** Changes the switches; '' or why not. */

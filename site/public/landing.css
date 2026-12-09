@@ -46,6 +46,7 @@
 [data-hue] .home-hero h1 em::before { opacity: 1; animation: shimmer 9s ease-in-out infinite alternate; }
 .yours { height: .86em; width: auto; overflow: visible; fill: none; stroke: currentColor; stroke-width: 38; stroke-linecap: round; stroke-linejoin: round; }
 .yours .s { stroke-width: 33; }
+@keyframes shimmer-along { to { transform: translateX(-54.5%); } }
 @keyframes shimmer { to { background-position: 100% 0; } }
 .home-hero p { font-size: 1.1rem; color: var(--n-soft); margin: clamp(4px, 1.1svh, 10px) 0 0; }
 .join { display: flex; gap: 8px; width: 100%; }
@@ -169,7 +170,7 @@
 .v-pic { opacity: 0; clip-path: inset(0 round 6px); transition: opacity .6s; }
 .v-round { clip-path: inset(0 round 8px); }
 [data-pictures] .v-pic { opacity: 1; }
-[data-pictures].swapping .v-pic { opacity: 0; transition-duration: .2s; }
+[data-pictures] .v-pic.coming { opacity: 0; }
 .mock::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .6) 50%, transparent 62%) 130% 0 / 250% 100% no-repeat; }
 .mock.gleam::after { animation: sweep .9s ease-out both; }
 @keyframes sweep { to { background-position: -60% 0; } }
@@ -344,9 +345,10 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
 [data-rounded] .feature::before { border-radius: calc(var(--round) * .2); }
 
 /* ---- low windows */
-@media (max-height: 780px) { :root { --shrink: .88; --chat: 350px; } }
-@media (max-height: 660px) { :root { --shrink: .76; --chat: 320px; --ribbon: 46px; } .home-hero p:not(.join-note) { display: none; } .browser { zoom: .85; } }
-@media (max-height: 560px) { :root { --shrink: .68; } .home-hero .join-note:not(:only-child) { display: none; } .p-power { display: none; } }
+/* (not on phones, whose height changes as the address bar comes and goes: the whole page would jump) */
+@media (min-width: 641px) and (max-height: 780px) { :root { --shrink: .88; --chat: 350px; } }
+@media (min-width: 641px) and (max-height: 660px) { :root { --shrink: .76; --chat: 320px; --ribbon: 46px; } .home-hero p:not(.join-note) { display: none; } .browser { zoom: .85; } }
+@media (min-width: 641px) and (max-height: 560px) { :root { --shrink: .68; } .home-hero .join-note:not(:only-child) { display: none; } .p-power { display: none; } }
 .home .site-header .container { min-height: calc(var(--ribbon) - 1px); }
 /* ---- narrow ones */
 @media (max-width: 1180px) {
@@ -389,11 +391,11 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
   .features { grid-template-columns: 1fr; gap: 34px; padding-block: 72px 86px; }
   [data-world] .features { padding-bottom: 230px; }
 }
-@media (max-width: 860px) and (max-height: 720px) { .home-hero p:not(.join-note) { display: none; } .panel { --shrink: .78; } .panel .p-power { display: none; } }
+@media (min-width: 641px) and (max-width: 860px) and (max-height: 720px) { .home-hero p:not(.join-note) { display: none; } .panel { --shrink: .78; } .panel .p-power { display: none; } }
 .looks, .feature-icon { display: none; }
 /* ---- phones: a simpler one. The website, and the looks in a row under it (src/home/looks.ts; themes.ts, fit) */
 @media (max-width: 640px) {
-  .first { min-height: 480px; }
+  .first { min-height: 580px; }
   .home-hero { padding-block: 16px 30px; }
   .join .btn { padding-inline: 15px; }
   .join input { padding-inline: 15px; }
@@ -418,9 +420,13 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
   /* (lighter work than a computer's: a fade, rather than a mask as big as the page) */
   .world-paint { -webkit-mask: none; mask: none; background: linear-gradient(transparent var(--clear), var(--t-sky) calc(var(--clear) + 420px)); opacity: 0; transition: opacity 1s ease; }
   .world.spread .world-paint { opacity: 1; }
-  .sprite, .sprite img { will-change: auto; }
+  .sprite { will-change: auto; }
+  /* (moved, rather than painted again and again) */
+  .home-hero h1 em::before { right: auto; width: 220%; background-size: 100% 100%; }
+  [data-hue] .home-hero h1 em::before { animation-name: shimmer-along; }
   .mock::after { display: none; }
-  .world-scene { height: 100vw; -webkit-mask: linear-gradient(transparent, #000 60%); mask: linear-gradient(transparent, #000 60%); }
+  .world-scene { height: 100vw; -webkit-mask: none; mask: none; }
+  .world-paint::after { content: ''; position: absolute; inset: auto 0 0; height: 100vw; background: linear-gradient(var(--t-sky), transparent 60%); }
   .features { gap: 14px; padding-block: 44px 56px; transition: none; }
   [data-world] .features { padding-bottom: 62vw; }
   .demo, .feature::before, .feature::after { display: none !important; }
@@ -430,7 +436,6 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
   .feature p { margin: 0; font-size: .95rem; line-height: 1.4; }
   .home .site-footer nav { flex-flow: row wrap; gap: 4px 18px; }
 }
-@media (max-width: 640px) and (max-height: 600px) { .looks span { display: none; } .looks i { width: 40px; height: 40px; } }
 @media (prefers-reduced-motion: reduce) {
   .home *, .home *::before, .home *::after { animation: none !important; transition: none !important; }
   .mock:not(.editing) .card:is(:hover, :focus-visible) { transform: none; }

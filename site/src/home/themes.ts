@@ -133,7 +133,7 @@ export const THEMES: Theme[] = [
     ],
     phone: {
       mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '46%', right: '8%', width: '42px' }, move: 'float' }],
-      perch: [],
+      perch: [{ src: w('storybook-balloon2'), at: { right: '10%', width: '25px', bottom: '10px' }, move: 'float' }],
       around: [{ src: w('storybook-balloon2'), at: { left: '9%', bottom: '120px', width: '54px' }, move: 'float' }],
     },
   },

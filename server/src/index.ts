@@ -110,6 +110,8 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
       return void res.json(await desk.stats(Number(req.query.days)));
     case 'POST /admin/invite':
       return void res.json({ invited: await desk.invite(who.email, (req.body as { count?: unknown } | undefined)?.count) });
+    case 'POST /admin/seen':
+      return done(await desk.sawWaitlist((req.body as { until?: unknown } | undefined)?.until));
     case 'POST /admin/settings':
       return done(await desk.change(who.email, req.body));
     case 'POST /admin/people':

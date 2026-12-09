@@ -2,6 +2,7 @@
 [hidden] { display: none !important; }
 
 .desk { display: grid; gap: 20px; max-width: 820px; margin: 24px auto; }
+.desk-fresh { border: 2px solid var(--accent); }
 .desk textarea { min-height: 110px; }
 .desk h2 { margin: 0 0 4px; }
 .desk ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }

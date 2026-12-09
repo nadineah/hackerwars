@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { testDb } from './support/library-db';
 import { tellOfCosts } from '../web/src/lib/costs';
-import { invitation, sendInvites } from '../web/src/lib/invites';
+import { invitation, sendInvites, sendWelcomes, tellOfSignups, welcome } from '../web/src/lib/invites';
 import type { MailMessage } from '../web/src/lib/mail';
 import * as accounts from '../web/src/lib/repo/accounts';
 
@@ -48,6 +48,28 @@ const idOf = (email: string) => createHash('sha256').update(email).digest('hex')
   ok('one that never arrives is given up on', (await state('c@example.com')).mail === 'failed');
   const m = invitation('<x>@example.com', 'https://site.example', 'k1', 'h@x.co', '1 Main St\nTown');
   ok('it says where to go, how to stop, and who we are', m.text.includes('https://site.example/install') && m.text.includes('leave?k=k1') && m.html.includes('1 Main St, Town') && !m.html.includes('<x>'));
+
+  // ---- someone joins
+  sent = [];
+  trouble = '';
+  const join = (email: string) => db.put('waitlist', { id: idOf(email), email, leave: 'key-2', hello: 'pending', news: 'pending' });
+  await join('d@example.com');
+  await join('e@example.com');
+  const greet = async () => {
+    await tellOfSignups(db, 'https://site.example', send).catch(() => undefined);
+    await sendWelcomes(db, 'https://site.example', send, 0);
+  };
+  trouble = 'Email provider rejected the message (429).';
+  for (let i = 0; i < 9; i++) await greet();
+  ok('no emails to be had: nothing is forgotten', (await state('d@example.com')).hello === 'pending' && (await state('d@example.com')).news === 'pending');
+  trouble = '';
+  await greet();
+  await greet();
+  const ours = sent.filter((m) => m.to === 'hello@webwhimsy.com');
+  ok('we hear who joined, in one email, once', ours.length === 1 && ours[0].text.includes('d@example.com') && ours[0].text.includes('e@example.com'), sent);
+  ok('each of them hears that they are on it, once, from the hello address', sent.length === 3 && sent.filter((m) => /^[de]@/.test(m.to)).every((m) => m.from === 'Web Whimsy <hello@webwhimsy.com>') && (await state('e@example.com')).hello === 'sent', sent);
+  ok('people from before this are left alone', (await state('later@example.com')).hello === undefined);
+  ok('it says how to stop', welcome('x@y.co', 'https://site.example', 'k2', 'h@x.co').text.includes('leave?k=k2'));
 
   // ---- costs
   const now = Date.UTC(2026, 11, 8, 12);

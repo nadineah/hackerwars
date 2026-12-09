@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { contact } from './contact';
 import type { Db } from './db';
 import type { MailMessage } from './mail';
+import type { Waiting } from './tables';
 
-/** Tells people on the waitlist that they are in (the admin dashboard invites them). */
+/** The waitlist's emails: that someone is on it, that they are in (the admin dashboard invites them), and to us, who is new. */
 const PER_RUN = 40;
 const TRIES = 5;
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -21,32 +23,63 @@ export function invitation(to: string, site: string, leave: string, from: string
   return { to, from: `Web Whimsy <${from}>`, subject: 'You’re in! Welcome to Web Whimsy', text, html };
 }
 
-export async function sendInvites(db: Db, site: string, send: (m: MailMessage) => Promise<void>, pause = 600): Promise<void> {
-  const c = await contact(db);
-  for (const w of await db.find('waitlist', ['mail', '==', 'pending'], { limit: PER_RUN })) {
+/** That they are on the list. */
+export function welcome(to: string, site: string, leave: string, from: string): MailMessage {
+  const stop = `${site}/api/waitlist/leave?k=${leave}`;
+  const text = `Hi!\n\nYou’re on the Web Whimsy waitlist. We’ll email you when it’s your turn.\n\nWeb Whimsy\n${site}\n\n--\nDidn’t sign up, or don’t want these emails? ${stop}`;
+  const html = `<div style="max-width:480px;font-family:Figtree,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#2b2631"><p>Hi!</p><p>You’re on the Web Whimsy waitlist. We’ll email you when it’s your turn.</p><p><a href="${site}" style="color:#7a5ea8">Web Whimsy</a></p><p style="margin-top:28px;font-size:12px;color:#6c6475">Didn’t sign up, or don’t want these emails? <a href="${stop}" style="color:#6c6475">Stop these emails</a></p></div>`;
+  return { to, from: `Web Whimsy <${from}>`, subject: 'You’re on the list!', text, html };
+}
+
+type Send = (m: MailMessage) => Promise<void>;
+
+/** Sends one kind of email to everyone who is waiting for it, each once. */
+async function sendAll(db: Db, kind: 'mail' | 'hello', compose: (w: Waiting) => MailMessage, send: Send, pause: number): Promise<void> {
+  const count = kind === 'mail' ? 'tries' : 'helloTries';
+  for (const w of await db.find('waitlist', [kind, '==', 'pending'], { limit: PER_RUN })) {
     let sent = false;
     let error = '';
     try {
-      await send({ ...invitation(w.email, site, w.leave ?? '', c.waitlist, c.address), once: `invite-${w.id}-${w.invitedAt}` });
+      await send(compose(w));
       sent = true;
     } catch (e) {
       error = String(e);
     }
+    // too many at once, or out of emails for today: the rest can wait
+    const tooMany = /\b429\b/.test(error);
     await db.tx(async (t) => {
       const last = await t.get('waitlist', w.id);
       // (they may have asked for no more emails meanwhile)
-      if (last?.mail !== 'pending') return;
-      const tries = (last.tries ?? 0) + 1;
-      t.set('waitlist', { ...last, tries, mail: sent ? 'sent' : tries >= TRIES ? 'failed' : 'pending' });
+      if (last?.[kind] !== 'pending' || tooMany) return;
+      const tries = (last[count] ?? 0) + 1;
+      t.set('waitlist', { ...last, [count]: tries, [kind]: sent ? 'sent' : tries >= TRIES ? 'failed' : 'pending' });
     });
-    // too many at once, or out of emails for today: the rest can wait
-    if (/\b429\b/.test(error)) {
-      await db.tx(async (t) => {
-        const last = await t.get('waitlist', w.id);
-        if (last && last.mail !== 'sent') t.set('waitlist', { ...last, tries: w.tries ?? 0, mail: 'pending' });
-      });
-      return;
-    }
+    if (tooMany) return;
     await new Promise((next) => setTimeout(next, pause)); // (Resend takes two a second)
   }
+}
+
+export async function sendInvites(db: Db, site: string, send: Send, pause = 600): Promise<void> {
+  const c = await contact(db);
+  await sendAll(db, 'mail', (w) => ({ ...invitation(w.email, site, w.leave ?? '', c.waitlist, c.address), once: `invite-${w.id}-${w.invitedAt}` }), send, pause);
+}
+
+export async function sendWelcomes(db: Db, site: string, send: Send, pause = 600): Promise<void> {
+  const c = await contact(db);
+  await sendAll(db, 'hello', (w) => ({ ...welcome(w.email, site, w.leave ?? '', c.waitlist), once: `hello-${w.id}` }), send, pause);
+}
+
+/** Tells us who joined since the last time, in one email. */
+export async function tellOfSignups(db: Db, site: string, send: Send): Promise<void> {
+  const fresh = await db.find('waitlist', ['news', '==', 'pending'], { limit: 100 });
+  if (!fresh.length) return;
+  const { waitlist: us } = await contact(db);
+  const emails = fresh.map((w) => w.email);
+  const text = `${emails.join('\n')}\n\nSee everyone: ${site}/admin`;
+  const once = createHash('sha256').update(fresh.map((w) => w.id).sort().join()).digest('hex');
+  await send({ to: us, from: `Web Whimsy <${us}>`, subject: emails.length === 1 ? `New on the waitlist: ${emails[0]}` : `${emails.length} new people on the waitlist`, text, html: `<p>${emails.map(esc).join('<br>')}</p><p><a href="${site}/admin">See everyone</a></p>`, once: `news-${once}` });
+  await db.tx(async (t) => {
+    const now = await t.many('waitlist', fresh.map((w) => w.id));
+    for (const w of now.values()) t.set('waitlist', { ...w, news: 'sent' });
+  });
 }

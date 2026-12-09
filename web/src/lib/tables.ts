@@ -188,6 +188,12 @@ export interface Waiting {
   invitedAt?: number;
   mail?: 'pending' | 'sent' | 'failed' | 'off';
   tries?: number;
+  /** The one that says they are on it. */
+  hello?: Waiting['mail'];
+  helloTries?: number;
+  /** Whether we were told of them. */
+  news?: 'pending' | 'sent';
+  noMail?: boolean;
   leave?: string;
 }
 /** What was already told about a day's costs. */

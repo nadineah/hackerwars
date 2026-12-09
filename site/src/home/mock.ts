@@ -46,15 +46,23 @@ export async function prepare(t: Theme, pictures: boolean): Promise<void> {
   return ready([thumb, ...(pictures ? [scene, ...mockSprites.map((s) => s.src)] : []), ...SITES.map((s) => shot(t, s)).filter(Boolean)]);
 }
 
-/** The little pictures on the cards; from one theme to another, they fade out in between. */
-let swap = 0;
+/** The little pictures on the cards: a new one fades in over the old, which is never gone before it comes. */
 function showThumbs(mock: HTMLElement, theme: Theme, fade: boolean): void {
-  clearTimeout(swap);
-  mock.classList.toggle('swapping', fade);
-  swap = window.setTimeout(() => {
-    for (const p of all<SVGImageElement>('.v-pic', mock)) p.setAttribute('href', pic(fit(theme).thumb));
-    mock.classList.remove('swapping');
-  }, fade ? 220 : 0);
+  const src = pic(fit(theme).thumb);
+  for (const frame of new Set(all<SVGImageElement>('.v-pic', mock).map((p) => p.parentElement!))) {
+    const there = [...frame.children];
+    const now = there.pop()!;
+    for (const old of there) old.remove();
+    if (!fade) now.setAttribute('href', src);
+    if (now.getAttribute('href') === src) continue;
+    const next = now.cloneNode() as SVGImageElement;
+    next.setAttribute('href', src);
+    next.classList.add('coming');
+    frame.append(next);
+    void next.getBoundingClientRect();
+    next.classList.remove('coming');
+    void wait(700).then(() => now.remove());
+  }
 }
 
 const dressUp = (): void => dress($('mock'), tintProps(worn.theme?.mock ?? plain(), worn.theme));

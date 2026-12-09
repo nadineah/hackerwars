@@ -18,7 +18,7 @@ interface Overview {
   admins: string[];
   contact: { support: string; safety: string; copyright: string; waitlist: string; address: string; agent: string };
   spentToday: number;
-  waitlist: { count: number; invited: number; unsent: number; latest: string[] };
+  waitlist: { count: number; invited: number; unsent: number; seen: number; latest: { email: string; at: number }[] };
   log: { who: string; what: string; at: number }[];
 }
 interface Person {
@@ -78,7 +78,15 @@ async function refresh(): Promise<void> {
   for (const k of ['support', 'safety', 'copyright', 'waitlist', 'address', 'agent'] as const) $<HTMLInputElement>(`c-${k}`).value = o.contact[k];
   const w = o.waitlist;
   $('waitlist-count').textContent = `${w.count - w.invited} waiting, ${w.invited} invited${w.unsent ? `. ${w.unsent} emails still to send (if this doesn’t go down, email isn’t set up yet)` : ''}.`;
-  $('waitlist').textContent = o.waitlist.latest.join('\n') || 'Nobody yet.';
+  const listed = (who: typeof w.latest) => who.map((p) => `${p.email}, ${new Date(p.at).toLocaleString()}`).join('\n');
+  $('waitlist').textContent = listed(w.latest) || 'Nobody yet.';
+  const fresh = w.latest.filter((p) => p.at > w.seen);
+  const many = `${fresh.length}${fresh.length === 100 ? ' or more' : ''}`;
+  $('fresh').hidden = !fresh.length;
+  $('fresh-count').textContent = fresh.length === 1 ? 'Someone new joined the waitlist' : `${many} new people joined the waitlist`;
+  $('fresh-list').textContent = listed(fresh);
+  $('fresh-seen').dataset.until = String(Math.max(0, ...fresh.map((p) => p.at)));
+  document.title = `${fresh.length ? `(${fresh.length}) ` : ''}Admin · Web Whimsy`;
   $('log').replaceChildren(...(o.log.length ? o.log.map((l) => el('li', `${new Date(l.at).toLocaleString()}: ${l.who}: ${l.what}`)) : [el('li', 'Nothing yet.')]));
 }
 
@@ -147,6 +155,13 @@ $('contact').addEventListener('submit', (e) => {
   e.preventDefault();
   const v = (k: string) => $<HTMLInputElement>(`c-${k}`).value;
   void set({ contact: { support: v('support'), safety: v('safety'), copyright: v('copyright'), waitlist: v('waitlist'), address: v('address'), agent: v('agent') } }, 'Addresses saved. The site shows them within a few minutes.');
+});
+$('fresh-seen').addEventListener('click', (e) => {
+  const until = Number((e.currentTarget as HTMLElement).dataset.until);
+  void act(async () => {
+    await ask('POST', '/seen', { until });
+    await refresh();
+  });
 });
 $('invite').addEventListener('submit', (e) => {
   e.preventDefault();

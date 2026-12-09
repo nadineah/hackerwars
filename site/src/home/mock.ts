@@ -1,4 +1,4 @@
-import { $, all, dress, el, ready } from './dom';
+import { $, all, dress, el, picture, ready, wait } from './dom';
 import { labels, shot, SIMPLE, SITES } from './showcase';
 import { fit, onPhone, plain, type Theme } from './themes';
 import { pop, sprite } from './world';
@@ -55,6 +55,21 @@ function showThumbs(mock: HTMLElement, theme: Theme, fade: boolean): void {
   }, fade ? 220 : 0);
 }
 
+/** Whatever was put behind it last is what counts. */
+let latest: HTMLElement | null = null;
+async function cover(layer: HTMLElement, drawn: Promise<void> | undefined): Promise<void> {
+  latest = layer;
+  await drawn;
+  if (latest !== layer) return;
+  const behind = $('mock-behind');
+  const old = [...behind.children];
+  behind.append(layer);
+  void layer.offsetWidth;
+  layer.classList.add('on');
+  await wait(900);
+  for (const o of old) o.remove();
+}
+
 export function wear(theme: Theme | null, pictures: boolean): void {
   const before = worn;
   worn = { theme, pictures };
@@ -67,20 +82,17 @@ export function wear(theme: Theme | null, pictures: boolean): void {
   if (before.theme === theme && before.pictures === pictures) return;
 
   // backgrounds cannot be faded from one to another, so a new one is faded in over the old
-  const behind = $('mock-behind');
+  let drawn: Promise<void> | undefined;
   const layer = el('div', { cls: 'mock-sky' });
   dress(layer, { background: theme?.backdrop ?? 'var(--m-page)' });
   if (theme && pictures) {
-    const scene = el('div', { cls: 'mock-scene' });
     const look = fit(theme);
-    dress(scene, { 'background-image': `url("${look.scene}")`, 'background-position': look.focus });
-    layer.append(scene);
+    const scene = picture(look.scene, 'mock-scene');
+    dress(scene.img, { 'object-position': look.focus });
+    layer.append(scene.img);
+    drawn = scene.drawn;
   }
-  const old = [...behind.children];
-  behind.append(layer);
-  void layer.offsetWidth;
-  layer.classList.add('on');
-  setTimeout(() => old.forEach((o) => o.remove()), 700);
+  void cover(layer, drawn);
 
   const decor = $('mock-decor');
   pop(decor.children);

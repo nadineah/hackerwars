@@ -15,14 +15,23 @@ export const dress = (e: HTMLElement, props: Record<string, string>): void => {
   for (const [k, v] of Object.entries(props)) e.style.setProperty(k, v);
 };
 
+/** A picture to show at once: wait for `drawn` before it covers anything, or what was there goes before it comes. */
+export function picture(src: string, cls: string): { img: HTMLImageElement; drawn: Promise<void> } {
+  const img = el('img', { cls, attrs: { decoding: 'sync', src, alt: '', draggable: 'false' } });
+  return { img, drawn: Promise.race([img.decode().catch(() => undefined), wait(2500)]) };
+}
+
 /** Pictures are fetched once, and only shown when they are ready. */
 const fetched = new Map<string, Promise<void>>();
+/** (held on to, or the browser may forget them, and have to fetch them again) */
+const kept: HTMLImageElement[] = [];
 export function ready(srcs: string[], most = 1800): Promise<void> {
   const each = srcs.map((src) => {
     let p = fetched.get(src);
     if (!p) {
       const img = new Image();
       img.src = src;
+      kept.push(img);
       p = img.decode().catch(() => undefined);
       fetched.set(src, p);
     }

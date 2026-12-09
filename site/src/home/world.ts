@@ -1,4 +1,4 @@
-import { $, calm, dress, el, ready, wait } from './dom';
+import { $, calm, dress, el, picture, ready, wait } from './dom';
 import { fit, type Sprite, type Theme } from './themes';
 
 /** The theme spilling out of the demonstration over the page: strongest at the bottom, gone by the menu. */
@@ -46,15 +46,13 @@ export async function spill(theme: Theme): Promise<void> {
   if (shown === theme) return;
   const mine = ++turn;
   const { scene: inside, outside, around, perch } = fit(theme);
-  const picture = outside ?? inside;
-  await ready([picture, ...around.map((s) => s.src), ...perch.map((s) => s.src)]);
+  const scene = picture(outside ?? inside, 'world-scene');
+  await Promise.all([scene.drawn, ready([...around.map((s) => s.src), ...perch.map((s) => s.src)])]);
   if (mine !== turn) return;
   shown = theme;
   const worlds = $('worlds');
   const old = [...worlds.children];
-  const scene = el('div', { cls: 'world-scene' });
-  dress(scene, { 'background-image': `url("${picture}")` });
-  const world = el('div', { cls: 'world' }, el('div', { cls: 'world-paint' }, scene), ...around.map(sprite));
+  const world = el('div', { cls: 'world' }, el('div', { cls: 'world-paint' }, scene.img), ...around.map(sprite));
   dress(world, theme.page);
   worlds.append(world);
   source(world);

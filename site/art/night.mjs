@@ -65,19 +65,53 @@ export function scene() {
   for (let i = 0; i < 240; i++) grass += line(`M${d.between(0, W)} ${H + 10}q${d.between(-16, 16)} ${-d.between(30, 60)} ${d.between(-30, 30)} ${-d.between(60, 130)}`, d.pick(['#0c3d52', '#0f4d5c', '#0a2f47']), d.between(4, 8));
   return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + stars + circle(1700, 290, 460, 'url(#moon)') + circle(1700, 290, 128, '#f6f1ff') + circle(1660, 262, 24, '#ddd3f5') + circle(1738, 322, 32, '#e1d8f7') + circle(1722, 240, 14, '#ddd3f5') + far + rect(0, 560, W, 420, 'url(#fog)') + path('M420 1100L520 900L610 860L690 700L800 660L860 540L980 500L1110 520V1100Z', '#1b1a57') + path('M1990 1100L1880 920L1790 870L1720 710L1600 660L1540 560L1420 505L1285 520V1100Z', '#1b1a57') + path('M690 700L800 660L860 540L980 500L940 640L860 720L830 900L740 960L760 800Z', '#2c2b80', 'opacity=".8"') + path('M1720 710L1600 660L1540 560L1420 505L1470 650L1540 730L1570 900L1650 950L1640 800Z', '#252470', 'opacity=".8"') + circle(1195, 760, 330, 'url(#hb)') + strand(1195, 200, 520, 985) + threads + oval(1195, 990, 330, 46, '#dff8ff', 0, 'opacity=".55" filter="url(#tiny)"') + hills(d, 1010, 40, 5, '#17205f') + oval(1200, 1120, 520, 110, 'url(#pool)') + oval(1200, 1104, 400, 66, '#b9f3ff', 0, 'opacity=".4" filter="url(#tiny)"') + [0, 1, 2, 3].map((i) => line(`M${960 + i * 40} ${1090 + i * 34}h${400 - i * 60}`, '#e8fdff', 4, 'opacity=".5"')).join('') + mid + path(`M0 1150Q360 1080 720 1170T980 1360H0Z`, '#0f2a56') + path(`M${W} 1140Q2060 1080 1700 1170T1440 1360H${W}Z`, '#0f2a56') + shrooms + flowers + grass + near + flies, DEFS);
 }
+
+/** Leaves in a heap, scalloped, with the moon on top of them. */
+function heap(x, y, rx, ry, [leaf, shade, lit]) {
+  const n = Math.round((rx + ry) / 26);
+  const puffs = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return [x + Math.cos(a) * rx * 0.8, y + Math.sin(a) * ry * 0.76, ((rx + ry) / 2) * (i % 2 ? 0.34 : 0.4), a];
+  });
+  const all = (fill, dy) => oval(x, y + dy, rx * 0.86, ry * 0.86, fill) + puffs.map(([px, py, r]) => circle(px, py + dy, r, fill)).join('');
+  const light = puffs.filter(([, , , a]) => Math.sin(a) < -0.3).map(([px, py, r, a]) => {
+    const on = (b) => `${px + Math.cos(b) * r * 0.74} ${py + Math.sin(b) * r * 0.74}`;
+    return line(`M${on(a - 0.5)}A${r * 0.74} ${r * 0.74} 0 0 1 ${on(a + 0.4)}`, lit, 6, 'opacity=".8"');
+  });
+  return all(shade, 14) + all(leaf, 0) + light.join('');
+}
+
 /** For phones: the same place with much less in it, and what matters in the middle (build.mjs cuts out a square). */
 export function phone() {
   const d = dice(77);
+  const both = (half) => `${half}<g transform="translate(${W} 0) scale(-1 1)">${half}</g>`;
   let stars = '';
-  for (let i = 0; i < 46; i++) stars += circle(d.between(620, 1780), d.between(150, 760), d.between(1.6, 3.6), '#fff', `opacity="${d.between(0.4, 1)}"`);
-  let trees = '';
-  for (const x of [520, 1880]) trees += tree(d, x, 1330, 1150, '#0c0a2c', ['#151345', '#1a1853', '#17265c']);
-  let flowers = '';
-  for (const [i, [x, h, s]] of [[690, 190, 1.25], [800, 130, 1.1], [900, 80, 0.9], [1500, 80, 0.9], [1600, 130, 1.1], [1710, 190, 1.25]].entries()) flowers += bloom(d, x, 1350, h, s, BLOOMS[i % BLOOMS.length]);
+  for (const [x, y, r] of [[900, 290, 15], [985, 420, 10], [1420, 270, 12], [1490, 400, 16], [1370, 590, 9], [880, 620, 11], [1545, 640, 9]]) stars += twinkle(x, y, r, '#efeaff');
+  for (let i = 0; i < 26; i++) stars += circle(d.between(820, 1580), d.between(210, 700), d.between(1.8, 3.2), '#fff', `opacity="${d.between(0.4, 0.9)}"`);
+  // the cliff, in rounded steps, each with moss along its top
+  const steps = ['M1120 690C1040 686 1000 720 985 790C930 782 880 815 868 880C800 876 742 905 728 965C680 962 630 985 600 1030', 'M985 790C1015 794 1035 808 1044 832', 'M868 880C905 884 926 900 936 926'];
+  const cliff = path(`${steps[0]}V1180H1210V690Z`, 'url(#rock)') + path('M985 790C1015 794 1040 815 1046 850C1052 950 1030 1040 1040 1140H900C950 1040 940 960 936 926C926 900 905 884 868 880C880 815 930 782 985 790Z', '#1d1c5c', 'opacity=".5"') + steps.map((m) => line(m, '#5a62c8', 12)).join('');
+  // the waterfall: ribbons of it, lighter and deeper, between its edges
+  const ribbon = (a, b, w1, w2, fill, o) => path(`M${a - w1} 690C${a - w1} 850 ${b - w2} 980 ${b - w2} 1120H${b + w2}C${b + w2} 980 ${a + w1} 850 ${a + w1} 690Z`, fill, `opacity="${o}"`);
+  const fall = path('M1108 692Q1200 668 1292 692C1298 850 1322 1000 1330 1120H1070C1078 1000 1102 850 1108 692Z', 'url(#fall)') + ribbon(1135, 1112, 9, 14, '#fff', 0.5) + ribbon(1172, 1162, 14, 20, '#6cb4f2', 0.4) + ribbon(1207, 1210, 8, 13, '#fff', 0.6) + ribbon(1238, 1254, 13, 19, '#6cb4f2', 0.4) + ribbon(1268, 1296, 7, 11, '#fff', 0.5) + line('M1108 694Q1200 670 1292 694', '#fff', 10);
+  let foam = '';
+  for (const [x, y, r] of [[1062, 1122, 26], [1100, 1112, 32], [1148, 1120, 30], [1200, 1112, 34], [1252, 1120, 30], [1300, 1112, 32], [1338, 1122, 26]]) foam += circle(x, y, r, '#eefcff');
+  const ripples = [[190, 34, 0.7], [290, 64, 0.45], [400, 100, 0.28]].map(([rx, ry, o]) => `<ellipse cx="1200" cy="1140" rx="${rx}" ry="${ry}" fill="none" stroke="#e8fdff" stroke-width="5" opacity="${o}"/>`).join('');
+  const water = rect(0, 1100, W, 260, 'url(#pond)') + `<g clip-path="url(#wet)">${oval(1200, 1140, 420, 120, 'url(#shine)')}${ripples}</g>` + foam;
+  // the banks: they come down to the water, and round it
+  const edge = 'M560 1085C700 1080 800 1105 850 1150C890 1190 900 1230 960 1262C1010 1290 1050 1310 1070 1360';
+  const bank = path(`${edge}H560Z`, 'url(#bank)') + line(edge, '#3fa0a6', 9);
+  const boulders = oval(905, 1172, 54, 34, '#39408f') + oval(896, 1160, 36, 17, '#5560b8') + oval(978, 1262, 38, 24, '#333a86') + oval(972, 1253, 25, 12, '#5560b8');
+  // a tree at either side, reaching over
+  const LEAVES = [['#262569', '#1a194f', '#4f51b0'], ['#302f80', '#211f61', '#6365c8']];
+  const tree2 = path('M560 1360C640 1200 640 960 610 760C600 680 620 600 700 520L728 548C668 620 668 690 678 770C700 960 690 1200 730 1360Z', '#14123f') + line('M655 700C700 640 740 620 790 600', '#14123f', 26) + heap(650, 300, 170, 120, LEAVES[0]) + heap(760, 400, 130, 86, LEAVES[0]) + heap(650, 520, 170, 110, LEAVES[1]) + heap(782, 570, 88, 58, LEAVES[1]);
+  let flowers = mushroom(806, 1250, 0.62, '#8f7bff', 'hv') + mushroom(1612, 1262, 0.5, '#57b4ff', 'hb');
+  for (const [i, [x, h, k]] of [[700, 200, 1.2], [885, 70, 0.75], [770, 92, 1], [1700, 210, 1.2], [1520, 70, 0.75], [1650, 88, 1]].entries()) flowers += bloom(d, x, 1352, h, k, BLOOMS[i % BLOOMS.length]);
   let flies = '';
-  for (const [x, y] of [[820, 900], [950, 1060], [1010, 840], [1420, 870], [1500, 1040], [1610, 930]]) flies += circle(x, y, 34, 'url(#hg)') + circle(x, y, 4, '#fffbe0');
-  const fall = path('M1110 660Q1098 900 1090 1090H1300Q1292 900 1280 660Z', 'url(#fall)') + [1140, 1180, 1215, 1250].map((x, i) => line(`M${x} ${690 + i * 22}V${960 + (i % 2) * 80}`, '#fff', 4, 'opacity=".5"')).join('');
-  return svg(W, H, rect(0, 0, W, H, 'url(#sky)') + stars + circle(1195, 500, 420, 'url(#moon)') + circle(1195, 500, 140, '#f6f1ff') + circle(1150, 470, 24, '#ddd3f5') + circle(1240, 535, 32, '#e1d8f7') + path('M420 1200L620 960L760 900L860 760L1000 690L1115 660V1200Z', '#1b1a57') + path('M1990 1200L1780 960L1640 900L1540 760L1400 690L1275 660V1200Z', '#1b1a57') + path('M760 900L860 760L1000 690L960 820L900 1060L800 1080Z', '#2c2b80', 'opacity=".8"') + path('M1640 900L1540 760L1400 690L1440 820L1500 1060L1600 1080Z', '#252470', 'opacity=".8"') + circle(1195, 900, 300, 'url(#hb)') + fall + rect(0, 1090, W, 300, '#12235a') + oval(1195, 1180, 470, 110, 'url(#pool)') + oval(1195, 1100, 220, 34, '#dff8ff', 0, 'opacity=".55" filter="url(#tiny)"') + [0, 1, 2].map((i) => line(`M${1035 + i * 30} ${1150 + i * 34}h${320 - i * 60}`, '#e8fdff', 4, 'opacity=".5"')).join('') + path('M0 1180Q520 1140 840 1230T1080 1360H0Z', '#0f2a56') + path(`M${W} 1180Q1880 1140 1560 1230T1320 1360H${W}Z`, '#0f2a56') + trees + flowers + flies, DEFS);
+  for (const [x, y] of [[840, 1030], [960, 960], [1010, 1080], [1400, 900], [1450, 1060], [1570, 990]]) flies += circle(x, y, 36, 'url(#hg)') + circle(x, y, 5, '#fffbe0');
+  const defs = `<clipPath id="wet">${rect(0, 1100, W, 260, '#000')}</clipPath>` + down('rock', [[0, '#4643a0'], [0.5, '#302e80'], [1, '#1f2266']]) + down('pond', [[0, '#7fe0fa'], [0.45, '#3f93d8'], [1, '#274fa6']]) + down('bank', [[0, '#1d5c7c'], [1, '#123a63']]) + glow('shine', [[0, '#e6fcff', 0.85], [0.5, '#a9efff', 0.4], [1, '#a9efff', 0]]) + down('dusk', [[0, '#1a1150'], [0.45, '#3a2a86'], [0.8, '#5c57b8'], [1, '#5f7ccb']]);
+  const moon = circle(1200, 500, 430, 'url(#moon)') + circle(1200, 500, 150, '#f8f4ff') + circle(1150, 460, 26, '#e3daf8') + circle(1252, 530, 34, '#e6def9') + circle(1180, 560, 15, '#e3daf8') + circle(1240, 430, 13, '#e6def9');
+  return svg(W, H, rect(0, 0, W, 1120, 'url(#dusk)') + stars + moon + both(cliff) + circle(1200, 900, 300, 'url(#hb)') + fall + water + both(boulders + bank) + both(tree2) + flowers + flies, DEFS + defs);
 }
 
 

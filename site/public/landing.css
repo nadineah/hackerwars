@@ -54,7 +54,7 @@
 .world.covered { opacity: 0; transition: opacity 1.4s ease 1s; }
 .world-paint { position: absolute; inset: 0; background: var(--t-sky); --r: 0px; transition: --r 2.6s cubic-bezier(.4, .1, .3, 1); -webkit-mask: linear-gradient(transparent var(--clear), rgba(0, 0, 0, .55) calc(var(--clear) + 190px), #000 calc(var(--clear) + 480px)), radial-gradient(circle at var(--x, 50%) var(--y, 50%), #000 calc(var(--r) * .7), transparent var(--r)); -webkit-mask-composite: source-in; mask: linear-gradient(transparent var(--clear), rgba(0, 0, 0, .55) calc(var(--clear) + 190px), #000 calc(var(--clear) + 480px)) intersect, radial-gradient(circle at var(--x, 50%) var(--y, 50%), #000 calc(var(--r) * .7), transparent var(--r)); }
 .world.spread .world-paint { --r: 3800px; }
-.world-scene { position: absolute; inset: auto 0 0; height: max(62%, 56vw); max-height: 100%; background: center bottom / cover no-repeat; -webkit-mask: linear-gradient(transparent, #000 40%); mask: linear-gradient(transparent, #000 40%); }
+.world-scene { position: absolute; inset: auto 0 0; height: max(62%, 56vw); max-height: 100%; width: 100%; max-width: none; object-fit: cover; object-position: center bottom; -webkit-mask: linear-gradient(transparent, #000 40%); mask: linear-gradient(transparent, #000 40%); }
 .sprite { position: absolute; display: block; pointer-events: none; animation: arrive .8s var(--spring) both; animation-delay: calc(var(--wait, .1s) + var(--i) * .16s); }
 .world .sprite { --wait: 1s; }
 .perch .sprite { --wait: .5s; }
@@ -121,7 +121,7 @@
 .editing .mock-behind:is(:hover, [data-picked]) { outline-offset: -5px !important; }
 .mock-sky { opacity: 0; transition: opacity .6s ease, background-color .4s; }
 .mock-sky.on { opacity: 1; }
-.mock-scene { background-size: cover; background-repeat: no-repeat; }
+.mock-scene { width: 100%; height: 100%; object-fit: cover; }
 .mock-decor { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .mock [data-edit] { transition: background-color .5s, color .5s, border-color .5s, border-radius .5s, box-shadow .4s, transform .3s var(--ease); }
 .mock-bar { position: relative; z-index: 3; display: flex; align-items: center; gap: 16px; padding: 9px 24px; background: var(--m-bar); color: var(--m-bar-ink); border-bottom: var(--m-border) solid var(--m-edge); font-size: .95rem; }
@@ -396,6 +396,11 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
   .mock .card { --m-border: 2px; border-radius: min(var(--m-round), 12px); }
   .mock-decor, .world .sprite, .perch .sprite { zoom: 1; }
   .sparks { display: none; }
+  /* (lighter work than a computer's: a fade, rather than a mask as big as the page) */
+  .world-paint { -webkit-mask: none; mask: none; background: linear-gradient(transparent var(--clear), var(--t-sky) calc(var(--clear) + 420px)); opacity: 0; transition: opacity 1s ease; }
+  .world.spread .world-paint { opacity: 1; }
+  .sprite, .sprite img { will-change: auto; }
+  .mock::after { display: none; }
   .world-scene { height: 100vw; -webkit-mask: linear-gradient(transparent, #000 60%); mask: linear-gradient(transparent, #000 60%); }
   .features { gap: 14px; padding-block: 44px 56px; transition: none; }
   [data-world] .features { padding-bottom: 62vw; }

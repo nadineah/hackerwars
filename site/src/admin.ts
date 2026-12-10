@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { browserPopupRedirectResolver, GoogleAuthProvider, inMemoryPersistence, initializeAuth, signInWithPopup, type User } from 'firebase/auth';
 
+import { setUpRemake } from './remake';
 import { showStats, type Stats } from './stats';
 
 /** The admin dashboard. The server decides who is an admin; this page only shows what it answers. */
@@ -137,9 +138,12 @@ $('sign-in').addEventListener('click', () => void act(async () => {
   await refresh();
   await people();
   await numbers();
+  await remake();
   $('signed-out').hidden = true;
   $('desk').hidden = false;
 }));
+/** Remake's queues and collection (remake.ts). */
+const remake = setUpRemake(ask, act, () => me!.getIdToken());
 $('toggle-open').addEventListener('click', (e) => {
   const open = (e.currentTarget as HTMLElement).dataset.on !== 'true';
   void set({ open }, open ? 'Web Whimsy is open to everyone.' : 'Sign-ups are closed.');

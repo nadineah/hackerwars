@@ -1,4 +1,5 @@
 import type { Design, DesignScope, DomOp, ImageAttachment, Provider, Usage } from '../shared/types';
+import { ACCOUNT } from '../shared/site';
 import { INTENSITY_LEVELS, DEFAULT_LEVEL, clampLevel } from '../shared/types';
 import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
@@ -6,7 +7,7 @@ import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
 import { HAND_OVER } from '../shared/router';
-import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL } from './agentTools';
+import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL, REMAKE_TOOL } from './agentTools';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 import { readChatBehaviors, type ChatBehavior } from '../shared/chatBehaviors';
 
@@ -258,7 +259,7 @@ Preserve readability, responsive layouts, and existing website functionality.
 
 Recognize when illustrations would improve the result. If the user requests an elaborate, immersive, highly decorative, or illustration-heavy design that cannot be convincingly achieved with CSS alone, explain that enabling custom illustrations would allow for a richer visual result.
 
-Suggest enabling the checkbox when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest checking "Allow images" (the checkbox under Intensity) in the Web Whimsy panel.
+Suggest enabling the checkbox when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest checking "Allow non-vector images" (the checkbox under Intensity) in the Web Whimsy panel.
 
 Keep the suggestion brief, friendly, and specific to the user's request. Do not repeatedly suggest it when CSS can adequately achieve the desired effect.
 
@@ -267,7 +268,7 @@ Continue producing the best possible CSS design unless the user explicitly choos
 A CSS-only design can still be dramatic, creative, and visually distinctive.
 
 Example response when appropriate:
-"I've enhanced the design using CSS. For a more immersive look with custom illustrated scenery and decorations, try checking 'Allow images' and asking me to take it further."
+"I've enhanced the design using CSS. For a more immersive look with custom illustrated scenery and decorations, try checking 'Allow non-vector images' and asking me to take it further."
 
 Important: Do not suggest enabling illustrations merely because a theme is colorful, whimsical, or ambitious. Suggest it when actual generated artwork would materially improve the result.`;
 
@@ -677,11 +678,11 @@ function agentSystem(input: GenerateInput): string {
 }
 
 /** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */
-function chatTools(pictures: boolean, auto: boolean): ToolDef[] {
+function chatTools(pictures: boolean, auto: boolean, remake = !!ACCOUNT.api): ToolDef[] {
   // behaviours have their own tool here (checked and answered at once), so the design tool goes without its field
   const design = toolFor(false) as unknown as ToolDef & { input_schema: { properties: Record<string, unknown> } };
   const { behaviors: _inTool, ...properties } = design.input_schema.properties;
-  return [...(auto ? [HAND_OVER] : []), ...CHAT_LOOKUPS, BEHAVIOR_TOOL, ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
+  return [...(auto ? [HAND_OVER] : []), ...CHAT_LOOKUPS, BEHAVIOR_TOOL, ...(remake ? [REMAKE_TOOL] : []), ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
 }
 
 /**

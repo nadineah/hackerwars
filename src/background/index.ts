@@ -1,4 +1,5 @@
 import { watchActivation } from '../shared/tabguard';
+import { watchPictures } from './remake';
 import { appliesOn, copyName, isAutoName, layerOf, nextHandName, normalizePath, scopeLabel, scopeOf } from '../shared/scope';
 import {
   activateDesign,
@@ -52,7 +53,7 @@ import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, le
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { modelFor } from '../shared/router';
-import { initAccount, isSignedIn, VIA_ACCOUNT } from './account';
+import { askServer, initAccount, isSignedIn, VIA_ACCOUNT } from './account';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
@@ -65,7 +66,9 @@ import { ACCOUNT, OWN_KEYS } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
 import { designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
-import { bindArtNames, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
+import { bindArtNames, isArtToken, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
+import { collectible } from './remakeOrigin';
+import { plainWords } from '../shared/plainWords';
 import { capturePreview } from './preview';
 import { ACT_KEY, applyActChange, pageMayChange, type ActChange, type ActPrefs } from '../shared/act';
 
@@ -96,6 +99,9 @@ async function aiSettings(): ReturnType<typeof getSettings> {
   const key = (await isSignedIn()) ? VIA_ACCOUNT : '';
   return { ...s, apiKey: key, openaiKey: key };
 }
+
+// Remake: pictures our AI makes are sent in the background (docs/spec-remake.md)
+watchPictures();
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
@@ -504,7 +510,9 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       // a picture of the person's own, or one Claude drew (with its still version for less motion)
       const still = typeof msg.still === 'string' ? msg.still : undefined;
       const prompt = typeof msg.prompt === 'string' && msg.prompt.trim() ? msg.prompt.trim().slice(0, 300) : 'An image you chose';
-      const rec = { data, ...(still ? { still } : {}), w: Math.max(1, Math.min(4096, Math.round(Number(msg.w) || 1))), h: Math.max(1, Math.min(4096, Math.round(Number(msg.h) || 1))), prompt };
+      const parent = msg.made && typeof msg.from === 'string' && isArtToken(msg.from) ? ((await chrome.storage.local.get(artKey(msg.from)))[artKey(msg.from)] as ArtRecord | undefined) : undefined;
+      const made = collectible(msg.made, parent);
+      const rec = { data, ...(still ? { still } : {}), ...made, w: Math.max(1, Math.min(4096, Math.round(Number(msg.w) || 1))), h: Math.max(1, Math.min(4096, Math.round(Number(msg.h) || 1))), prompt };
       if (!isArtRecord(rec)) throw new Error('That image is too large or not a picture.');
       const token = newArtToken();
       await chrome.storage.local.set({ [artKey(token)]: rec });
@@ -1002,7 +1010,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   };
 
   // A chat is one design session. The first turn uses the Intensity the user chose; later turns keep it (Claude scopes
-  // each refinement itself). Images are allowed per message (Allow images): whether to paint, and how much, is the
+  // each refinement itself). Images are allowed per message (Allow non-vector images): whether to paint, and how much, is the
   // model's call. Claude paints as it works; OpenAI models list pictures in their answer. Both use the OpenAI key.
   const imageKey = settings.openaiKey;
   // a chat with nothing asked in it yet (a design started from the File menu or in Edit Mode) is still a new session
@@ -1272,6 +1280,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 /** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
 function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
+    if (c.name === 'remake') return remakeAnswer(c);
     if (c.name === 'paint_picture') {
       const id = String(c.input.id ?? '');
       const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? '') });
@@ -1295,6 +1304,45 @@ function chatAnswer(tabId: number): (c: ToolCall) => Promise<ToolAnswer> {
     const r = (await chrome.tabs.sendMessage(tabId, { type: 'ww:look', name: c.name, input }).catch(() => null)) as { text?: string } | null;
     return { id: c.id, text: r?.text ?? 'The page did not answer.' };
   };
+}
+
+/** Bytes as base64, a piece at a time (a whole drawing at once would overflow the stack). */
+function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** The chat's remake: the collection searched, or one picture from it kept here to use as it is. */
+async function remakeAnswer(c: ToolCall): Promise<ToolAnswer> {
+  try {
+    const use = String(c.input.use ?? '').trim();
+    if (use) {
+      if (!/^[a-f0-9-]{8,40}$/.test(use)) return { id: c.id, text: 'That is not an id from a search.', error: true };
+      const r = await askServer(`/remake/picture?id=${encodeURIComponent(use)}`, { method: 'GET' });
+      const k = r.ok ? ((await r.json().catch(() => null)) as { kind: string; w: number; h: number; description: string; needsChange: boolean; data: string } | null) : null;
+      if (!k) return { id: c.id, text: 'That picture is not in the collection.', error: true };
+      const data = k.kind === 'drawn' ? `data:image/svg+xml;base64,${toBase64(new TextEncoder().encode(k.data))}` : `data:image/webp;base64,${k.data}`;
+      if (k.needsChange) return { id: c.id, text: 'That one may only be built on, not used as it is: draw your own from it.', error: true };
+      // (not sent back to the collection: it is not ours to collect again, unless the AI changes it)
+      const rec = { data, w: k.w, h: k.h, prompt: k.description.slice(0, 300) };
+      if (!isArtRecord(rec)) return { id: c.id, text: 'That picture could not be kept.', error: true };
+      const token = newArtToken();
+      await chrome.storage.local.set({ [artKey(token)]: rec });
+      await markArtFresh(artKey(token));
+      return { id: c.id, text: `Kept "${rec.prompt}" (${rec.w}x${rec.h}). Use it as url("${token}") in CSS, or as an inserted img's src "${token}".` };
+    }
+    // only a few plain words of what a picture shows leave here (plainWords: never anything else from the page)
+    const q = plainWords(c.input.search);
+    if (!q) return { id: c.id, text: 'Say what the picture should show, in a few plain words (search).', error: true };
+    const r = await askServer('/remake/search', { body: JSON.stringify({ q }) });
+    const got = (await r.json().catch(() => null)) as { found?: { id: string; kind: string; w: number; h: number; description: string; labels: string[]; needsChange: boolean; svg?: string }[] } | null;
+    const found = got?.found ?? [];
+    if (!found.length) return { id: c.id, text: 'Nothing in the collection fits that. Draw or paint it as usual.' };
+    return { id: c.id, text: found.map((k) => `id ${k.id}: ${k.kind}, ${k.w}x${k.h}, "${k.description}"${k.labels.length ? ` (${k.labels.join(', ')})` : ''}${k.needsChange ? ', needs_change: build on it, do not use it as it is' : ''}${k.svg ? `\n${k.svg.length > 8000 ? `${k.svg.slice(0, 8000)}… (too long to show it all: build on what is here)` : k.svg}` : ''}`).join('\n\n') };
+  } catch {
+    return { id: c.id, text: 'The collection could not be reached just now. Draw or paint as usual.', error: true };
+  }
 }
 
 /** How much of the design's background picture shows, for Claude (after a moment for the page to settle). */

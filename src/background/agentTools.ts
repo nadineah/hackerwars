@@ -150,6 +150,23 @@ export const PAINT_TOOL: ToolDef = {
   },
 };
 
+/**
+ * Remake (docs/spec-remake.md): pictures made before, which a person checked, as starting points. Only with a Web
+ * Whimsy account (the collection is ours, on our server).
+ */
+export const REMAKE_TOOL: ToolDef = {
+  name: 'remake',
+  description: 'Before you draw or paint a picture from nothing, look in Web Whimsy\'s collection of pictures made before (each checked by a person) for a starting point: it is free and quick. search: a few words of what you need ("sleepy panda", "paper lantern"). Drawn ones come with their SVG: build on it (its colours, shapes, pose, details) to fit this design, as your own drawing. use: an id from a search, to keep that picture as it is (not one marked needs_change); you get a url(...) to use like a painted picture. Nothing that fits: draw or paint as usual.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      search: { type: 'string', description: 'What the picture shows, in a few plain words ("sleepy panda"). Never names, text or details from the page: only letters are sent.' },
+      use: { type: 'string', description: 'An id from a search, to use that picture as it is.' },
+      doing: DOING,
+    },
+  },
+};
+
 /** What one step answers: each tool call's result (text, and a screenshot or picture), then the tokens used so far. */
 export function toolResults(results: { id: string; text: string; image?: string; error?: boolean }[], spentTokens: number): unknown[] {
   return [

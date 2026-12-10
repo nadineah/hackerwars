@@ -1,3 +1,4 @@
+import { markOf } from '../../../server/src/core/remake';
 import { contact } from './contact';
 import { inParts, type Db, type Reads } from './db';
 import { deleteAccount } from './repo/accounts';
@@ -23,6 +24,11 @@ export async function closeAccount(db: Db, userId: string, opts: { cancelPlan: b
   await db.wipe('journeys', userId);
   await inParts(db, 'hits', ['uid', '==', userId], async (t, hits) => hits.forEach((h) => t.remove('hits', h.id)));
   for (const c of customers) await db.wipe('customers', c.id);
+  // pictures our AI made for them that wait for Remake stay, linked to nobody (docs/spec-remake.md)
+  await inParts(db, 'remakeWaiting', ['uid', '==', userId], async (t, docs) => docs.forEach((d) => t.set('remakeWaiting', { ...d, uid: '' })));
+  // and the marks that counted them once on others' pictures
+  const mark = markOf(userId);
+  await inParts(db, 'remakeWaiting', ['seenBy', 'array-contains', mark], async (t, docs) => docs.forEach((d) => t.set('remakeWaiting', { ...d, seenBy: (d.seenBy ?? []).filter((x) => x !== mark) })));
   await deleteAccount(db, userId);
 }
 

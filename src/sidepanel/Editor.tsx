@@ -116,7 +116,7 @@ function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): voi
  */
 export const Editor = memo(EditorView);
 
-function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, onTarget, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; /** Whether Edit Mode is being left (not just moving to another tab or page). */ exiting: () => boolean; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
+function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, onTarget, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; /** Whether Edit Mode is being left (not just moving to another tab or page). */ exiting: () => boolean; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow non-vector images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
   const fileRef = useRef(fileId);
   fileRef.current = fileId;
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -3381,16 +3381,16 @@ async function storePicture(host: string, file: File): Promise<string | undefine
 /** The page for the Claude box: its main parts (refs to tree ids, and what a change to each keeps), its look and language. */
 type PageOutline = { text: string; refs: Record<string, string>; bases: Record<string, EditBase>; look: string; lang: string };
 
-/** Allow images, shared with the chat: the image model may paint pictures (whether to is the AI's call); without it, it draws them. */
+/** Allow non-vector images, shared with the chat: the image model may paint pictures (whether to is the AI's call); without it, it draws them. */
 export type ImagesSetting = { allowed: boolean; can: boolean; set: (on: boolean) => void };
 type Painting = { can: boolean; on: boolean; checked: boolean; set: (on: boolean) => void };
 
-/** Allow images, as in the chat (the same setting). */
+/** Allow non-vector images, as in the chat (the same setting). */
 function PaintSwitch({ painting }: { painting: Painting }) {
   return (
     <label className="art-check ed-paint" title={painting.can ? 'Web Whimsy may have pictures painted where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
       <input type="checkbox" checked={painting.can && painting.checked} disabled={!painting.can} onChange={(e) => painting.set(e.target.checked)} />
-      <span>Allow images{!painting.can && <span className="muted-inline"> {OWN_KEYS ? '(needs an OpenAI key in Settings)' : '(sign in first)'}</span>}</span>
+      <span>Allow non-vector images{!painting.can && <span className="muted-inline"> {OWN_KEYS ? '(needs an OpenAI key in Settings)' : '(sign in first)'}</span>}</span>
     </label>
   );
 }
@@ -3916,7 +3916,7 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       )}
       {error && <p className="hint ed-reply" role="alert">{error}</p>}
       <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
-      {/* as in the chat: Allow images first, then what goes with the message, then Screenshot | Snip */}
+      {/* as in the chat: Allow non-vector images first, then what goes with the message, then Screenshot | Snip */}
       <PaintSwitch painting={painting} />
       {shots.length > 0 && (
         <div className="thumbs ed-shots">
@@ -3988,6 +3988,13 @@ function Dots() {
   );
 }
 
+/** What a drawing shows, in its own words (its title and description) or its name: "candy-village" says "candy village". */
+function describe(svg: string, name = ''): string {
+  const own = [...svg.matchAll(/<(title|desc)[^>]*>([^<]{2,200})<\/\1>/g)].map((m) => m[2].trim()).join('. ');
+  const words = own || name.replace(/[-_]+/g, ' ').trim();
+  return words ? words.slice(0, 300) : 'A picture Web Whimsy drew';
+}
+
 /**
  * The pictures Claude drew, cleaned (shared/svgPicture.ts) and stored like any picture; painted ones come stored
  * already. Returns each picture's token by id; ones that could not be used are said in `notes`.
@@ -4003,7 +4010,7 @@ async function storeDrawn(host: string, pictures: Picture[], notes: string[]): P
       continue;
     }
     try {
-      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Web Whimsy drew' });
+      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: describe(clean.svg, p.id), made: 'ai' });
       if (saved.token) tokens[p.id] = saved.token;
     } catch {
       notes.push('A picture Web Whimsy drew was too large to keep.');
@@ -4033,7 +4040,7 @@ async function pictureToKeep(host: string, info: SelectionInfo): Promise<string 
     const clean = svg ? cleanSvg(svg) : null;
     if (clean) {
       try {
-        const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: 'A picture Web Whimsy drew' });
+        const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: describe(clean.svg) });
         if (saved.token) return `url("${saved.token}")`;
       } catch {
         /* too large to keep: the gradient goes on without it */
@@ -4721,7 +4728,7 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
     if (!clean) return setError('That change could not be made to the picture.');
     setSaving(true);
     try {
-      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: base.prompt });
+      const saved = await mutate(host, { action: 'saveArt', dataUrl: svgDataUrl(clean.svg), ...(clean.still ? { still: svgDataUrl(clean.still) } : {}), w: clean.w, h: clean.h, prompt: base.prompt, made: 'hand', ...(source.token ? { from: source.token } : {}) });
       if (saved.token) onSave(saved.token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The picture could not be saved.');

@@ -13,7 +13,9 @@ import { onStripeEvent, type StripeEvent } from './core/billing';
 import { contactFrom } from './core/contact';
 import { countVisit, joinWaitlist, letIn } from './core/door';
 import { isTopupSize } from './core/money';
+import { cleanLabels, decide, find, LIMITS, receive, type Cursor, type Kept, type Waiting } from './core/remake';
 import { dayOf, quietly, wasStopped } from './core/stats';
+import { firestorePool, studioEdit } from './remake';
 import { adminDesk } from './admin';
 import { firestoreStore } from './firestore';
 
@@ -30,6 +32,18 @@ const SITE_URL = defineString('SITE_URL');
 initializeApp();
 const store = firestoreStore(getFirestore());
 const desk = adminDesk(getFirestore(), store);
+const pool = firestorePool(getFirestore(), store, (m) => logger.warn(m));
+/** What the dashboard is shown of a picture: never who sent it, nor the numbers of what it means. */
+const shownWaiting = ({ uid: _uid, seenBy: _seenBy, meaning, file: _file, ...w }: Waiting) => ({ ...w, version: w.hash, alike: !!meaning });
+const shownKept = ({ meaning, ...k }: Kept) => ({ ...k, alike: !!meaning });
+const cursorFrom = (raw: unknown): Cursor | undefined => {
+  try {
+    const c = typeof raw === 'string' ? (JSON.parse(Buffer.from(raw, 'base64url').toString()) as Cursor) : undefined;
+    return c && Number.isFinite(c.v) && typeof c.id === 'string' ? c : undefined;
+  } catch {
+    return undefined;
+  }
+};
 /** An admin signs in again after this long. */
 const ADMIN_SIGN_IN_S = 12 * 3600;
 const warn = (message: string) => logger.warn(message);
@@ -112,6 +126,75 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
       return void res.json({ invited: await desk.invite(who.email, (req.body as { count?: unknown } | undefined)?.count) });
     case 'POST /admin/seen':
       return done(await desk.sawWaitlist((req.body as { until?: unknown } | undefined)?.until));
+    case 'GET /admin/remake': {
+      const queue = String(req.query.queue);
+      const sort = (['score', 'seen', 'edits', 'newest'] as const).find((x) => x === req.query.sort) ?? 'score';
+      const waiting = getFirestore().collection('remakeWaiting');
+      const [review, studio, kept, collecting] = await Promise.all([waiting.where('queue', '==', 'review').count().get(), waiting.where('queue', '==', 'studio').count().get(), pool.kept(), pool.collecting()]);
+      const counts = { review: review.data().count, studio: studio.data().count, kept: kept.length };
+      if (queue === 'kept') {
+        const by = (k: (typeof kept)[number]) => (sort === 'seen' ? k.seen : sort === 'edits' ? k.edits : sort === 'score' ? 2 * k.seen + Math.min(5, k.edits) : (k.keptAt ?? 0));
+        return void res.json({ items: [...kept].sort((x, y) => by(y) - by(x) || x.description.localeCompare(y.description)).map(shownKept), next: null, counts, limits: LIMITS, collecting });
+      }
+      const after = cursorFrom(req.query.after);
+      const page = await pool.list(queue === 'studio' ? 'studio' : 'review', sort, after);
+      return void res.json({ items: page.items.map(shownWaiting), next: page.next ? Buffer.from(JSON.stringify(page.next)).toString('base64url') : null, counts, limits: LIMITS, collecting });
+    }
+    case 'GET /admin/remake/similar': {
+      // the pictures closest in meaning to one, waiting and kept, closest first
+      const id = String(req.query.id ?? '');
+      const one = req.query.in === 'kept' ? (await pool.kept()).find((k) => k.id === id) : await pool.waiting(id);
+      if (!one) return void res.status(404).json({ message: 'That picture is gone.' });
+      if (!one.meaning) return void res.status(400).json({ message: 'What this picture means is not known (Vertex AI is not on yet, or it came before it was).' });
+      const [w, k] = await Promise.all([pool.nearest(one.meaning, 'waiting', 40), pool.nearest(one.meaning, 'kept', 20)]);
+      const all = [...w.map((n) => ({ ...shownWaiting(n.item as Waiting), in: 'waiting', distance: n.distance })), ...k.map((n) => ({ ...shownKept(n.item as Kept), in: 'kept', distance: n.distance }))];
+      return void res.json({ items: all.filter((x) => x.id !== id).sort((x, y) => x.distance - y.distance) });
+    }
+    case 'GET /admin/remake/file': {
+      // by what the picture is, never by a path from the page
+      const id = String(req.query.id ?? '');
+      const k = req.query.in === 'kept' ? (await pool.kept()).find((x) => x.id === id) : null;
+      const w = k ? null : await pool.waiting(id);
+      // (the version the dashboard holds: a newer one would be shown but not the one decided on)
+      if (w && typeof req.query.v === 'string' && req.query.v !== w.hash) return void res.status(409).json({ message: 'It changed since: open the list again.' });
+      const key = k?.id ?? w?.file;
+      const file = key ? await pool.file(k ? 'kept' : 'waiting', key) : null;
+      if (!file) return void res.status(404).json({ code: 'not_found' });
+      return void res.set({ 'content-type': (k ?? w)!.kind === 'drawn' ? 'image/svg+xml' : 'image/webp', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" }).send(Buffer.from(file));
+    }
+    case 'POST /admin/remake/decide': {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const why = await decide(pool, String(b.id ?? ''), { approve: b.approve === true, version: b.version, labels: b.labels, description: b.description, needsChange: b.needsChange, svg: b.svg }, randomUUID, Date.now());
+      if (!why) await desk.note(who.email, `Remake: ${b.approve === true ? 'approved' : 'rejected'} a picture`);
+      return done(why);
+    }
+    case 'POST /admin/remake/kept': {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const id = String(b.id ?? '');
+      if (!(await pool.kept()).some((k) => k.id === id)) return done('That picture is not in the collection.');
+      if (b.remove === true) {
+        await pool.unkeep(id);
+        await desk.note(who.email, 'Remake: removed a picture from the collection');
+        return done('');
+      }
+      const was = (await pool.kept()).find((k) => k.id === id)!;
+      const description = typeof b.description === 'string' && b.description.trim() ? b.description.trim().slice(0, 300) : was.description;
+      // a description put differently means something else: worked out again
+      const meaning = description !== was.description ? await pool.meaning(description) : null;
+      await pool.change(id, { ...(b.labels !== undefined ? { labels: cleanLabels(b.labels) } : {}), description, ...(meaning ? { meaning } : {}), ...(typeof b.needsChange === 'boolean' ? { needsChange: b.needsChange } : {}) });
+      return done('');
+    }
+    case 'POST /admin/remake/collect': {
+      const on = (req.body as { on?: unknown } | undefined)?.on === true;
+      await pool.setCollecting(on);
+      await desk.note(who.email, `Remake: collecting pictures ${on ? 'on' : 'off'}`);
+      return done('');
+    }
+    case 'POST /admin/remake/ai': {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const r = await studioEdit(ANTHROPIC_KEY.value(), store, b.svg, b.ask, Date.now());
+      return void ('error' in r ? res.status(400).json({ message: r.error }) : res.json(r));
+    }
     case 'POST /admin/settings':
       return done(await desk.change(who.email, req.body));
     case 'POST /admin/people':
@@ -178,6 +261,21 @@ async function route(req: Request, res: Response): Promise<void> {
     return void res.json({ code: 'ok' });
   }
   switch (path) {
+    // Remake (docs/spec-remake.md): a picture our AI made, sent by the extension; and the collection, for the AI
+    case 'POST /remake/pictures':
+      return void res.json({ code: await receive(pool, who.uid, req.body, Date.now()) });
+    case 'POST /remake/search': {
+      const found = await find(pool, String((req.body as { q?: unknown } | undefined)?.q ?? ''));
+      const drawn = await Promise.all(found.map(async (k) => (k.kind === 'drawn' ? new TextDecoder().decode((await pool.file('kept', k.id)) ?? new Uint8Array()) : undefined)));
+      return void res.json({ found: found.map((k, i) => ({ id: k.id, kind: k.kind, w: k.w, h: k.h, description: k.description, labels: k.labels, needsChange: k.needsChange, ...(drawn[i] ? { svg: drawn[i] } : {}) })) });
+    }
+    case 'GET /remake/picture': {
+      const id = String(req.query.id ?? '');
+      const k = (await pool.kept()).find((x) => x.id === id);
+      const file = k ? await pool.file('kept', id) : null;
+      if (!k || !file) return void res.status(404).json({ code: 'not_found' });
+      return void res.json({ kind: k.kind, w: k.w, h: k.h, description: k.description, needsChange: k.needsChange, data: k.kind === 'drawn' ? new TextDecoder().decode(file) : Buffer.from(file).toString('base64') });
+    }
     case 'GET /account':
       return void res.json(await summary(ai(), who.uid));
     case 'POST /ai/messages':

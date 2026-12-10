@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
-import type { Account, Alert, Config, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer, Waiting } from './tables';
+import type { Account, Alert, Config, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Theme, Version, Pointer, RemakeWaiting, Waiting } from './tables';
 
 /**
  * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
@@ -29,6 +29,7 @@ export interface Tables {
   accounts: Account;
   customers: Customer;
   waitlist: Waiting;
+  remakeWaiting: RemakeWaiting;
   days: DayDoc;
   alerts: Alert;
   journeys: JourneyDoc;

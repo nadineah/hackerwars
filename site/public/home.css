@@ -56,3 +56,38 @@
 .desk-contact .wide { grid-column: 1 / -1; }
 .desk-contact .hint { margin: 4px 0 0; }
 .desk-contact .btn { justify-self: start; margin: 0; }
+
+/* ---- Remake (admin): the queues, and the SVG studio */
+.remake-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin-top: 14px; }
+.remake-card { display: grid; gap: 4px; align-content: start; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.remake-card p { margin: 0; }
+.remake-open { padding: 0; border: 0; border-radius: 10px; cursor: pointer; background: repeating-conic-gradient(#0000000d 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.remake-open img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.remake-desc { font-weight: 600; font-size: .92rem; }
+.remake-dialog { width: min(1200px, 96vw); max-height: 94vh; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); color: var(--ink); }
+.remake-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.remake-dialog-in { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding: 18px; }
+.remake-form { display: grid; gap: 8px; align-content: start; }
+.remake-form input, .remake-form textarea, .remake-form select { width: 100%; }
+.remake-view { min-height: 420px; }
+.remake-big { width: 100%; max-height: 70vh; object-fit: contain; }
+.studio { display: grid; gap: 10px; outline: none; }
+.studio-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
+.studio-stage { contain: strict; position: relative; isolation: isolate; height: 62vh; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; touch-action: none; background: repeating-conic-gradient(#0000000d 0 25%, transparent 0 50%) 0 0 / 20px 20px; }
+.studio-stage svg { width: 100%; height: 100%; display: block; }
+.studio-side { display: grid; gap: 10px; align-content: start; max-height: 62vh; overflow: auto; }
+.studio-side h3 { margin: 6px 0 0; font-size: .95rem; }
+.studio-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio-row .btn { margin: 0; min-height: 34px; padding: 4px 12px; }
+.studio-fields { display: grid; gap: 6px; }
+.studio-field { display: grid; grid-template-columns: 80px auto auto 1fr; align-items: center; gap: 8px; font-size: .9rem; }
+.studio-field input[type='number'] { width: 90px; min-height: 34px; }
+.studio-field input[type='color'] { width: 40px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
+.studio-what { margin: 0; font-weight: 700; }
+.studio-note { margin: 0; }
+.studio-layers { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 220px; overflow: auto; font: .82rem/1.3 ui-monospace, monospace; }
+.studio-layers button { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; white-space: pre; padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.studio-layers button:hover, .studio-layers button.on { background: var(--surface-2); }
+.studio-layers i { width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--line); flex: none; }
+.studio-source textarea { width: 100%; min-height: 160px; font: .78rem/1.35 ui-monospace, monospace; }
+@media (max-width: 900px) { .remake-dialog-in, .studio-body { grid-template-columns: 1fr; } }

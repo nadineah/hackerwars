@@ -112,6 +112,9 @@ export function adminDesk(db: Firestore, store: Store) {
       return invited;
     },
 
+    /** Writes down something an admin did. */
+    note: (who: string, what: string) => log(who, what),
+
     /** Whoever joined the waitlist until then is no longer new; '' or why not. */
     async sawWaitlist(until: unknown): Promise<string> {
       if (typeof until !== 'number' || !(until > 0)) return 'That was not understood.';

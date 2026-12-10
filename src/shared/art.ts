@@ -13,6 +13,27 @@ export interface ArtRecord {
   h: number;
   /** What the picture shows (the model's description), so a later turn can tell what is available to reuse. */
   prompt: string;
+  /** Made by our AI (or changed from such a picture): for Remake (docs/spec-remake.md). Pictures of the person's own have none. */
+  made?: Made;
+}
+
+/**
+ * Where a picture came from, for Remake: the id it was first made with (its versions keep it), whether a person changed
+ * it by hand at some point (then it stays "hand"), and how many times it was changed since it was made.
+ */
+export interface Made {
+  id: string;
+  by: 'ai' | 'hand';
+  edits: number;
+}
+const isMade = (v: unknown): v is Made => {
+  const m = v as Made;
+  return !!m && typeof m === 'object' && /^[a-f0-9]{12,32}$/.test(m.id) && (m.by === 'ai' || m.by === 'hand') && Number.isInteger(m.edits) && m.edits >= 0;
+};
+/** A new version of a picture (or a new one, with no parent): who changed it decides what it is now. */
+export function madeNext(parent: unknown, by: Made['by']): Made {
+  if (!isMade(parent)) return { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => x.toString(16).padStart(2, '0')).join(''), by, edits: 0 };
+  return { id: parent.id, by: parent.by === 'hand' || by === 'hand' ? 'hand' : 'ai', edits: Math.min(999, parent.edits + 1) };
 }
 
 export const ART_PREFIX = 'ww-asset-art:';
@@ -33,7 +54,7 @@ export const isArtDataUrl = (v: unknown): v is string =>
 
 export const isArtRecord = (v: unknown): v is ArtRecord => {
   const r = v as ArtRecord;
-  return !!r && typeof r === 'object' && isArtDataUrl(r.data) && (r.still === undefined || isArtDataUrl(r.still)) && Number.isFinite(r.w) && Number.isFinite(r.h);
+  return !!r && typeof r === 'object' && isArtDataUrl(r.data) && (r.still === undefined || isArtDataUrl(r.still)) && Number.isFinite(r.w) && Number.isFinite(r.h) && (r.made === undefined || isMade(r.made));
 };
 
 /** A fresh random token. Only the extension makes these: the model can never name a stored picture. */

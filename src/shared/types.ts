@@ -267,7 +267,7 @@ export type BackgroundMessage = {
   requestId?: string;
   /** Work on a whole page ("Finish this page"): for the best model, when Web Whimsy chooses it. */
   whole?: boolean;
-  /** Allow images: Claude may have pictures painted for this message (whether and how many is its call). */
+  /** Allow non-vector images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
   /** How far the redesign goes, 1-3 (see INTENSITY_LEVELS): the first message of a chat only. */
   level?: number;
@@ -323,7 +323,7 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   /** A new design left without anything in it (no message, no edit) is removed, with its chat. */
   | { action: 'dropIfEmpty'; id: string }
   /** Stores an image the user chose in the editor (a small data URL); the response carries its token. */
-  | { action: 'saveArt'; dataUrl: string; w: number; h: number; still?: string; prompt?: string }
+  | { action: 'saveArt'; dataUrl: string; w: number; h: number; still?: string; prompt?: string; made?: 'ai' | 'hand'; from?: string }
 );
 
 /** "Ask Claude about this element" (side panel only). */

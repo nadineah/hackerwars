@@ -1,4 +1,4 @@
-import { MAX_ART_DATA_CHARS, MAX_ART_PER_DESIGN, type ArtRecord } from '../shared/art';
+import { madeNext, MAX_ART_DATA_CHARS, MAX_ART_PER_DESIGN, type ArtRecord } from '../shared/art';
 import type { Usage } from '../shared/types';
 import { askServer, VIA_ACCOUNT, wordsFor } from './account';
 
@@ -102,7 +102,7 @@ export interface ImageDeps {
   /** Make the first picture alone, then paint the rest as new assets in the same style, using it as a reference image. */
   referenceFirst?: boolean;
   /** Existing pictures by token, for specs that edit one (editOf). */
-  existing?: Map<string, { data: string }>;
+  existing?: Map<string, { data: string; made?: unknown; prompt?: string }>;
   }
 
 interface MadeImage {
@@ -216,7 +216,10 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
   const b64 = body?.data?.[0]?.b64_json;
   if (typeof b64 !== 'string' || !b64) throw new Error('OpenAI returned no image.');
   const small = await (deps.shrink ?? shrinkArt)(b64, spec.shape, spec.size, spec.quality);
-  return { record: { ...small, prompt: spec.prompt.slice(0, 200) }, b64, type: fmt.type };
+  // (a picture changed keeps saying what it shows, not the change: "make it blue")
+  // for Remake: a new picture, or a version of one our AI made; one changed from the person's own picture is theirs, never sent
+  const made = !spec.editOf ? madeNext(undefined, 'ai') : base?.made ? madeNext(base.made, 'ai') : undefined;
+  return { record: { ...small, prompt: (base?.prompt || spec.prompt).slice(0, 200), ...(made ? { made } : {}) }, b64, type: fmt.type };
 }
 
 /** Makes every requested picture in parallel. One failing never loses the others or the design. */

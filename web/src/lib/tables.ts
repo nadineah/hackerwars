@@ -196,6 +196,12 @@ export interface Waiting {
   noMail?: boolean;
   leave?: string;
 }
+/** A picture waiting for Remake (server/src/core/remake.ts): here only to unlink it from an account that is closed. */
+export interface RemakeWaiting {
+  id: string;
+  uid: string;
+  seenBy?: string[];
+}
 /** What was already told about a day's costs. */
 export interface Alert {
   id: string;

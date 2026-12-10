@@ -523,7 +523,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   log().length = 0;
   const artNoKey = await send({ type: "ww:generate", tabId: 1, prompt: "claude look", scope: "site", requestId: "a4", illustrations: true });
   const noKeyTools = (log().find((c) => c.u.includes('anthropic.com'))?.body.tools ?? []).map((t: any) => t.name);
-  ok('Allow images without an OpenAI key: the design is made without painting', artNoKey.ok && !noKeyTools.includes('paint_picture') && !log().some((c) => c.u.includes('/images/generations')), noKeyTools);
+  ok('Allow non-vector images without an OpenAI key: the design is made without painting', artNoKey.ok && !noKeyTools.includes('paint_picture') && !log().some((c) => c.u.includes('/images/generations')), noKeyTools);
   await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   log().length = 0;
   (globalThis as any).__antQueue = [
@@ -673,7 +673,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   }
   delete (globalThis as any).__targets;
   (globalThis as any).__antQueue = undefined;
-  // Intensity (three levels, all explained, the chosen one said last) and Allow images are separate
+  // Intensity (three levels, all explained, the chosen one said last) and Allow non-vector images are separate
   const sysFor = async (level: number, images: boolean, id: string) => {
     log().length = 0;
     (globalThis as any).__antQueue = [['submit_design', { name: 'L' + level, plan: 'p', reply: 'r', css: 'a{color:#123}', checklist: [] }]];

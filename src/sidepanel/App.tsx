@@ -347,7 +347,7 @@ export function App() {
   const [histQuery, setHistQuery] = useState('');
   const faviconTried = useRef(new Set<string>());
   const [input, setInput] = useState('');
-  // Intensity 1-3, and Allow images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
+  // Intensity 1-3, and Allow non-vector images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
   const [level, setLevel] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('ww.level');
@@ -368,15 +368,16 @@ export function App() {
   };
   const [allowImages, setAllowImages] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('ww.images') !== '0';
+      // off unless chosen (painted pictures cost the most; drawn, vector ones are always allowed)
+      return localStorage.getItem('ww.paint') === '1';
     } catch {
-      return true;
+      return false;
     }
   });
   const chooseImages = useCallback((on: boolean) => {
     setAllowImages(on);
     try {
-      localStorage.setItem('ww.images', on ? '1' : '0');
+      localStorage.setItem('ww.paint', on ? '1' : '0');
     } catch {
       /* not remembered */
     }
@@ -630,7 +631,7 @@ export function App() {
     if (fileOn) setOffFile((m) => ({ ...m, [host]: file.id }));
     await run(file.host, { action: 'activate', id: file.id, enabled: !fileOn });
   };
-  /** A new design session: no chat yet. Only then is Intensity offered (Allow images is per message). */
+  /** A new design session: no chat yet. Only then is Intensity offered (Allow non-vector images is per message). */
   // a chat with nothing asked in it yet (a new design from the File menu or Edit Mode) still starts its session
   const newSession = !current || (!current.session && !current.messages.some((m) => m.role === 'user'));
   // ---- linear design history of this chat (Back / Forward)
@@ -1133,7 +1134,7 @@ export function App() {
         // the session settings go with the first design only; later messages are refinements
         ...(newSession ? { level } : {}),
         ...(ready === FINISH_PAGE ? { whole: true } : {}),
-        // Allow images (and an OpenAI key): the model may have pictures painted
+        // Allow non-vector images (and an OpenAI key): the model may have pictures painted
         illustrations,
         images: sentImages.map(({ mediaType, data, label }) => ({
           mediaType,
@@ -1596,13 +1597,13 @@ export function App() {
             className="art-check"
             title={
               imageKeyOn
-                ? 'Web Whimsy may paint pictures where they make the design better. Whether to paint any is its call.'
+                ? 'Web Whimsy may paint pictures (like paintings and photos) where they make the design better. Whether to paint any is its call. Drawn, vector pictures are always allowed.'
                 : NEEDS_FOR_IMAGES
             }
           >
             <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
             <span>
-              Allow images
+              Allow non-vector images
               {!imageKeyOn && <span className="muted-inline"> {OWN_KEYS ? '(needs an OpenAI key in Settings)' : '(sign in first)'}</span>}
             </span>
           </label>
@@ -2053,7 +2054,7 @@ export function App() {
           <label>
             OpenAI API key for illustrations
             <input type="password" value={settings.openaiKey} placeholder="sk-… (optional)" onChange={(e) => setSettings({ ...settings, openaiKey: e.target.value })} />
-            <span className="hint">Used for generated images, when Allow images is on.</span>
+            <span className="hint">Used for generated images, when Allow non-vector images is on.</span>
           </label>
         </>}
         {OWN_KEYS && <div className="set-actions">

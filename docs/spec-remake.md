@@ -52,7 +52,10 @@ error pause it for an hour.
     (the oldest of equals); if none has, the one waited longest. Each person's share makes room within their own.
   - The limits are kept closely, not exactly: two pictures arriving at the same moment can go a picture or two over.
   - The collection holds 2,000; an admin makes room in it, nothing leaves by itself.
-- `GET /remake/search?q=`: the kept pictures closest in meaning (then any sharing its words), drawings with their SVG.
+- `POST /remake/search`: the kept pictures closest in meaning (cosine distance at most 0.35, to tune once there are real
+  ones; of those nearly as close, the most wanted and cared for first: up to 0.04 nearer for a high score), then any
+  sharing its words. A kept picture means its description and its labels together. Drawings come with their SVG;
+  paintings with a small picture (a JPEG the dashboard makes when approving), which the AI sees.
   `GET /remake/picture?id=`: one, to use as it is.
 - Closing an account unlinks its waiting pictures (`web/src/lib/close-account.ts`); kept ones were never linked.
 

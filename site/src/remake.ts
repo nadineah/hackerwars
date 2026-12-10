@@ -46,6 +46,24 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 };
 const labelsOf = (text: string): string[] => text.split(',').map((l) => l.trim()).filter(Boolean);
 
+/** A painting's small picture (a JPEG, at most 384 pixels, on white), for the AI to see when it searches. */
+async function smallJpeg(blob: Blob): Promise<string | undefined> {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const k = Math.min(1, 384 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+  } catch {
+    return undefined;
+  }
+}
+
 export function setUpRemake(ask: Ask, act: Act, token: () => Promise<string>): () => Promise<void> {
   let queue: 'review' | 'studio' | 'kept' = 'review';
   let sort: 'score' | 'seen' | 'edits' | 'newest' = 'score';
@@ -138,7 +156,8 @@ export function setUpRemake(ask: Ask, act: Act, token: () => Promise<string>): (
     const decide = (approve: boolean) => act(async () => {
       const drawing = studio?.svg();
       if (approve && svgText && !drawing) throw new Error('The drawing could not be cleaned.');
-      await ask('POST', '/remake/decide', { id: it.id, version: it.version, approve, description: $<HTMLInputElement>('remake-description').value, labels: labelsOf($<HTMLInputElement>('remake-labels').value), needsChange: $<HTMLInputElement>('remake-needs').checked, ...(approve && drawing ? { svg: drawing } : {}) });
+      const thumb = approve && !svgText ? await smallJpeg(blob) : undefined;
+      await ask('POST', '/remake/decide', { id: it.id, version: it.version, thumb, approve, description: $<HTMLInputElement>('remake-description').value, labels: labelsOf($<HTMLInputElement>('remake-labels').value), needsChange: $<HTMLInputElement>('remake-needs').checked, ...(approve && drawing ? { svg: drawing } : {}) });
       dialog.close();
       await load();
       return approve ? 'Added to the collection.' : 'Rejected.';

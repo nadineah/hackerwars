@@ -90,7 +90,7 @@ export function firestorePool(db: Firestore, store: Store, warn: (m: string) => 
       return found.docs.map((d) => ({ item: read<Waiting & Kept>(d)!, distance: Number(d.get('distance')) }));
     },
 
-    saveFile: async (where, key, file, kind) => void (await bucket().file(path(where, key)).save(Buffer.from(file), { contentType: kind === 'drawn' ? 'image/svg+xml' : 'image/webp', resumable: false })),
+    saveFile: async (where, key, file, type) => void (await bucket().file(path(where, key)).save(Buffer.from(file), { contentType: type, resumable: false })),
     file: async (where, key) => {
       const [buf] = await bucket().file(path(where, key)).download().catch(() => [null]);
       return buf ? new Uint8Array(buf) : null;
@@ -126,6 +126,7 @@ export function firestorePool(db: Firestore, store: Store, warn: (m: string) => 
     unkeep: async (id) => {
       await kept.doc(id).delete();
       await bucket().file(path('kept', id)).delete({ ignoreNotFound: true });
+      await bucket().file(path('kept', `${id}.thumb`)).delete({ ignoreNotFound: true });
       fresh();
     },
 

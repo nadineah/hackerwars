@@ -135,6 +135,13 @@ const filler = (i: number, over: Partial<Waiting> = {}): Waiting => ({ id: `w${i
   await receive(m.pool, 'u1', sent({ id: 'cccccccccccccccc', data: drawing(7) }), NOW);
   const other = waitingId('u1', 'cccccccccccccccc');
   ok('an admin\'s own change is what is kept', (await decide(m.pool, other, { approve: true, version: m.waiting.get(other)!.hash, svg: drawing(8) }, () => 'k2', NOW)) === '' && new TextDecoder().decode(m.files.get('kept/k2')).includes('r="8"'));
+  await receive(m.pool, 'u1', sent({ id: 'ffffffffffffffff', kind: 'painted', data: Buffer.from('RIFF0000WEBPVP8 0000').toString('base64'), description: 'Lantern' }), NOW);
+  const painted = waitingId('u1', 'ffffffffffffffff');
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString('base64');
+  ok('a painting approved keeps the small picture the dashboard made of it', (await decide(m.pool, painted, { approve: true, version: m.waiting.get(painted)!.hash, thumb: jpeg }, () => 'k4', NOW)) === '' && m.files.has('kept/k4.thumb'));
+  await receive(m.pool, 'u1', sent({ id: '9999999999999999', kind: 'painted', data: Buffer.from('RIFF0000WEBPVP8 0001').toString('base64') }), NOW);
+  const another = waitingId('u1', '9999999999999999');
+  ok('...and only a JPEG', (await decide(m.pool, another, { approve: true, version: m.waiting.get(another)!.hash, thumb: Buffer.from('<svg>').toString('base64') }, () => 'k5', NOW)) === '' && !m.files.has('kept/k5.thumb'));
   await receive(m.pool, 'u1', sent({ id: 'dddddddddddddddd', data: drawing(6) }), NOW);
   const third = waitingId('u1', 'dddddddddddddddd');
   ok('rejected: gone, and not taken again', (await decide(m.pool, third, { approve: false, version: m.waiting.get(third)!.hash }, () => 'k3', NOW)) === '' && !m.kept.has('k3') && (await receive(m.pool, 'u1', sent({ id: 'dddddddddddddddd', data: drawing(66) }), NOW)) === 'decided');
@@ -147,6 +154,10 @@ const filler = (i: number, over: Partial<Waiting> = {}): Waiting => ({ id: `w${i
   for (const x of [k('a', 'A sleepy panda holding a teacup', ['panda', 'tea'], [1, 0.05, 0]), k('b', 'A paper lantern glowing orange', ['lantern'], [0, 0, 1]), k('c', 'Pandas napping', [])]) m.kept.set(x.id, x);
   ok('the AI finds by meaning first, then by words', (await find(m.pool, 'sleepy panda')).map((x) => x.id).join() === 'a,c');
   ok('only a few plain words of what a picture shows are searched for', plainWords('Jane Doe 42 Elm St. sleepy-panda, jane@x.com') === 'jane doe elm st sleepy panda' && plainWords('a b ' + 'x'.repeat(30)) === '' && plainWords(5) === '');
+  for (const x of [k('p1', 'A panda', [], [1, 0.02, 0]), k('p2', 'A panda too', [], [1, 0.03, 0])]) m.kept.set(x.id, x);
+  m.kept.set('p2', { ...m.kept.get('p2')!, seen: 6, edits: 5 });
+  const ranked = (await find(m.pool, 'panda')).map((x) => x.id);
+  ok('of nearly as close, the most wanted and cared for comes first', ranked[0] === 'p2', ranked);
   ok('...and nothing for nothing', (await find(m.pool, 'rocket')).length === 0 && (await find(m.pool, '  ')).length === 0);
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

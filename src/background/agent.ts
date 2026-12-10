@@ -20,6 +20,8 @@ export interface ToolAnswer {
   text: string;
   /** A screenshot or a picture (base64 JPEG). */
   image?: string;
+  /** More pictures with it (base64 JPEGs), in order. */
+  images?: string[];
   error?: boolean;
 }
 

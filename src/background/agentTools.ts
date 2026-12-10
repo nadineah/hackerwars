@@ -168,14 +168,14 @@ export const REMAKE_TOOL: ToolDef = {
 };
 
 /** What one step answers: each tool call's result (text, and a screenshot or picture), then the tokens used so far. */
-export function toolResults(results: { id: string; text: string; image?: string; error?: boolean }[], spentTokens: number): unknown[] {
+export function toolResults(results: { id: string; text: string; image?: string; images?: string[]; error?: boolean }[], spentTokens: number): unknown[] {
   return [
     ...results.map((r) => ({
       type: 'tool_result',
       tool_use_id: r.id,
       content: [
         { type: 'text', text: `<lookup_result>\n${neutralize(String(r.text ?? '').slice(0, 40_000))}\n</lookup_result>` },
-        ...(r.image ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.image } }] : []),
+        ...[...(r.image ? [r.image] : []), ...(r.images ?? [])].map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
       ],
       ...(r.error ? { is_error: true } : {}),
     })),

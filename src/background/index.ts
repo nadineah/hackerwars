@@ -1336,10 +1336,13 @@ async function remakeAnswer(c: ToolCall): Promise<ToolAnswer> {
     const q = plainWords(c.input.search);
     if (!q) return { id: c.id, text: 'Say what the picture should show, in a few plain words (search).', error: true };
     const r = await askServer('/remake/search', { body: JSON.stringify({ q }) });
-    const got = (await r.json().catch(() => null)) as { found?: { id: string; kind: string; w: number; h: number; description: string; labels: string[]; needsChange: boolean; svg?: string }[] } | null;
+    const got = (await r.json().catch(() => null)) as { found?: { id: string; kind: string; w: number; h: number; description: string; labels: string[]; needsChange: boolean; svg?: string; thumb?: string }[] } | null;
     const found = got?.found ?? [];
     if (!found.length) return { id: c.id, text: 'Nothing in the collection fits that. Draw or paint it as usual.' };
-    return { id: c.id, text: found.map((k) => `id ${k.id}: ${k.kind}, ${k.w}x${k.h}, "${k.description}"${k.labels.length ? ` (${k.labels.join(', ')})` : ''}${k.needsChange ? ', needs_change: build on it, do not use it as it is' : ''}${k.svg ? `\n${k.svg.length > 8000 ? `${k.svg.slice(0, 8000)}… (too long to show it all: build on what is here)` : k.svg}` : ''}`).join('\n\n') };
+    // the paintings' small pictures follow, in the order they are listed
+    const shown = found.filter((k) => k.kind === 'painted' && k.thumb && /^[A-Za-z0-9+/=]+$/.test(k.thumb)).map((k) => k.thumb!);
+    let n = 0;
+    return { id: c.id, images: shown, text: found.map((k) => `id ${k.id}: ${k.kind}, ${k.w}x${k.h}, "${k.description}"${k.labels.length ? ` (${k.labels.join(', ')})` : ''}${k.needsChange ? ', needs_change: build on it, do not use it as it is' : ''}${k.kind === 'painted' && k.thumb ? ` (picture ${++n} below)` : ''}${k.svg ? `\n${k.svg.length > 8000 ? `${k.svg.slice(0, 8000)}… (too long to show it all: build on what is here)` : k.svg}` : ''}`).join('\n\n') };
   } catch {
     return { id: c.id, text: 'The collection could not be reached just now. Draw or paint as usual.', error: true };
   }

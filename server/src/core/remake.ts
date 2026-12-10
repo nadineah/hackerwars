@@ -82,7 +82,7 @@ export interface Pool {
   oldest(uid?: string): Promise<Waiting | null>;
   /** The closest in meaning, closest first, with how far (cosine: 0 the same, 2 opposite). */
   nearest(meaning: number[], where: 'waiting' | 'kept', most: number): Promise<{ item: Waiting | Kept; distance: number }[]>;
-  saveFile(where: 'waiting' | 'kept', key: string, file: Uint8Array, kind: Waiting['kind']): Promise<void>;
+  saveFile(where: 'waiting' | 'kept', key: string, file: Uint8Array, type: string): Promise<void>;
   file(where: 'waiting' | 'kept', key: string): Promise<Uint8Array | null>;
   deleteFile(where: 'waiting' | 'kept', key: string): Promise<void>;
   /**
@@ -112,9 +112,14 @@ export const LIMITS = {
   graceMs: 14 * 24 * 3_600_000,
   /** How close in meaning (cosine distance) two pictures are to count as the same kind of picture. */
   sameKind: 0.12,
+  /** How close a kept picture has to be to what the AI asks for (to tune once there are real ones). */
+  findWithin: 0.35,
+  /** How much nearer a picture is taken to be for how wanted and cared for it is (its score), at most. */
+  findBoost: 0.04,
 };
 const HOUR = 3_600_000;
 
+export const typeOf = (kind: Waiting['kind']): string => (kind === 'drawn' ? 'image/svg+xml' : 'image/webp');
 export const scoreOf = (seen: number, edits: number): number => 2 * seen + Math.min(5, edits);
 
 export type Received = 'ok' | 'off' | 'bad' | 'too_many' | 'decided' | 'same';
@@ -169,7 +174,7 @@ export async function receive(pool: Pool, uid: string, raw: unknown, now: number
   if (!was && (await pool.isDecided(id))) return 'decided';
   // (each version is its own file: a version that is not taken never touches the one that is)
   const file = `${id}/${hash}`;
-  await pool.saveFile('waiting', file, p.file, p.kind);
+  await pool.saveFile('waiting', file, p.file, typeOf(p.kind));
   // what it means is worked out once, from its first description (or when it is not known yet: Vertex AI was off)
   const meaning = was?.meaning ? undefined : ((await pool.meaning(was?.description ?? p.description)) ?? undefined);
   if (!was) await makeRoom(pool, uid, now);
@@ -235,6 +240,18 @@ export interface Decision {
   needsChange?: unknown;
   /** The admin's own changed drawing, to keep instead. */
   svg?: unknown;
+  /** A painting's small picture (a JPEG, base64, made by the dashboard), for the AI to see when it searches. */
+  thumb?: unknown;
+}
+
+/** What a kept picture means: what it shows, and what the admin labelled it. */
+export const keptText = (description: string, labels: string[]): string => (labels.length ? `${description} (${labels.join(', ')})` : description);
+
+/** A painting's small picture, as the dashboard made it: a JPEG, not too large; null otherwise. */
+export function readThumb(raw: unknown): Uint8Array | null {
+  if (typeof raw !== 'string' || raw.length > 200_000 || !/^[A-Za-z0-9+/=]+$/.test(raw)) return null;
+  const file = Uint8Array.from(Buffer.from(raw, 'base64'));
+  return file[0] === 0xff && file[1] === 0xd8 ? file : null;
 }
 
 export const cleanLabels = (raw: unknown): string[] => (Array.isArray(raw) ? [...new Set(raw.map((l) => oneLine(l, 30).toLowerCase()).filter(Boolean))].slice(0, 12) : []);
@@ -245,6 +262,7 @@ export async function decide(pool: Pool, id: string, d: Decision, newId: () => s
   if (!w) return 'That picture is no longer waiting.';
   if (typeof d.version !== 'string' || d.version !== w.hash) return 'A newer version of it came while it was open: open it again.';
   let keep: Kept | null = null;
+  let thumb: Uint8Array | null = null;
   if (d.approve) {
     if ((await pool.kept()).length >= LIMITS.kept) return `The collection is full (${LIMITS.kept}). Remove some from it first.`;
     let file = await pool.file('waiting', w.file);
@@ -256,13 +274,16 @@ export async function decide(pool: Pool, id: string, d: Decision, newId: () => s
     }
     if (!file) return 'The picture itself is missing.';
     const description = oneLine(d.description, 300) || w.description;
-    const meaning = description === w.description ? w.meaning : ((await pool.meaning(description)) ?? undefined);
-    keep = { id: newId(), kind: w.kind, w: w.w, h: w.h, description, labels: cleanLabels(d.labels), needsChange: d.needsChange === true, edits: w.edits, seen: w.seen, hash: fingerprint(file), keptAt: now, ...(meaning ? { meaning } : {}) };
-    await pool.saveFile('kept', keep.id, file, w.kind);
+    const labels = cleanLabels(d.labels);
+    const meaning = (await pool.meaning(keptText(description, labels))) ?? (description === w.description ? w.meaning : undefined);
+    thumb = w.kind === 'painted' ? readThumb(d.thumb) : null;
+    keep = { id: newId(), kind: w.kind, w: w.w, h: w.h, description, labels, needsChange: d.needsChange === true, edits: w.edits, seen: w.seen, hash: fingerprint(file), keptAt: now, ...(meaning ? { meaning } : {}) };
+    await pool.saveFile('kept', keep.id, file, typeOf(w.kind));
+    if (thumb) await pool.saveFile('kept', `${keep.id}.thumb`, thumb, 'image/jpeg');
   }
   const why = await pool.decide(id, w.hash, now, keep);
   if (why) {
-    if (keep) await pool.deleteFile('kept', keep.id);
+    if (keep) await Promise.all([pool.deleteFile('kept', keep.id), pool.deleteFile('kept', `${keep.id}.thumb`)]);
     return why === 'changed' ? 'A newer version of it came while it was open: open it again.' : 'That picture is no longer waiting.';
   }
   await pool.deleteFile('waiting', w.file);
@@ -296,8 +317,10 @@ export async function find(pool: Pool, query: string, most = 4): Promise<Kept[]>
   if (!q) return [];
   const kept = await pool.kept();
   const meaning = await pool.meaning(q);
-  // (a loose match: what it asked for and a picture's description are said differently)
-  const close = meaning ? (await pool.nearest(meaning, 'kept', most)).filter((n) => n.distance <= 0.45).map((n) => n.item as Kept) : [];
+  // the closest (a few more than wanted), and of those nearly as close, the most wanted and cared for first
+  const near = meaning ? (await pool.nearest(meaning, 'kept', most * 3)).filter((n) => n.distance <= LIMITS.findWithin) : [];
+  const boost = (k: Kept) => (LIMITS.findBoost * Math.min(12, scoreOf(k.seen, k.edits))) / 12;
+  const close = near.map((n) => ({ k: n.item as Kept, rank: n.distance - boost(n.item as Kept) })).sort((a, b) => a.rank - b.rank).slice(0, most).map((n) => n.k);
   const byWords = search(kept, q, most);
   const out = [...close];
   for (const k of byWords) if (out.length < most && !out.some((x) => x.id === k.id)) out.push(k);

@@ -13,7 +13,7 @@ import { onStripeEvent, type StripeEvent } from './core/billing';
 import { contactFrom } from './core/contact';
 import { countVisit, joinWaitlist, letIn } from './core/door';
 import { isTopupSize } from './core/money';
-import { cleanLabels, decide, find, LIMITS, receive, type Cursor, type Kept, type Waiting } from './core/remake';
+import { cleanLabels, decide, find, keptText, LIMITS, receive, type Cursor, type Kept, type Waiting } from './core/remake';
 import { dayOf, quietly, wasStopped } from './core/stats';
 import { firestorePool, studioEdit } from './remake';
 import { adminDesk } from './admin';
@@ -164,7 +164,7 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
     }
     case 'POST /admin/remake/decide': {
       const b = (req.body ?? {}) as Record<string, unknown>;
-      const why = await decide(pool, String(b.id ?? ''), { approve: b.approve === true, version: b.version, labels: b.labels, description: b.description, needsChange: b.needsChange, svg: b.svg }, randomUUID, Date.now());
+      const why = await decide(pool, String(b.id ?? ''), { approve: b.approve === true, version: b.version, labels: b.labels, description: b.description, needsChange: b.needsChange, svg: b.svg, thumb: b.thumb }, randomUUID, Date.now());
       if (!why) await desk.note(who.email, `Remake: ${b.approve === true ? 'approved' : 'rejected'} a picture`);
       return done(why);
     }
@@ -179,9 +179,10 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
       }
       const was = (await pool.kept()).find((k) => k.id === id)!;
       const description = typeof b.description === 'string' && b.description.trim() ? b.description.trim().slice(0, 300) : was.description;
-      // a description put differently means something else: worked out again
-      const meaning = description !== was.description ? await pool.meaning(description) : null;
-      await pool.change(id, { ...(b.labels !== undefined ? { labels: cleanLabels(b.labels) } : {}), description, ...(meaning ? { meaning } : {}), ...(typeof b.needsChange === 'boolean' ? { needsChange: b.needsChange } : {}) });
+      const labels = b.labels !== undefined ? cleanLabels(b.labels) : was.labels;
+      // put differently, or labelled differently, it means something else: worked out again
+      const meaning = description !== was.description || labels.join() !== was.labels.join() ? await pool.meaning(keptText(description, labels)) : null;
+      await pool.change(id, { labels, description, ...(meaning ? { meaning } : {}), ...(typeof b.needsChange === 'boolean' ? { needsChange: b.needsChange } : {}) });
       return done('');
     }
     case 'POST /admin/remake/collect': {
@@ -266,8 +267,9 @@ async function route(req: Request, res: Response): Promise<void> {
       return void res.json({ code: await receive(pool, who.uid, req.body, Date.now()) });
     case 'POST /remake/search': {
       const found = await find(pool, String((req.body as { q?: unknown } | undefined)?.q ?? ''));
-      const drawn = await Promise.all(found.map(async (k) => (k.kind === 'drawn' ? new TextDecoder().decode((await pool.file('kept', k.id)) ?? new Uint8Array()) : undefined)));
-      return void res.json({ found: found.map((k, i) => ({ id: k.id, kind: k.kind, w: k.w, h: k.h, description: k.description, labels: k.labels, needsChange: k.needsChange, ...(drawn[i] ? { svg: drawn[i] } : {}) })) });
+      // drawings with their SVG to build on; paintings with a small picture, for the AI to see
+      const files = await Promise.all(found.map(async (k) => (k.kind === 'drawn' ? new TextDecoder().decode((await pool.file('kept', k.id)) ?? new Uint8Array()) : Buffer.from((await pool.file('kept', `${k.id}.thumb`)) ?? new Uint8Array()).toString('base64'))));
+      return void res.json({ found: found.map((k, i) => ({ id: k.id, kind: k.kind, w: k.w, h: k.h, description: k.description, labels: k.labels, needsChange: k.needsChange, ...(files[i] ? (k.kind === 'drawn' ? { svg: files[i] } : { thumb: files[i] }) : {}) })) });
     }
     case 'GET /remake/picture': {
       const id = String(req.query.id ?? '');

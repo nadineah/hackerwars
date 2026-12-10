@@ -33,6 +33,8 @@ interface Colours {
   border: string;
 }
 let colours: Colours | null = null;
+/** Whether the design themes the site's pop-ups (it set --ww-popup-* colours). */
+export const popupsThemed = (): boolean => colours !== null;
 /** Each painted box: the site's own colour of it, and whether it is a side panel. */
 const boxes = new Map<Element, { surface: Rgba; panel: boolean }>();
 let lastPanels = 0;

@@ -48,6 +48,8 @@ const options = {
     content: 'src/content/index.ts',
     sidepanel: 'src/sidepanel/main.tsx',
     confirm: 'src/community/confirm.ts',
+    sandbox: 'src/sandbox/main.ts',
+    offscreen: 'src/offscreen/main.ts',
   },
   outdir: OUT,
   bundle: true,

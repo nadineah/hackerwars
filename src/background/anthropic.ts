@@ -7,7 +7,7 @@ import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
 import { HAND_OVER } from '../shared/router';
-import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, DOING, PAINT_TOOL, REMAKE_TOOL } from './agentTools';
+import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, CHECK_TOOL, DOING, PAGE_SCRIPT_TOOL, PAINT_TOOL, PICTURE_TOOL, REMAKE_TOOL } from './agentTools';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 import { readChatBehaviors, type ChatBehavior } from '../shared/chatBehaviors';
 
@@ -318,6 +318,7 @@ const BASE_TOOL = {
             },
             style: { type: 'string', description: 'Inline CSS declarations for inserted element.' },
             src: { type: 'string', description: 'https or data:image URL (img only).' },
+            svg: { type: 'string', description: 'With tag div: the token of a picture you drew (picture tool or page_script), shown inline as real SVG filling the div. Its named parts carry data-part="name", so your CSS can animate them ([data-part="cloud"] { animation: drift 40s linear infinite }); wrap motion in @media (prefers-reduced-motion: no-preference).' },
           },
           required: ['op'],
         },
@@ -435,6 +436,8 @@ export interface GenerateInput {
   designState?: string;
   /** Pictures may be painted (Claude: with paint_picture as it works; OpenAI: listed in its one answer). */
   illustrations?: boolean;
+  /** The person switched on page scripts (Settings): Claude may run JavaScript in the page (page_script). */
+  pageScripts?: boolean;
   /** Intensity 1-3 (every level is explained; this says which one the user chose). */
   level?: number;
   /** Refine an existing session without repeating the first-turn design brief. */
@@ -658,12 +661,13 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
 // ---- the chat as Claude's agent (docs/spec-claude-agent.md)
 
 /** How the chat works with tools, and what costs money (added to the design instructions). */
-function chatAgentNote(pictures: boolean): string {
-  return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view", what the user sees, or one part close up), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}, behavior makes things on the page do something (a clock, a show/hide button, a link, …; it lists them all when asked). Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs. ${SUMMARY}
+function chatAgentNote(pictures: boolean, scripts = false): string {
+  return `How you work: you have tools. outline, inspect and design read the page (any selector; the outline above is a summary), screenshot shows it ("view", what the user sees, or one part close up), interact points at or focuses something like a person (then a screenshot shows that look; the user sees what you try)${pictures ? ', paint_picture has the image model paint a picture you then see and use by the token it gives you' : ''}, behavior makes things on the page do something (a clock, a show/hide button, a link, …; it lists them all when asked), picture draws a picture once and changes it with short edits on its named parts. Look as much as the design needs, then call submit_design. It is saved and applied at once: you may then check it and call submit_design again to fix or improve it ("edit" adds rules on top), as often as it needs. ${SUMMARY}
 Changes made by hand in Edit Mode are the element edits at the end of the current design: build on them. They win over your CSS, so to change one write a rule for its exact selector; never add again what they added or moved.
 ${GOAL}
 ${COST}
-${pictures ? 'Images are allowed, and the user may expect a background picture: whether to paint any, and how many, is your call at every intensity.' : 'Images are not allowed for this request: draw with CSS and SVG.'}`;
+${pictures ? 'Images are allowed, and the user may expect a background picture: whether to paint any, and how many, is your call at every intensity.' : 'Images are not allowed for this request: draw with CSS and SVG.'}
+Every new design includes at least one picture you draw yourself with the picture tool${scripts ? ' or page_script' : ''}, shown in the design (an insert op with its token as svg, or url(token) in CSS): at Subtle a small ornament, icon or divider that fits the page; at Themed a few decorations; at Bold a scene${scripts ? ', drawn LIVE with page_script so the user watches it build (small ornaments may use the picture tool)' : ''}. A design without one is sent back. At Bold, some things always move, gently (CSS @keyframes and animation, inside @media (prefers-reduced-motion: no-preference)): parts of your pictures via their data-part, a glow, a slow drift, a soft twinkle. After your design is saved, test it at least once (a screenshot, or the check tool) and fix what is wrong before you finish. Draw any picture larger than a small icon with the picture tool, not inside the CSS: name its parts, and repeat a shape (a tree, a flower, a star) with <symbol> and <use> rather than writing it again. To fix or change it later, send edits (replace just the part that is wrong, move, recolor, …) instead of drawing it all again: that costs a small part as much.`;
 }
 
 /** The design instructions for the agent: the chat's own, without the limits a single answer needed. */
@@ -673,27 +677,35 @@ function agentSystem(input: GenerateInput): string {
       .replace(/- Keep CSS under ~25,000 characters\. Spend them on the things people see first \(([^)]*)\) before rarely seen details, and avoid repeating the same rule many times\./, '- Spend CSS on the things people see first ($1) before rarely seen details, and avoid repeating the same rule many times.')
       .replace(' Keep ops few and purposeful.', ' Use ops where CSS cannot do it.')
       .replace('\n\nRespond only by calling the submit_design tool.', ''),
-    chatAgentNote(!!input.illustrations),
+    chatAgentNote(!!input.illustrations, !!input.pageScripts),
+    ...(input.pageScripts ? ['page_script runs your JavaScript in the page itself, while the user watches. For a large picture (a scene, a background), draw it live with page_script as SVG, in several steps the user sees building, then keep it ({svg, done: true}) and show it inline with an insert op (svg: its token), so your CSS can animate its parts gently (clouds drifting, grass swaying, stars twinkling, in @media (prefers-reduced-motion: no-preference)). Fix it with edits in the picture tool.'] : []),
   ].join('\n\n');
 }
 
 /** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */
-function chatTools(pictures: boolean, auto: boolean, remake = !!ACCOUNT.api): ToolDef[] {
+function chatTools(pictures: boolean, auto: boolean, remake = !!ACCOUNT.api, scripts = false): ToolDef[] {
   // behaviours have their own tool here (checked and answered at once), so the design tool goes without its field
   const design = toolFor(false) as unknown as ToolDef & { input_schema: { properties: Record<string, unknown> } };
   const { behaviors: _inTool, ...properties } = design.input_schema.properties;
-  return [...(auto ? [HAND_OVER] : []), ...CHAT_LOOKUPS, BEHAVIOR_TOOL, ...(remake ? [REMAKE_TOOL] : []), ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
+  return [...(auto ? [HAND_OVER] : []), ...CHAT_LOOKUPS, CHECK_TOOL, BEHAVIOR_TOOL, PICTURE_TOOL, ...(scripts ? [PAGE_SCRIPT_TOOL] : []), ...(remake ? [REMAKE_TOOL] : []), ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties } }];
 }
 
 /**
  * The chat's first design, by Claude as an agent: it looks and paints with its tools as much as it needs, then submits.
  * Returns the design and the conversation, which goes on after the design is saved (checking and refining it).
  */
-export async function designAgentStart(input: GenerateInput, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
+export async function designAgentStart(input: GenerateInput, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress'], mustDraw?: (submitted: ToolCall) => string | null): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
   const { messages, assets } = buildRequest(input);
-  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations, !!input.auto), signal: input.signal, onUsage: input.onUsage, progress };
+  const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations, !!input.auto, !!ACCOUNT.api, !!input.pageScripts), signal: input.signal, onUsage: input.onUsage, progress };
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
-  const r = await runAgent(setup, run, 'submit_design', answer);
+  let r = await runAgent(setup, run, 'submit_design', answer);
+  // a new design includes a picture Claude drew: one without is turned back once (never more, so a person never waits long)
+  for (let turnedBack = 0; mustDraw && r.submitted && turnedBack < 1; turnedBack++) {
+    const why = mustDraw(r.submitted);
+    if (!why) break;
+    run.pending.push({ id: r.submitted.id, text: why, error: true });
+    r = await runAgent(setup, run, 'submit_design', answer);
+  }
   if (!r.submitted) throw new Error(r.text ? `Web Whimsy answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
   const out = readDesign({ toolInput: r.submitted.input, truncated: false, usage: run.usage }, input, assets, false);
   return { out, run, setup, assets, submitId: r.submitted.id };

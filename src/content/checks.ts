@@ -1,0 +1,29 @@
+/**
+ * What the page's own checks found, for the AI (docs/spec-picture-tool.md): readability (text and icons, which the
+ * readability fixes already corrected where they could), the site's pop-ups (themed by the design's --ww-popup-*
+ * colours, or left as the site's), how much of a background picture shows, and anything wider than the window. All of
+ * it is worked out here, with no AI; the AI hears it after every save and can ask for it again with its check tool.
+ */
+import { getContrastReport } from './contrast';
+import { popupsThemed } from './popups';
+import { pictureShows } from './pictureShows';
+
+/** At most this many problems are named, each briefly. */
+const MAX_NAMED = 6;
+
+export function pageChecks(contrastOn: boolean): string {
+  const lines: string[] = [];
+  if (contrastOn) {
+    const r = getContrastReport();
+    const left = r.failures.filter((f) => !f.reached);
+    lines.push(`Readability: ${r.checked} texts and icons checked; ${r.fixed} were too faint and were corrected automatically${r.unknown ? `; ${r.unknown} could not be judged (over a picture or gradient: check those yourself)` : ''}${left.length ? `; ${left.length} still too faint:` : '; none left too faint.'}`);
+    for (const f of left.slice(0, MAX_NAMED)) lines.push(`  ${f.selector.slice(0, 90)} "${f.text.slice(0, 30)}" ${f.ratio.toFixed(1)}:1 (${f.color} on ${f.background})`);
+    if (left.length > MAX_NAMED) lines.push(`  …and ${left.length - MAX_NAMED} more`);
+  } else lines.push('Readability fixes are switched off by the user: check text contrast yourself.');
+  lines.push(popupsThemed() ? 'Pop-ups (tooltips, menus, dialogs) take the design\'s --ww-popup-* colours.' : 'Pop-ups (tooltips, menus, dialogs) keep the site\'s own colours: set :root { --ww-popup-bg; --ww-popup-text; --ww-popup-border } in your CSS to theme them.');
+  const wide = document.documentElement.scrollWidth - window.innerWidth;
+  if (wide > 4) lines.push(`The page is ${wide}px wider than the window (a sideways scroll): something you added or sized overflows.`);
+  const picture = pictureShows();
+  if (picture) lines.push(picture);
+  return lines.join('\n');
+}

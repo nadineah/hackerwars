@@ -18,10 +18,11 @@ const PAGE = { host: 'b.com', path: '/p', url: 'https://b.com/p', title: 't', co
   storage: { local: {
     get: async (k: any) => { getHook?.(k); return k === null ? { ...mem } : { [k]: mem[k] }; },
     set: async (o: any) => { if (failSetFor && Object.keys(o).some((x) => x.startsWith(failSetFor!))) throw new Error('disk full'); Object.assign(mem, JSON.parse(JSON.stringify(o))); },
-    remove: async (k: any) => { delete mem[k]; },
+    // (one key or a list of them, as Chrome takes)
+    remove: async (k: any) => { for (const key of Array.isArray(k) ? k : [k]) delete mem[key]; },
   } },
   tabs: {
-    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); if (m?.type === 'ww:getState') return { ...PAGE, applied: true, versions: Object.fromEntries(Object.values(mem).flatMap((v: any) => (Array.isArray(v) ? v : [])).filter((d: any) => d?.id && d.updatedAt).map((d: any) => [d.id, d.updatedAt])) }; return m?.type === 'ww:targets' ? ((globalThis as any).__targets ?? {}) : PAGE; },
+    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); if (m?.type === 'ww:picture') return { ok: true, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>', w: 10, h: 10, text: 'viewBox 0 0 10 10\ndot (circle)', done: 1, problems: [] }; if (m?.type === 'ww:getState') return { ...PAGE, applied: true, versions: Object.fromEntries(Object.values(mem).flatMap((v: any) => (Array.isArray(v) ? v : [])).filter((d: any) => d?.id && d.updatedAt).map((d: any) => [d.id, d.updatedAt])) }; return m?.type === 'ww:targets' ? ((globalThis as any).__targets ?? {}) : PAGE; },
     get: async () => ({ id: 1, windowId: 1, active: true, url: 'https://b.com/p' }),
   },
 };
@@ -29,6 +30,23 @@ let lastUrl = '';
 let lastHeaders: any = {};
 (globalThis as any).fetch = async (u: string, init: any) => {
   // the chat's Claude after its design was saved: it ends the turn (tests of the check itself set their own answers)
+  // a cooperating Claude: it follows what a new design must have (a picture it drew; at Bold, gentle motion), and tests
+  // its work when asked to before finishing
+  if (u.includes('anthropic.com')) {
+    const g = globalThis as any;
+    const last = JSON.stringify(JSON.parse(init.body).messages?.at?.(-1) ?? '');
+    const use = (name: string, input: any) => ({ ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name, input }], usage: { input_tokens: 1, output_tokens: 1 } }) });
+    const fixed = (d: any, token?: string) => ({ ...d, css: `${d.css ?? ''}${token ? ` .ww-dot{background:url("${token}")}` : ''}${g.__needsMotion ? ' @media (prefers-reduced-motion: no-preference){@keyframes ww-glow{from{opacity:.8}to{opacity:1}} .ww-dot{animation:ww-glow 4s ease-in-out infinite alternate}}' : ''}` });
+    if (last.includes('Not saved yet:')) {
+      g.__needsMotion = last.includes('gentle motion');
+      if (last.includes('every new design includes at least one picture')) { g.__drawRetry = g.__lastSubmit; return use('picture', { draw: '<svg viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>', about: 'a dot' }); }
+      const token = /ww-asset-art:[a-f0-9]{12}/.exec(JSON.stringify(JSON.parse(init.body).messages))?.[0];
+      return use('submit_design', fixed(g.__lastSubmit ?? {}, last.includes('is not in the design') ? token : undefined));
+    }
+    if (g.__drawRetry && last.includes('Drawn (')) { const d = g.__drawRetry; g.__drawRetry = undefined; return use('submit_design', fixed(d, /ww-asset-art:[a-f0-9]{12}/.exec(last)?.[0])); }
+    if (last.includes('Before you finish: test your work')) { g.__testing = true; return use('check', {}); }
+    if (g.__testing && last.includes('tool_result')) { g.__testing = false; return { ok: true, json: async () => ({ content: [{ type: 'text', text: '' }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 } }) }; }
+  }
   if (u.includes('anthropic.com') && (globalThis as any).__antQueue?.[0]?.[0] === '__end') { const [, words] = (globalThis as any).__antQueue.shift(); return { ok: true, json: async () => ({ content: [{ type: 'text', text: words }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) }; }
   if (u.includes('anthropic.com') && !(globalThis as any).__antQueue?.length && JSON.stringify(JSON.parse(init.body).messages?.at?.(-1) ?? '').includes('Saved and applied: the page shows it now')) return { ok: true, json: async () => ({ content: [{ type: 'text', text: '' }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 } }) };
   lastUrl = u; lastHeaders = init.headers;
@@ -38,9 +56,11 @@ let lastHeaders: any = {};
   if (deferred === null && (globalThis as any).__hold) await new Promise<void>((r) => (deferred = { resolve: r }));
   if (u.includes('openai.com')) return { ok: true, status: 200, json: async () => ({ status: 'completed', output: [{ type: 'function_call', name: 'submit_design', arguments: JSON.stringify({ name: 'N', reply: 'R', css: 'a{color:red}', ...((globalThis as any).__oaiExtra ?? {}) }) }], choices: [{ finish_reason: 'tool_calls', message: { tool_calls: [{ function: { arguments: JSON.stringify({ name: 'N', reply: 'R', css: 'a{color:red}' }) } }] } }], usage: { prompt_tokens: 5, completion_tokens: 2, input_tokens: 5, output_tokens: 2 } }) };
   const queued = (globalThis as any).__antQueue as any[] | undefined;
-  if (u.includes('anthropic.com') && queued?.length) { const [name, given] = queued.shift(); const input = typeof given === 'function' ? given(JSON.parse(init.body)) : given; return { ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name, input }], usage: { input_tokens: 3, output_tokens: 2 } }) }; }
+  if (u.includes('anthropic.com') && queued?.length) { const [name, given] = queued.shift(); const input = typeof given === 'function' ? given(JSON.parse(init.body)) : given; if (name === 'submit_design') (globalThis as any).__lastSubmit = input; return { ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name, input }], usage: { input_tokens: 3, output_tokens: 2 } }) }; }
   if ((globalThis as any).__noTool) return { ok: true, json: async () => ({ content: [], usage: { input_tokens: 7, output_tokens: 3 } }) };
-  return { ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name: 'submit_design', input: { name: 'N', reply: 'R', css: 'a{color:red}', ...((globalThis as any).__replyExtra ?? {}) } }], usage: { input_tokens: 1, output_tokens: 1 } }) };
+  const submitted = { name: 'N', reply: 'R', css: 'a{color:red}', ...((globalThis as any).__replyExtra ?? {}) };
+  (globalThis as any).__lastSubmit = submitted;
+  return { ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name: 'submit_design', input: submitted }], usage: { input_tokens: 1, output_tokens: 1 } }) };
 };
 
 const send = (msg: any) => new Promise<any>((res) => listener(msg, { id: 'me' }, res));
@@ -49,6 +69,14 @@ const convos = () => Object.entries(mem).filter(([k]) => k.startsWith('convo:'))
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => { if (!cond) fails++; console.log(cond ? 'ok  ' : 'FAIL', name, cond ? '' : JSON.stringify(extra)); };
 const tick = () => new Promise((r) => setTimeout(r, 20));
+/** Claude's first design, the way it must now come: a small drawing first, shown in the design (its CSS as given, plus the drawing). */
+const drawsFirst = (design: any): any[] => [
+  ['picture', { draw: '<svg viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>', about: 'a dot', doing: 'Drawing a dot' }],
+  ['submit_design', (body: any) => {
+    const token = /ww-asset-art:[a-f0-9]{12}/.exec(JSON.stringify(body.messages.at(-1)))?.[0] ?? 'none';
+    return { ...design, css: `${design.css} .ww-dot{background:url("${token}")}` };
+  }],
+];
 
 (async () => {
   mem['site:old.example'] = [{ id: 'old-design', host: 'old.example', css: 'body{color:black}', updatedAt: 1 }];
@@ -145,10 +173,12 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   deferred = null; (globalThis as any).__hold = false;
   let siteGets = 0;
   getHook = (k) => { if (k === 'site:b.com' && ++siteGets === 2) listener({ type: 'ww:cancel', requestId: 'r10' }, { id: 'me' }, () => {}); };
-  const snapshot = JSON.stringify(strip(mem));
+  // (pictures Claude made while it worked are not the design: they stay stored until the clean-up finds them unused)
+  const noArt = (m: any) => Object.fromEntries(Object.entries(strip(m)).filter(([k]) => !k.startsWith('art:')));
+  const snapshot = JSON.stringify(noArt(mem));
   const g10 = await send({ type: 'ww:generate', tabId: 1, prompt: 'cancel late', scope: 'site', requestId: 'r10' });
   getHook = null;
-  ok('Stop during the commit read saves nothing', !g10.ok && g10.cancelled === true && JSON.stringify(strip(mem)) === snapshot, { g10, siteGets });
+  ok('Stop during the commit read saves nothing', !g10.ok && g10.cancelled === true && JSON.stringify(noArt(mem)) === snapshot, { g10, siteGets });
 
   // 11. applied-design context: big embedded images omitted, delimiters neutralized
   const big = 'A'.repeat(50000);
@@ -276,7 +306,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
     const log = () => ((globalThis as any).__log ??= []) as any[];
     const turn = async (prompt: string, css: string, extra: any = {}) => {
-      (globalThis as any).__antQueue = [['submit_design', { name: 'Garden', plan: 'p', reply: `Did ${prompt}.`, css, checklist: [] }]];
+      (globalThis as any).__antQueue = drawsFirst({ name: 'Garden', plan: 'p', reply: `Did ${prompt}.`, css, checklist: [] });
       log().length = 0;
       const r = await send({ type: 'ww:generate', tabId: 1, prompt, scope: 'site', requestId: 'rv-' + prompt, ...extra });
       (globalThis as any).__antQueue = undefined;
@@ -483,7 +513,8 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   (globalThis as any).createImageBitmap = async () => ({ width: 2000, height: 1000, close() {} });
   (globalThis as any).OffscreenCanvas = class { constructor(public width: number, public height: number) {} getContext() { return { drawImage() {}, imageSmoothingQuality: '' }; } async convertToBlob() { return new Blob([new Uint8Array(300).fill(65)]); } };
   const log = () => (globalThis as any).__log as Array<{ u: string; body: any }>;
-  const artKeys = () => Object.keys(mem).filter((k) => k.startsWith('art:'));
+  // (the small drawings other tests' new designs had to include are theirs, not counted here)
+  const artKeys = () => Object.keys(mem).filter((k) => k.startsWith('art:') && mem[k]?.prompt !== 'a dot');
   const HERO = { name: 'Pond', reply: 'Painted it.', css: 'body{background:url("ww-asset-hero") center/cover} .x{background:url("ww-asset-nope")}', illustrations: [{ id: 'hero', prompt: 'a moonlit lily pond at night with fireflies, painterly storybook style', shape: 'wide', transparent: false }] };
   await useSettings({ apiKey: '', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   (globalThis as any).__oaiExtra = HERO;
@@ -529,14 +560,15 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   (globalThis as any).__antQueue = [
     ['paint_picture', { id: 'moon', prompt: 'Soft gouache: a small crescent moon ornament with gold leaf edges, plum #2a1442 and gold #d4af37', shape: 'square', transparent: true, doing: 'Painting a moon' }],
     ['submit_design', (body: any) => {
-      const token = /ww-asset-art:[a-f0-9]{12}/.exec(JSON.stringify(body.messages))?.[0] ?? 'none';
+      // the moon's token, from the painting's answer (not an older picture listed in the page context)
+      const token = /ww-asset-art:[a-f0-9]{12}/.exec(JSON.stringify(body.messages.at(-1)))?.[0] ?? 'none';
       return { name: 'Moon Garden', plan: 'Moon came out warmer, gold accents follow it.', reply: 'Painted a moon for your cards.', css: `.card{background:url("${token}") top right/80px no-repeat}`, checklist: [] };
     }],
   ];
   const ca = await send({ type: 'ww:generate', tabId: 1, prompt: 'moonlit garden', scope: 'site', requestId: 'a5', illustrations: true });
   const antCalls = log().filter((c) => c.u.includes('anthropic.com'));
   const imgCall = log().find((c) => c.u.includes('/images/generations'));
-  ok('Claude gets its tools, with paint_picture when pictures are on', /design engine/.test(antCalls[0].body.system[0].text) && /paint_picture has the image model paint/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'outline,inspect,screenshot,interact,design,behavior,paint_picture,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
+  ok('Claude gets its tools, with paint_picture when pictures are on', /design engine/.test(antCalls[0].body.system[0].text) && /paint_picture has the image model paint/.test(antCalls[0].body.system[0].text) && antCalls[0].body.tools.map((t: any) => t.name).join() === 'outline,inspect,screenshot,interact,design,check,behavior,picture,paint_picture,submit_design', antCalls.map((c) => c.body.tools?.map((t: any) => t.name)));
   ok('the picture is painted as Claude described it, with the OpenAI key', !!imgCall && /Soft gouache/.test(imgCall.body.prompt) && /crescent moon/.test(imgCall.body.prompt) && imgCall.body.background === 'transparent', imgCall?.body);
   const step2 = JSON.stringify(antCalls[1]?.body.messages.at(-1) ?? {});
   ok('Claude sees the picture before using it, with the token to use', /"type":"tool_result"/.test(step2) && /Painted \\"moon\\"/.test(step2) && /ww-asset-art:[a-f0-9]{12}/.test(step2) && JSON.stringify(antCalls[1].body.tools) === JSON.stringify(antCalls[0].body.tools), step2.slice(0, 400));
@@ -572,7 +604,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     let askedPage = false;
     let afterHover = '';
     (globalThis as any).__antQueue = [
-      ['submit_design', { name: 'Looked', plan: 'p', reply: 'Blue links.', css: 'a{color:#0000aa}', checklist: [] }],
+      ...drawsFirst({ name: 'Looked', plan: 'p', reply: 'Blue links.', css: 'a{color:#0000aa}', checklist: [] }),
       ['screenshot', () => {
         askedPage = ((globalThis as any).__sent as any[]).some((m) => m.type === 'ww:getState');
         return { ref: 'view' };
@@ -685,7 +717,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const boldPlain = await sysFor(3, false, 'i3');
   const without = (s: string) => s.replace(/The user chose Intensity: \w+\./, '').replace(/Images (are allowed|are not allowed)[^\n]*/, '');
   ok('Subtle with images allowed: painting is offered and left to Claude', subtleArt.tools.includes('paint_picture') && /whether to paint any, and how many, is your call at every intensity/.test(subtleArt.sys) && /The user chose Intensity: Subtle\./.test(subtleArt.sys), subtleArt.tools);
-  ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,behavior,submit_design', boldPlain.tools);
+  ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,check,behavior,picture,submit_design', boldPlain.tools);
   ok('every level gets the same instructions (all three explained); only the choice and the images line differ', without(subtleArt.sys).replace(/, paint_picture[^.]*?gives you/, '') === without(boldPlain.sys) && /- Subtle: /.test(boldPlain.sys) && /- Themed: /.test(boldPlain.sys) && /- Bold: /.test(boldPlain.sys));
   ok('the common brief and usability floor at every level, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(boldPlain.sys) && /Never make any link, button/.test(boldPlain.sys) && /painted pictures cost the most/.test(subtleArt.sys) && !/Keep CSS under/.test(subtleArt.sys) && !/Keep ops few/.test(subtleArt.sys));
   const odd = await sysFor(9 as any, false, 'i9');
@@ -727,13 +759,15 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
 
   await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u1', scope: 'site', requestId: 'u1' });
-  ok('a Claude request is counted under anthropic only (input 1, output 1; its design, then its last words: 2 calls)', mem.usage.anthropic.requests === 2 && mem.usage.anthropic.inputTokens === 1 && mem.usage.anthropic.outputTokens === 1 && mem.usage.openai.requests === 0, mem.usage);
-  ok('...and under its model, labelled with the provider', mem.usage.byModel['claude-sonnet-5-5']?.provider === 'anthropic' && mem.usage.byModel['claude-sonnet-5-5'].requests === 2);
+  // (a new design must include a picture Claude drew: this one came without, so it was sent back once, and Claude drew one and
+  // submitted again; and it finished without looking at its work, so it was asked to test it once: a check, then its words)
+  ok('a Claude request is counted under anthropic only (its design, sent back to draw, its drawing, the design again, its last words, asked to test: a check, its words again: 6 calls, 4 in and 4 out)', mem.usage.anthropic.requests === 6 && mem.usage.anthropic.inputTokens === 4 && mem.usage.anthropic.outputTokens === 4 && mem.usage.openai.requests === 0, mem.usage);
+  ok('...and under its model, labelled with the provider', mem.usage.byModel['claude-sonnet-5-5']?.provider === 'anthropic' && mem.usage.byModel['claude-sonnet-5-5'].requests === 6);
   ok('...and counting started now', typeof mem.usage.since === 'number');
 
   await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u2', scope: 'site', requestId: 'u2' });
-  ok('a GPT request is counted under openai only (mock reports 5 in / 2 out)', mem.usage.openai.requests === 1 && mem.usage.openai.inputTokens === 5 && mem.usage.openai.outputTokens === 2 && mem.usage.anthropic.requests === 2, mem.usage);
+  ok('a GPT request is counted under openai only (mock reports 5 in / 2 out)', mem.usage.openai.requests === 1 && mem.usage.openai.inputTokens === 5 && mem.usage.openai.outputTokens === 2 && mem.usage.anthropic.requests === 6, mem.usage);
 
   await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'my-custom-model' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u3', scope: 'site', requestId: 'u3' });
@@ -747,7 +781,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const bad = await send({ type: 'ww:generate', tabId: 1, prompt: 'u4', scope: 'site', requestId: 'u4' });
   (globalThis as any).__noTool = false;
   ok('an unusable reply is reported as an error...', !bad.ok, bad);
-  ok('...but its tokens are still counted (7 more input, 3 more output)', mem.usage.anthropic.inputTokens === before2 + 7 && mem.usage.anthropic.outputTokens >= 3 && mem.usage.anthropic.requests === 3, mem.usage.anthropic);
+  ok('...but its tokens are still counted (7 more input, 3 more output)', mem.usage.anthropic.inputTokens === before2 + 7 && mem.usage.anthropic.outputTokens >= 3 && mem.usage.anthropic.requests === 7, mem.usage.anthropic);
 
   // a request that fails BEFORE reaching the provider (no key) adds nothing
   await useSettings({ apiKey: '', openaiKey: '', model: 'gpt-5.5' });

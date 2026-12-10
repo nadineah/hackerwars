@@ -151,6 +151,58 @@ export const PAINT_TOOL: ToolDef = {
 };
 
 /**
+ * The picture tool (docs/spec-picture-tool.md): Claude draws a picture once and the extension keeps it; to change it,
+ * Claude sends short commands on its named parts instead of writing it all again. Every change is a new picture (a
+ * new token), so the design's history keeps the old one.
+ */
+export const PICTURE_TOOL: ToolDef = {
+  name: 'picture',
+  description: 'Draw a picture once and change it cheaply. draw: a complete SVG with a viewBox, its parts in groups with ids that say what they are (<g id="house">, <g id="sun">); repeat a shape with <symbol> and <use> instead of writing it again. In draw (and in add or replace) you may also write these tags, worked out into plain SVG for you, each a little different, the same every time for its seed: <ww-scatter id="meadow" href="#flower" count="40" x="0" y="700" width="1600" height="150" size="0.6-1.2" turn="-20-20" fill="#a|#b" flip="0.5" opacity="0.8-1" seed="3"/> (copies of a <symbol>; leave fill out of the symbol\'s shapes to let fill colour them), <ww-hills y="700" rise="60" bumps="5" fill="#hex" seed="2"/> (rolling ground to the bottom), <ww-ridge y="520" rise="220" peaks="6" fill="#hex" snow="#fff" seed="4"/> (mountains), <ww-grass x y width height count fill seed/> (blades), <ww-dots count x y width height size fill opacity seed/> (stars, sparkles, petals). generate (instead of draw): JavaScript, the body of a function that gets kit and returns the SVG string; it runs sealed off (no page, no network) for at most a few seconds. kit has W, H (1600, 900), dice(seed) {next, between, pick, chance}, svg(w, h, body, defs), down/across/glow(id, [[offset, colour, opacity?]]) gradients, blur(id, n), rect, circle, oval, path(d, fill), line(d, stroke, width), at(x, y, scale, body, turn), group(id, body), hills(dice, y, rise, bumps, fill). Use loops and dice for many shapes, each a little different; give the parts ids with group. You get a token to use as url("…") in CSS (or an inserted img\'s src) and its parts map: each part, where it is and its colours. To change a picture: of (its token) with edits, a list of commands on its parts; you get a new token, and if the old one is in your saved design it is replaced there for you. Commands: {"do":"replace","part":"roof","svg":"<path …/>"} (redraw just that part), {"do":"add","svg":"…","into":"house"} (into and before optional), {"do":"remove","part":"…"}, {"do":"recolor","from":"#hex","to":"#hex","part":"…"} (part optional; to may be a CSS linear-gradient(…) or radial-gradient(…)), {"do":"move","part":"…","x":10,"y":-5} (by how much), {"do":"scale","part":"…","by":1.2}, {"do":"flip","part":"…","axis":"x"}, {"do":"order","part":"…","to":"front"} (front, back, forward, backward). of with look: true gives the map again; look: "roof" gives that part\'s own SVG, to rewrite it.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      draw: { type: 'string', description: 'A new picture: a complete SVG with a viewBox and named parts (the ww- tags may be used in it).' },
+      generate: { type: 'string', description: 'A new picture made by a script: a function body that gets kit and returns the SVG string.' },
+      about: { type: 'string', description: 'With draw or generate: what the picture shows, in a few words.' },
+      of: { type: 'string', description: 'The token of a picture you drew (or any url("ww-asset-art:…") picture that is an SVG), to look at or change.' },
+      look: { description: 'With of: true for its parts map, or a part\'s name for that part\'s own SVG.' },
+      edits: { type: 'array', items: { type: 'object' }, description: 'With of: the commands, done in order.' },
+      doing: DOING,
+    },
+  },
+};
+
+/**
+ * Page scripts (docs/spec-picture-tool.md), only when the person switched them on in Settings: Claude's JavaScript runs
+ * in the page itself through the browser's debugger (Chrome shows that Web Whimsy is debugging the tab). It can measure
+ * the page and paint on a canvas. The script is never saved: only a picture it returns is kept.
+ */
+export const PAGE_SCRIPT_TOOL: ToolDef = {
+  name: 'page_script',
+  description: 'Run JavaScript in the page itself, as in the browser console, while the user watches (Chrome shows Web Whimsy is debugging the tab). The code is the body of an async function; each call may run up to 60 seconds, and you may make as many calls as the drawing needs. Draw scenes LIVE, as SVG, in steps the user sees: in the first call put an <svg> with a viewBox into the page inside an element with the attribute data-ww-live (positioned where the picture will be, for example absolutely over the hero), and in each call add the next parts (sky, far hills, land, buildings, details, light) as named groups (<g id="barn">), with short pauses between shapes (await new Promise(r => setTimeout(r, 60))) so it builds in front of them; find it again with document.querySelector("[data-ww-live] svg"). Use loops and Math for many varied shapes; measure the page (getBoundingClientRect) to fit it. Build elements with document.createElementNS and setAttribute, never innerHTML or DOMParser: many sites (YouTube, Google) enforce Trusted Types and block those. Make each part appear smoothly (fade it in with a short opacity transition) rather than popping in. When it is finished return {svg: that svg.outerHTML, done: true}: it is kept as a drawing (cleaned, parts named), and its live copy stays on the page until your design shows the drawing, then fades out, so nothing flickers; show it with an insert op {"op":"insert","tag":"div","svg":token} and animate its parts with CSS, and fix it later with edits in the picture tool (never by drawing it again). Anything else you return is read back as text (at most 4,000 characters). Only the drawing is kept, never the code; what the script changes on the page is gone on reload. Never read or send what people typed, their messages or account details.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      code: { type: 'string', description: 'The body of an async function, run in the page.' },
+      about: { type: 'string', description: 'When it returns a picture: what the picture shows, in a few words.' },
+      doing: DOING,
+    },
+    required: ['code'],
+  },
+};
+
+/**
+ * The page's own checks (docs/spec-picture-tool.md): what the readability fixes, the pop-up theming and the picture and
+ * overflow checks found, worked out on the page with no AI. They are reported after every save anyway; the tool asks
+ * again (after scrolling to new content, after a page script, before finishing), for numbers instead of a screenshot.
+ */
+export const CHECK_TOOL: ToolDef = {
+  name: 'check',
+  description: 'The page\'s own checks, as numbers and short lines (cheap: no screenshot): text and icons still too faint after the automatic readability fixes (with their colours), whether the site\'s pop-ups take your colours, how much of a background picture shows, and anything wider than the window. They come after every save anyway; ask again after scrolling to new content or after a page script, and before you finish.',
+  input_schema: { type: 'object', properties: { doing: DOING } },
+};
+
+/**
  * Remake (docs/spec-remake.md): pictures made before, which a person checked, as starting points. Only with a Web
  * Whimsy account (the collection is ours, on our server).
  */

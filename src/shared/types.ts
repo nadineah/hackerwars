@@ -16,6 +16,8 @@ export type DomOp =
       className?: string;
       style?: string;
       src?: string;
+      /** With tag div: a drawn picture's token, shown inline as real SVG (shared/inlineSvg.ts). */
+      svg?: string;
     };
 
 export type DesignScope = 'site' | 'page';
@@ -157,6 +159,8 @@ export interface Settings {
   theme: ThemeId;
   /** Save blurred previews of designs (on by default). Previews hold no text or detail. */
   previews: boolean;
+  /** Let Claude run JavaScript in the page while it designs (off by default; Chrome shows it is debugging the tab). */
+  pageScripts?: boolean;
 }
 
 /** Web Whimsy chooses the model for each request (router.ts). */
@@ -224,8 +228,12 @@ export type ContentMessage =
   | { type: 'ww:targets'; selectors: string[] }
   /** How much of the design's background picture can be seen now (words for the AI, '' without one). */
   | { type: 'ww:pictureShows' }
+  | { type: 'ww:checks' }
+  /** Live drawings to fade out: those kept as these pictures, or all when no list is given. */
+  | { type: 'ww:liveDone'; tokens?: string[] }
   /** The chat's Claude looks at or tries the page (docs/spec-claude-agent.md); shotDone after a screenshot. */
-  | { type: 'ww:look'; name: string; input?: Record<string, unknown> };
+  | { type: 'ww:look'; name: string; input?: Record<string, unknown> }
+  | { type: 'ww:picture'; work: import('../content/picture').PictureWork };
 
 export interface ContrastReviewTarget {
   selector: string;

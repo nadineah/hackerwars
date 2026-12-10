@@ -23,6 +23,8 @@ export interface ToolAnswer {
   /** More pictures with it (base64 JPEGs), in order. */
   images?: string[];
   error?: boolean;
+  /** A picture changed by the picture tool: the old token and the new (put in place in the saved design, if it is there). */
+  swap?: { from: string; to: string };
 }
 
 /** A conversation with Claude in progress: its messages, the answers it is waiting for, and what it has used. */
@@ -40,8 +42,8 @@ export interface AgentSetup {
   tools: ToolDef[];
   signal?: AbortSignal;
   onUsage?: (u: Usage, model: string) => void;
-  /** Claude's own few words about what it is doing (every tool call carries them), and the tokens so far. */
-  progress?: (doing: string, tokens: number) => void;
+  /** Claude's own few words about what it is doing (every tool call carries them), the tokens so far, and that use (for its cost). */
+  progress?: (doing: string, tokens: number, usage?: Usage, model?: string) => void;
 }
 
 const total = (u: Usage) => u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0) + u.outputTokens;
@@ -61,8 +63,8 @@ async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; 
     run.pending = [];
   }
   // its own words as soon as it writes them (a whole design takes a while to write); meanwhile, what it is at
-  s.progress?.(run.messages.length > 1 ? 'Thinking about what it saw' : 'Reading the page', total(run.usage));
-  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage)) } : {}) });
+  s.progress?.(run.messages.length > 1 ? 'Thinking about what it saw' : 'Reading the page', total(run.usage), run.usage, s.model);
+  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage), run.usage, s.model) } : {}) });
   s.onUsage?.(res.usage, s.model);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');
@@ -95,7 +97,7 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
     const { calls, text } = await step(s, run);
     if (!calls.length) return { text };
     const said = calls.map((c) => (typeof c.input.doing === 'string' ? c.input.doing : '')).find(Boolean);
-    s.progress?.(said ? said.slice(0, 60) : 'Working', total(run.usage));
+    s.progress?.(said ? said.slice(0, 60) : 'Working', total(run.usage), run.usage, s.model);
     let submitted: ToolCall | undefined;
     let fresh = 0;
     for (const c of calls) {

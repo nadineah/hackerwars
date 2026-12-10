@@ -71,6 +71,8 @@ function viaCanvas(css: string): Rgba | null {
 const colorOf = (css: string): Rgba | null => css ? parseColor(css) ?? viaCanvas(css) : null;
 
 export const getContrastStats = () => ({ fixed: current.fixed, checked: current.checked, unknown: current.unknown });
+/** The last full report (what was checked, fixed, and still fails), for the AI's page checks. */
+export const getContrastReport = (): ContrastReport => current;
 
 function selectorOf(el: Element): string {
   if (el === document.body) return 'body';

@@ -6,6 +6,7 @@ import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureCon
 import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
 import { pictureShows } from './pictureShows';
+import { pageChecks } from './checks';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
 import { cancelSnip, snip } from './snip';
@@ -13,6 +14,7 @@ import { lendArt, loadArt } from './art';
 import { hasEdits, render as renderEdits, setAppliedEdits } from './editLayer';
 import { editClaims } from './claims';
 import { editorNavigated, pageLookup, startEditor, stopEditor } from './editor';
+import { pictureWork } from './picture';
 import { targetsFor } from './identity';
 import { endTrying, leftTrying, startTrying, tried } from './trying';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
@@ -486,6 +488,23 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
     case 'ww:targets':
       sendResponse(targetsFor(Array.isArray(msg.selectors) ? msg.selectors.filter((s): s is string => typeof s === 'string') : []));
       return;
+    case 'ww:liveDone': {
+      // live drawings kept as pictures (page_script): each fades out once the design shows it (or all, at the turn's end)
+      const tokens = Array.isArray(msg.tokens) ? new Set(msg.tokens) : null;
+      for (const el of document.querySelectorAll<HTMLElement>('[data-ww-live]')) {
+        const kept = el.getAttribute('data-ww-kept');
+        if (tokens && (!kept || !tokens.has(kept))) continue;
+        el.style.transition = 'opacity .6s ease';
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 650);
+      }
+      sendResponse(true);
+      return;
+    }
+    case 'ww:checks':
+      // the page's own checks, for the AI (after a save, and when it asks with its check tool)
+      sendResponse(original ? 'The page shows the site as it is (no design applied).' : pageChecks(contrastOn));
+      return;
     case 'ww:pictureShows':
       sendResponse(original ? '' : pictureShows());
       return;
@@ -496,6 +515,10 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       // the chat's Claude looks at and tries the page (docs/spec-claude-agent.md)
       void pageLookup(msg.name, msg.input ?? {}).then(sendResponse, (e: unknown) => sendResponse({ text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}` }));
       return true;
+    case 'ww:picture':
+      // the picture tool (docs/spec-picture-tool.md): reading and changing a drawn picture needs a DOM
+      sendResponse(pictureWork(msg.work));
+      return;
     case 'ww:getState': {
       const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), borders: getBordersFixed() };
       sendResponse(state);

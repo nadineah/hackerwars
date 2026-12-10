@@ -739,14 +739,21 @@ textarea { scrollbar-gutter: auto; }
 
 /* the account, in Settings */
 .account-email { overflow-wrap: anywhere; }
+/* the sign-in button: the one thing to do here, so it is big and easy to hit */
+/* (flex: none: the card lays out in a column, where the usual flex: 1 would squash it to the height of its text) */
+.set-card button.primary.sign-in { flex: none; width: 100%; height: 54px; font-size: 17px; }
 .account-left { margin: 0; font-size: 16px; }
 .account-credits { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 15px; }
 .account-credits strong { font-size: 20px; }
 .account-meter { width: 100%; height: 10px; accent-color: var(--plum); margin: 6px 0 2px; }
-.contact-list { margin: 0; display: flex; flex-direction: column; gap: 12px; font-size: 15px; line-height: 1.45; }
-.contact-list dt { color: var(--muted); }
-.contact-list dd { margin: 0; }
-.contact-list a { color: var(--plum); }
+/* help and contact: plain text, each way to reach us with a quiet label above its address */
+.contact-list { margin: 2px 0 0; display: flex; flex-direction: column; }
+.contact-list > div { padding: 10px 0; }
+.contact-list > div + div { border-top: 1px solid var(--line); }
+.contact-list dt { font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+.contact-list dd { margin: 0; font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
+.contact-list a { color: var(--plum); text-decoration: none; }
+.contact-list a:hover, .contact-list a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* "Finish this page", and its one-time tip just above it */

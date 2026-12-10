@@ -267,6 +267,12 @@ export function sanitizeOps(raw: unknown): DomOp[] {
           if (typeof o.src !== 'string' || !isAllowedImgSrc(o.src)) break;
           src = o.src.slice(0, 20_000);
         }
+        // a drawn picture shown inline: only a stored picture's token, only in a div (cleaned again when shown)
+        let svg: string | undefined;
+        if (o.svg !== undefined) {
+          if (tag !== 'div' || typeof o.svg !== 'string' || !isArtToken(o.svg)) break;
+          svg = o.svg.trim();
+        }
         out.push({
           op: 'insert',
           target: o.target,
@@ -276,6 +282,7 @@ export function sanitizeOps(raw: unknown): DomOp[] {
           className: cls,
           style: o.style === undefined ? undefined : sanitizeDeclarations(str(o.style, 1000)),
           src,
+          ...(svg ? { svg } : {}),
         });
         break;
       }

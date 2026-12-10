@@ -2,6 +2,11 @@ import type { Design, DomOp, Position } from '../shared/types';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { scrollbarReset } from '../shared/scrollbars';
 import { withArt } from './art';
+import { inlineSvg } from '../shared/inlineSvg';
+import { svgFromDataUrl } from '../shared/svgEdit';
+
+/** Each inline drawing gets its own id prefix. */
+let inlineCount = 0;
 import { MEDIA_BOUNDARY, mediaExclusion, recogniseMediaPlayers } from './media';
 
 /**
@@ -283,6 +288,12 @@ function makeRunner(op: Exclude<DomOp, { op: 'hide' }>, designId: string, bounda
         // every rule except an inline !important), so a picture a design inserted can be picked and edited
         if (op.style) e.setAttribute('style', withArt(op.style).replace(/(pointer-events\s*:\s*[a-z-]+)\s*!\s*important/gi, '$1'));
         if (op.src && e instanceof HTMLImageElement) e.src = withArt(op.src);
+        // a drawn picture as real SVG in the page, cleaned again here, with its own ids and data-part names
+        if (op.svg) {
+          const text = svgFromDataUrl(withArt(op.svg));
+          const svg = text ? inlineSvg(text, `ww${(++inlineCount).toString(36)}`) : null;
+          if (svg) e.append(document.importNode(svg, true));
+        }
         return e;
       };
       return {

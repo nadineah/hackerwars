@@ -515,7 +515,7 @@ async function storedSettings(): Promise<StoredSettings> {
 export async function getSettings(): Promise<Settings> {
   const s = await storedSettings();
   const keys = await readKeys();
-  return { ...keys, model: s.model || DEFAULT_MODEL, theme: normalizeTheme(s.theme), previews: s.previews !== false };
+  return { ...keys, model: s.model || DEFAULT_MODEL, theme: normalizeTheme(s.theme), previews: s.previews !== false, pageScripts: s.pageScripts === true };
 }
 
 // Every settings write reads the stored value and changes only its own fields, one write at a time, so quick changes
@@ -545,6 +545,11 @@ export function saveModelSettings(m: Pick<Settings, 'apiKey' | 'openaiKey' | 'mo
 /** Saves ONLY the previews switch (like the theme, it takes effect straight away). */
 export function savePreviewsSetting(previews: boolean): Promise<void> {
   return updateSettings({ previews });
+}
+
+/** Saves ONLY the page scripts switch. */
+export function savePageScriptsSetting(pageScripts: boolean): Promise<void> {
+  return updateSettings({ pageScripts });
 }
 
 /** Removes every saved preview image from every design. */

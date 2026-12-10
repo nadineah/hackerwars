@@ -98,8 +98,8 @@ export function partsOf(svg: string): string[] {
   return partsIn(parse(svg).documentElement).map((el, i) => el.getAttribute('id') || el.getAttribute('class')?.split(/\s+/)[0] || `${el.localName} ${i + 1}`);
 }
 
-/** A gradient as the picture's own paint (in its defs), for its fills and lines. */
-function paintServer(doc: Document, g: Gradient, id: string): void {
+/** A gradient as the picture's own paint (in its defs), for its fills and lines (also used by the AI's picture tool). */
+export function paintServer(doc: Document, g: Gradient, id: string): void {
   const root = doc.documentElement;
   let defs = [...root.children].find((el) => el.localName === 'defs');
   if (!defs) {

@@ -29,7 +29,7 @@ import {
   getPrefs,
   savePrefs,
   saveModelSettings,
-  savePreviewsSetting,
+  savePageScriptsSetting, savePreviewsSetting,
   saveTheme,
   siteKey,
 } from '../shared/storage';
@@ -1962,6 +1962,11 @@ export function App() {
     await savePreviewsSetting(on);
     flash(on ? 'Previews on' : 'Previews off');
   };
+  const setPageScripts = async (on: boolean) => {
+    setSettings((cur) => ({ ...cur, pageScripts: on }));
+    await savePageScriptsSetting(on);
+    flash(on ? 'Page scripts on' : 'Page scripts off');
+  };
   const clearPreviews = async () => {
     if (!window.confirm('Delete every saved design preview? They are made again when you apply a design.')) return;
     const r = await mutate(NO_SITE, { action: 'clearThumbs' });
@@ -2131,6 +2136,18 @@ export function App() {
         <div className="set-actions">
           <button onClick={() => void clearPreviews()}>Clear all previews</button>
         </div>
+      </section>
+
+      <section className="set-card" aria-labelledby="set-scripts">
+        <div className="set-head">
+          <h2 id="set-scripts">Page scripts</h2>
+          <p className="set-sub">Richer pictures: Web Whimsy may run its own drawing code in the page while it designs.</p>
+        </div>
+        <label className="check-row">
+          <input type="checkbox" checked={settings.pageScripts === true} onChange={(e) => void setPageScripts(e.target.checked)} />
+          <span>Let Web Whimsy run drawing code in the page</span>
+        </label>
+        <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only the pictures it makes are kept.</p>
       </section>
 
       <section className="set-card" aria-labelledby="set-usage">

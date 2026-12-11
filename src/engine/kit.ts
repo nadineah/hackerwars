@@ -63,7 +63,12 @@ export function designRuntime(): (jobText: string) => string {
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    return { next, between: (a: number, b: number) => a + next() * (b - a), int: (a: number, b: number) => Math.floor(a + next() * (b - a + 1)), pick: (list: any[]) => list[Math.floor(next() * list.length)], chance: (p: number) => next() < p, shuffle: (list: any[]) => {
+    const between = (a: number, b: number) => a + next() * (b - a);
+    const int = (a: number, b: number) => Math.floor(a + next() * (b - a + 1));
+    const pick = (list: any[]) => list[Math.floor(next() * list.length)];
+    const chance = (p = 0.5) => next() < p;
+    // (the names a designer reaches for first are taken too: a failed run costs a whole rewrite of the picture)
+    return { next, random: next, between, float: between, range: between, uniform: between, int, integer: int, pick, choice: pick, chance, bool: chance, shuffle: (list: any[]) => {
       const out = [...list];
       for (let i = out.length - 1; i > 0; i--) {
         const j = Math.floor(next() * (i + 1));
@@ -312,19 +317,67 @@ export function designRuntime(): (jobText: string) => string {
 
   // ---- SVG ------------------------------------------------------------------------------------------------------
   const stops = (list: [number, string, number?][]) => list.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('');
+  // What a shape is given beside its numbers, as designers write it: a fill and extra attributes as text
+  // ('opacity="0.6"'), or one object for both ({fill, stroke, strokeWidth, opacity}). A run that fails on the form of
+  // an argument costs a whole rewrite of the picture, so every usual form is read.
+  const kebab = (k: string) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  const attrs = (v: unknown, skip: string[] = []): string =>
+    typeof v === 'string' ? v : v && typeof v === 'object' ? Object.entries(v as Record<string, unknown>).filter(([k, x]) => !skip.includes(k) && k !== 'turn' && (typeof x === 'string' || typeof x === 'number')).map(([k, x]) => `${kebab(k)}="${String(x).replace(/"/g, "'")}"`).join(' ') : '';
+  const paint = (fill: unknown, more: unknown): { fill: string; more: string; turn: number } => {
+    const own = fill && typeof fill === 'object' ? (fill as Record<string, unknown>) : null;
+    const extra = more && typeof more === 'object' ? (more as Record<string, unknown>) : null;
+    const colour = typeof fill === 'string' && fill ? fill : typeof own?.fill === 'string' ? own.fill : typeof extra?.fill === 'string' ? extra.fill : 'none';
+    return { fill: colour, more: [own ? attrs(own, ['fill']) : '', attrs(more, ['fill'])].filter(Boolean).join(' '), turn: finite((own?.turn ?? extra?.turn) as number, 0) };
+  };
+  const str = (body: unknown): string => (Array.isArray(body) ? body.flat(4).map(String).join('') : String(body ?? ''));
+  class Group {
+    private body: string[] = [];
+    constructor(private id: string, private more: string) {}
+    add(...s: unknown[]) { this.body.push(str(s)); return this; }
+    part(id: string, ...s: unknown[]) { this.body.push(`<g id="${String(id).replace(/[^\w-]/g, '-')}">${str(s)}</g>`); return this; }
+    toString() { return `<g${this.id ? ` id="${String(this.id).replace(/[^\w-]/g, '-')}"` : ''} ${this.more}>${this.body.join('')}</g>`; }
+  }
+  /** Drawn content (a shape's text, a list of them, a group being built), as against a name or attributes. */
+  const drawn = (v: unknown): boolean => Array.isArray(v) || v instanceof Group || (typeof v === 'string' && /^\s*</.test(v));
+  const oval = (x: number, y: number, rx: number, ry: number, fill?: unknown, turn?: unknown, more?: unknown): string => {
+    // (the turn in degrees, or left out with the extra attributes in its place)
+    const p = paint(fill, typeof turn === 'number' ? more : (turn ?? more));
+    const deg = typeof turn === 'number' ? turn : p.turn;
+    return `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}" fill="${p.fill}" ${deg ? `transform="rotate(${f(deg)} ${f(x)} ${f(y)})"` : ''} ${p.more}/>`;
+  };
   const el = {
     f,
     down: (id: string, s: [number, string, number?][]) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops(s)}</linearGradient>`,
     across: (id: string, s: [number, string, number?][]) => `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0">${stops(s)}</linearGradient>`,
     glow: (id: string, s: [number, string, number?][]) => `<radialGradient id="${id}">${stops(s)}</radialGradient>`,
+    // (the names designers reach for; a linear one runs down unless told 'across')
+    radial: (id: string, s: [number, string, number?][]) => `<radialGradient id="${id}">${stops(s)}</radialGradient>`,
+    radialGradient: (id: string, s: [number, string, number?][]) => `<radialGradient id="${id}">${stops(s)}</radialGradient>`,
+    linear: (id: string, s: [number, string, number?][], way?: unknown) => `<linearGradient id="${id}" x1="0" y1="0" x2="${way === 'across' || way === 'horizontal' ? 1 : 0}" y2="${way === 'across' || way === 'horizontal' ? 0 : 1}">${stops(s)}</linearGradient>`,
+    linearGradient: (id: string, s: [number, string, number?][], way?: unknown) => `<linearGradient id="${id}" x1="0" y1="0" x2="${way === 'across' || way === 'horizontal' ? 1 : 0}" y2="${way === 'across' || way === 'horizontal' ? 0 : 1}">${stops(s)}</linearGradient>`,
     blur: (id: string, n: number) => `<filter id="${id}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${n}"/></filter>`,
-    rect: (x: number, y: number, w: number, h: number, fill: string, more = '') => `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}" ${more}/>`,
-    circle: (x: number, y: number, r: number, fill: string, more = '') => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${fill}" ${more}/>`,
-    oval: (x: number, y: number, rx: number, ry: number, fill: string, turn = 0, more = '') => `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}" ${turn ? `transform="rotate(${f(turn)} ${f(x)} ${f(y)})"` : ''} ${more}/>`,
-    path: (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`,
-    line: (d: string, stroke: string, width: number, more = '') => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`,
-    at: (x: number, y: number, body: string, opts: { scale?: number; turn?: number } = {}) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(finite(opts.turn))}) scale(${finite(opts.scale, 1)})">${body}</g>`,
-    group: (id: string, body: string, more = '') => `<g id="${id}" ${more}>${body}</g>`,
+    rect: (x: number, y: number, w: number, h: number, fill?: unknown, more?: unknown) => { const p = paint(fill, more); return `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${p.fill}" ${p.more}/>`; },
+    circle: (x: number, y: number, r: number, fill?: unknown, more?: unknown) => { const p = paint(fill, more); return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${p.fill}" ${p.more}/>`; },
+    oval,
+    ellipse: oval,
+    path: (d: string, fill?: unknown, more?: unknown) => { const p = paint(fill, more); return `<path d="${d}" fill="${p.fill}" ${p.more}/>`; },
+    polygon: (points: unknown, fill?: unknown, more?: unknown) => { const p = paint(fill, more); return `<polygon points="${Array.isArray(points) ? points.map((q) => (Array.isArray(q) ? `${f(q[0])},${f(q[1])}` : String(q))).join(' ') : String(points)}" fill="${p.fill}" ${p.more}/>`; },
+    text: (x: number, y: number, words: unknown, fill?: unknown, more?: unknown) => { const p = paint(fill, more); return `<text x="${f(x)}" y="${f(y)}" fill="${p.fill === 'none' ? 'currentColor' : p.fill}" ${p.more}>${String(words ?? '').replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))}</text>`; },
+    line: (d: string, stroke: string, width: number, more?: unknown) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${finite(width, 1)}" stroke-linecap="round" stroke-linejoin="round" ${attrs(more, ['fill', 'stroke'])}/>`,
+    at: (x: number, y: number, body: unknown, opts: { scale?: number; turn?: number } = {}) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(finite(opts.turn))}) scale(${finite(opts.scale, 1)})">${str(body)}</g>`,
+    // (with no body: a group to add to, as art is; with one: the finished group. Every form designers write is read:
+    // (id, body, more), (id, shape, shape, …), (shape, shape, …), ({attributes}, shape, …); a shape taken for the
+    // name made a picture that could not be used at all)
+    group: (...a: unknown[]): any => {
+      const named = typeof a[0] === 'string' && !drawn(a[0]);
+      const rest = named ? a.slice(1) : a;
+      const body = rest.filter(drawn);
+      const more = rest.filter((v) => v != null && !drawn(v)).map((v) => attrs(v)).filter(Boolean).join(' ');
+      const id = named ? String(a[0]) : '';
+      return body.length ? `<g${id ? ` id="${id.replace(/[^\w-]/g, '-')}"` : ''} ${more}>${str(body)}</g>` : new Group(id, more);
+    },
+    /** SVG text as it is (for what the helpers have no word for). */
+    raw: (...s: unknown[]) => str(s),
     symbol: (id: string, body: string, viewBox = '') => `<symbol id="${id}" ${viewBox ? `viewBox="${viewBox}"` : ''} overflow="visible">${body}</symbol>`,
     use: (id: string, x: number, y: number, opts: { scale?: number; turn?: number; fill?: string; opacity?: number } = {}) => `<use href="#${id}" transform="translate(${f(x)} ${f(y)}) rotate(${f(finite(opts.turn))}) scale(${finite(opts.scale, 1)})"${opts.fill ? ` fill="${opts.fill}"` : ''}${opts.opacity !== undefined ? ` opacity="${opts.opacity}"` : ''}/>`,
   };
@@ -338,9 +391,9 @@ export function designRuntime(): (jobText: string) => string {
       this.h = Math.max(1, Math.min(8000, finite(h, 300)));
     }
     defs(...s: string[]) { this.d.push(...s.map(String)); return this; }
-    add(...s: string[]) { this.body.push(...s.map(String)); return this; }
+    add(...s: unknown[]) { this.body.push(str(s)); return this; }
     /** A named part (the picture's parts can be changed by name later). */
-    part(id: string, ...s: string[]) { this.body.push(`<g id="${String(id).replace(/[^\w-]/g, '-')}">${s.map(String).join('')}</g>`); return this; }
+    part(id: string, ...s: unknown[]) { this.body.push(`<g id="${String(id).replace(/[^\w-]/g, '-')}">${str(s)}</g>`); return this; }
     toString() { return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f(this.w)} ${f(this.h)}"><defs>${this.d.join('')}</defs>${this.body.join('')}</svg>`; }
   }
   const svg = { ...el, create: (w: number, h: number) => new Art(w, h) };
@@ -348,8 +401,10 @@ export function designRuntime(): (jobText: string) => string {
 
   return (jobText: string): string => {
     const logs: string[] = [];
+    let code = '';
     try {
       const job = JSON.parse(jobText);
+      code = String(job.code ?? '');
       const limits = job.limits;
       const made: { id: string; svg: string; about: string }[] = [];
       const known = new Map<string, any>((job.assets ?? []).map((a: any) => [a.id, deepFreeze({ ...a })]));
@@ -391,9 +446,9 @@ export function designRuntime(): (jobText: string) => string {
       };
       const draft = Object.freeze({
         ...(job.draft ?? {}),
-        style: (target: string, css: Record<string, string | null>, look = 'normal') => { count(); batch.styles.push({ target: String(target), look: String(look), css: { ...css } }); },
-        hover: (target: string, css: Record<string, string | null>) => { count(); batch.styles.push({ target: String(target), look: 'hover', css: { ...css } }); },
-        focus: (target: string, css: Record<string, string | null>) => { count(); batch.styles.push({ target: String(target), look: 'focus', css: { ...css } }); },
+        style: (target: string, css: Record<string, string | null> | string, look = 'normal') => { count(); batch.styles.push({ target: String(target), look: String(look), css: typeof css === 'string' ? css : { ...css } }); },
+        hover: (target: string, css: Record<string, string | null> | string) => { count(); batch.styles.push({ target: String(target), look: 'hover', css: typeof css === 'string' ? css : { ...css } }); },
+        focus: (target: string, css: Record<string, string | null> | string) => { count(); batch.styles.push({ target: String(target), look: 'focus', css: typeof css === 'string' ? css : { ...css } }); },
         attach: (asset: string, target: string, placement: string, opts: Record<string, unknown> = {}) => { count(); batch.attach.push({ ...opts, asset: String(asset), target: String(target), placement: String(placement) }); },
         detach: (did: string) => { count(); batch.detach.push(String(did)); },
         editAsset: (aid: string, edits: unknown[]) => { count(); batch.assetEdits.push({ asset: String(aid), edits }); },
@@ -437,8 +492,13 @@ export function designRuntime(): (jobText: string) => string {
       // the first place in the stack that is the model's own code (the interpreter calls it <input> or <anonymous>)
       const where = /(?:<input>|<anonymous>|anonymous):(\d+)/.exec(stack) ?? [];
       // (three lines are ours: the two the interpreter opens a function with, and "use strict")
-      const line = where[1] ? ` (line ${Math.max(1, Number(where[1]) - 3)})` : '';
-      return JSON.stringify({ ok: false, error: `The code failed${line}: ${err instanceof Error ? err.message : String(err)}`.slice(0, 400), logs });
+      const n = where[1] ? Math.max(1, Number(where[1]) - 3) : 0;
+      // the line itself, so the designer sees what it called ("not a function" names nothing)
+      const source = n ? (code.split('\n')[n - 1] ?? '').trim().slice(0, 150) : '';
+      const line = n ? ` (line ${n}${source ? `: ${source}` : ''})` : '';
+      const message = err instanceof Error ? err.message : String(err);
+      const hint = /not a function|undefined/.test(message) ? ' Something on that line does not exist. There is: svg.rect, circle, ellipse, path, line, polygon, text, group, at, symbol, use; art.add, art.part, art.defs; rand(seed).next, between, int, pick, chance; geo.*, color.* (docs has every one).' : '';
+      return JSON.stringify({ ok: false, error: `The code failed${line}: ${message}.${hint}`.slice(0, 700), logs });
     }
   };
 }

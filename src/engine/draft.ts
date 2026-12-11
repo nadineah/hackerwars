@@ -178,10 +178,15 @@ export function applyBatch(state: DraftState, batch: Checked['batch'], resolve: 
     const old = op.id ? decorations.find((d) => d.id === op.id) : undefined;
     if (old) decorations = decorations.filter((d) => d !== old);
     let pseudo: Pseudo | undefined;
-    if (isOrnament(op.placement)) {
+    // On the page itself: a picture fixed in a corner of the window floats in front of the content (small, taking no
+    // clicks), drawn by the page's own free pseudo-element; any other corner or edge is a layer of the page's
+    // background. (Behind the content a picture is mostly hidden: sites paint their panels over the page.)
+    const floats = ref.selector === 'body' && op.fixed === true && /-/.test(op.placement) && isOrnament(op.placement);
+    if (isOrnament(op.placement) && (ref.selector !== 'body' || floats)) {
       const taken = new Set(decorations.filter((d) => d.ref.selector === ref.selector && d.pseudo).map((d) => d.pseudo));
       pseudo = (old?.pseudo && old.ref.selector === ref.selector ? old.pseudo : undefined) ?? ref.free.find((p) => !taken.has(p));
-      if (!pseudo) {
+      // (the page with no slot left, or none of its own: the picture goes behind the content after all)
+      if (!pseudo && !floats) {
         problems.push({ code: 'limit', at: `attach[${i}]`, why: 'That part already carries as many ornaments as it can (two): put this one on another part, or make it a background.' });
         if (old) decorations.push(old);
         continue;
@@ -274,7 +279,7 @@ const WORDS = new Set<GroupKind>(['button', 'chip', 'link', 'heading', 'text', '
 const labelOf = (ref: TargetRef, more = ''): string => `${KIND_WORDS[ref.kind] ?? 'Part'}${ref.count > 1 ? ` (${ref.count} alike)` : ''}${more}`.slice(0, 80);
 
 function targetOf(ref: TargetRef, pseudo?: Pseudo): EditTarget {
-  if (ref.selector === 'body') return { selectors: ['body'], tag: 'body' };
+  if (ref.selector === 'body') return { selectors: ['body'], tag: 'body', ...(pseudo ? { pseudo } : {}) };
   return { selectors: [], tag: ref.tag, all: ref.selector, ...(pseudo ? { pseudo } : {}), ...(!pseudo && WORDS.has(ref.kind) ? { words: true as const } : {}), ...(ref.again ? { again: ref.again } : {}) };
 }
 
@@ -284,6 +289,12 @@ export function ornamentCss(d: Decoration): Record<string, string> {
   const dx = d.dx ?? '0px';
   const dy = d.dy ?? '0px';
   const ratio = `${Math.max(1, d.w)} / ${Math.max(1, d.h)}`;
+  // on the page itself: fixed in a corner of the window, in front of the content (it takes no clicks; the page
+  // scrolls beneath it)
+  if (d.ref.selector === 'body') {
+    const [v, h] = d.placement.split('-');
+    return { ...base, position: 'fixed', 'z-index': '2147482000', width: d.size ?? '160px', 'max-width': '34vw', 'max-height': '60vh', 'aspect-ratio': ratio, [v]: v === 'top' ? dy : neg(dy), [h]: h === 'left' ? dx : neg(dx) };
+  }
   switch (d.placement) {
     case 'overlay':
       return { ...base, inset: '0', 'background-size': 'cover', 'border-radius': 'inherit', 'z-index': '0', opacity: String(d.opacity ?? 0.5) };
@@ -307,13 +318,21 @@ export function ornamentCss(d: Decoration): Record<string, string> {
 /** The layers of a part's background: the design's pictures on top, then whatever background-image its style gives. */
 function backgroundCss(pictures: Decoration[], own: string | undefined): Record<string, string> {
   if (!pictures.length) return {};
-  const layers = pictures.map((d) => ({
-    image: `url("${d.token}")`,
-    size: d.size ?? (d.repeat ? 'auto' : 'cover'),
-    repeat: d.repeat ? 'repeat' : 'no-repeat',
-    position: d.dx || d.dy ? `calc(50% + ${d.dx ?? '0px'}) calc(50% + ${d.dy ?? '0px'})` : 'center',
-    attachment: d.fixed ? 'fixed' : 'scroll',
-  }));
+  const layers = pictures.map((d) => {
+    const attachment = d.fixed ? 'fixed' : 'scroll';
+    const image = `url("${d.token}")`;
+    const dx = d.dx ?? '0px';
+    const dy = d.dy ?? '0px';
+    // on the page: a picture standing in a corner of the window or page, or a strip along one of its edges, behind
+    // the content (dx, dy as for ornaments: positive is right and down)
+    if (d.placement === 'top' || d.placement === 'bottom') return { image, size: `auto ${d.size ?? '24px'}`, repeat: 'repeat-x', position: `left 0px ${d.placement} ${d.placement === 'top' ? dy : neg(dy)}`, attachment };
+    if (d.placement === 'left' || d.placement === 'right') return { image, size: `${d.size ?? '24px'} auto`, repeat: 'repeat-y', position: `${d.placement} ${d.placement === 'left' ? dx : neg(dx)} top 0px`, attachment };
+    if (d.placement !== 'background') {
+      const [v, h] = d.placement.split('-');
+      return { image, size: `${d.size ?? '160px'} auto`, repeat: 'no-repeat', position: `${h} ${h === 'left' ? dx : neg(dx)} ${v} ${v === 'top' ? dy : neg(dy)}`, attachment };
+    }
+    return { image, size: d.size ?? (d.repeat ? 'auto' : 'cover'), repeat: d.repeat ? 'repeat' : 'no-repeat', position: d.dx || d.dy ? `calc(50% + ${dx}) calc(50% + ${dy})` : 'center', attachment };
+  });
   if (own && own !== 'none') layers.push({ image: own, size: 'auto', repeat: 'repeat', position: '0 0', attachment: 'scroll' });
   const join = (k: keyof (typeof layers)[number]) => layers.map((l) => l[k]).join(', ');
   return { 'background-image': join('image'), 'background-size': join('size'), 'background-repeat': join('repeat'), 'background-position': join('position'), ...(layers.some((l) => l.attachment === 'fixed') ? { 'background-attachment': join('attachment') } : {}) };
@@ -366,7 +385,7 @@ function rawEdits(state: DraftState, now: number): VisualEdit[] {
     const move = (state.moves ?? []).find((m) => m.ref.selector === selector);
     const ref = style?.ref ?? here[0]?.ref ?? hidden ?? laid?.ref ?? move!.ref;
     const ornaments = here.filter((d) => d.pseudo && isOrnament(d.placement));
-    const backgrounds = here.filter((d) => d.placement === 'background');
+    const backgrounds = here.filter((d) => d.placement === 'background' || (selector === 'body' && !d.pseudo && isOrnament(d.placement)));
     const normal = cleaned({
       ...(style?.normal ?? {}),
       ...backgroundCss(backgrounds, style?.normal['background-image']),
@@ -468,12 +487,18 @@ export function draftSummary(state: DraftState, name: (selector: string) => stri
   const n = (ref: TargetRef) => (ref.selector === 'body' ? 'page' : name(ref.selector) ?? `(${ref.selector.slice(0, 40)}: not on this page now)`);
   const lines: string[] = [];
   if (state.theme.concept || state.theme.palette) lines.push(`theme: ${state.theme.concept ?? ''}${state.theme.palette ? ` palette ${Object.entries(state.theme.palette).map(([k, v]) => `${k}=${v}`).join(' ')}` : ''}`.trim());
-  if (state.styles.length) lines.push(`styled: ${state.styles.map((s) => `${n(s.ref)}{${Object.keys(s.normal).join(',')}${Object.keys(s.hover).length ? `; hover:${Object.keys(s.hover).join(',')}` : ''}${Object.keys(s.focus).length ? `; focus:${Object.keys(s.focus).join(',')}` : ''}}`).join(' ')}`.slice(0, 1500));
+  // with their values: a request to change the design ("a little darker", "make the links green") is answered from
+  // these, and a designer that is shown only the names of what it set reads the page for the rest, a reply at a time
+  const decls = (css: Record<string, string>) => Object.entries(css).map(([k, v]) => `${k}: ${v.length > 60 ? `${v.slice(0, 57)}…` : v}`).join('; ');
+  const page = state.styles.find((s) => s.ref.selector === 'body');
+  if (page) lines.push(`page{${decls(page.normal)}}`.slice(0, 1400));
+  const parts = state.styles.filter((s) => s !== page);
+  if (parts.length) lines.push(`styled: ${parts.map((s) => `${n(s.ref)}{${decls(s.normal)}${Object.keys(s.hover).length ? ` | hover: ${decls(s.hover)}` : ''}${Object.keys(s.focus).length ? ` | focus: ${decls(s.focus)}` : ''}}`).join(' ')}`.slice(0, 2600));
   if (state.decorations.length) lines.push(`decorations: ${state.decorations.map((d) => `${d.id}=${d.asset} ${d.placement} on ${n(d.ref)}${d.size ? ` ${d.size}` : ''}`).join('; ')}`.slice(0, 900));
   if (state.hidden.length) lines.push(`hidden: ${state.hidden.map(n).join(' ')}`);
   if (state.layout?.length) lines.push(`layout: ${state.layout.map((l) => `${n(l.ref)}{${Object.entries(l.css).map(([k, v]) => `${k}:${v}`).join('; ')}}`).join(' ')}`.slice(0, 1200));
   if (state.moves?.length) lines.push(`moved: ${state.moves.map((m) => `${n(m.ref)} ${m.position} ${n(m.to)}`).join('; ')}`);
-  if (state.css.trim()) lines.push(`custom css: ${state.css.length} characters`);
+  if (state.css.trim()) lines.push(`custom css (${state.css.length} characters; send css again with replaceCss: true to change it):\n${state.css.trim().slice(0, 1600)}${state.css.trim().length > 1600 ? '…' : ''}`);
   return lines.length ? lines.join('\n') : 'nothing yet';
 }
 

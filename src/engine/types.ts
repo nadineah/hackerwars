@@ -101,6 +101,8 @@ export interface Scene {
   groups: SceneGroup[];
   /** Controls and text in the window that ornaments must not cover (window pixels), for the sandbox. */
   protected: Box[];
+  /** The page's own free slots for a picture that floats in a corner of the window (none: the site uses them itself). */
+  pageFree?: ('::before' | '::after')[];
   /** More groups exist than were listed. */
   truncated?: boolean;
   /**
@@ -253,6 +255,12 @@ export interface EngineConfig {
   reviewer: { provider: ProviderId | 'off'; model: string };
   /** The person agreed that screenshots may go to the reviewer's provider. */
   reviewConsent: boolean;
+  /**
+   * When the design is looked at. stages: the reviewer at each checkpoint (the default). finish: the reviewer once,
+   * when the designer finishes (a fault found holds the finish back once). self: no reviewer; the designer is shown
+   * its own screenshot once before the design is saved.
+   */
+  reviewAt: 'stages' | 'finish' | 'self';
   limits: Limits;
   /** Development builds: also record what the classic pipeline's turns use (numbers only), to compare the two. */
   trace: boolean;
@@ -261,6 +269,8 @@ export interface EngineConfig {
    * request that is more than a recolour, at the designer's judgement (for benchmarking). off: never.
    */
   structure: Structure;
+  /** How much a Gemini designer thinks before it answers (billed as output). Empty: the model's own default. */
+  thinking: '' | 'low' | 'medium' | 'high';
 }
 
 export type Structure = 'asked' | 'open' | 'off';

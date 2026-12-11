@@ -60,9 +60,12 @@ export const DEFAULT_CONFIG: EngineConfig = {
   designer: { provider: 'anthropic', model: '' },
   reviewer: { provider: 'off', model: '' },
   reviewConsent: false,
+  reviewAt: 'stages',
   limits: DEFAULT_LIMITS,
   trace: false,
   structure: 'asked',
+  // (the first live run thought for twice as many tokens as it wrote, at the default)
+  thinking: 'low',
 };
 
 const PROVIDERS: ProviderId[] = ['anthropic', 'gemini', 'mock'];
@@ -93,9 +96,11 @@ export function normalizeConfig(raw: unknown, allowMock = false): EngineConfig {
     designer: pick(r.designer) ?? DEFAULT_CONFIG.designer,
     reviewer: reviewer ?? { provider: 'off', model: '' },
     reviewConsent: r.reviewConsent === true,
+    reviewAt: r.reviewAt === 'finish' || r.reviewAt === 'self' ? r.reviewAt : 'stages',
     limits,
     trace: r.trace === true,
     structure: r.structure === 'open' || r.structure === 'off' ? r.structure : 'asked',
+    thinking: r.thinking === '' || r.thinking === 'medium' || r.thinking === 'high' ? r.thinking : 'low',
   };
 }
 

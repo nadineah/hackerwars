@@ -52,6 +52,35 @@ export interface Checked {
 export const groupName = (g: SceneGroup): string => `${g.kind} ${g.tag} ${g.selector.split(/[ >+~]+/).pop() ?? ''} ${g.label ?? ''}`;
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** "color: #111; background: url(a1) center" as {property: value}; a value of "null" takes the property off. Split only outside brackets and quotes. */
+export function declarations(text: string): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  const body = text.trim().replace(/^\{|\}$/g, '');
+  const take = (piece: string) => {
+    const colon = piece.indexOf(':');
+    const prop = piece.slice(0, colon).trim();
+    const value = piece.slice(colon + 1).trim();
+    if (colon > 0 && prop && value) out[prop] = value === 'null' ? null : value;
+  };
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote) {
+      if (ch === quote && body[i - 1] !== '\\') quote = '';
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === ';' && !depth) {
+      take(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+  take(body.slice(start));
+  return out;
+}
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** url(a3) in a value names one of the session's pictures: it becomes that picture's stored token. */
@@ -107,7 +136,10 @@ export function checkBatch(raw: unknown, ctx: CheckContext): Checked {
   if (styles.length > ctx.limits.maxStyleOps) no('limit', 'styles', `At most ${ctx.limits.maxStyleOps} style operations in a batch: the rest were left out.`);
   styles.slice(0, ctx.limits.maxStyleOps).forEach((s, i) => {
     const at = `styles[${i}]`;
-    if (!isObject(s) || !isObject(s.css)) return no('bad_shape', at, 'A style is {target, look?, css: {property: value}}.');
+    // (css as declarations in one string, "color: #111; background: #fff", is read as the same thing)
+    if (isObject(s) && typeof s.css === 'string') s = { ...s, css: declarations(s.css) };
+    if (!isObject(s) || !isObject(s.css)) return no('bad_shape', at, 'A style is {target, look?, css: "property: value; …"}.');
+    if (!Object.keys(s.css).length) return no('bad_shape', at, 'This style has no declarations: give css as "property: value; property: value".');
     const t = target(s.target, at);
     if (!t) return;
     const look: Look = LOOKS.find((l) => l === s.look) ?? 'normal';
@@ -115,7 +147,8 @@ export function checkBatch(raw: unknown, ctx: CheckContext): Checked {
     const css: Record<string, string | null> = {};
     for (const [p0, v] of Object.entries(s.css).slice(0, 40)) {
       // backgroundColor and background-color are the same property
-      const given = p0.trim();
+      // (some models put the name in quotes of its own inside the JSON string: "\"--color-link\"")
+      const given = p0.replace(/^["'`\s]+|["'`\s]+$/g, '');
       // (a custom property's name keeps its case: it is the site's own variable)
       const prop = given.startsWith('--') ? given : (/[A-Z]/.test(given) ? given.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`) : given).toLowerCase();
       if (!PROP.test(prop)) {
@@ -179,7 +212,7 @@ export function checkBatch(raw: unknown, ctx: CheckContext): Checked {
     if (group?.kind === 'media') return no('not_allowed', at, 'Not on photos or video: decorate what is around them.');
     if (inline && (t === 'page' || (group?.count ?? 0) !== 1)) return no('not_allowed', at, 'An inline picture goes next to ONE element: choose a group with one member.');
     if (!inline && placement !== 'background' && t !== 'page' && !(group?.free?.length)) return no('not_allowed', at, 'That part cannot carry an ornament (a field, an image, or both its slots are taken): use its container, or a background.');
-    if (t === 'page' && placement !== 'background') return no('not_allowed', at, 'On the page itself only a background can go: put ornaments on a part of it.');
+    if (t === 'page' && (placement === 'overlay' || placement === 'around')) return no('not_allowed', at, 'On the page itself: a background, a corner (top-left …) or an edge (top …), all drawn behind the content. An overlay or a frame goes on a part of it.');
     const id = typeof a.id === 'string' && DECOR.test(a.id) && !seenIds.has(a.id) ? a.id : undefined;
     if (typeof a.id === 'string' && !id) no('duplicate', `${at}.id`, 'A decoration id is d1, d2, … and is used once per batch: one was given by the engine instead.');
     if (id) seenIds.add(id);
@@ -193,7 +226,7 @@ export function checkBatch(raw: unknown, ctx: CheckContext): Checked {
       return undefined;
     };
     const opacity = typeof a.opacity === 'number' && a.opacity >= 0.05 && a.opacity <= 1 ? Math.round(a.opacity * 100) / 100 : undefined;
-    out.attach.push({ ...(id ? { id } : {}), asset: a.asset, target: t, placement, ...(size ? { size } : {}), ...(len(a.dx, 'dx') ? { dx: len(a.dx, 'dx') } : {}), ...(len(a.dy, 'dy') ? { dy: len(a.dy, 'dy') } : {}), ...(opacity !== undefined ? { opacity } : {}), ...(a.repeat === true && placement === 'background' ? { repeat: true } : {}), ...(a.fixed === true && placement === 'background' && t === 'page' ? { fixed: true } : {}) } satisfies AttachOp);
+    out.attach.push({ ...(id ? { id } : {}), asset: a.asset, target: t, placement, ...(size ? { size } : {}), ...(len(a.dx, 'dx') ? { dx: len(a.dx, 'dx') } : {}), ...(len(a.dy, 'dy') ? { dy: len(a.dy, 'dy') } : {}), ...(opacity !== undefined ? { opacity } : {}), ...(a.repeat === true && placement === 'background' ? { repeat: true } : {}), ...(a.fixed === true && t === 'page' && !inline ? { fixed: true } : {}) } satisfies AttachOp);
   });
 
   // ---- decorations taken off
@@ -221,7 +254,7 @@ export function checkBatch(raw: unknown, ctx: CheckContext): Checked {
 
   // ---- the stylesheet of its own (checked for what it holds in cssPolicy.ts)
   if (raw.css !== undefined) {
-    if (!ctx.caps.customCss) no('not_allowed', 'css', 'This request is about colours and type on the page\'s groups: use styles.');
+    if (!ctx.caps.customCss) no('not_allowed', 'css', 'No custom CSS in this request. Use "styles": site variables on "page" ({"target":"page","css":"--name: #…"}), a part\'s colours on its group.');
     else if (typeof raw.css !== 'string') no('bad_shape', 'css', 'css is a string.');
     else if (raw.css.length > ctx.limits.maxCssChars) no('too_large', 'css', `At most ${ctx.limits.maxCssChars} characters of custom CSS.`);
     else {
@@ -241,4 +274,9 @@ export function checkBatch(raw: unknown, ctx: CheckContext): Checked {
 }
 
 /** Problems as the model reads them: one short line each. */
-export const problemLines = (problems: Problem[]): string => problems.map((p) => `${p.code} ${p.at}: ${p.why}`).join('\n');
+/** One line per reason: operations refused for the same reason are named together (twelve copies of a sentence cost tokens and say nothing more). */
+export const problemLines = (problems: Problem[]): string => {
+  const by = new Map<string, string[]>();
+  for (const p of problems) by.set(`${p.code}\n${p.why}`, [...(by.get(`${p.code}\n${p.why}`) ?? []), p.at]);
+  return [...by].map(([k, at]) => `${k.split('\n')[0]} ${at.join(', ')}: ${k.slice(k.indexOf('\n') + 1)}`).join('\n');
+};

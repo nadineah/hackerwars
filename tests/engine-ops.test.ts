@@ -1,7 +1,7 @@
 // The design engine's trusted checks (docs/engine): what a request may change, which operations are kept, what custom
 // CSS may hold, and how the draft compiles to the editor's own element edits.
-import { capabilitiesFor, classOf, isRecolour } from '../src/engine/scope';
-import { checkBatch, type CheckContext } from '../src/engine/ops';
+import { capabilitiesFor, classOf, isRecolour, scopeLine } from '../src/engine/scope';
+import { checkBatch, declarations, type CheckContext } from '../src/engine/ops';
 import { checkCss } from '../src/engine/cssPolicy';
 import { applyBatch, compileDraft, editIdFor, emptyDraft, mergedEdits, ownEditIds, PAGE_REF, reconcile, refOf, settleEdits, withoutParts, type DraftState } from '../src/engine/draft';
 import { DEFAULT_LIMITS, HARD, normalizeConfig } from '../src/engine/config';
@@ -44,6 +44,7 @@ const resolve = (t: string) => (t === 'page' ? PAGE_REF : groups.has(t) ? refOf(
   ok('…while a look that styling can give does not, at any intensity (Bold is not a gate)', !caps('a minimalist dark theme', 3).layout && !caps('a minimalist dark theme', 3).hide && !caps('retro newsroom vibes', 3).hide);
   ok('the owner\'s setting: open leaves it to the designer (never for a recolour, never against a "keep the layout"), off grants none', capabilitiesFor({ prompt: 'enchanted forest', level: 2, refinement: false, structure: 'open' }).layout && !capabilitiesFor({ prompt: 'make it pink', level: 2, refinement: false, structure: 'open' }).layout && !capabilitiesFor({ prompt: 'enchanted forest but keep the layout as it is', level: 2, refinement: false, structure: 'open' }).layout && !capabilitiesFor({ prompt: 'move the sidebar to the right', level: 2, refinement: false, structure: 'off' }).layout);
   ok('"add a banner" allows adding elements', caps('add a banner with a fox').addElements);
+  ok('a look that comes with artwork may give a picture room of its own (the designer chooses); a recolour, a "keep the layout" and the owner\'s setting "off" may not', caps('cozy cottagecore', 2).addElements && !caps('make it pink', 2).addElements && !caps('enchanted forest but keep the layout as it is', 2).addElements && !capabilitiesFor({ prompt: 'enchanted forest', level: 2, refinement: false, structure: 'off' }).addElements && !caps('make the headings bigger', 2, true).addElements);
   ok('a refinement that names no artwork adds none', !caps('make the headings bigger', 2, true).decorate);
   ok('property classes', classOf('color', 'red') === 'style' && classOf('display', 'none') === 'layout' && classOf('pointer-events', 'none') === 'never' && classOf('opacity', '0.05') === 'hide' && classOf('opacity', '0.8') === 'style' && classOf('padding', '8px 12px') === 'style' && classOf('padding', '80px') === 'layout' && classOf('z-index', '9') === 'never');
 }
@@ -59,10 +60,10 @@ const resolve = (t: string) => (t === 'page' ? PAGE_REF : groups.has(t) ? refOf(
   ok('a recolour gets no pictures and hides nothing', noArt.empty && noArt.problems.length === 2 && noArt.problems.every((p) => p.code === 'not_allowed'), noArt);
 
   const forest = caps('enchanted forest', 3);
-  const a = checkBatch({ baseRevision: 3, attach: [{ asset: 'a1', target: 'g1', placement: 'top-right', size: '96px', dx: -8, opacity: 0.9 }, { asset: 'a9', target: 'g1', placement: 'top' }, { asset: 'a1', target: 'g3', placement: 'around' }, { asset: 'a1', target: 'g4', placement: 'background' }, { asset: 'a1', target: 'g99', placement: 'top' }, { asset: 'a1', target: 'g2', placement: 'inline-after' }, { asset: 'a1', target: 'page', placement: 'top' }, { asset: 'a1', target: 'page', placement: 'background', fixed: true }] }, ctx(forest));
-  ok('attachments: the good ones kept, each bad one named with its code', a.batch.attach.length === 2 && a.batch.attach[0].dx === '-8px' && a.batch.attach[1].fixed === true, a.batch.attach);
+  const a = checkBatch({ baseRevision: 3, attach: [{ asset: 'a1', target: 'g1', placement: 'top-right', size: '96px', dx: -8, opacity: 0.9 }, { asset: 'a9', target: 'g1', placement: 'top' }, { asset: 'a1', target: 'g3', placement: 'around' }, { asset: 'a1', target: 'g4', placement: 'background' }, { asset: 'a1', target: 'g99', placement: 'top' }, { asset: 'a1', target: 'g2', placement: 'inline-after' }, { asset: 'a1', target: 'page', placement: 'overlay' }, { asset: 'a1', target: 'page', placement: 'background', fixed: true }, { asset: 'a1', target: 'page', placement: 'bottom-right', size: '220px', fixed: true }] }, ctx(forest));
+  ok('attachments: the good ones kept, each bad one named with its code', a.batch.attach.length === 3 && a.batch.attach[0].dx === '-8px' && a.batch.attach[1].fixed === true && a.batch.attach[2].placement === 'bottom-right' && a.batch.attach[2].fixed === true, a.batch.attach);
   const codes = a.problems.map((p) => p.code).sort().join();
-  ok('…unknown asset, a field with no slots, media, unknown group, inline without permission, an ornament on the page', codes === ['not_allowed', 'not_allowed', 'not_allowed', 'not_allowed', 'unknown_asset', 'unknown_target'].sort().join(), a.problems);
+  ok('…unknown asset, a field with no slots, media, unknown group, inline without permission, an overlay on the page (a corner of the page is a picture behind its content: allowed)', codes === ['not_allowed', 'not_allowed', 'not_allowed', 'not_allowed', 'unknown_asset', 'unknown_target'].sort().join(), a.problems);
 
   const stale = checkBatch({ baseRevision: 1, styles: [{ target: 'g77', css: { color: 'red' } }] }, ctx(forest));
   ok('a batch for an older scene naming a group that is gone: stale_revision', stale.problems[0]?.code === 'stale_revision', stale.problems);
@@ -70,6 +71,15 @@ const resolve = (t: string) => (t === 'page' ? PAGE_REF : groups.has(t) ? refOf(
   const hide = checkBatch({ hide: ['g2', 'g5', 'g3'] }, ctx(caps('hide the cards')));
   ok('hiding when asked (the older "hide" list is the hide tool); a whole navigation or the search only when the person named it', hide.batch.layout.map((o) => `${o.do} ${o.target}`).join() === 'hide g2' && hide.problems.length === 2, hide);
 
+  // (the first live Gemini run: names came as "\"--color-link\"", and twenty were refused as not a property name)
+  const quoted = checkBatch({ styles: [{ target: 'g1', css: { '"background-color"': '#ffeef4', "'color'": '#331122', ' "borderColor" ': '#f0becc' } }] }, ctx(caps('make it pink')));
+  ok('a property name in quotes of its own is read as the name', quoted.problems.length === 0 && Object.keys(quoted.batch.styles[0]?.css ?? {}).join() === 'background-color,color,border-color', quoted);
+  // (the same model sent every style with an empty css object on its first call: css is now asked for as declarations)
+  const text = checkBatch({ styles: [{ target: 'page', css: 'background: #fff0f5; color: #3b1824;' }, { target: 'g1', css: {} }] }, ctx(caps('make it pink')));
+  const split = declarations('{ font-family: "A; B", serif; background-image: url(data:image/png;base64,AA==); color: null }');
+  ok('css given as declarations in one string is read (a ; inside quotes or brackets does not split)', Object.keys(text.batch.styles[0]?.css ?? {}).join() === 'background,color' && split['font-family'] === '"A; B", serif' && split['background-image'] === 'url(data:image/png;base64,AA==)' && split.color === null, [text, split]);
+  ok('…and a style with nothing in it is refused with what to send', text.problems.length === 1 && /no declarations/.test(text.problems[0].why), text.problems);
+  ok('a recolour may use custom CSS too (for a part the scene has no group for)', caps('make it pink').customCss === true && checkBatch({ css: 'td.bar { background-color: #f8c8d8 }' }, ctx(caps('make it pink'))).problems.length === 0);
   ok('not a batch at all is refused whole', checkBatch('styles', ctx(forest)).problems[0].code === 'bad_shape' && checkBatch([1], ctx(forest)).empty);
   ok('unknown fields are named and left out', checkBatch({ run: 'alert(1)', styles: [] }, ctx(forest)).problems[0].at === 'run');
   ok('an oversized batch is refused', checkBatch({ css: 'a'.repeat(500_000) }, ctx(forest)).problems[0].code === 'too_large');
@@ -113,6 +123,24 @@ ww-editor .x{color:red}
   const lay = checkCss('.side{float:right;width:300px}.x{visibility:hidden}', caps('move the sidebar to the right'));
   ok('custom CSS never moves, sizes or hides, also when layout was asked for: that is what the layout tools are for', lay.css === '' && lay.problems.every((p) => /layout tools/.test(p.why)), lay);
   ok('malformed css gives nothing', checkCss('}}}{{{ <script>', style).css === '' || !checkCss('}}}{{{ <script>', style).css.includes('script'));
+}
+
+// ---- larger pictures stand in the page's corners, behind its content (the live artwork runs: ornaments kept landing on text)
+{
+  const c = caps('enchanted forest', 2);
+  const b = checkBatch({ attach: [{ asset: 'a1', target: 'page', placement: 'bottom-right', size: '220px', dx: '-12px', fixed: true }, { asset: 'a1', target: 'page', placement: 'top', size: '40px' }, { asset: 'a1', target: 'page', placement: 'background', repeat: true }] }, ctx(c));
+  const made = applyBatch(emptyDraft(), b.batch, resolve, assets);
+  const page = compileDraft(made.state).edits.find((e) => e.target.tag === 'body');
+  ok('a corner and an edge of the page are background layers standing there: no pseudo-element, nothing in front of the content', b.problems.length === 0 && made.problems.length === 0 && made.state.decorations.every((d) => !d.pseudo) && !!page && page.css['background-position'] === 'right 12px bottom 0px,left 0px top 0px,center' && page.css['background-repeat'] === 'no-repeat,repeat-x,repeat' && page.css['background-size'] === '220px auto,auto 40px,auto' && page.css['background-attachment'] === 'fixed,scroll,scroll', page?.css);
+}
+
+{
+  // …and one fixed in a corner of the window floats in front of the content, when the page has a slot for it
+  const b = checkBatch({ attach: [{ asset: 'a1', target: 'page', placement: 'bottom-right', size: '200px', fixed: true }] }, ctx(caps('enchanted forest', 2)));
+  const made = applyBatch(emptyDraft(), b.batch, (t) => (t === 'page' ? { ...PAGE_REF, free: ['::after'] } : null), assets);
+  const edits = compileDraft(made.state).edits;
+  const float = edits.find((e) => e.target.tag === 'body' && e.target.pseudo === '::after');
+  ok('a picture fixed in a corner of the window: the page\'s own pseudo-element, fixed, in front, taking no clicks', made.state.decorations[0]?.pseudo === '::after' && !!float && float.css.position === 'fixed' && float.css['pointer-events'] === 'none' && float.css.width === '200px' && float.css.bottom === '0px' && float.css.right === '0px' && JSON.stringify(validateEdits(edits)) === JSON.stringify(edits), edits);
 }
 
 // ---- the draft and what it compiles to

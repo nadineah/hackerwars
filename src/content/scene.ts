@@ -16,6 +16,36 @@ import { pageTone } from './extract';
 import { colourTokens, type Token } from './tokens';
 import { classPartWay, hookWay, labelWay, looksHashed, perLoad, sturdyClass } from './sturdy';
 
+/**
+ * A link that shows the commonest link colour in the window, with a selector that finds a link of that colour again
+ * (null: fewer than three links share a colour, or no selector leads to one).
+ */
+function textLink(vh: number): { el: Element; selector: string } | null {
+  const tally = new Map<string, Element[]>();
+  let looked = 0;
+  for (const a of document.querySelectorAll('a[href]')) {
+    if (looked >= 400) break;
+    const r = a.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > vh || !a.textContent?.trim()) continue;
+    looked++;
+    const c = getComputedStyle(a).color;
+    tally.set(c, [...(tally.get(c) ?? []), a]);
+  }
+  const top = [...tally].sort((x, y) => y[1].length - x[1].length)[0];
+  if (!top || top[1].length < 3) return null;
+  const [colour, els] = top;
+  const ways: string[] = [];
+  for (let n = els[Math.floor(els.length / 2)].parentElement, hops = 0; n && n !== document.body && hops < 12; n = n.parentElement, hops++) if (n.id && isStableToken(n.id)) ways.push(`#${n.id} a[href]`);
+  // (the outermost named part first: its name lasts longer than that of a paragraph)
+  ways.reverse();
+  ways.push('main a[href]', 'a[href]');
+  for (const way of ways) {
+    const first = [...document.querySelectorAll(way)].slice(0, 40).find((x) => x.getClientRects().length > 0);
+    if (first && getComputedStyle(first).color === colour) return { el: first, selector: way };
+  }
+  return null;
+}
+
 const SKIP = /^(SCRIPT|STYLE|LINK|META|NOSCRIPT|TEMPLATE|HEAD|TITLE|BASE|BR|WBR|WW-EDITOR|WW-ACT|OPTION|OPTGROUP|SOURCE|TRACK|PARAM)$/;
 const VOID = /^(INPUT|IMG|BR|HR|TEXTAREA|SELECT|VIDEO|AUDIO|CANVAS|IFRAME|EMBED|OBJECT|SVG|PICTURE)$/i;
 const MEDIA = /^(IMG|VIDEO|PICTURE|CANVAS|IFRAME|EMBED|OBJECT)$/;
@@ -335,6 +365,7 @@ export function buildScene(opts: { max?: number; near?: Box } = {}): Scene {
     palette,
     groups: kept,
     protected: protectedBoxes,
+    pageFree: document.body ? freeSlots(document.body) : [],
     ...(() => {
       let tokens: Token[] = [];
       try {
@@ -342,6 +373,10 @@ export function buildScene(opts: { max?: number; near?: Box } = {}): Scene {
         const order: GroupKind[] = ['page', 'main', 'header', 'navigation', 'sidebar', 'surface', 'card', 'raised-surface', 'footer', 'heading', 'text', 'link', 'button', 'chip', 'muted-text', 'search'];
         const parts: { el: Element; selector: string }[] = [];
         for (const kind of order) for (const g of kept.filter((x) => x.kind === kind).slice(0, kind === 'surface' ? 3 : 1)) if (firsts.get(g)) parts.push({ el: firsts.get(g)!, selector: g.selector });
+        // links in running text are seldom a group of their own (they carry no class), and their colour is what a
+        // recolour most visibly misses: the variable behind the commonest link colour in the window is listed too
+        const link = textLink(vh);
+        if (link) parts.splice(Math.min(parts.length, 3), 0, link);
         tokens = colourTokens(palette, parts);
       } catch {
         /* a page whose styles cannot be listed has none to offer */

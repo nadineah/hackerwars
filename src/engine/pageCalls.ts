@@ -26,6 +26,8 @@ export type PageCall = (
   | { call: 'at'; region: Box; selectors: string[] }
   /** For the parts a design changes: how many each selector finds now, and other selectors that find the same. */
   | { call: 'anchors'; selectors: string[] }
+  /** Which of these variables of the site's hold a colour on the page now (answer: their names). */
+  | { call: 'colours'; names: string[] }
   /** Before a screenshot: is anything private showing, and hide what is typed; after it: show it again. */
   | { call: 'mask'; on: boolean }
   /** After a screenshot: is the page still blanked by the mask with this token (nothing appeared, nothing wore off)? */

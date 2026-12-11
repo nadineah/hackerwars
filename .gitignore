@@ -7,3 +7,4 @@ dist-lab
 .firebase/
 release/
 bench-out
+.lab-build

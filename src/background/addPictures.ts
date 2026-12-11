@@ -11,9 +11,16 @@ import { markArtFresh } from '../shared/storage';
 
 /** The pictures with painted ones stored (as tokens), and why any could not be painted. */
 export async function paintPictures(pictures: Picture[], imageKey: string, onUsage: (u: Usage) => void, signal?: AbortSignal): Promise<{ pictures: Picture[]; problems: string[] }> {
-  const specs = pictures.flatMap((p) => ('paint' in p ? [{ id: p.id, prompt: p.paint.prompt, shape: p.paint.shape, transparent: p.paint.transparent, quality: p.paint.quality === 'high' ? ('high' as const) : ('medium' as const), size: p.paint.quality === 'high' ? ('large' as const) : ('medium' as const) }] : []));
+  const specs = pictures.flatMap((p) => ('paint' in p ? [{ id: p.id, prompt: p.paint.prompt, shape: p.paint.shape, transparent: p.paint.transparent, quality: p.paint.quality === 'high' ? ('high' as const) : p.paint.quality === 'low' ? ('low' as const) : ('medium' as const), size: p.paint.quality === 'high' ? ('large' as const) : ('medium' as const), ...(p.paint.editOf ? { editOf: p.paint.editOf } : {}) }] : []));
   if (!specs.length) return { pictures, problems: [] };
-  const { made, problems } = await generateIllustrations(specs, imageKey, signal, { onUsage });
+  // (a picture to change is read from where pictures are kept; one that is not there is painted afresh)
+  const existing = new Map<string, { data: string; made?: unknown; prompt?: string }>();
+  for (const sp of specs) {
+    if (!('editOf' in sp) || !sp.editOf) continue;
+    const rec = (await chrome.storage.local.get(artKey(sp.editOf)))[artKey(sp.editOf)] as { data?: unknown; made?: unknown; prompt?: string } | undefined;
+    if (rec && typeof rec.data === 'string') existing.set(sp.editOf, { data: rec.data, made: rec.made, prompt: rec.prompt });
+  }
+  const { made, problems } = await generateIllustrations(specs, imageKey, signal, { onUsage, existing });
   const tokens = new Map<string, string>();
   for (const [id, rec] of made) {
     const token = newArtToken();

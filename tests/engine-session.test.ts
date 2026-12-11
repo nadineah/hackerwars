@@ -6,13 +6,14 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>');
 const g = globalThis as any;
 for (const k of ['DOMParser', 'XMLSerializer', 'Element', 'Node']) g[k] = (dom.window as any)[k];
 
-import { runSession, RETRY_MS, type Host, type SessionInput, type Shot } from '../src/engine/orchestrator';
+import { patternStrength, runSession, RETRY_MS, type Host, type SessionInput, type Shot } from '../src/engine/orchestrator';
 import type { DesignJob, DesignJobResult } from '../src/engine/kit';
 import { loadVm, runJob } from './support/vm';
 import { pictureWork } from '../src/content/picture';
 import { capabilitiesFor } from '../src/engine/scope';
 import { DEFAULT_CONFIG, DEFAULT_LIMITS } from '../src/engine/config';
 import { scriptedDesigner, mockDesigner, mockVision, type Script } from '../src/engine/providers/mock';
+import { toolsFor } from '../src/engine/prompt';
 import { ProviderError, type Designer, type Turn } from '../src/engine/providers/types';
 import { totalsOf } from '../src/engine/ledger';
 import { validateEdits, type VisualEdit } from '../src/shared/edits';
@@ -128,7 +129,8 @@ const userText = (t: Turn): string => (t.role === 'user' ? [...(t.results ?? [])
     const d = scriptedDesigner((_r, step) => (step === 0 ? { calls: [['execute_design', { doing: 'x', ops: { styles: [{ target: 'g2', css: { 'background-color': '#ffd6e7', display: 'none', position: 'fixed' } }, { target: 'page', css: { 'background-color': '#fff0f6' } }], hide: ['g1'], css: '.card{pointer-events:none;color:#a03}*{filter:blur(1px)}' } }]] } : { calls: [['finish', { reply: 'Pink!' }]] }));
     const out = await runSession(input('Make it pink', d, { caps: capabilitiesFor({ prompt: 'Make it pink', level: 3, refinement: false }) }), p.host);
     const all = JSON.stringify(out.edits) + out.css;
-    ok('a recolour at the boldest intensity: colours applied; nothing moved, hidden or re-wired', all.includes('#ffd6e7') && !/display|position|pointer-events|blur/.test(all) && out.css === '', all.slice(0, 300));
+    ok('a recolour at the boldest intensity: colours applied; nothing moved, hidden or re-wired', all.includes('#ffd6e7') && !/display|position|pointer-events|blur/.test(all), [all.slice(0, 300), out.css]);
+    // (custom CSS is open to a recolour since the live runs: what it may hold is still checked, as above)
     const result = userText(d.seen[1].turns[2]);
     ok('…and the model is told what was refused, with codes', /refused \(\d+\)/.test(result) && result.includes('not_allowed'), result);
     ok('…counted as refused operations', out.ledger.counters.opsRefused >= 4);
@@ -278,6 +280,28 @@ const userText = (t: Turn): string => (t.role === 'user' ? [...(t.results ?? [])
     ok('reviews stop at the session\'s allowance however often they are asked for', o3.ledger.counters.reviews === 2 && o3.ledger.counters.reviewsSkipped === 4);
   }
 
+  // ---- one look at the end (reviewAt) instead of one at every stage
+  {
+    const styled = ['execute_design', { doing: 'x', checkpoint: 'final', ops: { styles: [{ target: 'g1', css: { color: '#123456', 'background-color': '#fefefe' } }, { target: 'g2', css: { color: '#123456' } }] } }] as [string, Record<string, unknown>];
+    const steps = (_r: unknown, step: number) => (step === 0 ? { calls: [styled] } : { calls: [['finish', { name: step === 1 ? 'First' : 'Second', reply: 'ok' }] as [string, Record<string, unknown>]] });
+    const p = page();
+    const d = scriptedDesigner(steps);
+    const out = await runSession(input('x theme', d, { vision: mockVision('mock-reviewer-issue'), config: config({ reviewer: { provider: 'mock', model: 'mock-reviewer-issue' }, reviewConsent: true, reviewAt: 'finish' }) }), p.host);
+    ok('reviewAt finish: nothing is reviewed at a checkpoint; the first finish is held back once with what the reviewer found', out.ledger.counters.reviews === 1 && !/reviewer/.test(userText(d.seen[1].turns[2])) && /Not saved yet[\s\S]*overlap high/.test(userText(d.seen[2].turns[4])) && out.outcome === 'done' && out.name === 'Second', userText(d.seen[2].turns[4]));
+    const clean = page();
+    const d2 = scriptedDesigner(steps);
+    const o2 = await runSession(input('x theme', d2, { vision: mockVision('mock-reviewer'), config: config({ reviewer: { provider: 'mock', model: 'mock-reviewer' }, reviewConsent: true, reviewAt: 'finish' }) }), clean.host);
+    ok('…a reviewer that finds nothing costs no further reply', o2.ledger.counters.reviews === 1 && o2.name === 'First' && d2.seen.length === 2);
+    const own = page();
+    const d3 = scriptedDesigner(steps);
+    const o3 = await runSession(input('x theme', d3, { config: config({ reviewAt: 'self' }) }), own.host);
+    ok('reviewAt self: the designer is shown its own screenshot once before the design is saved', own.shots.join() === 'designer:view' && /Before this is saved/.test(userText(d3.seen[2].turns[4])) && (d3.seen[2].turns[4] as { results?: { images?: string[] }[] }).results?.[0]?.images?.length === 1 && o3.name === 'Second' && o3.ledger.counters.reviews === 0, userText(d3.seen[2].turns[4]));
+    const short = page();
+    const d4 = scriptedDesigner(steps);
+    const o4 = await runSession(input('x theme', d4, { config: config({ reviewAt: 'self' }, { maxTurns: 2 }) }), short.host);
+    ok('…and a session out of replies at that look still gets the ones the look asks for', o4.outcome === 'done' && o4.name === 'Second' && d4.seen.length === 3, `${o4.outcome} ${o4.name} ${d4.seen.length}`);
+  }
+
   // ---- screenshots for the designer are counted and limited
   {
     const p = page();
@@ -321,6 +345,91 @@ const userText = (t: Turn): string => (t.role === 'user' ? [...(t.results ?? [])
     const p = page();
     const out = await runSession(input('what font is this?', scriptedDesigner(() => ({ calls: [['finish', { reply: 'It looks like Roboto.' }]] })), { refinement: true }), p.host);
     ok('an answer in words only: nothing shown, nothing to save', out.outcome === 'answer' && !out.changed && p.previews.length === 0 && out.reply === 'It looks like Roboto.');
+  }
+
+  // ---- a picture drawn by hand (draw_picture): the same model as an illustrator, in a request of its own
+  {
+    const p = page();
+    const host = { ...p.host, render: async () => 'SkBFRw==' };
+    const answered = (r: { turns: Turn[] }, at: number) => r.turns[at] as Extract<Turn, { role: 'user' }>;
+    const pot = '<svg viewBox="0 0 300 300"><g id="pot"><circle cx="150" cy="160" r="80" fill="#c4704f"/></g></svg>';
+    const potAgain = '<svg viewBox="0 0 300 300"><g id="pot"><circle cx="150" cy="160" r="80" fill="#c4704f"/></g><g id="cup"><circle cx="250" cy="220" r="30" fill="#fffaf0"/></g></svg>';
+    const fox = 'Here it is:\n<svg viewBox="0 0 300 300"><g id="fox"><circle cx="150" cy="150" r="60" fill="#d9662b"/></g></svg>';
+    let replies = 0;
+    const d = scriptedDesigner((req) => {
+      // the illustrator: no tools; its second pass comes with its own drawing to look at
+      if (!req.tools.length) return { text: req.turns.length === 3 ? potAgain : /a teapot with a cup/.test(userText(req.turns[0])) ? pot : fox };
+      const n = replies++;
+      if (n === 0) return { calls: [['draw_picture', { prompt: 'a teapot with a cup', polish: true, about: 'teapot' }], ['draw_picture', { prompt: 'a fox asleep' }]] };
+      if (n === 1) return { calls: [['look', { target: 'a2' }], ['execute_design', { doing: 'x', ops: { attach: [{ asset: 'a1', target: 'g1', placement: 'top-right' }] } }]] };
+      return { calls: [['finish', { reply: 'ok' }]] };
+    });
+    const out = await runSession(input('cozy cottagecore', d), host);
+    const draws = d.seen.filter((r) => !r.tools.length);
+    const back = answered(d.seen.filter((r) => r.tools.length)[1], 2);
+    ok('draw_picture: each picture is a request of its own with none of the designer\'s tools or instructions; one asked to be polished is shown to the illustrator once', draws.length === 3 && draws.every((r) => /illustrator/.test(r.system) && !/execute_design/.test(r.system)) && draws.filter((r) => r.turns.length === 3 && r.turns[2].role === 'user' && r.turns[2].parts.some((x) => 'image' in x)).length === 1, draws.map((r) => r.turns.length));
+    ok('…the designer gets each back with its parts and the picture to look at; the polished one is the second drawing', back.results?.length === 2 && back.results.every((r) => !r.error && r.images?.length === 1) && /drawn again better[\s\S]*cup/.test(back.results[0].text) && /Drawn: a2[\s\S]*fox/.test(back.results[1].text), back.results?.map((r) => r.text.slice(0, 160)));
+    const later = answered(d.seen.filter((r) => r.tools.length)[2], 4);
+    ok('…they are kept as the session\'s pictures: attached like any other, looked at by id without a screenshot of the page, and paid for in the ledger', out.outcome === 'done' && out.ledger.counters.assetsMade === 2 && later.results?.[0].images?.length === 1 && !later.results?.[1].error && p.shots.length === 0 && out.ledger.requests.filter((r) => r.phase === 'draw').length === 3 && p.art.size === 2, [out.outcome, out.ledger.counters.assetsMade, later.results?.map((r) => r.text.slice(0, 120)), p.shots]);
+    const none = page();
+    const plain = scriptedDesigner((req) => (!req.tools.length ? { text: 'I cannot.' } : req.turns.length < 3 ? { calls: [['draw_picture', { prompt: 'a fox' }]] } : { calls: [['finish', { reply: 'ok' }]] }));
+    const o2 = await runSession(input('cozy cottagecore', plain), none.host);
+    const told = answered(plain.seen.filter((r) => r.tools.length)[1], 2);
+    ok('…a request that brings no picture back is said so, and nothing is kept', told.results?.[0].error === true && /No picture came back/.test(told.results[0].text) && o2.ledger.counters.assetsMade === 0 && none.art.size === 0, told.results?.[0].text);
+    ok('…a recolour has no such tool', !toolsFor({ reviewer: false, paint: false, draw: capabilitiesFor({ prompt: 'make it pink', level: 2, refinement: false }).decorate }).some((t) => t.name === 'draw_picture'));
+  }
+
+  // ---- a painted picture: looked at, and changed by asking the image model again (it has no parts)
+  {
+    const p = page();
+    const asked: { prompt: string; quality?: string; editOf?: string }[] = [];
+    let n = 0;
+    const host = { ...p.host, paint: async (prompt: string, _shape: string, _transparent: boolean, quality?: 'low' | 'medium', editOf?: string) => {
+      asked.push({ prompt, quality, editOf });
+      return { ok: true as const, token: 'ww-asset-art:' + String(++n).padStart(12, 'b'), w: 1024, h: 1024, image: 'SkBFRw==' };
+    } };
+    const d = scriptedDesigner((_r, step) =>
+      step === 0 ? { calls: [['paint_picture', { prompt: 'a thatched cottage', quality: 'low' }]] }
+      : step === 1 ? { calls: [['execute_design', { doing: 'x', ops: { attach: [{ asset: 'a1', target: 'page', placement: 'bottom-right', fixed: true }] } }]] }
+      : step === 2 ? { calls: [['paint_picture', { edit: 'a1', prompt: 'make the door red' }], ['paint_picture', { edit: 'a7', prompt: 'x' }]] }
+      : { calls: [['finish', { reply: 'ok' }]] });
+    const out = await runSession(input('cozy cottagecore', d, { paint: true }), host);
+    const first = d.seen[1].turns[2] as Extract<Turn, { role: 'user' }>;
+    const changed = d.seen[3].turns[6] as Extract<Turn, { role: 'user' }>;
+    ok('a painting comes back with a small copy to look at, at the quality asked for', asked[0].quality === 'low' && !asked[0].editOf && first.results?.[0].images?.length === 1 && /Painted: a1/.test(first.results[0].text), [asked[0], first.results?.[0].text]);
+    ok('…edit changes that painting: the image model gets the stored picture and only the change; it keeps its name', asked.length === 2 && asked[1].editOf === 'ww-asset-art:bbbbbbbbbbb1' && asked[1].prompt === 'make the door red' && /Changed: a1/.test(changed.results?.[0].text ?? '') && changed.results?.[0].images?.length === 1, [asked, changed.results?.map((r) => r.text.slice(0, 140))]);
+    ok('…where it is shown follows at once: the page shows the new version, and the design saved has it', JSON.stringify(p.previews.at(-1)).includes('bbbbbbbbbbb2') && !JSON.stringify(p.previews.at(-1)).includes('bbbbbbbbbbb1') && out.outcome === 'done' && JSON.stringify(out.edits).includes('bbbbbbbbbbb2'), [p.previews.length, out.outcome]);
+    ok('…a picture that is not a painting of this session is not sent anywhere', changed.results?.[1].error === true && /no picture a7/.test(changed.results[1].text), changed.results?.[1].text);
+  }
+
+  // ---- a pattern behind the whole page that stands out from the page colour (words lie on it)
+  {
+    const dots = (fill: string) => `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="6" fill="${fill}"/></svg>`;
+    const strong = patternStrength(dots('#3a6b35'), '#fbf6ec');
+    const quiet = patternStrength(dots('#f3ecdd'), '#fbf6ec');
+    ok('patternStrength: a dark mark on a light page stands out, one a shade off the page colour does not, and opacity counts', !!strong && strong.ratio > 3 && !!quiet && quiet.ratio < 1.3 && patternStrength(dots('#3a6b35'), '#fbf6ec', 0.08)!.ratio < 1.3 && patternStrength(dots('rgba(58, 107, 53, 0.1)'), '#fbf6ec')!.ratio < 1.3 && patternStrength('<svg/>', '#fbf6ec') === null, [strong, quiet]);
+    const run = async (fill: string) => {
+      const p = page();
+      const d = scriptedDesigner((_r, step) => (step === 0 ? { calls: [['execute_design', { doing: 'x', code: `draft.theme({ palette: { bg: '#fbf6ec', text: '#3d2f25' } }); draft.style('page', { 'background-color': '#fbf6ec' }); draft.attach(assets.save(svg.create(40, 40).add(svg.circle(20, 20, 6, '${fill}')), 'dots'), 'page', 'background', { repeat: true });` }]] } : { calls: [['finish', { reply: 'ok' }]] }));
+      await runSession(input('cozy cottagecore', d), p.host);
+      return userText(d.seen[1].turns[2]);
+    };
+    const loud = await run('#3a6b35');
+    ok('…the designer is told when its page pattern is too strong, with the colours and what would be quiet', /to look at: the page pattern a1 stands out[\s\S]*#3a6b35 on #fbf6ec/.test(loud), loud.slice(0, 400));
+    ok('…and not when it is quiet', !/page pattern/.test(await run('#f3ecdd')));
+  }
+
+  // ---- drawings started together (review, 2026-12-11)
+  {
+    const fox = '<svg viewBox="0 0 300 300"><g id="fox"><circle cx="150" cy="150" r="60" fill="#d9662b"/></g></svg>';
+    const three = scriptedDesigner((req) => (!req.tools.length ? { text: fox } : req.turns.length < 3 ? { calls: [['draw_picture', { prompt: 'a fox' }], ['draw_picture', { prompt: 'an owl' }], ['draw_picture', { prompt: 'a hare' }]] } : { calls: [['finish', { reply: 'ok' }]] }));
+    const p = page();
+    const out = await runSession(input('cozy cottagecore', three, { config: config({}, { maxAssets: 2 }) }), p.host);
+    ok('several drawings asked for at once keep to the picture limit together: the one past it is not started', out.ledger.counters.assetsMade === 2 && three.seen.filter((r) => !r.tools.length).length === 2 && p.art.size === 2, [out.ledger.counters.assetsMade, three.seen.filter((r) => !r.tools.length).length]);
+    const after = scriptedDesigner((req) => (!req.tools.length ? { text: fox } : { calls: [['finish', { reply: 'It is Roboto.' }], ['draw_picture', { prompt: 'a fox' }]] }));
+    const q = page();
+    const o2 = await runSession(input('what font is this?', after), q.host);
+    ok('…and a drawing asked for after finish in the same reply is not started (nothing is paid for it)', after.seen.filter((r) => !r.tools.length).length === 0 && o2.ledger.requests.filter((r) => r.phase === 'draw').length === 0 && q.art.size === 0, [after.seen.length, o2.outcome]);
   }
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

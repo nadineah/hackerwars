@@ -275,7 +275,7 @@ const bad = (tool: Parameters<typeof toolCss>[0], raw: Record<string, unknown>) 
     ok('a themed request at the boldest intensity: the look is applied, every layout tool and free-form layout value refused', out.changed && out.structure.length === 0 && !out.edits.some((e) => e.move) && JSON.stringify(out.edits.map((e) => e.css)) === '[{"background-color":"#0b3d0b"}]' && out.ledger.counters.layoutOps === 0 && !/Layout changes/.test(out.reply), out.edits);
     ok('…and the model is told why, and to say so to the person', /did not ask for layout changes/.test(result) && /say so in your reply/.test(result) && /layout tools/.test(result), result);
     const first = userText(d.seen[0].turns[0]);
-    ok('…the scope line said so from the start', /Not allowed \(operations that need them are refused\): add elements, layout tools, hide/.test(first), first.slice(0, 400));
+    ok('…the scope line said so from the start', /Not allowed \(operations that need them are refused\): layout tools, hide/.test(first), first.slice(0, 400));
     // the same request with the owner's switch set to "open"
     const p2 = page();
     const d2 = two({ ops: { layout: LAYOUT } });

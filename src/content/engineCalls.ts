@@ -7,6 +7,7 @@ import type { DraftAnswer, MaskAnswer, PageCall } from '../engine/pageCalls';
 import { validateEdits } from '../shared/edits';
 import { buildScene, groupsAt } from './scene';
 import { anchorsFor } from './anchors';
+import { colourOf } from './tokens';
 import { captureBaseline, noteBefore, runQuality, type Baseline } from './quality';
 import { endDraft, keepDraft, setDraft } from './drafting';
 
@@ -312,6 +313,14 @@ export async function answerEngine(call: PageCall, page: PageState): Promise<unk
       return runQuality({ ...call.input, contrastOn: page.contrastOn }, baseline);
     case 'at':
       return groupsAt(call.region, Array.isArray(call.selectors) ? call.selectors.filter((s): s is string => typeof s === 'string') : []);
+    case 'colours': {
+      // a variable whose value on the page is a colour now is one of the site's colour variables, listed or not
+      const styles = [getComputedStyle(document.documentElement), ...(document.body ? [getComputedStyle(document.body)] : [])];
+      const names = (Array.isArray(call.names) ? call.names : []).filter((n): n is string => typeof n === 'string' && /^--[A-Za-z0-9_-]{1,60}$/.test(n)).slice(0, 80);
+      // (a value the canvas cannot read, light-dark(…) or color-mix(…), is still a colour when the browser takes it as one)
+      const isColour = (raw: string): boolean => !!raw.trim() && (colourOf(raw) !== null || (raw.length <= 200 && !/url\(/i.test(raw) && typeof CSS !== 'undefined' && CSS.supports('color', raw.trim())));
+      return names.filter((n) => styles.some((cs) => isColour(cs.getPropertyValue(n))));
+    }
     case 'anchors':
       return anchorsFor(Array.isArray(call.selectors) ? call.selectors.filter((s): s is string => typeof s === 'string') : []);
     case 'mask': {

@@ -29,6 +29,18 @@ Same prompt, intensity, window size (1280x800) and image setting (off) for every
 3. **Pilot**: 3 prompts x 2 sites x variants C and D (12 sessions; at the default $0.60 limit the most this can cost is $7.20, expected far less). Stop a variant early if it breaks sites twice or passes its limit on every run.
 4. **Full**: all prompts x sites for the variants still standing, and B and A if approved.
 
+## Running sessions from the command line
+
+`scripts/e2e/live.mjs` runs one site and one or more prompts with a real model in the test browser, and writes the costs, the replies, what was sent to the model and what it answered, and before and after screenshots to `bench-out/live/`. This spends money.
+
+```sh
+WW_OUTDIR=dist-e2e WHIMSYWEB_E2E=1 node build.mjs
+node scripts/e2e/live.mjs --site wikipedia --prompt "Make it pink"
+node scripts/e2e/live.mjs --site youtube --prompt "cozy cottagecore" --reviewer gemini-3.5-flash-lite
+```
+
+Keys are read from `%USERPROFILE%\.webwhimsy\gemini.key` (and `anthropic.key`), one line each, made by the owner; never from the command line or the repo. Spend is added up per model in `%USERPROFILE%\.webwhimsy\spend.json`, and a run that could take a model past its cap (`--cap`, $10 unless said) is refused before anything is sent. `--designer mock` costs nothing and needs no key. The options are listed at the top of the script.
+
 ## For each session, record by hand
 
 In a sheet, next to the session id (shown in the export): accepted (yes/no), and for each of YouTube/Twitch/etc. the function checks: search suggestions readable; menus readable; sidebar expands and collapses; a video or article page still looks right; scrolling; the theme switched off restores the site. Note which states were opened. Rate prompt fidelity, art quality, cohesion, integration with the page, readability (1-5). Where possible judge variants side by side without knowing which is which.

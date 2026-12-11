@@ -365,17 +365,23 @@ async function sendOpenAIResponses(a: SendArgs): Promise<Raw> {
   };
 }
 
+/** A Gemini model, reached through Google's OpenAI-compatible address with the Gemini key (the classic pipeline on Gemini). */
+const isGemini = (model: string): boolean => /^gemini-/i.test(model);
+const GEMINI_CHAT = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+
 export async function sendOpenAI(a: SendArgs): Promise<Raw> {
   if (supportsOpenAIReasoningEffort(a.model)) return sendOpenAIResponses(a);
   const base = {
     model: a.model,
+    // (Gemini thinks as little as the design engine has it think: its thinking is billed as output)
+    ...(isGemini(a.model) ? { reasoning_effort: 'low' } : {}),
     // Newer OpenAI models reject the older `max_tokens` name.
     max_completion_tokens: MAX_OUTPUT_TOKENS,
     messages: toOpenAIMessages(a.system, a.messages),
     tools: [{ type: 'function', function: { name: a.tool.name, description: a.tool.description, parameters: a.tool.input_schema } }],
   };
   const send = (extra: Record<string, unknown>) =>
-    post('https://api.openai.com/v1/chat/completions', {
+    post(isGemini(a.model) ? GEMINI_CHAT : 'https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       signal: a.signal,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${a.apiKey}` },
@@ -411,7 +417,8 @@ export async function sendOpenAI(a: SendArgs): Promise<Raw> {
     usage: {
       // prompt_tokens includes the cached portion; report it the way the panel expects (uncached + cached).
       inputTokens: Math.max(0, (data.usage?.prompt_tokens ?? 0) - cached),
-      outputTokens: data.usage?.completion_tokens ?? 0,
+      // (thinking is billed as output; where it is not inside completion_tokens, the total shows it)
+      outputTokens: Math.max(data.usage?.completion_tokens ?? 0, (data.usage?.total_tokens ?? 0) - (data.usage?.prompt_tokens ?? 0)),
       cacheReadTokens: cached,
       cacheWriteTokens: 0,
     },

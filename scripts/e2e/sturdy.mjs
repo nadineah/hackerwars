@@ -64,7 +64,8 @@ try {
     const bg = (scene.tokens || []).find((k) => k.use === 'background' && k.fragile);
     draft.style('page', { [bg ? bg.name : '--none']: '#1d2433' });
     draft.style(g('header'), { 'background-color': '#2a3350' });
-    draft.style(g('h3:is([class^="Story_title__"],[class*=" Story_title__"])'), { color: '#c9a227' });
+    // (a gold dark enough to read on the cards: a colour that cannot be read is corrected by the readability fix, also when the AI chose it)
+    draft.style(g('h3:is([class^="Story_title__"],[class*=" Story_title__"])'), { color: '#7a5c00' });
     draft.style(g('article.cx7q2kq'), { 'border-radius': '14px' });
     draft.style(g('div.rlx7q2k'), { 'background-color': '#2a3350' });
     draft.arrange(g('div[data-testid="story-grid"]'), { as: 'grid', columns: 2 });
@@ -74,7 +75,7 @@ try {
   const s1 = await read(STATE);
   ok('the scene picks the sturdiest name there is: the only header by its tag, the grid by its test hook, a title by the lasting part of its class; what is only a hash is called fragile, and so is the hashed variable',
     /(^|\| )header( \||$)/.test(made.result.split(' ## ')[0]) && /div\[data-testid="story-grid"\]( \|| ##)/.test(made.result) && /Story_title__"\]\)( \|| ##)/.test(made.result) && /div\.rlx7q2k FRAGILE/.test(made.result) && /article\.cx7q2kq FRAGILE/.test(made.result) && /--t3e41d7b17b187f69 FRAGILE/.test(made.result), made.result.slice(0, 900));
-  ok('the design is on: dusk background through the site\'s variable, the rail and titles restyled, two columns, both boxes hidden', made.ok && s1.shell === 'rgb(29, 36, 51)' && s1.rail === 'rgb(42, 51, 80)' && s1.title === 'rgb(201, 162, 39)' && s1.card === '14px' && s1.cols === 2 && before.cols === 3 && s1.news === 'none' && s1.promo === 'none', { s1, result: made.result.slice(-500) });
+  ok('the design is on: dusk background through the site\'s variable, the rail and titles restyled, two columns, both boxes hidden', made.ok && s1.shell === 'rgb(29, 36, 51)' && s1.rail === 'rgb(42, 51, 80)' && s1.title === 'rgb(122, 92, 0)' && s1.card === '14px' && s1.cols === 2 && before.cols === 3 && s1.news === 'none' && s1.promo === 'none', { s1, result: made.result.slice(-500) });
   const stored = made.edits;
   const byAll = (sel) => stored.find((e) => e.target.all === sel && !e.target.pseudo);
   ok('what is saved knows other ways to find each part: the newsletter by its label, the rail and the promo only by place; the page style knows what its variable coloured',
@@ -87,7 +88,7 @@ try {
   await page.cmd('Page.navigate', { url: `${SITE}/` });
   await sleep(6500); // (the renamed variable is looked for once the page has loaded and the browser is idle)
   const s2 = await read(STATE);
-  ok('after the build, with no one doing anything: names that last still apply (header by tag, titles by the lasting part, grid by its hook)', s2.header === 'rgb(42, 51, 80)' && s2.title === 'rgb(201, 162, 39)' && s2.cols === 2, s2);
+  ok('after the build, with no one doing anything: names that last still apply (header by tag, titles by the lasting part, grid by its hook)', s2.header === 'rgb(42, 51, 80)' && s2.title === 'rgb(122, 92, 0)' && s2.cols === 2, s2);
   ok('…parts that went by a hash are found another way: the cards and the rail by place (a look), the newsletter by its label (hidden again)', s2.card === '14px' && s2.rail === 'rgb(42, 51, 80)' && s2.news === 'none', s2);
   ok('…the promo, which could only be found by place, is NOT hidden: an edit that hides takes no way that could mean another part', s2.promo === 'block', s2);
   ok('…the background still shows: the variable that colours the page now has the design\'s value', s2.shell === 'rgb(29, 36, 51)', s2);
@@ -99,7 +100,7 @@ try {
   // ---- a follow-up on the new build: the engine still knows its own work, and saving notes the names as they are now
   const more = await turn('Rounder story cards', `draft.style(g('article.cm4kz9q'), { 'border-radius': '22px' }); return 'ok';`, made.convo);
   const s3 = await read(STATE);
-  ok('a follow-up turn on the new build works on top of the kept design', more.ok && s3.card === '22px' && s3.title === 'rgb(201, 162, 39)' && s3.news === 'none' && s3.shell === 'rgb(29, 36, 51)', { s3, error: more.error, result: more.result.slice(0, 300) });
+  ok('a follow-up turn on the new build works on top of the kept design', more.ok && s3.card === '22px' && s3.title === 'rgb(122, 92, 0)' && s3.news === 'none' && s3.shell === 'rgb(29, 36, 51)', { s3, error: more.error, result: more.result.slice(0, 300) });
 
   await done();
 } catch (e) {

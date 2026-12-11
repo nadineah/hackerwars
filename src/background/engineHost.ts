@@ -25,6 +25,7 @@ export interface HostDeps {
   capture(msg: CaptureMessage): Promise<CaptureResponse>;
   storeArt(p: { svg: string; still?: string; w: number; h: number; about: string }): Promise<string>;
   artSvg(token: string): Promise<string | null>;
+  render?: Host['render'];
   paint?: Host['paint'];
   progress(text: string): void;
 }
@@ -170,6 +171,11 @@ export function makeEngineHost(d: HostDeps): EngineHost {
     async groupsAt(region: Box, selectors: string[]) {
       return (await page<string[]>({ call: 'at', region, selectors })) ?? [];
     },
+    async colourVariables(names: string[]) {
+      const got = await page<string[]>({ call: 'colours', names });
+      // (only names that were asked about count: the page's word is not taken for any other)
+      return Array.isArray(got) ? got.filter((n) => typeof n === 'string' && names.includes(n)) : [];
+    },
     async anchors(selectors: string[]) {
       // (checked like anything a page says: only counts and selectors of the right shape are kept)
       const got = await page<Anchors>({ call: 'anchors', selectors });
@@ -181,6 +187,7 @@ export function makeEngineHost(d: HostDeps): EngineHost {
       }
       return { at: got.at.slice(0, 120), ways };
     },
+    ...(d.render ? { render: d.render } : {}),
     ...(d.paint ? { paint: d.paint } : {}),
     progress(doing, ledger) {
       last = ledger;

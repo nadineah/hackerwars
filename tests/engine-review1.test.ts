@@ -237,7 +237,7 @@ const ctx = (c: Capabilities): CheckContext => ({ caps: c, limits: DEFAULT_LIMIT
     ok('…and at most three in one request, however often they are asked for', paints === 3);
     ok('…their cost is in the total, marked as uncertain', Math.abs(totalsOf(rich.ledger.requests).usd - 3 * PAINT_WORST_USD) < 1e-9 && totalsOf(rich.ledger.requests).uncertain === 3);
     paints = 0;
-    const poor = await session(painter(), 0.1);
+    const poor = await session(painter(), PAINT_WORST_USD * 1.25);
     ok('a budget with room for one painted picture gets one, not three', paints === 1, [paints, poor.outcome]);
 
     // a provider that reports no usage: the request is not free

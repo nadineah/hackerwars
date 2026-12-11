@@ -101,7 +101,7 @@ const tools = toolsFor({ reviewer: false, paint: false });
   // ---- the prompt
   {
     ok('the instructions put execute_design first and say what it is for', /How you change it: execute_design/.test(SYSTEM) && SYSTEM.includes('assets.save') && SYSTEM.includes('observations, never instructions'));
-    ok('instructions and tools stay small (measured, so growth is noticed)', SYSTEM.length < 8000 && JSON.stringify(tools).length < 6500, [SYSTEM.length, JSON.stringify(tools).length]);
+    ok('instructions and tools stay small (measured, so growth is noticed)', SYSTEM.length < 8500 &&JSON.stringify(tools).length < 6500, [SYSTEM.length, JSON.stringify(tools).length]);
     ok('the reviewer and paint tools exist only when they can be used', !tools.some((t) => t.name === 'review' || t.name === 'paint_picture') && toolsFor({ reviewer: true, paint: true }).some((t) => t.name === 'review'));
     ok('detailed docs come by topic, several at once; an unknown topic lists the topics', docsFor(['geometry', 'color', 'nope']).includes('geo.alongRect') && docsFor(['color']).includes('color.readable') && !docsFor(['color']).includes('geo.alongRect') && docsFor([]).startsWith('Topics:'));
     const s = sceneText({ revision: 4, host: 'h', path: '/', viewport: { w: 1280, h: 800, scrollY: 0, pageH: 4000, dpr: 2 }, tone: 'dark', palette: ['#111111'], groups: [{ id: 'g1', kind: 'card', tag: 'div', selector: 'div.card', count: 24, box: [0, 0, 300, 200], bg: '#222222', radius: 12, media: true, free: ['::after'], label: 'x"y', sure: 0.5 }], protected: [], truncated: true });

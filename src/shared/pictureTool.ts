@@ -65,6 +65,36 @@ export function normColor(c: string): string {
   return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : v;
 }
 
+/** A plain colour (#rgb, #rrggbb, rgb()) as hue 0-360, saturation and lightness 0-1; null for anything else. */
+function hslOf(colour: string): [number, number, number] | null {
+  const v = normColor(colour);
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(v);
+  const fn = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(v);
+  const rgb = hex ? [parseInt(hex[1], 16), parseInt(hex[2], 16), parseInt(hex[3], 16)] : fn ? [Number(fn[1]), Number(fn[2]), Number(fn[3])] : null;
+  if (!rgb) return null;
+  const [r, g, b] = rgb.map((x) => Math.min(255, x) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, sat, l];
+}
+
+/** White, black or a grey: a highlight, an outline or a shadow, which keeps its colour when a part is recoloured. */
+const plain = (c: [number, number, number]): boolean => c[1] < 0.08 || c[2] > 0.96 || c[2] < 0.05;
+
+function hexOf(h: number, sat: number, l: number): string {
+  const a = sat * Math.min(l, 1 - l);
+  const part = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+  };
+  return `#${part(0)}${part(8)}${part(4)}`;
+}
+
 function readable(svg: string): Document | null {
   const doc = parse(svg);
   const root = doc.documentElement;
@@ -299,6 +329,17 @@ export function applyPictureEdits(svg: string, edits: unknown): { svg: string; d
   const list = Array.isArray(edits) ? edits.slice(0, MAX_EDITS) : [];
   if (!list.length) problems.push('No edits were given: edits is a list of commands.');
   const names = () => [...root.querySelectorAll('[id]')].filter((el) => !el.closest('defs')).map((el) => el.getAttribute('id')).slice(0, 30).join(', ');
+  /** The parts a name means: the one with that id, or else those whose ids hold the word (cup: cup_outer, cup_rim). */
+  const partsNamed = (name: unknown): Element[] => {
+    if (typeof name !== 'string' || !name.trim()) return [];
+    const exact = NAME.test(name) ? doc.getElementById(name) : null;
+    if (exact && exact !== root) return [exact];
+    const word = name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (word.length < 3) return [];
+    const all = [...root.querySelectorAll('[id]')].filter((el) => (el.getAttribute('id') ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '').includes(word));
+    // (a part inside one that is taken already is changed with it)
+    return all.filter((el) => !all.some((o) => o !== el && o.contains(el))).slice(0, 12);
+  };
   const find = (name: unknown, i: number): Element | null => {
     const el = typeof name === 'string' && NAME.test(name) ? doc.getElementById(name) : null;
     if (!el || el === root) problems.push(`Edit ${i + 1}: no part named "${String(name).slice(0, 40)}". Parts are: ${names()}.`);
@@ -350,6 +391,28 @@ export function applyPictureEdits(svg: string, edits: unknown): { svg: string; d
       case 'recolor': {
         const from = typeof e.from === 'string' ? normColor(e.from) : '';
         const to = typeof e.to === 'string' ? e.to.trim() : '';
+        // "make the cup red": no colour to change from is named. The part (or the parts whose names hold that word:
+        // cup -> cup_outer, cup_rim) takes the new colour, every tone of it keeping its place between light and dark
+        const target = !from ? hslOf(to) : null;
+        if (!from && target) {
+          const parts = e.part === undefined ? [root] : partsNamed(e.part);
+          if (!parts.length) return void problems.push(`Edit ${i + 1}: no part named "${String(e.part).slice(0, 40)}". Parts are: ${names()}.`);
+          const tones: number[] = [];
+          for (const p of parts) eachPaint(p, (v) => { const c = hslOf(normColor(v)); if (c && !plain(c)) tones.push(c[2]); });
+          if (!tones.length) return void problems.push(`Edit ${i + 1}: ${e.part === undefined ? 'the picture' : String(e.part)} has no colour to change.`);
+          tones.sort((x, y) => x - y);
+          const mid = tones[Math.floor(tones.length / 2)];
+          let n = 0;
+          for (const p of parts) eachPaint(p, (v, set) => {
+            const c = hslOf(normColor(v));
+            // (white highlights, black outlines and greys stay what they are)
+            if (!c || plain(c)) return;
+            set(hexOf(target[0], target[1], Math.min(0.95, Math.max(0.06, target[2] + (c[2] - mid)))));
+            n++;
+          });
+          if (n) done++;
+          return;
+        }
         const gradient = parseGradient(to);
         if (!from || (!gradient && !/^(#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\)|url\(#[\w-]+\))$/i.test(to))) return void problems.push(`Edit ${i + 1}: recolor needs from (a colour in the picture) and to (a colour, or a linear-gradient(…) or radial-gradient(…)).`);
         const within = e.part === undefined ? root : find(e.part, i);

@@ -102,6 +102,22 @@ await loadVm();
   ok('more pictures than allowed in one run is refused', !run(`for (let i = 0; i < 9; i++) assets.save(svg.create(10, 10).add('<rect/>'));`).ok);
   ok('more operations than allowed is refused', !run(`for (let i = 0; i < 500; i++) draft.style('g2', { color: '#111' });`).ok);
   ok('not SVG is not kept', !run(`assets.save('<html>');`).ok);
+  // (the live artwork runs: Gemini and Sonnet both wrote shapes these ways, and each failed run cost a rewrite of the
+  // whole picture; "not a function" named nothing)
+  const forms = run(`const r = rand(3); const art = svg.create(200, 100);
+    art.part('body', svg.ellipse(40, 24, 26, 15, { fill: '#c99a6b' }));
+    art.add(svg.ellipse(40, 50, 3, 6, '#cb9f69', { turn: 25, opacity: 0.6 }));
+    art.add(svg.circle(10, 10, 2.5, { fill: '#fdfbf7', stroke: '#e6dcce', strokeWidth: 0.5 }));
+    art.add(svg.path('M0 16 Q50 10 100 16', '#889a77', { fill: 'none', stroke: '#889a77', 'stroke-width': 1.5 }));
+    const g = svg.group('petals'); g.add(svg.circle(5, 5, 2.2, '#fffef8')); art.add(g);
+    art.add([svg.rect(0, 0, 4, 4, '#111'), svg.polygon([[0, 0], [4, 0], [2, 4]], '#222'), svg.text(4, 90, 'a < b', '#333')]);
+    if (r.bool(1)) art.add(svg.oval(100, 50, 9, 4, '#444', 30, 'opacity="0.5"'));
+    const n = r.float(2, 3) + r.range(0, 1) + r.random();
+    return { n: n > 2, svg: String(art) };`);
+  const drawn = forms.ok ? String(JSON.parse(forms.value ?? '{}').svg ?? '') : '';
+  ok('shapes take their fill and extras as designers write them (an object, camelCase, a turn), groups can be added to, lists can be added, and rand has the usual names', forms.ok && /<ellipse cx="40" cy="24" rx="26" ry="15" fill="#c99a6b"/.test(drawn) && /fill="#cb9f69" transform="rotate\(25 40 50\)" opacity="0.6"/.test(drawn) && /stroke-width="0.5"/.test(drawn) && /<g id="petals" ><circle/.test(drawn) && /<polygon points="0,0 4,0 2,4"/.test(drawn) && /a &lt; b/.test(drawn) && /rotate\(30 100 50\)" opacity="0.5"/.test(drawn), forms.ok ? drawn : forms.error);
+  const named = run(`const art = svg.create(10, 10);\nart.add(svg.star(5, 5, 4, '#fc0'));`);
+  ok('a call that does not exist is answered with the line itself and what there is', !named.ok && /line 2: art\.add\(svg\.star/.test(named.error ?? '') && /svg\.rect, circle, ellipse/.test(named.error ?? ''), named.error);
   const err = run(`const x = 1;\nconst y = 2;\nundefinedThing();`);
   ok('an error says what failed (and nothing is returned)', !err.ok && /undefinedThing/.test(err.error ?? '') && !err.batch && !err.assets, err);
   ok('…with the line of the model\'s own code', /line 3/.test(err.error ?? ''), err.error);
@@ -138,6 +154,18 @@ await loadVm();
 
   const c = clampVm({ ms: 600_000, memoryBytes: 1e12, stackBytes: 1e9, maxChecks: 1e12 });
   ok('no caller can raise the limits past the ceilings', c.ms === VM_HARD.ms && c.memoryBytes === VM_HARD.memoryBytes && c.stackBytes === VM_HARD.stackBytes && c.maxChecks === VM_HARD.maxChecks && clampVm({ memoryBytes: 1 }).memoryBytes === 8 * 1024 * 1024);
+}
+
+// ---- a group, in every form a designer writes it (a shape taken for the name made a picture nothing could use)
+{
+  const g = (code: string) => String(run(`return ${code};`).value ?? '');
+  const c = 'svg.circle(1, 2, 3, "#f00")';
+  ok('group(id, body, more)', /^<g id="sun" opacity="0.5"><circle[^>]*\/><\/g>$/.test(g(`svg.group("sun", ${c}, 'opacity="0.5"')`)), g(`svg.group("sun", ${c}, 'opacity="0.5"')`));
+  ok('group(id, shape, shape)', (g(`svg.group("sun", ${c}, ${c})`).match(/<circle/g) ?? []).length === 2 && g(`svg.group("sun", ${c}, ${c})`).startsWith('<g id="sun"'));
+  ok('group(shape, shape): no name, both drawn', /^<g\s*><circle[^>]*\/><circle[^>]*\/><\/g>$/.test(g(`svg.group(${c}, ${c})`)), g(`svg.group(${c}, ${c})`));
+  ok('group({attributes}, shape)', /^<g transform="rotate\(5\)"><circle[^>]*\/><\/g>$/.test(g(`svg.group({ transform: "rotate(5)" }, ${c})`)), g(`svg.group({ transform: "rotate(5)" }, ${c})`));
+  ok('group({attributes}) alone is one to add to', /^<g opacity="0.4"><circle[^>]*\/><\/g>$/.test(g(`String(svg.group({ opacity: 0.4 }).add(${c}))`)), g(`String(svg.group({ opacity: 0.4 }).add(${c}))`));
+  ok('group(id) alone is one to add to, as before', /^<g id="hill"\s*><circle[^>]*\/><\/g>$/.test(g(`String(svg.group("hill").add(${c}))`)), g(`String(svg.group("hill").add(${c}))`));
 }
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');

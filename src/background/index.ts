@@ -668,7 +668,7 @@ async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
   if (!/^[a-z0-9-]{1,30}$/.test(id) || !prompt) return { ok: false, error: 'A picture needs an id and a description.' };
   const shape = msg.shape === 'wide' || msg.shape === 'tall' ? msg.shape : 'square';
   const writes: Promise<unknown>[] = [];
-  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : 'medium' } }], settings.openaiKey, (u) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
+  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : msg.quality === 'low' ? 'low' : 'medium', ...(typeof msg.editOf === 'string' && msg.editOf ? { editOf: msg.editOf } : {}) } }], settings.openaiKey, (u) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
   await Promise.all(writes);
   const made = pictures[0];
   if (!made || !('token' in made)) return { ok: false, error: problems[0] ?? 'The picture could not be painted.' };
@@ -947,7 +947,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const settings = await aiSettings();
   // The model decides the provider, and each provider has its own key.
   const provider = providerOf(settings.model);
-  const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
+  // (a Gemini model is spoken to in the OpenAI way, with the Gemini key from the settings)
+  const apiKey = /^gemini-/i.test(settings.model) ? settings.geminiKey ?? '' : provider === 'openai' ? settings.openaiKey : settings.apiKey;
   // The design engine (docs/engine), only when switched on in the development settings: its own designer, model and key.
   // Off, nothing below changes.
   const engineCfg = await getEngineConfig(DEV_BUILD);
@@ -1113,11 +1114,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
           const rec = await artRecord(token);
           return rec ? svgFromDataUrl(rec.data) : null;
         },
+        render: renderPicture,
         ...(wantArt
           ? {
-              paint: async (words: string, shape: string, transparent: boolean) => {
-                const r = await paintOne({ type: 'ww:paint', id: `p${Date.now().toString(36)}`, prompt: words, shape, transparent });
-                return r.ok ? { ok: true as const, token: r.token, w: r.w, h: r.h } : { ok: false as const, error: r.error };
+              paint: async (words: string, shape: string, transparent: boolean, quality?: 'low' | 'medium', editOf?: string) => {
+                const r = await paintOne({ type: 'ww:paint', id: `p${Date.now().toString(36)}`, prompt: words, shape, transparent, ...(quality === 'low' ? { quality } : {}), ...(editOf ? { editOf } : {}) });
+                return r.ok ? { ok: true as const, token: r.token, w: r.w, h: r.h, ...(r.image ? { image: r.image } : {}) } : { ok: false as const, error: r.error };
               },
             }
           : {}),
@@ -1557,7 +1559,7 @@ function engineProviders(cfg: EngineConfig, settings: Awaited<ReturnType<typeof 
     const send = gemini();
     if (!send) return { error: OWN_KEYS ? 'Add your Gemini API key in Settings (Design engine) first.' : noAi('anthropic') };
     if (!cfg.designer.model) return { error: 'Choose a Gemini model in Settings (Design engine) first.' };
-    designer = geminiDesigner(send);
+    designer = geminiDesigner(send, cfg.thinking ? { thinkingLevel: cfg.thinking } : {});
   } else if (cfg.designer.provider === 'mock') {
     if (!DEV_BUILD) return { error: 'The mock designer is only for development builds.' };
     // (the browser tests' build only: a designer that runs the code the test put in storage, so a test can drive every
@@ -1589,12 +1591,20 @@ function engineProviders(cfg: EngineConfig, settings: Awaited<ReturnType<typeof 
   if (cfg.reviewer.provider !== 'off' && cfg.reviewer.model && cfg.reviewConsent) {
     if (cfg.reviewer.provider === 'gemini') {
       const send = gemini();
-      if (send) vision = geminiVision(send);
+      // (a Flash reviewer thinks as little as the designer is set to; Flash-Lite hardly thinks by itself)
+      if (send) vision = geminiVision(send, cfg.thinking && !/lite/.test(cfg.reviewer.model) ? { thinkingLevel: cfg.thinking } : {});
     } else if (cfg.reviewer.provider === 'anthropic') {
       if (settings.apiKey) vision = anthropicVision(settings.apiKey);
     } else if (DEV_BUILD) vision = mockVision(cfg.reviewer.model);
   }
   return { designer, model: cfg.designer.provider === 'mock' ? cfg.designer.model || 'mock-designer' : cfg.designer.model, ...(vision ? { vision } : {}) };
+}
+
+/** A drawn picture as a small JPEG on a colour (the offscreen document draws it: the background has no canvas for an SVG). */
+async function renderPicture(svg: string, bg: string): Promise<string | null> {
+  await ensureOffscreen();
+  const r = (await chrome.runtime.sendMessage({ type: 'ww:render', svg, bg }).catch(() => null)) as { data?: string | null } | null;
+  return typeof r?.data === 'string' && r.data ? r.data : null;
 }
 
 /** A design run in the sandbox page (src/engine/kit.ts), through the offscreen document that holds it. */

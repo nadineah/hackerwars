@@ -31,6 +31,10 @@ export interface QualityInput {
   pageBackground?: boolean;
   /** Groups the design gives a text colour: does it reach their words? */
   coloured?: string[];
+  /** Groups the design gives a background of their own: one of these over the page's background is the design, not a miss. */
+  surfaces?: string[];
+  /** The design sets a typeface, a text size or its spacing: words then take other room, and parts sized by their words with them. */
+  typography?: boolean;
 }
 
 /** The page before the design touched it: where its main parts were, what scrolled, which controls could be reached. */
@@ -38,6 +42,8 @@ export interface Baseline {
   at: number;
   path: string;
   scrollW: number;
+  /** The width there was for the page then (it changes when the page's scrollbar comes or goes). */
+  clientW?: number;
   scrollH: number;
   boxes: Record<string, Box[]>;
   reachable: string[];
@@ -82,8 +88,23 @@ function controlsInWindow(): { el: Element; key: string; box: Box }[] {
 function reachable(el: Element, b: Box): boolean {
   const x = Math.min(innerWidth - 1, Math.max(0, b[0] + b[2] / 2));
   const y = Math.min(innerHeight - 1, Math.max(0, b[1] + b[3] / 2));
-  const hit = document.elementFromPoint(x, y);
-  return !!hit && (hit === el || el.contains(hit) || hit.contains(el));
+  const at = (px: number, py: number): boolean => {
+    const hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, px)), Math.min(innerHeight - 1, Math.max(0, py)));
+    return !!hit && (hit === el || el.contains(hit) || hit.contains(el));
+  };
+  if (at(x, y)) return true;
+  // a link that runs over two lines: the middle of the box around both lines can lie on other words (after a change
+  // of typeface it often does). It is reached where its own pieces are
+  const pieces = [...el.getClientRects()].filter((r) => r.width > 2 && r.height > 2).slice(0, 4);
+  return pieces.length > 1 && pieces.some((r) => at(r.left + r.width / 2, r.top + r.height / 2));
+}
+
+/** What lies at the middle of a control now, in a few words for the designer. */
+function coverOf(b: Box): string {
+  const hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, b[0] + b[2] / 2)), Math.min(innerHeight - 1, Math.max(0, b[1] + b[3] / 2)));
+  if (!hit) return 'nothing of the page';
+  const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/).filter(Boolean)[0] : '';
+  return `<${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id.slice(0, 30)}` : cls ? `.${cls.slice(0, 30)}` : ''}>${hit.hasAttribute(ADD_ATTR) ? ' (a picture the design added)' : ''}`;
 }
 
 /**
@@ -115,6 +136,9 @@ function coveredByDesign(el: Element, b: Box, laidOut: string[]): boolean {
     // the site's own floating part: it lies over whatever is beneath it
     if (pos === 'fixed' || pos === 'sticky') return false;
   }
+  // one of the site's own controls lying over another (rows of links that overlap by the site's own making, more so
+  // when a typeface changes how words wrap): a click there still reaches the site, and the design put nothing there
+  if (hit.closest('a[href],button,input,select,textarea,[role="button"],[role="link"]')) return false;
   // ordinary content of the page that now overlaps the control
   return true;
 }
@@ -167,6 +191,7 @@ export function captureBaseline(selectors: string[]): Baseline {
     at: Date.now(),
     path: location.pathname,
     scrollW: document.documentElement.scrollWidth,
+    clientW: document.documentElement.clientWidth,
     scrollH: document.documentElement.scrollHeight,
     boxes,
     reachable: reached.map((c) => c.key),
@@ -176,6 +201,74 @@ export function captureBaseline(selectors: string[]): Baseline {
     shown: Object.fromEntries(selectors.slice(0, 80).map((s) => [s, shownOf(s)])),
     tone: pageLuminance(),
   };
+}
+
+/**
+ * How much of a box (window pixels) lies over the site's words or its small pictures (a logo, an icon), and a few of
+ * those words. An ornament takes no clicks, so what is asked at a point is what lies beneath it. (The live designs
+ * showed why: a picture in a corner of the window over a list's file names, a garland through a search field and a
+ * heading. No control was unreachable, and the page could not be read there.)
+ */
+function wordsUnder(b: Box): { share: number; hits: number; words: string[] } {
+  const cols = Math.min(12, Math.max(3, Math.round(b[2] / 16)));
+  const rows = Math.min(12, Math.max(3, Math.round(b[3] / 16)));
+  const words = new Set<string>();
+  let points = 0;
+  let hits = 0;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x = b[0] + ((i + 0.5) * b[2]) / cols;
+      const y = b[1] + ((j + 0.5) * b[3]) / rows;
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      points++;
+      const at = document.caretRangeFromPoint?.(x, y);
+      const node = at?.startContainer;
+      if (node && node.nodeType === Node.TEXT_NODE && !node.parentElement?.closest('[data-ww-add]')) {
+        const text = node.textContent ?? '';
+        // (the caret falls before or after the letter at the point: either may be the one under it)
+        const letter = [at!.startOffset - 1, at!.startOffset].find((k) => {
+          if (k < 0 || k >= text.length || !text[k].trim()) return false;
+          const one = document.createRange();
+          one.setStart(node, k);
+          one.setEnd(node, k + 1);
+          const r = one.getBoundingClientRect();
+          return x >= r.left - 1 && x <= r.right + 1 && y >= r.top && y <= r.bottom;
+        });
+        if (letter !== undefined) {
+          hits++;
+          if (words.size < 3) words.add((text.slice(0, letter).match(/\S*$/)?.[0] ?? '') + (text.slice(letter).match(/^\S*/)?.[0] ?? ''));
+          continue;
+        }
+      }
+      const picture = document.elementFromPoint(x, y)?.closest('svg, img, video, canvas');
+      if (picture && !picture.closest('[data-ww-add]')) {
+        hits++;
+        const r = picture.getBoundingClientRect();
+        if (words.size < 3) words.add(r.width * r.height < 20_000 ? 'a logo or icon' : 'a picture of the site');
+      }
+    }
+  }
+  return { share: points ? hits / points : 0, hits, words: [...words].map((w) => w.slice(0, 24)) };
+}
+
+/**
+ * Where a picture of this shape could float in the window without lying over words: for each corner the largest of a
+ * few widths that is clear now, widest first (none: no corner has room even for a small one). Said with the fault, so
+ * the designer moves the picture to a place that is known to be empty instead of onto other words.
+ */
+function roomInCorners(shape: number): string[] {
+  const pad = 16;
+  const found: { corner: string; w: number }[] = [];
+  for (const corner of ['bottom-right', 'bottom-left', 'top-right', 'top-left']) {
+    const [v, h] = corner.split('-');
+    const w = [240, 180, 130, 96].find((size) => {
+      const height = size * shape;
+      const b: Box = [h === 'left' ? pad : innerWidth - pad - size, v === 'top' ? pad : innerHeight - pad - height, size, height];
+      return height < innerHeight * 0.6 && wordsUnder(b).hits < 2;
+    });
+    if (w) found.push({ corner, w });
+  }
+  return found.sort((a, b) => b.w - a.w).map((f) => `${f.corner} up to ${f.w}px wide`);
 }
 
 /** Where a decoration is drawn now (window pixels), or null when it draws nothing. */
@@ -280,6 +373,53 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
     if (r.unknown) untested.push(`${r.unknown} texts over a picture or gradient (their contrast cannot be measured: look at them)`);
   });
 
+  // the site's logo, when it is a picture: a design that darkens (or lightens) what is behind it can leave it
+  // unreadable, and the text checks do not look at pictures
+  attempt('logo', () => {
+    let seen = 0;
+    for (const img of Array.from(document.querySelectorAll('img'))) {
+      if (seen >= 3) break;
+      const hint = `${img.alt} ${img.className} ${img.id} ${img.getAttribute('src') ?? ''} ${img.closest('a')?.className ?? ''}`;
+      if (!/logo|wordmark|brand/i.test(hint) || img.hasAttribute('data-ww-add')) continue;
+      const r = img.getBoundingClientRect();
+      if (r.width < 12 || r.height < 8 || r.top > 220 || r.bottom < 0 || r.width * r.height > 80_000 || !img.complete || !img.naturalWidth) continue;
+      seen++;
+      // what is behind it: the nearest colour painted under it
+      let behind: ReturnType<typeof parseColor> = null;
+      for (let n: Element | null = img; n && !behind; n = n.parentElement) {
+        const c = parseColor(getComputedStyle(n).backgroundColor);
+        if (c && c.a > 0.5) behind = c;
+      }
+      const groundLum = behind ? luminance(behind) : pageLuminance();
+      let lum = 0, n = 0;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 24;
+        canvas.height = 24;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) continue;
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const px = ctx.getImageData(0, 0, 24, 24).data;
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3] < 128) continue;
+          lum += luminance({ r: px[i], g: px[i + 1], b: px[i + 2], a: 1 });
+          n++;
+        }
+      } catch {
+        // (a picture from elsewhere cannot be read)
+        untested.push('the site logo against what is behind it (a picture from another address: look at it)');
+        continue;
+      }
+      if (!n) continue;
+      checked++;
+      const mean = lum / n;
+      const contrast = (Math.max(mean, groundLum) + 0.05) / (Math.min(mean, groundLum) + 0.05);
+      const cls = Array.from(img.classList).filter((c) => /^[\w-]{1,40}$/.test(c));
+      if (contrast < 2) add({ kind: 'contrast', target: `img${img.id && /^[\w-]{1,40}$/.test(img.id) ? `#${img.id}` : cls.length ? `.${cls[0]}` : ''}`, severity: 'medium', confidence: 'medium', details: `the site's logo is a ${mean < 0.4 ? 'dark' : 'light'} picture on a ${groundLum < 0.4 ? 'dark' : 'light'} ground (about ${contrast.toFixed(1)}:1): it can hardly be seen`, suggestion: groundLum < 0.4 ? 'give the logo a light backing (a style on it or its link: a light background-color, a little border-radius), or a lighter colour to what is behind it' : 'give the logo a dark backing, or a darker colour to what is behind it' });
+      else passed++;
+    }
+  });
+
   attempt('overflow', () => {
     checked++;
     const wide = document.documentElement.scrollWidth - vw;
@@ -290,6 +430,7 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
 
   attempt('layout', () => {
     if (!baseline || baseline.path !== location.pathname) return void untested.push('layout shift (no baseline for this page)');
+    const bar = Math.min(40, Math.abs((baseline.clientW ?? document.documentElement.clientWidth) - document.documentElement.clientWidth));
     for (const [selector, was] of Object.entries(baseline.boxes)) {
       if (!was.length) continue;
       checked++;
@@ -302,7 +443,12 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
       const a = was[0];
       const b = now[0];
       // the page may have scrolled: compare size, and place sideways
-      const moved = Math.abs(a[0] - b[0]) > 8 || Math.abs(a[2] - b[2]) > Math.max(8, a[2] * 0.05) || Math.abs(a[3] - b[3]) > Math.max(8, a[3] * 0.08);
+      // (and the page's scrollbar may have come or gone, when the site opens or closes something of its own over the
+      // page: everything then lies that much further left or right, and no style did it)
+      // (and under another typeface a heading is a little wider or narrower and what follows it lies a little
+      // elsewhere: that is the typeface asked for, not a broken page. Only a large change is looked into then)
+      const type = input.typography === true;
+      const moved = Math.abs(a[0] - b[0]) > (type ? 64 : 8) + bar || Math.abs(a[2] - b[2]) > Math.max(8, a[2] * (type ? 0.3 : 0.05)) + bar || Math.abs(a[3] - b[3]) > Math.max(8, a[3] * (type ? 0.5 : 0.08));
       if (!moved) passed++;
       else add({ kind: 'layout-shift', target: selector, severity: input.layoutAllowed ? 'low' : 'high', confidence: 'medium', details: `was ${a[2]}x${a[3]} at x ${a[0]}, now ${b[2]}x${b[3]} at x ${b[0]}`, ...(input.layoutAllowed ? {} : { suggestion: 'a style changed its size or place: take that value off' }) });
     }
@@ -317,7 +463,7 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
       if (reachable(c.el, c.box)) passed++;
       // only what could be reached before: a site's own covered control is not the design's doing
       // (by the element itself when it is known: after a layout change the same place in the list is another control)
-      else if ((baseline?.reachableEls ? baseline.reachableEls.has(c.el) : before.has(c.key)) && coveredByDesign(c.el, c.box, laid)) add({ kind: 'obstruction', target: c.key, severity: 'high', confidence: 'medium', details: 'something now lies over it: a click no longer reaches it' });
+      else if ((baseline?.reachableEls ? baseline.reachableEls.has(c.el) : before.has(c.key)) && coveredByDesign(c.el, c.box, laid)) add({ kind: 'obstruction', target: c.key, severity: 'high', confidence: 'medium', details: `${coverOf(c.box)} now lies over it: a click no longer reaches it` });
     }
     // A control that could be reached and is now not there to be reached at all (no size, not drawn, outside the page)
     // is not in the list above, so it is asked after here. Only when the design changes structure, only while the
@@ -360,7 +506,8 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
         continue;
       }
       const b = found.box;
-      if (d.placement === 'background' || d.placement === 'overlay') {
+      // (a picture in a corner or along an edge of the page itself is one of its background layers: nothing to measure)
+      if (d.placement === 'background' || d.placement === 'overlay' || (!d.pseudo && !d.inline)) {
         passed++;
         continue;
       }
@@ -392,13 +539,38 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
       // (a picture added in the flow takes room of its own: it lies over nothing. A floating part of the site may pass
       // over it, which is that part's way and covers no control)
       let worst = 0;
-      if (!d.inline) for (const c of controls) worst = Math.max(worst, cross(b, c.box) / Math.max(1, area(c.box)));
+      // A picture floating in a corner of the window (on the page itself) has the page scrolling beneath it: what it
+      // lies over now it lies over for a moment, and a click passes through it. Only a control that stays in that
+      // corner too (a fixed chat or help button, a pinned bar) would be hidden for good.
+      const floating = d.selector === 'body' && !!d.pseudo;
+      const stays = (el: Element): boolean => {
+        for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
+          const pos = getComputedStyle(n).position;
+          if (pos === 'fixed' || pos === 'sticky') return true;
+        }
+        return false;
+      };
+      if (!d.inline) for (const c of controls) if (!floating || stays(c.el)) worst = Math.max(worst, cross(b, c.box) / Math.max(1, area(c.box)));
+      // a field people type in: anything of an ornament across it is in the way of the words typed there
+      let field = 0;
+      if (!d.inline) for (const c of controls) if ((!floating || stays(c.el)) && c.el.matches('input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], textarea, [role="searchbox"], [role="textbox"], [role="combobox"], [contenteditable="true"]')) field = Math.max(field, cross(b, c.box) / Math.max(1, area(c.box)));
+      if (worst <= 0.25 && field > 0.05) {
+        fine = false;
+        add({ kind: 'overlap', target: d.id, severity: 'medium', confidence: 'high', details: `it runs through a field people type in (${Math.round(field * 100)}% of the field)`, suggestion: 'keep it clear of the field: the other edge of the part, a part with no field in it, or shorter so it ends before the field' });
+      }
       if (worst > 0.6) {
         fine = false;
         add({ kind: 'overlap', target: d.id, severity: 'high', confidence: 'high', details: `it covers ${Math.round(worst * 100)}% of a control`, suggestion: 'move it off the control (a corner with an outward offset, or the part around)', fix: { detach: [d.id] } });
       } else if (worst > 0.25) {
         fine = false;
         add({ kind: 'overlap', target: d.id, severity: 'medium', confidence: 'medium', details: `it covers ${Math.round(worst * 100)}% of a control`, suggestion: 'move or shrink it' });
+      }
+      // …and how much of the page's words? (As the person sees the page now: beneath a picture floating in a corner
+      // the page scrolls on, and where it stands on arrival is still what is seen first.)
+      const under = d.inline ? null : wordsUnder(b);
+      if (under && under.hits >= 3 && under.share >= 0.05) {
+        fine = false;
+        add({ kind: 'overlap', target: d.id, severity: 'medium', confidence: 'medium', details: `it lies over words of the page (${under.words.map((w) => `"${w}"`).join(', ')}; about ${Math.round(under.share * 100)}% of it)`, suggestion: floating ? ((room) => (room.length ? `the window is empty now at: ${room.join('; ')} (with dx, dy of 16px). Put it there at that size` : 'no corner of the window is empty: give it room of its own in the flow (inline-before the main content), or make it small (under 90px) beside a heading or on the header, or take it off'))(roomInCorners(b[3] / Math.max(1, b[2]))) : 'move it clear of the words (dx, dy, the other edge), or put it on a part with room' });
       }
       if (fine) passed++;
     }
@@ -516,6 +688,8 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
     // work that was applied and that nobody can see: the page's own background under a wrapper that paints over it,
     // a text colour that stops at a link or an inner part with a colour of its own
     const nameOf = (el: Element): string => groupSelector(el) ?? `${el.tagName.toLowerCase()}${el.id && /^[\w-]{1,40}$/.test(el.id) ? `#${el.id}` : ''}`;
+    // (a part the design coloured itself is the design showing, whatever lies under or around it)
+    const ownWork = (el: Element, selectors: string[] | undefined): boolean => (selectors ?? []).some((s) => { try { return el.matches(s); } catch { return false; } });
     const solid = (el: Element) => {
       const c = parseColor(getComputedStyle(el).backgroundColor);
       return c && c.a > 0.9 ? c : null;
@@ -536,7 +710,7 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
           // (a small box is content lying on the page: look beneath it; a sheet over most of the window hides the
           // background wherever it lies in the stack)
           if (r.width * r.height < vw * vh * 0.1) continue;
-          if (picture || !want || toHex(c) !== toHex(want)) covers.set(el, (covers.get(el) ?? 0) + 1);
+          if ((picture || !want || toHex(c) !== toHex(want)) && !ownWork(el, input.surfaces)) covers.set(el, (covers.get(el) ?? 0) + 1);
           break;
         }
       }
@@ -573,7 +747,7 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
         if (getComputedStyle(holder).color === own) reached++;
         else if (!blocker) blocker = holder.closest('a[href],h1,h2,h3,h4,h5,h6,button') ?? holder;
       }
-      if (total && reached === 0 && blocker && blocker !== el) {
+      if (total && reached === 0 && blocker && blocker !== el && !ownWork(blocker, input.coloured)) {
         const b: Element = blocker;
         add({ kind: 'consistency', target: selector.slice(0, 80), severity: 'medium', confidence: 'high', details: `the text colour you set does not reach its words: they are inside ${nameOf(b)} (<${b.tagName.toLowerCase()}>), which keeps a colour of its own`, suggestion: (() => {
           const v = tokensUsedBy(b, 'text')[0];

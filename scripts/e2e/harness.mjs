@@ -62,8 +62,11 @@ export async function launch({ pages, port = 9348, start = '/' }) {
         const waiting = new Map();
         /** Errors the page itself threw, as they come (for telling whether something we did broke the site's own code). */
         const errors = [];
+        /** Whoever wants the target's events as they come (the live runs read the worker's network this way). */
+        const listeners = [];
         ws.onmessage = (m) => {
           const d = JSON.parse(m.data);
+          if (d.method) for (const l of listeners) l(d);
           if (d.method === 'Runtime.exceptionThrown') errors.push(String(d.params?.exceptionDetails?.exception?.description ?? d.params?.exceptionDetails?.text ?? '').slice(0, 300));
           if (d.id === undefined) return;
           waiting.get(d.id)?.(d);
@@ -75,7 +78,7 @@ export async function launch({ pages, port = 9348, start = '/' }) {
           if (d.result?.exceptionDetails) throw new Error(d.result.exceptionDetails.exception?.description ?? 'evaluate failed');
           return d.result?.result?.value;
         };
-        return { url: t.url, run, cmd, errors };
+        return { url: t.url, run, cmd, errors, on: (f) => listeners.push(f) };
       }
       await sleep(500);
     }

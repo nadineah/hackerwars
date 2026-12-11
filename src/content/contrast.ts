@@ -617,8 +617,10 @@ function syncPalette(): void {
   }
   for (const marker of palette.keys()) {
     if (installedRules.has(marker)) continue;
-    // Enough specificity to win against normal themed ID rules using !important.
-    const selector = `[${ATTR}="${marker}"]:is(#ww-contrast-style#ww-contrast-style,[${ATTR}])${NOT_HAND_COLOUR}${mediaRepairExclusion()}`;
+    // Enough specificity to win against normal themed ID rules using !important, and against an element edit (three
+    // ids, EDIT_LIFT in shared/edits.ts): a colour the AI gave a part is corrected like any other when it cannot be
+    // read. A colour a person chose by hand is never touched (NOT_HAND_COLOUR), whatever the strength here.
+    const selector = `[${ATTR}="${marker}"]:is(#ww-contrast-style#ww-contrast-style#ww-contrast-style#ww-contrast-style,[${ATTR}])${NOT_HAND_COLOUR}${mediaRepairExclusion()}`;
     const kind = marker.slice(0, marker.indexOf('-'));
     const colour = '#' + marker.slice(kind.length + 1);
     const pseudo = kind === 'p' ? '::placeholder' : '';

@@ -127,11 +127,15 @@ export function capabilitiesFor(i: ScopeInput): Capabilities {
   return {
     style: true,
     decorate,
-    addElements: !onlyColour && asksAdd,
+    // (a picture in the flow, with room of its own, is the designer's to choose wherever it may decorate: on a page
+    // with no empty room it is the only place for artwork that covers nothing. Owner's decision, 2026-12-11. Not
+    // against a "keep the layout", and not when the owner's setting leaves the structure alone.)
+    addElements: !onlyColour && (asksAdd || (decorate && !forbids && mode !== 'off')),
     layout,
     hide,
-    // the escape hatch is there whenever something beyond colour is wanted; what it may hold is checked by itself
-    customCss: !onlyColour,
+    // the escape hatch, also for a recolour: a part the scene has no group for (an old table cell coloured by an
+    // attribute) can be reached no other way. What it may hold is checked by itself (cssPolicy.ts)
+    customCss: true,
     ...(layoutTargets.length ? { layoutTargets } : {}),
     ...(hideTargets.length ? { hideTargets } : {}),
     ...(keep.length ? { keep } : {}),
@@ -144,11 +148,11 @@ export function capabilitiesFor(i: ScopeInput): Capabilities {
 export function scopeLine(c: Capabilities): string {
   const yes = ['style'];
   if (c.decorate) yes.push('decorate (pictures that take no room)');
-  if (c.addElements) yes.push('add elements');
+  if (c.addElements) yes.push('add elements (a picture in the flow, with room of its own: inline-before, inline-after)');
   if (c.layout) yes.push(`layout tools${c.layoutTargets?.length ? ` (the request names: ${c.layoutTargets.join(', ')})` : ''}`);
   if (c.hide) yes.push(`hide${c.hideTargets?.length ? ` (the request names: ${c.hideTargets.join(', ')})` : ''}`);
-  if (c.customCss) yes.push('custom CSS (visual properties)');
-  const no = [!c.decorate && 'decorate', !c.addElements && 'add elements', !c.layout && 'layout tools', !c.hide && 'hide'].filter(Boolean);
+  if (c.customCss) yes.push('custom CSS (visual properties; only for a part no group covers, with a selector the scene or inspect showed you, never a guessed one)');
+  const no = [!c.decorate && 'decorate', !c.addElements && 'add elements', !c.layout && 'layout tools', !c.hide && 'hide', !c.customCss && 'custom CSS'].filter(Boolean);
   const structural = c.layout || c.hide ? ' Use the layout tools only for what the request needs and styling cannot give; change as little of the structure as meets it.' : '';
   const keep = c.keep?.length ? ` Leave as it is: ${c.keep.join(', ')}.` : '';
   return `Allowed this turn: ${yes.join(', ')}.${no.length ? ` Not allowed (operations that need them are refused): ${no.join(', ')}.` : ''}${structural}${keep}`;

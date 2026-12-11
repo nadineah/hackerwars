@@ -56,3 +56,41 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   });
   return true;
 });
+
+/**
+ * A drawn picture (cleaned SVG) as a small JPEG on a colour, for the design engine's designer to look at. An SVG shown
+ * as an image runs nothing and loads nothing; the background has no canvas that can draw one, so it is done here.
+ */
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type !== 'ww:render' || sender.id !== chrome.runtime.id) return;
+  if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  const svg = String(msg.svg ?? '');
+  const bg = /^#[0-9a-f]{3,8}$/i.test(String(msg.bg ?? '')) ? String(msg.bg) : '#ffffff';
+  const img = new Image();
+  const done = (data: string | null) => sendResponse({ data });
+  const timer = setTimeout(() => done(null), 5000);
+  img.onload = () => {
+    clearTimeout(timer);
+    try {
+      const w0 = img.naturalWidth || 300, h0 = img.naturalHeight || 300;
+      const k = 512 / Math.max(w0, h0);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w0 * k));
+      canvas.height = Math.max(1, Math.round(h0 * k));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return done(null);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      done(canvas.toDataURL('image/jpeg', 0.85).split(',')[1] ?? null);
+    } catch {
+      done(null);
+    }
+  };
+  img.onerror = () => {
+    clearTimeout(timer);
+    done(null);
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return true;
+});

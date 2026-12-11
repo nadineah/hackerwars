@@ -6,3 +6,4 @@ dist-lab
 *-debug.log
 .firebase/
 release/
+bench-out

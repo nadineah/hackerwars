@@ -82,6 +82,8 @@ export interface Design {
   /** The last time it was switched on or used (made, refined, restored); older designs fall back to updatedAt. */
   lastActiveAt?: number;
   usage?: Usage;
+  /** What the design engine keeps with a design it made: its draft and pictures, so a later turn builds on them (docs/engine). */
+  engine?: import('../engine/orchestrator').EngineState;
 }
 
 export type ThemeId = 'light' | 'dark' | 'afterhours';
@@ -155,6 +157,8 @@ export interface Settings {
   apiKey: string;
   /** OpenAI API key (GPT models). */
   openaiKey: string;
+  /** Gemini API key (the design engine; development builds only: with an account our server holds the key). */
+  geminiKey?: string;
   model: string;
   theme: ThemeId;
   /** Save blurred previews of designs (on by default). Previews hold no text or detail. */
@@ -233,7 +237,9 @@ export type ContentMessage =
   | { type: 'ww:liveDone'; tokens?: string[] }
   /** The chat's Claude looks at or tries the page (docs/spec-claude-agent.md); shotDone after a screenshot. */
   | { type: 'ww:look'; name: string; input?: Record<string, unknown> }
-  | { type: 'ww:picture'; work: import('../content/picture').PictureWork };
+  | { type: 'ww:picture'; work: import('../content/picture').PictureWork }
+  /** The design engine asks the page (docs/engine; src/engine/pageCalls.ts). */
+  | { type: 'ww:engine'; call: import('../engine/pageCalls').PageCall };
 
 export interface ContrastReviewTarget {
   selector: string;
@@ -253,6 +259,11 @@ export interface ContentState {
   contrast?: { fixed: number; checked: number; unknown: number };
   /** How many doubled borders are drawn once on this page. */
   borders?: number;
+  /**
+   * Parts of the applied designs that the site seems to have renamed or changed since they were made: found another
+   * way (`refound`), not found on the page they were made on (`lost`), or now meaning far more than they did (`grown`).
+   */
+  fit?: { refound: number; lost: number; grown: number };
 }
 
 /** Preferences that hold no secrets (the page scripts may read these; they never read the API keys). */

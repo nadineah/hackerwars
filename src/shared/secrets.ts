@@ -6,8 +6,10 @@
 export interface Keys {
   apiKey: string;
   openaiKey: string;
+  /** Gemini (the design engine, development builds: docs/engine/GEMINI.md). */
+  geminiKey: string;
 }
-export const KEY_FIELDS = ['apiKey', 'openaiKey'] as const;
+export const KEY_FIELDS = ['apiKey', 'openaiKey', 'geminiKey'] as const;
 
 const DB = 'whimsyweb';
 const STORE = 'secrets';
@@ -39,7 +41,7 @@ async function inStore<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) =>
 
 export async function readKeys(): Promise<Keys> {
   const got: Partial<Keys> = typeof indexedDB === 'undefined' ? memory : ((await inStore('readonly', (s) => s.get(ID))) ?? {});
-  return { apiKey: got.apiKey ?? '', openaiKey: got.openaiKey ?? '' };
+  return { apiKey: got.apiKey ?? '', openaiKey: got.openaiKey ?? '', geminiKey: got.geminiKey ?? '' };
 }
 
 /**

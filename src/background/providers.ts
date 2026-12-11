@@ -221,7 +221,7 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
   return { content: blocks.filter(Boolean), stop_reason: stop, usage };
 }
 
-export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void }): Promise<{ content: unknown[]; stop: string; usage: Usage }> {
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; maxTokens?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   const messages = a.messages.map((m, i) => {
     if (i !== a.messages.length - 1) return m;
     const msg = m as { role: string; content: unknown };
@@ -232,10 +232,11 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
   });
   const body = JSON.stringify({
     model: a.model,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    max_tokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(256, a.maxTokens ?? MAX_OUTPUT_TOKENS)),
     ...(supportsClaudeEffort(a.model) ? { output_config: { effort: DESIGN_EFFORT } } : {}),
     system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
-    tools: a.tools,
+    // (a request with no tools at all: the engine's reviewer)
+    ...(a.tools.length ? { tools: a.tools } : {}),
     messages,
     // streamed when someone wants Claude's words as it works (and a long answer never waits on one silent request)
     ...(a.onDoing ? { stream: true } : {}),
@@ -252,8 +253,9 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
       });
   if (!res.ok) {
     const detail = await errorDetail(res);
-    if (viaAccount) throw new Error(detail || 'Web Whimsy’s AI could not answer. Try again in a moment.');
-    throw new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`);
+    // (the status goes with it, for callers that sort failures: busy, refused, a bad request)
+    if (viaAccount) throw Object.assign(new Error(detail || 'Web Whimsy’s AI could not answer. Try again in a moment.'), { status: res.status });
+    throw Object.assign(new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`), { status: res.status });
   }
   const streamed = a.onDoing && res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
   const data = streamed ? await readStream(res, a.onDoing!) : await res.json();
@@ -266,6 +268,8 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
       cacheReadTokens: data.usage?.cache_read_input_tokens ?? 0,
       cacheWriteTokens: data.usage?.cache_creation_input_tokens ?? 0,
     },
+    ...(typeof data.id === 'string' ? { id: data.id } : {}),
+    ...(typeof data.model === 'string' ? { model: data.model } : {}),
   };
 }
 

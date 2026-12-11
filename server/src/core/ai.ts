@@ -1,5 +1,5 @@
 import { balance, hasPlan, hold, Refused, settle } from './account';
-import { IMAGE_MODEL, imageCost, MODELS, textCost, worstTextCost, type Micro, type Tokens } from './money';
+import { GEMINI_MODELS, IMAGE_MODEL, imageCost, MODELS, textCost, worstTextCost, type Micro, type Tokens } from './money';
 import { dayOf, quietly, wasStopped } from './stats';
 import type { Store } from './store';
 
@@ -10,7 +10,7 @@ import type { Store } from './store';
  */
 export interface Ai {
   store: Store;
-  keys: { anthropic: string; openai: string };
+  keys: { anthropic: string; openai: string; gemini?: string };
   fetch: typeof fetch;
   now(): number;
   newId(): string;
@@ -57,15 +57,19 @@ export function cleanMessages(raw: unknown): { body: Record<string, unknown>; mo
   };
   let images = 0;
   let chars = 0;
-  JSON.stringify(body, (key, v: unknown) => {
+  /** The picture bytes of a checked image attachment (counted as a picture, not as text). */
+  const pictures = new WeakSet<object>();
+  JSON.stringify(body, function (this: unknown, key, v: unknown) {
     // pictures only as the extension sends them: never an address Claude would fetch
     if (isObject(v) && (v.type === 'image' || v.type === 'document')) {
       if (v.type !== 'image' || !isObject(v.source) || v.source.type !== 'base64') throw new BadRequest('That kind of attachment is not available.');
       images++;
+      pictures.add(v.source);
     }
     // the hour-long cache costs more than what is counted here
     if (key === 'cache_control' && isObject(v) && (v.type !== 'ephemeral' || 'ttl' in v)) throw new BadRequest('That cache is not available.');
-    if (typeof v === 'string' && key !== 'data') chars += v.length;
+    // (every other string is text that is read and billed, also a tool argument that happens to be called "data")
+    if (typeof v === 'string' && !(key === 'data' && isObject(this) && pictures.has(this))) chars += v.length;
     return v;
   });
   const size = JSON.stringify(body).length;
@@ -229,6 +233,105 @@ export async function messages(ai: Ai, uid: string, raw: unknown, out: Out, gone
       throw new Broke(textCost(model, usage.total));
     }
     return textCost(model, usage.total);
+  }));
+}
+
+// ---- Gemini (the design engine: docs/engine) -----------------------------------------------------------------------------
+
+const THINKING = new Set(['minimal', 'low', 'medium', 'high']);
+
+/**
+ * What of a Gemini request is passed on: these fields only, checked. Only our own function declarations (Google's
+ * built-in tools: search, code, URL reading, are billed on top and are never let through), only pictures sent as bytes
+ * (never an address Google would fetch), no cached content of anyone's making.
+ */
+export function cleanGemini(raw: unknown, now = Date.now()): { model: string; body: Record<string, unknown>; worst: Micro } {
+  if (!isObject(raw) || !isObject(raw.body)) throw new BadRequest('Not a request.');
+  const model = String(raw.model);
+  if (!Object.hasOwn(GEMINI_MODELS, model)) throw new BadRequest('That model is not available.');
+  const b = raw.body;
+  if (!Array.isArray(b.contents) || !b.contents.length) throw new BadRequest('No messages.');
+  const tools = Array.isArray(b.tools) ? b.tools : [];
+  if (!tools.every((t) => isObject(t) && Object.keys(t).every((k) => k === 'functionDeclarations') && Array.isArray(t.functionDeclarations))) throw new BadRequest('That tool is not available.');
+  const g = isObject(b.generationConfig) ? b.generationConfig : {};
+  const maxOutput = Math.min(MAX_OUTPUT, Math.max(1, Math.floor(Number(g.maxOutputTokens)) || MAX_OUTPUT));
+  const level = isObject(g.thinkingConfig) ? g.thinkingConfig.thinkingLevel : undefined;
+  const mode = isObject(b.toolConfig) && isObject(b.toolConfig.functionCallingConfig) ? b.toolConfig.functionCallingConfig.mode : undefined;
+  const body: Record<string, unknown> = {
+    contents: b.contents,
+    ...(isObject(b.systemInstruction) ? { systemInstruction: b.systemInstruction } : {}),
+    ...(tools.length ? { tools, toolConfig: { functionCallingConfig: { mode: mode === 'ANY' ? 'ANY' : 'AUTO' } } } : {}),
+    generationConfig: {
+      maxOutputTokens: maxOutput,
+      ...(typeof level === 'string' && THINKING.has(level) ? { thinkingConfig: { thinkingLevel: level } } : {}),
+      ...(g.responseMimeType === 'application/json' ? { responseMimeType: 'application/json', ...(isObject(g.responseJsonSchema) ? { responseJsonSchema: g.responseJsonSchema } : {}) } : {}),
+    },
+  };
+  let images = 0;
+  let chars = 0;
+  /** The picture bytes of a checked image attachment (counted as a picture, not as text). */
+  const pictures = new WeakSet<object>();
+  JSON.stringify(body, function (this: unknown, key, v: unknown) {
+    // nothing Google would go and fetch, run or look up
+    if (key === 'fileData' || key === 'file_data' || key === 'cachedContent' || key === 'executableCode' || key === 'codeExecutionResult') throw new BadRequest('That kind of attachment is not available.');
+    if ((key === 'inlineData' || key === 'inline_data') && isObject(v)) {
+      if (!/^image\/(jpeg|png|webp)$/.test(String(v.mimeType ?? v.mime_type))) throw new BadRequest('That kind of attachment is not available.');
+      images++;
+      pictures.add(v);
+    }
+    // every other string is text Google reads and bills, also one that happens to be called "data" (a tool's argument)
+    if (typeof v === 'string' && !(key === 'data' && isObject(this) && pictures.has(this))) chars += v.length;
+    return v;
+  });
+  if (JSON.stringify(body).length > MAX_BODY) throw new BadRequest('That is too much at once.');
+  return { model, body, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput, now) };
+}
+
+/** What a Gemini answer used: cached input is inside the prompt count, thinking beside the answer's (billed as output). */
+export function geminiTokens(usage: unknown): Tokens {
+  const u = isObject(usage) ? usage : {};
+  const n = (k: string) => (typeof u[k] === 'number' && Number.isFinite(u[k]) && (u[k] as number) > 0 ? (u[k] as number) : 0);
+  const cached = Math.min(n('cachedContentTokenCount'), n('promptTokenCount'));
+  return { input: n('promptTokenCount') + n('toolUsePromptTokenCount') - cached, output: n('candidatesTokenCount') + n('thoughtsTokenCount'), cacheRead: cached, cacheWrite: 0 };
+}
+
+/** Gemini, for the design engine. The answer comes whole (no stream); `gone` fires when the person stops it. */
+export async function gemini(ai: Ai, uid: string, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
+  const { model, body, worst } = cleanGemini(raw, ai.now());
+  const key = ai.keys.gemini ?? '';
+  // (not set up yet: said plainly, and nothing is held or charged)
+  if (!key || key === 'unset') throw new BadRequest('Gemini is not set up on this server yet.');
+  await answered(out, (begin) => paid(ai, uid, model, worst, async () => {
+    // (a request that never answers, or is stopped, costs the person nothing, as with Claude's whole answers)
+    const res = await ai.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', signal: gone, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+    if (!res.ok) {
+      // what went wrong is said; our account's own troubles (its key, its credit, its limits) are not
+      const ours = res.status === 401 || res.status === 403 || res.status === 402;
+      if (ours) ai.warn(`Gemini refused our key: ${res.status}`);
+      const text = ours ? JSON.stringify({ error: { message: 'The AI is not available right now.' } }) : await res.text();
+      begin(ours ? 503 : res.status, 'application/json');
+      out.write(text);
+      // (Google does not bill a request it refused or failed)
+      return 0;
+    }
+    // Google answered: from here on the request was made (and billed to us), whatever happens to the answer
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      throw new Broke(worst);
+    }
+    // (an answer that does not say what it used is charged at the most it could have: never at nothing)
+    const usage = isObject(json) && isObject(json.usageMetadata) && typeof json.usageMetadata.promptTokenCount === 'number' ? json.usageMetadata : null;
+    const cost = usage ? textCost(model, geminiTokens(usage), ai.now()) : worst;
+    try {
+      begin(200, 'application/json');
+      out.write(JSON.stringify(json));
+    } catch {
+      // the person went away as it was handed over: it was made and billed all the same
+      throw new Broke(cost);
+    }
+    return cost;
   }));
 }
 

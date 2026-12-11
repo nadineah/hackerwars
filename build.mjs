@@ -1,5 +1,6 @@
 import { build, context } from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 const watch = process.argv.includes('--watch');
 // A release build (for the Chrome Web Store) must talk to the real website: it refuses localhost and http.
@@ -42,6 +43,19 @@ const ACCOUNT = emulator
   : { api: (process.env.WHIMSYWEB_API_URL || '').replace(/\/+$/, ''), auth: 'https://', key: process.env.WHIMSYWEB_FIREBASE_KEY || '' };
 if (release && ACCOUNT.api && !ACCOUNT.api.startsWith('https:')) throw new Error('WHIMSYWEB_API_URL must be https.');
 
+// The design engine's Worker (QuickJS in WebAssembly) is bundled first and handed to the sandbox page as text: that page
+// may load nothing by address, so it starts the Worker from a string.
+const designVm = {
+  name: 'design-vm',
+  setup(b) {
+    b.onResolve({ filter: /^virtual:design-vm$/ }, () => ({ path: 'design-vm', namespace: 'design-vm' }));
+    b.onLoad({ filter: /.*/, namespace: 'design-vm' }, async () => {
+      const r = await build({ entryPoints: ['src/sandbox/designVm.ts'], bundle: true, format: 'iife', target: 'chrome120', minify: !watch, write: false, logLevel: 'error', define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"' } });
+      return { contents: r.outputFiles[0].text, loader: 'text', watchFiles: ['src/sandbox/designVm.ts', 'src/engine/kit.ts', 'src/engine/vm.ts'].map((f) => path.resolve(f)) };
+    });
+  },
+};
+
 const options = {
   entryPoints: {
     background: 'src/background/index.ts',
@@ -60,6 +74,7 @@ const options = {
   sourcemap: watch ? 'inline' : false,
   define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __WW_SITE_URL__: JSON.stringify(SITE_URL), __WW_ACCOUNT__: JSON.stringify(ACCOUNT), __WW_E2E__: E2E ? 'true' : 'false' },
   logLevel: 'info',
+  plugins: [designVm],
 };
 
 async function copyStatic() {

@@ -8,7 +8,7 @@ import { onRequest, type Request } from 'firebase-functions/v2/https';
 import type { Response } from 'express';
 import Stripe from 'stripe';
 import { hasPlan, Refused, takeTheme } from './core/account';
-import { BadRequest, image, messages, summary, type Ai, type Out } from './core/ai';
+import { BadRequest, gemini, image, messages, summary, type Ai, type Out } from './core/ai';
 import { onStripeEvent, type StripeEvent } from './core/billing';
 import { contactFrom } from './core/contact';
 import { countVisit, joinWaitlist, letIn } from './core/door';
@@ -22,6 +22,8 @@ import { firestoreStore } from './firestore';
 // Secrets live in Google's Secret Manager (firebase functions:secrets:set NAME), never in the code or the extension.
 const ANTHROPIC_KEY = defineSecret('ANTHROPIC_KEY');
 const OPENAI_KEY = defineSecret('OPENAI_KEY');
+/** For the design engine's Gemini models (docs/engine/GEMINI.md). Until there is one, set it to the word unset. */
+const GEMINI_KEY = defineSecret('GEMINI_KEY');
 const STRIPE_KEY = defineSecret('STRIPE_KEY');
 const STRIPE_WEBHOOK = defineSecret('STRIPE_WEBHOOK');
 /** Stripe's ids of the $7.50 monthly plan and the top-ups, and where people come back to after paying (.env.<project>). */
@@ -47,7 +49,7 @@ const cursorFrom = (raw: unknown): Cursor | undefined => {
 /** An admin signs in again after this long. */
 const ADMIN_SIGN_IN_S = 12 * 3600;
 const warn = (message: string) => logger.warn(message);
-const ai = (): Ai => ({ store, keys: { anthropic: ANTHROPIC_KEY.value(), openai: OPENAI_KEY.value() }, fetch, now: Date.now, newId: randomUUID, warn });
+const ai = (): Ai => ({ store, keys: { anthropic: ANTHROPIC_KEY.value(), openai: OPENAI_KEY.value(), gemini: GEMINI_KEY.value() }, fetch, now: Date.now, newId: randomUUID, warn });
 const stripe = () => new Stripe(STRIPE_KEY.value());
 
 /** Someone signed in on the website, on one of its pages (its cookie): only for their own account and paying. */
@@ -282,6 +284,8 @@ async function route(req: Request, res: Response): Promise<void> {
       return void res.json(await summary(ai(), who.uid));
     case 'POST /ai/messages':
       return messages(ai(), who.uid, req.body, out, gone.signal);
+    case 'POST /ai/gemini':
+      return gemini(ai(), who.uid, req.body, out, gone.signal);
     case 'POST /ai/image':
       return image(ai(), who.uid, req.body, out);
     case 'POST /billing/subscribe':
@@ -297,7 +301,7 @@ async function route(req: Request, res: Response): Promise<void> {
 }
 
 /** The whole server. maxInstances is the ceiling on what a rush (or an attack) can cost: beyond it, people wait. */
-export const api = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, OPENAI_KEY, STRIPE_KEY, STRIPE_WEBHOOK], maxInstances: 5, concurrency: 40, timeoutSeconds: 600, memory: '512MiB' }, async (req, res) => {
+export const api = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, OPENAI_KEY, GEMINI_KEY, STRIPE_KEY, STRIPE_WEBHOOK], maxInstances: 5, concurrency: 40, timeoutSeconds: 600, memory: '512MiB' }, async (req, res) => {
   try {
     await route(req, res as unknown as Response);
   } catch (e) {

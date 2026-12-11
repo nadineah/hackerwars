@@ -45,6 +45,28 @@ export interface EditTarget {
    * it, and reaches the words inside it that the site styles themselves (a chip's label). Not for boxes and sections.
    */
   words?: true;
+  /**
+   * For a group (`all`) the design engine made: how to find it again when `all` stops matching (a site's next build
+   * renames its machine-made classes), and how to tell that it now means something else.
+   */
+  again?: Again;
+}
+
+export interface Again {
+  /** How many elements `all` matched when the edit was made. */
+  n: number;
+  /** Other selectors that matched the very same elements then, sturdiest first. */
+  alts?: string[];
+  /** The page's path then: only there does "found nothing" say the site changed. */
+  at?: string;
+}
+
+/** Why a variable of the site's was set: what it coloured, on which part (to find its new name after a rename). */
+export interface VarUse {
+  use: 'background' | 'text';
+  on: string;
+  /** Other selectors that found that same part then (it may itself go by a machine-made name). */
+  alts?: string[];
 }
 
 export interface VisualEdit {
@@ -69,6 +91,11 @@ export interface VisualEdit {
   focus?: Record<string, string>;
   /** The shapes inside an SVG icon (fill/stroke are only set on shapes that paint them). */
   shapes?: Record<string, string>;
+  /**
+   * Variables of the site's own with machine-made names that `css` sets, each with what it coloured: when the site no
+   * longer uses a name, the variable that colours that part now gets the value instead.
+   */
+  vars?: Record<string, VarUse>;
   /** A field's placeholder text. */
   placeholder?: Record<string, string>;
   /** A list's bullets or numbers (its own, and its items'). */
@@ -351,7 +378,8 @@ export const MAX_EDITS = 400;
 export const MAX_TARGET_SELECTOR = 600;
 const MAX_PROPS = 40;
 const EDIT_ID = /^e[a-f0-9]{6,16}$/;
-const PROP = /^(?:--[a-z0-9-]{1,40}|-?[a-z][a-z-]{0,40})$/;
+/** A property name: lowercase, or a custom property, whose name keeps its case ("--bgColor-default" and "--bgcolor-default" are two variables). */
+const PROP = /^(?:--[A-Za-z0-9_-]{1,60}|-?[a-z][a-z-]{0,40})$/;
 
 export const newEditId = (): string => 'e' + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -403,7 +431,7 @@ export function cleanValue(prop: string, value: string): string | null {
   if (!v || /[;{}]/.test(v)) return null;
   const out = sanitizeDeclarations(`${prop}:${v}`);
   const m = /^\s*([^:]+):([\s\S]*)$/.exec(out);
-  if (!m || m[1].trim().toLowerCase() !== prop) return null;
+  if (!m || (prop.startsWith('--') ? m[1].trim() !== prop : m[1].trim().toLowerCase() !== prop)) return null;
   const clean = m[2].replace(/!important\s*$/i, '').replace(/;\s*$/, '').trim();
   return clean || null;
 }
@@ -411,7 +439,7 @@ export function cleanValue(prop: string, value: string): string | null {
 function cleanCss(raw: unknown): Record<string, string> {
   const css: Record<string, string> = {};
   for (const [p, v] of Object.entries(raw && typeof raw === 'object' ? raw : {}).slice(0, MAX_PROPS)) {
-    const prop = String(p).toLowerCase();
+    const prop = String(p).startsWith('--') ? String(p) : String(p).toLowerCase();
     const clean = typeof v === 'string' ? cleanValue(prop, v) : null;
     if (clean !== null) css[prop] = clean;
   }
@@ -433,7 +461,29 @@ function cleanTarget(raw: unknown): EditTarget | null {
   const hint = plain(t.hint, 120).trim() || undefined;
   const hoverUp = Number.isInteger(t.hoverUp) && t.hoverUp! >= 1 && t.hoverUp! <= 5 ? t.hoverUp : undefined;
   const words = t.words === true && !pseudo;
-  return { selectors, tag, ...(text ? { text } : {}), ...(hint ? { hint } : {}), ...(pseudo ? { pseudo } : {}), ...(all ? { all } : {}), ...(hoverUp ? { hoverUp } : {}), ...(words ? { words: true as const } : {}) };
+  const again = all ? cleanAgain(t.again) : undefined;
+  return { selectors, tag, ...(text ? { text } : {}), ...(hint ? { hint } : {}), ...(pseudo ? { pseudo } : {}), ...(all ? { all } : {}), ...(hoverUp ? { hoverUp } : {}), ...(words ? { words: true as const } : {}), ...(again ? { again } : {}) };
+}
+
+function cleanAgain(raw: unknown): Again | undefined {
+  const a = raw as Partial<Again> | null;
+  if (!a || typeof a !== 'object' || !Number.isInteger(a.n) || a.n! < 1 || a.n! > 100_000) return undefined;
+  const alts = (Array.isArray(a.alts) ? a.alts : []).filter((x): x is string => isSafeSelector(x, MAX_TARGET_SELECTOR)).slice(0, 4);
+  const at = typeof a.at === 'string' && /^\/[^\s"<>{}]{0,119}$/.test(a.at) ? a.at : undefined;
+  return { n: a.n!, ...(alts.length ? { alts } : {}), ...(at ? { at } : {}) };
+}
+
+const VAR_NAME = /^--[A-Za-z0-9_-]{1,60}$/;
+function cleanVars(raw: unknown, css: Record<string, string>): Record<string, VarUse> {
+  const out: Record<string, VarUse> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [name, v] of Object.entries(raw as Record<string, Partial<VarUse> | null>).slice(0, 24)) {
+    if (!VAR_NAME.test(name) || !(name in css) || !v || typeof v !== 'object') continue;
+    if ((v.use !== 'background' && v.use !== 'text') || !isSafeSelector(v.on)) continue;
+    const alts = (Array.isArray(v.alts) ? v.alts : []).filter((x): x is string => isSafeSelector(x, MAX_TARGET_SELECTOR)).slice(0, 3);
+    out[name] = { use: v.use, on: v.on, ...(alts.length ? { alts } : {}) };
+  }
+  return out;
 }
 
 /** Validates untrusted edits (from storage, the panel or a model). Invalid edits or declarations are dropped. */
@@ -464,6 +514,7 @@ export function validateEdits(raw: unknown): VisualEdit[] {
     const rules = !target.pseudo ? cleanScopedRules(e.rules) : [];
     const keyframes = !target.pseudo ? cleanKeyframes(e.keyframes) : [];
     if (!hasContent({ css, text, insert: ins, move, behavior, rules, ...slots })) continue;
+    const vars = target.tag === 'body' && !target.pseudo ? cleanVars(e.vars, css) : {};
     seen.add(e.id);
     out.push({
       id: e.id,
@@ -478,6 +529,7 @@ export function validateEdits(raw: unknown): VisualEdit[] {
       ...(behavior ? { behavior } : {}),
       ...(rules.length ? { rules } : {}),
       ...(keyframes.length ? { keyframes } : {}),
+      ...(Object.keys(vars).length ? { vars } : {}),
       updatedAt: Number.isFinite(e.updatedAt) ? Number(e.updatedAt) : Date.now(),
       ...(e.by === 'claude' ? { by: 'claude' as const } : {}),
       ...(e.colourBy === 'claude' ? { colourBy: 'claude' as const } : {}),

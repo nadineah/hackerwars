@@ -1,0 +1,111 @@
+/**
+ * The engine's switches and limits (docs/engine/CONFIG.md). Stored on this device under one key; nothing here is a
+ * secret (keys live with the other keys, or on our server). Off by default: the classic pipeline stays the product's
+ * path until the owner turns the engine on.
+ */
+import type { EngineConfig, Limits, ProviderId } from './types';
+
+export const ENGINE_KEY = 'engine';
+
+/** Hard ceilings no setting can raise (security limits are not preferences). */
+export const HARD: Limits = {
+  maxTurns: 30,
+  maxSessionUsd: 5,
+  maxExecutions: 40,
+  maxReviews: 8,
+  maxReviewFixRounds: 3,
+  maxPrimaryScreenshots: 8,
+  maxOutputTokens: 20_000,
+  sandboxMs: 8000,
+  sandboxMemoryMb: 256,
+  maxLayoutOps: 80,
+  maxMoves: 24,
+  maxCodeChars: 64_000,
+  maxAssets: 24,
+  maxSvgChars: 512_000,
+  maxSvgElements: 5000,
+  maxAttachments: 40,
+  maxStyleOps: 200,
+  maxCssChars: 40_000,
+  maxToolResultChars: 6000,
+  screenshotEdge: 1568,
+};
+
+export const DEFAULT_LIMITS: Limits = {
+  maxTurns: 12,
+  maxSessionUsd: 0.6,
+  maxExecutions: 14,
+  maxReviews: 3,
+  maxReviewFixRounds: 2,
+  maxPrimaryScreenshots: 2,
+  maxOutputTokens: 12_000,
+  sandboxMs: 4000,
+  sandboxMemoryMb: 64,
+  maxLayoutOps: 24,
+  maxMoves: 8,
+  maxCodeChars: 40_000,
+  maxAssets: 12,
+  maxSvgChars: 400_000,
+  maxSvgElements: 4000,
+  maxAttachments: 24,
+  maxStyleOps: 120,
+  maxCssChars: 20_000,
+  maxToolResultChars: 2400,
+  screenshotEdge: 1024,
+};
+
+export const DEFAULT_CONFIG: EngineConfig = {
+  enabled: false,
+  // the model already configured for the product; changed only by the owner, in the development settings
+  designer: { provider: 'anthropic', model: '' },
+  reviewer: { provider: 'off', model: '' },
+  reviewConsent: false,
+  limits: DEFAULT_LIMITS,
+  trace: false,
+  structure: 'asked',
+};
+
+const PROVIDERS: ProviderId[] = ['anthropic', 'gemini', 'mock'];
+const MODEL_ID = /^[a-z0-9][a-z0-9.:_-]{1,80}$/i;
+
+const num = (v: unknown, usual: number, hard: number, min = 0): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hard, Math.max(min, n)) : usual;
+};
+
+/** A config from storage or a settings form: only known fields, within the hard ceilings. `allowMock`: development builds. */
+export function normalizeConfig(raw: unknown, allowMock = false): EngineConfig {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const pick = (v: unknown): { provider: ProviderId; model: string } | null => {
+    const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    const provider = PROVIDERS.find((p) => p === o.provider);
+    if (!provider || (provider === 'mock' && !allowMock)) return null;
+    const model = typeof o.model === 'string' && MODEL_ID.test(o.model.trim()) ? o.model.trim() : '';
+    return { provider, model };
+  };
+  const rawLimits = (r.limits && typeof r.limits === 'object' ? r.limits : {}) as Record<string, unknown>;
+  const limits = Object.fromEntries((Object.keys(HARD) as (keyof Limits)[]).map((k) => [k, num(rawLimits[k], DEFAULT_LIMITS[k], HARD[k], k === 'maxSessionUsd' ? 0.01 : k === 'sandboxMemoryMb' ? 8 : 1)])) as unknown as Limits;
+  for (const k of Object.keys(limits) as (keyof Limits)[]) if (k !== 'maxSessionUsd') limits[k] = Math.round(limits[k]);
+  const reviewerRaw = (r.reviewer && typeof r.reviewer === 'object' ? r.reviewer : {}) as Record<string, unknown>;
+  const reviewer = reviewerRaw.provider === 'off' ? null : pick(r.reviewer);
+  return {
+    enabled: r.enabled === true,
+    designer: pick(r.designer) ?? DEFAULT_CONFIG.designer,
+    reviewer: reviewer ?? { provider: 'off', model: '' },
+    reviewConsent: r.reviewConsent === true,
+    limits,
+    trace: r.trace === true,
+    structure: r.structure === 'open' || r.structure === 'off' ? r.structure : 'asked',
+  };
+}
+
+export async function getEngineConfig(allowMock = false): Promise<EngineConfig> {
+  const got = await chrome.storage.local.get(ENGINE_KEY).catch(() => ({}) as Record<string, unknown>);
+  return normalizeConfig(got[ENGINE_KEY], allowMock);
+}
+
+export async function saveEngineConfig(next: EngineConfig, allowMock = false): Promise<EngineConfig> {
+  const clean = normalizeConfig(next, allowMock);
+  await chrome.storage.local.set({ [ENGINE_KEY]: clean });
+  return clean;
+}

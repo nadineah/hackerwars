@@ -10,6 +10,7 @@ import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL } from '../../server/src/core/cont
 import { AccountCard, useAccount } from './Account';
 import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
+import { EngineSettings } from './EngineSettings';
 import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
 import { activeIndex, editsSinceVersion, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
@@ -328,6 +329,7 @@ function rememberFinishTip(): void {
 export function App() {
   const { tab, host, page, reach, tabIdRef, hostRef, refreshApplied, setShowOriginal } = useActiveTab(() => setError((e) => (e && e.startsWith('Reload this tab') ? null : e)));
   const { applied, showOriginal, contrastFixed, bordersFixed } = page;
+  const outdated = page.outdated ?? 0;
   const [designs, setDesigns] = useState<Design[]>([]);
   /** Saved designs across every site (for the All tab). */
   const [allDesigns, setAllDesigns] = useState<Design[]>([]);
@@ -1859,6 +1861,12 @@ export function App() {
               on this page.
             </p>
           )}
+          {outdated > 0 && applied && (
+            <p className="hint">
+              {outdated === 1 ? 'One part of the design here no longer matches' : `${outdated} parts of the design here no longer match`} this page: the website seems to have changed since it was made. Ask in the chat to redo
+              what looks off.
+            </p>
+          )}
           {pageDesigns.length === 0 ? (
             <div className="empty-note">
               <strong>Nothing for {siteName(host)} yet</strong>Your creations will live here and re-apply automatically.
@@ -2074,6 +2082,9 @@ export function App() {
           {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
         </div>}
       </section>
+
+      {/* (development builds only: docs/engine/CONFIG.md) */}
+      {OWN_KEYS && <EngineSettings flash={flash} />}
 
       <section className="set-card" aria-labelledby="set-readability">
         <div className="set-head">

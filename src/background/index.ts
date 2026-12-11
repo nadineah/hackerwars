@@ -64,7 +64,7 @@ import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChang
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { ACCOUNT, OWN_KEYS } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
-import { designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
+import { cleanDescriptor, designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, IMAGE_MODEL } from './images';
 import { bindArtNames, isArtToken, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { collectible } from './remakeOrigin';
@@ -75,6 +75,18 @@ import type { PictureDone, PictureWork } from '../content/picture';
 import { plainWords } from '../shared/plainWords';
 import { capturePreview } from './preview';
 import { ACT_KEY, applyActChange, pageMayChange, type ActChange, type ActPrefs } from '../shared/act';
+import { getEngineConfig } from '../engine/config';
+import { capabilitiesFor } from '../engine/scope';
+import { runSession, type SessionOutput } from '../engine/orchestrator';
+import { settleEdits } from '../engine/draft';
+import { costOfUse, emptyCounters, saveLedger, type RequestRecord } from '../engine/ledger';
+import type { DesignJob, DesignJobResult } from '../engine/kit';
+import type { Designer, Vision } from '../engine/providers/types';
+import { anthropicDesigner, anthropicVision } from '../engine/providers/anthropic';
+import { directGemini, geminiDesigner, geminiVision, type GeminiSend } from '../engine/providers/gemini';
+import { mockDesigner, mockVision, scriptedDesigner } from '../engine/providers/mock';
+import type { EngineConfig } from '../engine/types';
+import { makeEngineHost, PAGE_GONE, type EngineHost } from './engineHost';
 
 // Serializes every write so concurrent saves/deletes/toggles can't clobber each other.
 let queue: Promise<unknown> = Promise.resolve();
@@ -807,8 +819,11 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
     if (typeof msg.tabId === 'number') inflightTab.set(requestId, msg.tabId);
   }
   generationStarted();
+  const started = Date.now();
+  /** This turn's own id (the request's, when the panel gave one): what the design engine's session goes by. */
+  const turnId = requestId ?? newId();
   try {
-    return await generateTurn(msg, controller.signal);
+    return await generateTurn(msg, controller.signal, turnId);
   } catch (e) {
     if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) {
       return { ok: false, error: 'Stopped.', cancelled: true };
@@ -821,6 +836,9 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
     }
     // the turn is over, however it ended (done, stopped, failed): drawings the design never used fade away, and
     // Chrome's debugging bar goes, unless another turn is still working in the same tab
+    // the design engine's preview goes (the saved design shows), and what the session used is kept, however it ended
+    await closeEngine(turnId, controller.signal.aborted).catch(() => undefined);
+    if (requestId) await closeClassic(requestId, msg, controller.signal.aborted, started).catch(() => undefined);
     if (typeof msg.tabId === 'number' && ![...inflightTab.values()].includes(msg.tabId)) {
       await settleLive(msg.tabId).catch(() => undefined);
       await letGoDebugger(msg.tabId).catch(() => undefined);
@@ -915,7 +933,7 @@ async function unreadableMessage(tabId: number, err: unknown): Promise<string> {
   return 'Could not read this page. Reload the tab, and if it keeps happening, reload the extension at chrome://extensions and then the tab.';
 }
 
-async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promise<GenerateResponse> {
+async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId: string): Promise<GenerateResponse> {
   if (typeof msg.tabId !== 'number' || typeof msg.prompt !== 'string') {
     return { ok: false, error: 'Invalid request.' };
   }
@@ -930,10 +948,17 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   // The model decides the provider, and each provider has its own key.
   const provider = providerOf(settings.model);
   const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
-  if (!apiKey) {
+  // The design engine (docs/engine), only when switched on in the development settings: its own designer, model and key.
+  // Off, nothing below changes.
+  const engineCfg = await getEngineConfig(DEV_BUILD);
+  const engineAi = engineCfg.enabled ? engineProviders(engineCfg, settings) : null;
+  if (engineAi && 'error' in engineAi) return { ok: false, error: engineAi.error };
+  if (!apiKey && !engineAi) {
     return { ok: false, error: noAi(provider) };
   }
-  if (images.length && !supportsImages(settings.model)) {
+  // (with the engine on, its designer reads the pictures: the classic model's abilities say nothing about it)
+  const readsImages = engineAi ? engineCfg.designer.provider !== 'anthropic' || supportsImages(engineCfg.designer.model || settings.model) : supportsImages(settings.model);
+  if (images.length && !readsImages) {
     return { ok: false, error: 'The selected model can’t read images. Pick an image-capable model in Settings.' };
   }
 
@@ -1011,6 +1036,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const usageWrites: Promise<unknown>[] = [];
   const onUsage = (u: Usage, model = settings.model) => {
     usageWrites.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
+    // (development builds: the classic pipeline's requests are kept beside the engine's, to compare what each costs)
+    if (DEV_BUILD && engineCfg.trace && !engineAi && typeof msg.requestId === 'string') noteClassic(msg.requestId, provider, model, u);
   };
 
   // A chat is one design session. The first turn uses the Intensity the user chose; later turns keep it (Claude scopes
@@ -1066,8 +1093,46 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const look = chatAnswer(msg.tabId, originOf(page.url));
   const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
+  /** The design engine's session, when it made this turn (its design is all element edits and a stylesheet of its own). */
+  let engineOut: SessionOutput | undefined;
+  const engineDesignId = base?.id ?? newId();
   try {
-    if (provider === 'anthropic') {
+    if (engineAi) {
+      const session = turnId;
+      const now = Date.now();
+      const host = makeEngineHost({
+        tabId: msg.tabId,
+        origin: originOf(page.url),
+        session,
+        shell: base ?? { id: engineDesignId, host: page.host, scope, path: scope === 'page' ? page.path : undefined, name: 'Draft', prompt: prompt || 'Image inspiration', css: '', ops: [], enabled: true, createdAt: now, updatedAt: now },
+        reviewConsent: engineCfg.reviewConsent,
+        sandbox: designInSandbox,
+        capture,
+        storeArt: (p) => storeArt({ data: svgDataUrl(p.svg), ...(p.still ? { still: svgDataUrl(p.still) } : {}), w: p.w, h: p.h, prompt: p.about, made: collectible('ai', undefined).made }),
+        artSvg: async (token) => {
+          const rec = await artRecord(token);
+          return rec ? svgFromDataUrl(rec.data) : null;
+        },
+        ...(wantArt
+          ? {
+              paint: async (words: string, shape: string, transparent: boolean) => {
+                const r = await paintOne({ type: 'ww:paint', id: `p${Date.now().toString(36)}`, prompt: words, shape, transparent });
+                return r.ok ? { ok: true as const, token: r.token, w: r.w, h: r.h } : { ok: false as const, error: r.error };
+              },
+            }
+          : {}),
+        progress: (text) => void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text })?.catch(() => undefined),
+      });
+      engineHosts.set(session, host);
+      const model = engineAi.model || modelFor(settings.model, fresh1 || msg.whole === true);
+      engineOut = await runSession(
+        { session, prompt, history, images, host: page.host, path: page.path, scope, level, refinement: !fresh1, caps: capabilitiesFor({ prompt, level, refinement: !fresh1, structure: engineCfg.structure }), config: engineCfg, designer: engineAi.designer, model, ...(engineAi.vision ? { vision: engineAi.vision } : {}), paint: wantArt, ...(base ? { base: { css: base.css, edits: base.edits ?? [], ...(base.engine ? { engine: base.engine } : {}) } } : {}), signal },
+        host,
+      );
+      // Claude's use goes into Token usage as always (other providers are in the engine's own ledger)
+      for (const r of engineOut.ledger.requests) if (r.provider === 'anthropic' && r.usage) onUsage({ inputTokens: r.usage.input, outputTokens: r.usage.output, cacheReadTokens: r.usage.cachedInput ?? 0, cacheWriteTokens: r.usage.cacheWrite ?? 0 }, r.model);
+      out = { ...(base ? { change: 'edit' as const } : {}), name: engineOut.name, descriptor: cleanDescriptor(engineOut.descriptor), plan: '', styleSpec: '', checklist: [], raw: {}, reply: engineOut.reply, css: engineOut.css, ops: base?.ops ?? [], illustrations: [], behaviors: [], usage: engineOut.usage };
+    } else if (provider === 'anthropic') {
       // a new design includes a picture Claude drew (the picture tool or a page script): the ones it drew are noted here
       const drawn = new Set<string>();
       const noting = async (c: ToolCall): Promise<ToolAnswer> => {
@@ -1133,7 +1198,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   }
 
   // Claude's rules for element edits are taken out of its stylesheet; they change the edits instead (when saving)
-  const forEdits = takeEditRules(rawCss, base?.edits);
+  // (the engine's stylesheet holds no rules for element edits: its changes to them are edits already)
+  const forEdits = engineOut ? { css: rawCss, edits: base?.edits ?? [], touched: new Set<string>() } : takeEditRules(rawCss, base?.edits);
   let css = sanitizeCss(forEdits.css);
   let ops = sanitizeOps(rawOps);
   // an answer that only gives elements behaviours (a clock, a closable banner) is not empty
@@ -1141,7 +1207,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
   const wanted = [...desk.queued, ...out.behaviors];
   /** Only an answer (a question asked, nothing changed): the chat is saved, the design is left exactly as it is. */
   let answerOnly = false;
-  if (!css.trim() && !ops.length && !forEdits.touched.size && !wanted.length) {
+  if (engineOut ? !engineOut.changed : !css.trim() && !ops.length && !forEdits.touched.size && !wanted.length) {
     // no changes: the user may only have asked a question. Its answer is shown in the chat and the design stays as it
     // was (if it could not do something, its reply says so); only an answer with nothing at all is an error
     if (!reply.trim()) return { ok: false, error: 'The model returned an empty answer. Try rephrasing.' };
@@ -1149,8 +1215,10 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     ops = base?.ops ?? [];
     answerOnly = true;
   }
+  // the engine's design was made for, shown on and checked on one page: it is saved only while the tab still shows it
+  if (engineOut && !answerOnly && !(await engineHosts.get(turnId)?.still())) return { ok: false, error: PAGE_GONE };
   // the safety net: element-edit values the new stylesheet changes, seen on the page itself
-  const claims = base?.edits?.length ? await editClaims(msg.tabId, base.id, css) : [];
+  const claims = !engineOut && base?.edits?.length ? await editClaims(msg.tabId, base.id, css) : [];
   // the elements its behaviours go on, as the page finds them
   const found = await pageTargets(msg.tabId, selectorsOf(wanted));
   /** Behaviours of the first answer that could not be saved (Claude is told, to try another way). */
@@ -1189,9 +1257,13 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
 
     // Claude's changes to the element edits, on the edits as saved now (Edit Mode may have changed them meanwhile)
     const editsBefore = latestBase?.edits ?? [];
-    const routed = takeEditRules(rawCss, editsBefore);
+    const routed = engineOut ? { css: rawCss, edits: editsBefore, touched: new Set<string>() } : takeEditRules(rawCss, editsBefore);
     const behaved = behaviorEdits(wanted, found, applyClaims(routed.edits, claims, routed.touched));
-    const edits = behaved.edits;
+    // the engine's design: its own edits as it made them, next to every edit that is the person's. What they changed
+    // by hand while it worked wins, also on a part the engine had made (the draft then lets go of that part)
+    const settled = engineOut && !answerOnly ? settleEdits(engineOut.engine.draft, base?.edits ?? [], editsBefore, new Set(engineOut.ownAtStart), now) : null;
+    const edits = settled ? settled.edits : behaved.edits;
+    const withEngine = engineOut && settled ? { engine: { ...engineOut.engine, draft: settled.state } } : {};
     behaviorProblems = behaved.problems;
     logBehaviors(out.raw.behaviors, behaved.problems);
     const editsChanged = editChanges(editsBefore, edits);
@@ -1205,9 +1277,10 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
     const design: Design = latestBase && answerOnly
       ? latestBase
       : latestBase
-      ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
+      ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...withEngine, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
       : {
-          id: newId(),
+          // (the id the engine's preview already went by)
+          id: engineOut ? engineDesignId : newId(),
           host: page.host,
           scope,
           level,
@@ -1223,6 +1296,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
           usage: out.usage,
           // a new design's first answer may already give elements behaviours (element edits)
           ...(edits.length ? { edits, editsUpdatedAt: now } : {}),
+          ...withEngine,
         };
 
     const userMsg: ChatMessage = {
@@ -1239,7 +1313,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
       role: 'assistant',
       text: reply,
       createdAt: now + 1,
-      snapshot: snapshotOf({ css, ops, edits: latestBase ? edits : undefined }),
+      // (the engine's design IS its edits: a new design's first version holds them too)
+      snapshot: snapshotOf({ css, ops, edits: latestBase || engineOut ? edits : undefined }),
       ...(editsChanged.length ? { changes: editsChanged } : {}),
       usage: out.usage,
     };
@@ -1270,6 +1345,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal): Promis
           session,
         };
 
+    // (the engine's design is for the page it was made on: checked once more here, right before the write, so a page
+    // that changed while this waited its turn is never saved to)
+    if (engineOut && !answerOnly && !(await engineHosts.get(turnId)?.still())) return { ok: false as const, error: PAGE_GONE };
     // ONE write for design + conversation; the Stop check runs after the last read, right before it.
     const committed = await commitDesignAndConversation(design, convo, {
       exclusive: true,
@@ -1414,7 +1492,7 @@ async function pictureAnswer(c: ToolCall, tabId: number): Promise<ToolAnswer> {
  * The sandboxed picture generator: the offscreen document holds the sandbox page (src/sandbox), which runs the script in
  * a Worker with no page, no network and no extension APIs, and answers with an SVG string.
  */
-async function generateInSandbox(code: string): Promise<{ ok: boolean; svg?: string; error?: string }> {
+async function ensureOffscreen(): Promise<void> {
   const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
   if (!contexts.length) {
     await chrome.offscreen
@@ -1424,8 +1502,106 @@ async function generateInSandbox(code: string): Promise<{ ok: boolean; svg?: str
         if (!/single offscreen/i.test(String(e))) throw e;
       });
   }
+}
+async function generateInSandbox(code: string): Promise<{ ok: boolean; svg?: string; error?: string }> {
+  await ensureOffscreen();
   const r = (await chrome.runtime.sendMessage({ type: 'ww:sandbox:generate', code }).catch(() => null)) as { ok: boolean; svg?: string; error?: string } | null;
   return r ?? { ok: false, error: 'The picture generator did not answer.' };
+}
+
+// ---- the design engine (docs/engine) -----------------------------------------------------------------------------------
+
+/** A development build (keys kept on this device, or the end-to-end tests): the only place the mock provider can be chosen. */
+const DEV_BUILD = OWN_KEYS || (typeof __WW_E2E__ !== 'undefined' && __WW_E2E__);
+
+/** The engine's sessions in flight, by session id (the request's id): closed when the turn ends, however it ends. */
+const engineHosts = new Map<string, EngineHost>();
+async function closeEngine(session: string, stopped: boolean): Promise<void> {
+  const host = engineHosts.get(session);
+  if (!host) return;
+  engineHosts.delete(session);
+  await host.close();
+  const ledger = host.ledger();
+  if (ledger) await saveLedger({ ...ledger, endedAt: ledger.endedAt ?? Date.now(), outcome: ledger.outcome ?? (stopped ? 'cancelled' : 'error') });
+}
+
+/** The classic pipeline's requests of turns in flight (development builds), by request id: numbers and model names only. */
+const classicRequests = new Map<string, RequestRecord[]>();
+function noteClassic(requestId: string, provider: 'anthropic' | 'openai', model: string, u: Usage): void {
+  const usage = { input: u.inputTokens, cachedInput: u.cacheReadTokens ?? 0, cacheWrite: u.cacheWriteTokens ?? 0, output: u.outputTokens, thoughts: null };
+  const cost = costOfUse(model, usage);
+  const list = classicRequests.get(requestId) ?? [];
+  list.push({ at: Date.now(), role: 'designer', provider, model, phase: 'classic', attempt: 0, ms: 0, status: 'ok', usage, usd: cost.usd, ...(cost.known ? {} : { unpriced: true as const }) });
+  classicRequests.set(requestId, list);
+}
+async function closeClassic(requestId: string, msg: BackgroundMessage, stopped: boolean, started: number): Promise<void> {
+  const requests = classicRequests.get(requestId);
+  classicRequests.delete(requestId);
+  if (!requests?.length) return;
+  await saveLedger({ session: requestId, startedAt: started, endedAt: Date.now(), outcome: stopped ? 'cancelled' : 'done', pipeline: 'classic', designer: { provider: 'anthropic', model: requests[requests.length - 1].model }, reviewer: { provider: 'off', model: '' }, level: clampLevel(msg.level), firstPreviewMs: null, requests, counters: emptyCounters() });
+}
+
+/**
+ * Gemini through our server (it holds the key and takes the cost off the person's allowance), as the Claude requests go.
+ */
+const accountGemini: GeminiSend = (model, body, signal) => askServer('/ai/gemini', { body: JSON.stringify({ model, body }), signal });
+
+/**
+ * The engine's designer and reviewer, as configured. Nothing is ever swapped for something dearer: a provider that is
+ * not set up is an error for the designer, and simply no reviewer for the reviewer.
+ */
+function engineProviders(cfg: EngineConfig, settings: Awaited<ReturnType<typeof getSettings>>): { designer: Designer; model: string; vision?: Vision } | { error: string } {
+  const gemini = (): GeminiSend | null => (OWN_KEYS ? (settings.geminiKey ? directGemini(settings.geminiKey) : null) : settings.apiKey === VIA_ACCOUNT ? accountGemini : null);
+  let designer: Designer;
+  if (cfg.designer.provider === 'gemini') {
+    const send = gemini();
+    if (!send) return { error: OWN_KEYS ? 'Add your Gemini API key in Settings (Design engine) first.' : noAi('anthropic') };
+    if (!cfg.designer.model) return { error: 'Choose a Gemini model in Settings (Design engine) first.' };
+    designer = geminiDesigner(send);
+  } else if (cfg.designer.provider === 'mock') {
+    if (!DEV_BUILD) return { error: 'The mock designer is only for development builds.' };
+    // (the browser tests' build only: a designer that runs the code the test put in storage, so a test can drive every
+    // tool through the real sandbox, checks, preview and save)
+    designer =
+      typeof __WW_E2E__ !== 'undefined' && __WW_E2E__ && cfg.designer.model === 'mock-code'
+        ? scriptedDesigner(async (req, step) => {
+            if (step === 0) {
+              // the code the test wrote (if any), then any other tool calls it listed: [[name, input], …]
+              const s = await chrome.storage.local.get(['e2e:code', 'e2e:calls']);
+              const code = String(s['e2e:code'] ?? '');
+              const more = (Array.isArray(s['e2e:calls']) ? s['e2e:calls'] : []) as [string, Record<string, unknown>][];
+              return { calls: [...(code.trim() ? [['execute_design', { doing: 'Running the test code', code }] as [string, Record<string, unknown>]] : []), ...more] };
+            }
+            // what each call answered, for the test to read (the first as it is; the others under their tool's name)
+            const results = (req.turns.at(-1) as { results?: { name: string; text: string; error?: boolean; images?: string[] }[] } | undefined)?.results ?? [];
+            await chrome.storage.local.set({ 'e2e:result': results.map((r, i) => `${i ? `### ${r.name}${r.error ? ' (error)' : ''}${r.images?.length ? ` [${r.images.length} image]` : ''}\n` : ''}${r.text}`).join('\n') });
+            return { calls: [['finish', { name: 'Layout test', reply: 'Done.' }]] };
+          })
+        : mockDesigner(cfg.designer.model || 'mock-designer');
+  } else {
+    if (!settings.apiKey) return { error: noAi('anthropic') };
+    // (no model named: the one chosen under AI models, which must then be one of Anthropic's)
+    if (!cfg.designer.model && providerOf(settings.model) !== 'anthropic') return { error: 'Choose a designer model in Settings (Design engine): the model under AI models is not one of Anthropic’s.' };
+    designer = anthropicDesigner(settings.apiKey);
+  }
+  // the reviewer: only when chosen, agreed to, and set up; otherwise the page's own checks carry on alone
+  let vision: Vision | undefined;
+  if (cfg.reviewer.provider !== 'off' && cfg.reviewer.model && cfg.reviewConsent) {
+    if (cfg.reviewer.provider === 'gemini') {
+      const send = gemini();
+      if (send) vision = geminiVision(send);
+    } else if (cfg.reviewer.provider === 'anthropic') {
+      if (settings.apiKey) vision = anthropicVision(settings.apiKey);
+    } else if (DEV_BUILD) vision = mockVision(cfg.reviewer.model);
+  }
+  return { designer, model: cfg.designer.provider === 'mock' ? cfg.designer.model || 'mock-designer' : cfg.designer.model, ...(vision ? { vision } : {}) };
+}
+
+/** A design run in the sandbox page (src/engine/kit.ts), through the offscreen document that holds it. */
+async function designInSandbox(job: DesignJob, ms: number, memoryMb?: number): Promise<DesignJobResult> {
+  await ensureOffscreen();
+  const r = (await chrome.runtime.sendMessage({ type: 'ww:sandbox:design', job, ms, memoryMb }).catch(() => null)) as DesignJobResult | null;
+  return r ?? { ok: false, error: 'The design runtime did not answer.' };
 }
 
 /** Most text a page script may send back to read, how long one call may run, and how long the debugger stays on idle. */

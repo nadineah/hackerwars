@@ -46,6 +46,8 @@ export interface PageState {
   showOriginal: boolean;
   contrastFixed: number;
   bordersFixed: number;
+  /** Parts of the applied designs that no longer fit the site as it is now (it was changed since they were made). */
+  outdated?: number;
 }
 
 const NONE: PageState = { applied: false, showOriginal: false, contrastFixed: 0, bordersFixed: 0 };
@@ -72,11 +74,12 @@ const fromState = (st: ContentState): PageState => ({
   showOriginal: st.original,
   contrastFixed: st.contrast?.fixed ?? 0,
   bordersFixed: st.borders ?? 0,
+  ...(st.fit && st.fit.lost + st.fit.grown > 0 ? { outdated: st.fit.lost + st.fit.grown } : {}),
 });
 
 /** The state as it was when nothing changed: the panel is not redrawn by a poll every 2 seconds that finds the same. */
 export const samePageOr = (next: PageState) => (p: PageState): PageState =>
-  p.applied === next.applied && p.showOriginal === next.showOriginal && p.contrastFixed === next.contrastFixed && p.bordersFixed === next.bordersFixed ? p : next;
+  p.applied === next.applied && p.showOriginal === next.showOriginal && p.contrastFixed === next.contrastFixed && p.bordersFixed === next.bordersFixed && (p.outdated ?? 0) === (next.outdated ?? 0) ? p : next;
 const notApplied = (p: PageState): PageState => (p.applied ? { ...p, applied: false } : p);
 
 /** `onReachable` runs when the page answered (e.g. to clear a "reload this tab" message). */

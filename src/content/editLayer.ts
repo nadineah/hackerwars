@@ -5,7 +5,9 @@ import { tokensIn } from '../shared/art';
 import { sanitizeCss } from '../shared/validate';
 import type { Design } from '../shared/types';
 import { loadArtFor, withArt } from './art';
-import { isEditable, leafText, originalText, resolveTarget, stillMatches } from './identity';
+import { forgetFits, isEditable, leafText, originalText, resolveTarget, stillMatches } from './identity';
+import { withLiveVars } from './liveVars';
+import { LAYOUT_PROPS_WRITTEN } from '../engine/layout';
 
 /**
  * Renders the visual-editor layer: for every edit of the applied designs, the element is found again (identity.ts),
@@ -222,11 +224,17 @@ function elementsFor(e: VisualEdit, now: number): Element[] {
       return hit.els.filter((el) => el.isConnected);
     }
   }
-  const els = resolveTarget(e.target);
+  const els = resolveTarget(e.target, changesStructure(e));
   found.set(e.id, { key, els, at: now });
   if (!els.length) retryLater(RETRY_MS);
   return els;
 }
+
+/** Does an edit move, size or hide what it is on (so that a wrong element would do harm, not only look odd)? */
+const STRUCTURAL = /^(?:display|position|order|translate|rotate|scale|overflow|(?:min-|max-)?(?:width|height)|flex|grid|margin|gap|top|right|bottom|left|inset|white-space|visibility)/;
+/** (everything the layout tools can write counts, whatever its name: padding too, which the space tool sets) */
+const TOOL_PROPS = new Set<string>(LAYOUT_PROPS_WRITTEN);
+const changesStructure = (e: VisualEdit): boolean => Object.keys(e.css).some((p) => (TOOL_PROPS.has(p) || STRUCTURAL.test(p)) && !(p === 'position' && e.css[p] === 'relative'));
 
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 /** One timer for all edits still waiting for their element (pages that finish drawing after load). */
@@ -435,6 +443,7 @@ export function render(): void {
   const want = new Map<Element, string[]>();
   const textFor = new Map<string, Element>();
   const live = new Set<string>();
+  forgetFits();
   placeMoved(edits, now);
   placeAdded(edits, now);
   for (const e of edits) {
@@ -505,7 +514,7 @@ export function render(): void {
     changedText.set(e.id, node);
   }
 
-  const css = edits.length ? withArt(sanitizeCss(compileEdits(edits))) : '';
+  const css = edits.length ? withArt(sanitizeCss(compileEdits(withLiveVars(edits, render)))) : '';
   loadedFonts = edits.length ? editRules(edits).fonts : new Set();
   let st = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
   if (!css) {

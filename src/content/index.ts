@@ -15,9 +15,11 @@ import { hasEdits, render as renderEdits, setAppliedEdits } from './editLayer';
 import { editClaims } from './claims';
 import { editorNavigated, pageLookup, startEditor, stopEditor } from './editor';
 import { pictureWork } from './picture';
-import { targetsFor } from './identity';
+import { groupFits, targetsFor } from './identity';
 import { endTrying, leftTrying, startTrying, tried } from './trying';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
+import { answerEngine } from './engineCalls';
+import { withDraft } from './drafting';
 
 /**
  * The content script is a sync engine: whatever is enabled in storage for this
@@ -161,7 +163,8 @@ async function sync(): Promise<void> {
   // This site's designs, stacked bottom to top: whole site, then page. Re-evaluated on every navigation.
   // A theme being tried out is seen by itself.
   const trying = tried();
-  const siteDesigns = trying ? [trying] : await getDesignsForHost(host);
+  // (a design the engine is making shows in place of its saved self until it is saved or dropped: drafting.ts)
+  const siteDesigns = trying ? [trying] : withDraft(await getDesignsForHost(host));
   const applicable = original
     ? []
     : siteDesigns
@@ -515,12 +518,19 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       // the chat's Claude looks at and tries the page (docs/spec-claude-agent.md)
       void pageLookup(msg.name, msg.input ?? {}).then(sendResponse, (e: unknown) => sendResponse({ text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}` }));
       return true;
+    case 'ww:engine':
+      // the design engine (docs/engine): the page's groups, a draft shown before it is saved, and the page's own checks
+      void answerEngine(msg.call, { original, contrastOn, synced: () => (queueSync(), chain) }).then(sendResponse, () => sendResponse({ ok: false, why: 'The page could not answer.' }));
+      return true;
     case 'ww:picture':
       // the picture tool (docs/spec-picture-tool.md): reading and changing a drawn picture needs a DOM
       sendResponse(pictureWork(msg.work));
       return;
     case 'ww:getState': {
-      const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), borders: getBordersFixed() };
+      const state: ContentState = { host, original, appliedIds: activeIds(), versions: activeVersions(), applied: appliedInDom(), contrast: getContrastStats(), borders: getBordersFixed(), ...(() => {
+        const f = groupFits();
+        return f.refound.length || f.lost.length || f.grown.length ? { fit: { refound: f.refound.length, lost: f.lost.length, grown: f.grown.length } } : {};
+      })() };
       sendResponse(state);
       return;
     }

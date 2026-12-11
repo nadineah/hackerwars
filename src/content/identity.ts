@@ -225,13 +225,70 @@ export const GROUP_LIMIT = 500;
 export const groupMembers = (selector: string, tag: string): Element[] =>
   [...document.querySelectorAll(selector)].filter((e) => e.tagName.toLowerCase() === tag && isEditable(e)).slice(0, GROUP_LIMIT);
 
-/** The element(s) an edit applies to now; empty when it cannot be found reliably. */
-export function resolveTarget(t: EditTarget): Element[] {
+/** How a group that knows other ways to be found (`again`) was found the last time it was looked for. */
+export type Fit = 'found' | 'refound' | 'lost' | 'grown';
+const fits_ = new Map<string, Fit>();
+/** The groups found another way, not found at all, or found to mean far more than they did (by their selector). */
+export function groupFits(): Record<Exclude<Fit, 'found'>, string[]> {
+  const out = { refound: [] as string[], lost: [] as string[], grown: [] as string[] };
+  for (const [sel, fit] of fits_) if (fit !== 'found') out[fit].push(sel);
+  return out;
+}
+export const forgetFits = (): void => fits_.clear();
+
+const pathNow = (): string => location.pathname.replace(/\/+$/, '') || '/';
+
+/**
+ * A group the design engine made, found again (docs/engine/STURDY.md). While its selector matches, that is the group,
+ * unless it was one to three parts and now matches more than twice as many and one: then it means something else
+ * (a longer list may grow freely: feeds do), and an edit that
+ * moves, sizes or hides (`strict`) is not applied to it. When its selector matches nothing (the site renamed a
+ * machine-made class), the other ways kept with it are tried in turn, and one counts only when what it finds is
+ * about as many as there were; a strict edit takes no way that goes by place, and allows less growth.
+ */
+function resolveGroup(t: EditTarget, strict: boolean): Element[] {
+  const els = groupMembers(t.all!, t.tag);
+  const a = t.again;
+  if (!a) return els;
+  if (els.length) {
+    if (a.n <= 3 && els.length > a.n * 2 + 1) {
+      fits_.set(t.all!, 'grown');
+      return strict ? [] : els;
+    }
+    fits_.set(t.all!, 'found');
+    return els;
+  }
+  for (const alt of a.alts ?? []) {
+    if (strict && / > /.test(alt)) continue;
+    let found: Element[];
+    try {
+      found = groupMembers(alt, t.tag);
+    } catch {
+      continue;
+    }
+    if (!found.length) continue;
+    // one part stays one part; a list may have grown, a little for an edit that changes structure, more for a look
+    const most = strict ? (a.n === 1 ? 1 : a.n * 2 + 2) : a.n === 1 ? 2 : a.n * 4 + 3;
+    if (found.length > most) continue;
+    fits_.set(t.all!, 'refound');
+    return found;
+  }
+  // nothing found says the site changed only where the part was known to be (another page may simply not have it)
+  if (a.at === pathNow() && document.readyState === 'complete') fits_.set(t.all!, 'lost');
+  else fits_.delete(t.all!);
+  return [];
+}
+
+/**
+ * The element(s) an edit applies to now; empty when it cannot be found reliably. `strict`: the edit moves, sizes or
+ * hides, so a wrong element would do harm.
+ */
+export function resolveTarget(t: EditTarget, strict = false): Element[] {
   if (t.all) {
     try {
       // "*": a shared style's rule, which may style several kinds of element
       if (t.tag === '*') return [...document.querySelectorAll(t.all)].filter(isEditable).slice(0, 2000);
-      return groupMembers(t.all, t.tag);
+      return resolveGroup(t, strict);
     } catch {
       return [];
     }

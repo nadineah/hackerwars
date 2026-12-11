@@ -17,10 +17,11 @@ const makeFrame = () => {
 makeFrame();
 
 let next = 0;
-const waiting = new Map<number, (r: { ok: boolean; svg?: string; error?: string }) => void>();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const waiting = new Map<number, (r: any) => void>();
 window.addEventListener('message', (e: MessageEvent) => {
   if (e.source !== frame.contentWindow) return;
-  const r = e.data as { id: number; ok: boolean; svg?: string; error?: string };
+  const r = e.data as { id: number; ok: boolean };
   waiting.get(r?.id)?.(r);
   waiting.delete(r?.id);
 });
@@ -28,7 +29,12 @@ window.addEventListener('message', (e: MessageEvent) => {
 // one script at a time, so each one's time starts when it does (not while it waits behind another)
 let chain: Promise<void> = Promise.resolve();
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type !== 'ww:sandbox:generate' || sender.id !== chrome.runtime.id) return;
+  const isDesign = msg?.type === 'ww:sandbox:design';
+  if ((msg?.type !== 'ww:sandbox:generate' && !isDesign) || sender.id !== chrome.runtime.id) return;
+  // only the extension's own worker and pages ask: never a page's content script
+  if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  // (a design run may be given a little longer; the sandbox holds it to its own ceiling)
+  const ms = isDesign ? Math.min(8000, Math.max(500, Number(msg.ms) || 4000)) : GENERATE_LIMITS.ms;
   const id = ++next;
   chain = chain.then(async () => {
     await ready;
@@ -39,13 +45,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         makeFrame();
         sendResponse({ ok: false, error: 'The picture generator did not answer and was restarted.' });
         finished();
-      }, GENERATE_LIMITS.ms + 3000);
+      }, ms + (isDesign ? 20_000 : 3000));
       waiting.set(id, (r) => {
         clearTimeout(timer);
         sendResponse(r);
         finished();
       });
-      frame.contentWindow?.postMessage({ id, code: String(msg.code ?? '') }, '*');
+      frame.contentWindow?.postMessage(isDesign ? { id, kind: 'design', job: msg.job, ms, memoryMb: Number(msg.memoryMb) || undefined } : { id, code: String(msg.code ?? '') }, '*');
     });
   });
   return true;

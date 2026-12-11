@@ -523,9 +523,9 @@ export async function getSettings(): Promise<Settings> {
 let settingsChain: Promise<unknown> = Promise.resolve();
 function updateSettings(patch: Partial<Settings>): Promise<void> {
   const run = settingsChain.then(async () => {
-    const { apiKey, openaiKey, ...rest } = patch;
+    const { apiKey, openaiKey, geminiKey, ...rest } = patch;
     const cur = await storedSettings();
-    if (apiKey !== undefined || openaiKey !== undefined) await writeKeys({ ...(apiKey !== undefined ? { apiKey } : {}), ...(openaiKey !== undefined ? { openaiKey } : {}) });
+    if (apiKey !== undefined || openaiKey !== undefined || geminiKey !== undefined) await writeKeys({ ...(apiKey !== undefined ? { apiKey } : {}), ...(openaiKey !== undefined ? { openaiKey } : {}), ...(geminiKey !== undefined ? { geminiKey } : {}) });
     await chrome.storage.local.set({ settings: { ...cur, ...rest } });
   });
   settingsChain = run.catch(() => undefined);
@@ -540,6 +540,11 @@ export function saveTheme(theme: Settings['theme']): Promise<void> {
 /** Saves ONLY the API keys and model. */
 export function saveModelSettings(m: Pick<Settings, 'apiKey' | 'openaiKey' | 'model'>): Promise<void> {
   return updateSettings({ apiKey: m.apiKey, openaiKey: m.openaiKey, model: m.model });
+}
+
+/** Saves ONLY the Gemini key (the design engine's development settings). */
+export function saveGeminiKey(geminiKey: string): Promise<void> {
+  return updateSettings({ geminiKey: geminiKey.trim() });
 }
 
 /** Saves ONLY the previews switch (like the theme, it takes effect straight away). */

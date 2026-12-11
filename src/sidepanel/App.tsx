@@ -307,8 +307,8 @@ function LevelChoice({ label, levels, value, onChange, disabled }: { label: stri
   );
 }
 
-/** What "Finish this page" asks for. */
-const FINISH_PAGE = 'Finish this page: apply the theme to anything here it missed, in the same look. Keep everything else as it is.';
+/** What "Polish this page" asks for. */
+const FINISH_PAGE = 'Polish this page: apply the theme to anything here it missed, in the same look. Keep everything else as it is.';
 
 const FINISH_TIP_KEY = 'ww.finishTip';
 function finishTipSeen(): boolean {
@@ -409,7 +409,7 @@ export function App() {
   /** What is saved right now, to tell whether the keys/model have unsaved edits. */
   const [savedModels, setSavedModels] = useState<Pick<Settings, 'apiKey' | 'openaiKey' | 'model'> | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  /** The one-time tip about "Finish this page", after the first whole-site design. */
+  /** The one-time tip about "Polish this page", after the first whole-site design. */
   const [finishTip, setFinishTip] = useState(false);
   const closeFinishTip = () => {
     setFinishTip(false);
@@ -1576,7 +1576,7 @@ export function App() {
             <div className="finish">
               {finishTip && (
                 <div className="finish-tip" role="status">
-                  <p>Your theme covers the whole site. If another page looks unfinished, open it and click <strong>Finish this page</strong>.</p>
+                  <p>Your theme covers the whole site. If another page looks unfinished, open it and click <strong>Polish this page</strong>.</p>
                   <button className="small-btn" onClick={closeFinishTip}>Got it</button>
                 </div>
               )}
@@ -1590,7 +1590,7 @@ export function App() {
                 }}
               >
                 <SparkleIcon size={16} />
-                Finish this page
+                Polish this page
               </button>
             </div>
           )}

@@ -756,7 +756,7 @@ textarea { scrollbar-gutter: auto; }
 .contact-list a:hover, .contact-list a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* "Finish this page", and its one-time tip just above it */
+/* "Polish this page", and its one-time tip just above it */
 .finish { position: relative; align-self: center; width: fit-content; max-width: 100%; }
 .finish-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--rose); background: var(--accent-soft); color: var(--ink); font-size: 14px; font-weight: 600; }
 .finish-btn:hover:not(:disabled) { background: var(--row-active); border-color: var(--plum); }

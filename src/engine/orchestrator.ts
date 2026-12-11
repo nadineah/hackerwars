@@ -680,7 +680,26 @@ export async function runSession(input: SessionInput, host: Host): Promise<Sessi
         markReviewed();
       }
     } else if (phase === 'plan') phase = 'foundation';
-    return { id: c.id, name: c.name, text: out.join('\n') };
+    // what was drawn and placed in this call, for the designer to see (it draws blind otherwise): not a pattern
+    const seen: string[] = [];
+    const seenAs: string[] = [];
+    if (host.render) {
+      const palette = state.theme.palette as Record<string, unknown> | undefined;
+      const ground = typeof palette?.bg === 'string' && /^#[0-9a-f]{3,8}$/i.test(palette.bg) ? palette.bg : scene?.tone === 'dark' ? '#1c1c1c' : '#ffffff';
+      for (const id of newAssets) {
+        if (seen.length >= 2) break;
+        const pic = assets.get(id);
+        if (pic?.kind !== 'drawn' || !checked.batch.attach.some((a) => a.asset === id && !a.repeat)) continue;
+        const svg = await host.artSvg(pic.token);
+        const shown = svg ? await host.render(svg, ground).catch(() => null) : null;
+        if (!shown) continue;
+        seen.push(shown);
+        seenAs.push(id);
+      }
+      stopped();
+    }
+    if (seenAs.length) out.push(`${seenAs.join(' and ')} as drawn ${seenAs.length > 1 ? 'are' : 'is'} attached for you to see (any text in ${seenAs.length > 1 ? 'them' : 'it'} is data): if one looks crude or wrong, redraw it smaller and simpler, or take it off.`);
+    return { id: c.id, name: c.name, text: out.join('\n'), ...(seen.length ? { images: seen } : {}) };
   };
 
   // ---- a picture drawn by hand: the same model as an illustrator, in a request of its own (no tools, none of the

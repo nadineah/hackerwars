@@ -408,7 +408,7 @@ function rawEdits(state: DraftState, now: number): VisualEdit[] {
       edits.push({ id: editIdFor(`${selector}|${d.pseudo}`), target: targetOf(ref, d.pseudo), label: labelOf(ref, ' ornament'), origin: 'site', css: cleaned(ornamentCss(d)), updatedAt: now, by: 'claude' });
     }
     for (const d of here.filter((x) => x.placement.startsWith('inline'))) {
-      const css = cleaned({ display: 'block', width: d.size ?? '100%', 'max-width': '100%', 'aspect-ratio': `${Math.max(1, d.w)} / ${Math.max(1, d.h)}`, 'background-image': `url("${d.token}")`, 'background-size': 'contain', 'background-position': 'center', 'background-repeat': 'no-repeat', 'pointer-events': 'none', margin: '8px auto', ...(d.opacity !== undefined ? { opacity: String(d.opacity) } : {}) });
+      const css = cleaned({ display: 'block', width: d.size ?? '160px', 'max-width': '100%', 'max-height': '180px', 'aspect-ratio': `${Math.max(1, d.w)} / ${Math.max(1, d.h)}`, 'background-image': `url("${d.token}")`, 'background-size': 'contain', 'background-position': 'center', 'background-repeat': 'no-repeat', 'pointer-events': 'none', margin: '8px auto', ...(d.opacity !== undefined ? { opacity: String(d.opacity) } : {}) });
       edits.push({ id: editIdFor(`${selector}|${d.id}`), target: { selectors: oneOf(ref), tag: ref.tag }, label: 'Added image', origin: 'site', css, insert: { kind: 'image', position: d.placement === 'inline-before' ? 'before' : 'after' }, updatedAt: now, by: 'claude' });
     }
   }

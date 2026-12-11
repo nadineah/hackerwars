@@ -412,10 +412,19 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
       }
       if (!n) continue;
       checked++;
-      const mean = lum / n;
+      // (as it is shown: a filter on the picture or around it changes what is seen, and the pixels read above are the file's)
+      let mean = lum / n;
+      for (let el: Element | null = img, depth = 0; el && depth < 3; el = el.parentElement, depth++) {
+        const filter = getComputedStyle(el).filter;
+        if (!filter || filter === 'none') continue;
+        if (/brightness\(0(\.0+)?%?\)/.test(filter)) mean = 0;
+        const up = /brightness\(([\d.]+)(%?)\)/.exec(filter);
+        if (up && Number(up[1]) > 0) mean = Math.min(1, mean * (up[2] ? Number(up[1]) / 100 : Number(up[1])));
+        if (/invert\((1|100%|0\.[5-9]\d*|[5-9]\d%)\)/.test(filter)) mean = 1 - mean;
+      }
       const contrast = (Math.max(mean, groundLum) + 0.05) / (Math.min(mean, groundLum) + 0.05);
       const cls = Array.from(img.classList).filter((c) => /^[\w-]{1,40}$/.test(c));
-      if (contrast < 2) add({ kind: 'contrast', target: `img${img.id && /^[\w-]{1,40}$/.test(img.id) ? `#${img.id}` : cls.length ? `.${cls[0]}` : ''}`, severity: 'medium', confidence: 'medium', details: `the site's logo is a ${mean < 0.4 ? 'dark' : 'light'} picture on a ${groundLum < 0.4 ? 'dark' : 'light'} ground (about ${contrast.toFixed(1)}:1): it can hardly be seen`, suggestion: groundLum < 0.4 ? 'give the logo a light backing (a style on it or its link: a light background-color, a little border-radius), or a lighter colour to what is behind it' : 'give the logo a dark backing, or a darker colour to what is behind it' });
+      if (contrast < 2) add({ kind: 'contrast', target: `img${img.id && /^[\w-]{1,40}$/.test(img.id) ? `#${img.id}` : cls.length ? `.${cls[0]}` : ''}`, severity: 'medium', confidence: 'medium', details: `the site's logo is a ${mean < 0.4 ? 'dark' : 'light'} picture on a ${groundLum < 0.4 ? 'dark' : 'light'} ground (about ${contrast.toFixed(1)}:1): it can hardly be seen`, suggestion: groundLum < 0.4 ? 'give the logo a light backing (a style on it or its link: a light background-color, a little border-radius) and leave the logo itself as it is, or lighten the logo and leave what is behind it dark: one of the two, not both' : 'give the logo a dark backing, or a darker colour to what is behind it' });
       else passed++;
     }
   });
@@ -534,6 +543,9 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
       if (area(b) > vw * vh * 0.6) {
         fine = false;
         add({ kind: 'overlap', target: d.id, severity: 'medium', confidence: 'medium', details: 'it covers most of the window', suggestion: 'make it a background, or smaller' });
+      } else if (area(b) > vw * vh * 0.1 && !/^(top|bottom|left|right|around)$/.test(d.placement)) {
+        fine = false;
+        add({ kind: 'overlap', target: d.id, severity: 'medium', confidence: 'medium', details: `it takes up a large part of the window (${b[2]}x${b[3]})`, suggestion: 'an accent is small (about 80 to 140px wide); a large picture belongs behind the page as its background' });
       }
       // an ornament draws over its own part's content and over neighbours: how much of a control does it cover?
       // (a picture added in the flow takes room of its own: it lies over nothing. A floating part of the site may pass

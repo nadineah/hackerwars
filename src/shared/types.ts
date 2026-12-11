@@ -284,7 +284,7 @@ export type BackgroundMessage = {
   scope?: DesignScope;
   /** Lets the panel cancel this request with a `ww:cancel` message. */
   requestId?: string;
-  /** Work on a whole page ("Finish this page"): for the best model, when Web Whimsy chooses it. */
+  /** Work on a whole page ("Polish this page"): for the best model, when Web Whimsy chooses it. */
   whole?: boolean;
   /** Allow non-vector images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;

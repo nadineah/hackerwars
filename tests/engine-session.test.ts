@@ -432,6 +432,16 @@ const userText = (t: Turn): string => (t.role === 'user' ? [...(t.results ?? [])
     ok('…and a drawing asked for after finish in the same reply is not started (nothing is paid for it)', after.seen.filter((r) => !r.tools.length).length === 0 && o2.ledger.requests.filter((r) => r.phase === 'draw').length === 0 && q.art.size === 0, [after.seen.length, o2.outcome]);
   }
 
+  // ---- the designer sees what it drew when it places it (not a repeating pattern)
+  {
+    const p = page();
+    const host = { ...p.host, render: async () => 'SkBFRw==' };
+    const d = scriptedDesigner((_r, step) => (step === 0 ? { calls: [['execute_design', { doing: 'x', code: `draft.attach(assets.save(svg.create(120, 120).add(svg.circle(60, 60, 40, '#c4704f')), 'a pot'), 'g1', 'top-right'); draft.attach(assets.save(svg.create(40, 40).add(svg.circle(20, 20, 3, '#f3ecdd')), 'dots'), 'page', 'background', { repeat: true });` }]] } : { calls: [['finish', { reply: 'ok' }]] }));
+    await runSession(input('cozy cottagecore', d), host);
+    const back = d.seen[1].turns[2] as Extract<Turn, { role: 'user' }>;
+    ok('a picture drawn and placed comes back with its rendering and a plain line about it; a pattern does not', back.results?.[0].images?.length === 1 && /a1 as drawn is attached/.test(back.results[0].text) && !/a2 as drawn/.test(back.results[0].text), back.results?.[0].text.slice(-300));
+  }
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

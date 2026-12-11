@@ -65,7 +65,7 @@ import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { ACCOUNT, OWN_KEYS } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
 import { cleanDescriptor, designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
-import { generateIllustrations, IMAGE_MODEL } from './images';
+import { generateIllustrations, imageCost, IMAGE_MODEL } from './images';
 import { bindArtNames, isArtToken, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { collectible } from './remakeOrigin';
 import { svgFromDataUrl } from '../shared/svgEdit';
@@ -660,15 +660,15 @@ async function cropShot(dataUrl: string, c: NonNullable<CaptureMessage['crop']>)
  * The Claude box's paint_picture: the image model paints one picture, it is stored like any picture, and Claude gets
  * a small copy to look at before it uses it (by its id, which the panel turns into the token).
  */
-async function paintOne(msg: PaintMessage): Promise<PaintResponse> {
+async function paintOne(msg: PaintMessage, tally?: (u: Usage) => void): Promise<PaintResponse> {
   const settings = await aiSettings();
   if (!settings.openaiKey) return { ok: false, error: noAi('openai') };
   const id = String(msg.id ?? '').slice(0, 30);
-  const prompt = String(msg.prompt ?? '').trim().slice(0, 1000);
+  const prompt = String(msg.prompt ?? '').trim().slice(0, 2000);
   if (!/^[a-z0-9-]{1,30}$/.test(id) || !prompt) return { ok: false, error: 'A picture needs an id and a description.' };
   const shape = msg.shape === 'wide' || msg.shape === 'tall' ? msg.shape : 'square';
   const writes: Promise<unknown>[] = [];
-  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : msg.quality === 'low' ? 'low' : 'medium', ...(typeof msg.editOf === 'string' && msg.editOf ? { editOf: msg.editOf } : {}) } }], settings.openaiKey, (u) => writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
+  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : msg.quality === 'low' ? 'low' : 'medium', ...(typeof msg.editOf === 'string' && msg.editOf ? { editOf: msg.editOf } : {}) } }], settings.openaiKey, (u) => (tally?.(u), writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined))));
   await Promise.all(writes);
   const made = pictures[0];
   if (!made || !('token' in made)) return { ok: false, error: problems[0] ?? 'The picture could not be painted.' };
@@ -762,8 +762,10 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
     : undefined;
   const settings = await aiSettings();
   const model = modelFor(settings.model, msg.handed === true);
-  const provider = providerOf(model);
-  const apiKey = provider === 'openai' ? settings.openaiKey : settings.apiKey;
+  // (a Gemini model works as a Claude model does here, through geminiTurn.ts, with the Gemini key)
+  const onGemini = /^gemini-/i.test(model);
+  const provider = onGemini ? 'anthropic' : providerOf(model);
+  const apiKey = onGemini ? settings.geminiKey ?? '' : provider === 'openai' ? settings.openaiKey : settings.apiKey;
   if (!apiKey) return { ok: false, error: noAi(provider) };
   // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
   const imageKey = settings.openaiKey;
@@ -946,12 +948,14 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
 
   const settings = await aiSettings();
   // The model decides the provider, and each provider has its own key.
-  const provider = providerOf(settings.model);
-  // (a Gemini model is spoken to in the OpenAI way, with the Gemini key from the settings)
-  const apiKey = /^gemini-/i.test(settings.model) ? settings.geminiKey ?? '' : provider === 'openai' ? settings.openaiKey : settings.apiKey;
+  // (a Gemini model takes the same multi-step workflow as a Claude model, through geminiTurn.ts, with the Gemini key)
+  const onGemini = /^gemini-/i.test(settings.model);
+  const provider = onGemini ? 'anthropic' : providerOf(settings.model);
+  const apiKey = onGemini ? settings.geminiKey ?? '' : provider === 'openai' ? settings.openaiKey : settings.apiKey;
   // The design engine (docs/engine), only when switched on in the development settings: its own designer, model and key.
   // Off, nothing below changes.
   const engineCfg = await getEngineConfig(DEV_BUILD);
+  const turnCost: TurnCost | null = DEV_BUILD ? { llm: 0, image: 0, model: '' } : null;
   const engineAi = engineCfg.enabled ? engineProviders(engineCfg, settings) : null;
   if (engineAi && 'error' in engineAi) return { ok: false, error: engineAi.error };
   if (!apiKey && !engineAi) {
@@ -1036,6 +1040,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   // Count tokens per provider/model the moment a response reports them (even if the reply is unusable).
   const usageWrites: Promise<unknown>[] = [];
   const onUsage = (u: Usage, model = settings.model) => {
+    tallyUse(turnCost, model, u);
     usageWrites.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
     // (development builds: the classic pipeline's requests are kept beside the engine's, to compare what each costs)
     if (DEV_BUILD && engineCfg.trace && !engineAi && typeof msg.requestId === 'string') noteClassic(msg.requestId, provider, model, u);
@@ -1050,7 +1055,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const session = !fresh1 ? undefined : { level: clampLevel(msg.level) };
   const level = session?.level ?? levelOf(existing?.session) ?? levelOf(base) ?? DEFAULT_LEVEL;
   const wantArt = msg.illustrations === true && !!imageKey;
-  const imageUsage = (u: Usage) => usageWrites.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined));
+  const imageUsage = (u: Usage) => (tallyImage(turnCost, u), usageWrites.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
   const existingArt = base ? await loadArtRecords(tokensIn(`${base.css}\n${JSON.stringify(base.ops)}`)) : new Map<string, ArtRecord>();
   const artwork = Array.from(existingArt, ([token, r]) => ({ token, w: r.w, h: r.h, prompt: r.prompt }));
 
@@ -1091,7 +1096,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens${cost !== null ? ` · about ${dollars(cost)}` : ''}` })?.catch(() => undefined);
   };
   const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
-  const look = chatAnswer(msg.tabId, originOf(page.url));
+  const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u));
   const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   /** The design engine's session, when it made this turn (its design is all element edits and a stylesheet of its own). */
@@ -1118,7 +1123,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
         ...(wantArt
           ? {
               paint: async (words: string, shape: string, transparent: boolean, quality?: 'low' | 'medium', editOf?: string) => {
-                const r = await paintOne({ type: 'ww:paint', id: `p${Date.now().toString(36)}`, prompt: words, shape, transparent, ...(quality === 'low' ? { quality } : {}), ...(editOf ? { editOf } : {}) });
+                const r = await paintOne({ type: 'ww:paint', id: `p${Date.now().toString(36)}`, prompt: words, shape, transparent, ...(quality === 'low' ? { quality } : {}), ...(editOf ? { editOf } : {}) }, (u) => tallyImage(turnCost, u));
                 return r.ok ? { ok: true as const, token: r.token, w: r.w, h: r.h, ...(r.image ? { image: r.image } : {}) } : { ok: false as const, error: r.error };
               },
             }
@@ -1310,10 +1315,21 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       screenshotCount: shotCount > 1 ? shotCount : undefined,
       imageCount: refCount || undefined,
     };
+    // (development builds) what the turn cost: the engine's requests to a provider other than Anthropic are in its
+    // ledger only (Anthropic's were counted above as they were reported)
+    const spent = turnCost;
+    if (spent && engineOut) {
+      for (const r of engineOut.ledger.requests) {
+        if (r.role === 'image' || r.provider === 'anthropic') continue;
+        spent.llm += r.usd ?? 0;
+        spent.model = r.model;
+      }
+    }
     const botMsg: ChatMessage = {
       id: newId(),
       role: 'assistant',
       text: reply,
+      ...(spent ? { cost: { llm: spent.llm, image: spent.image, model: spent.model || (engineOut ? engineCfg.designer.model : settings.model), arch: engineOut ? ('engine' as const) : ('legacy' as const) } } : {}),
       createdAt: now + 1,
       // (the engine's design IS its edits: a new design's first version holds them too)
       snapshot: snapshotOf({ css, ops, edits: latestBase || engineOut ? edits : undefined }),
@@ -1392,7 +1408,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
 // ---- the chat's Claude as an agent (docs/spec-claude-agent.md) ------------------------------------------------------
 
 /** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
-function chatAnswer(tabId: number, origin: string): (c: ToolCall) => Promise<ToolAnswer> {
+function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
     if (c.name === 'remake') return remakeAnswer(c);
     if (c.name === 'picture') return pictureAnswer(c, tabId);
@@ -1403,7 +1419,7 @@ function chatAnswer(tabId: number, origin: string): (c: ToolCall) => Promise<Too
     }
     if (c.name === 'paint_picture') {
       const id = String(c.input.id ?? '');
-      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? '') });
+      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? '') }, tally);
       return r.ok ? { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("${r.token}") in CSS, or as an inserted img's src "${r.token}".`, image: r.image } : { id: c.id, text: `It could not be painted: ${r.error}`, error: true };
     }
     const input = { ...c.input, ...(c.input.ref === 'view' ? { view: true } : {}) };
@@ -1526,6 +1542,20 @@ async function closeEngine(session: string, stopped: boolean): Promise<void> {
   const ledger = host.ledger();
   if (ledger) await saveLedger({ ...ledger, endedAt: ledger.endedAt ?? Date.now(), outcome: ledger.outcome ?? (stopped ? 'cancelled' : 'error') });
 }
+
+/**
+ * What one design turn has cost so far (development builds: saved with its reply and shown under it). Each turn has
+ * its own; every model request and every picture of that turn is added the moment its use is reported.
+ */
+type TurnCost = { llm: number; image: number; model: string };
+const tallyUse = (turnCost: TurnCost | null, model: string, u: Usage): void => {
+  if (!turnCost) return;
+  turnCost.llm += costOfUse(model, { input: u.inputTokens, cachedInput: u.cacheReadTokens ?? 0, cacheWrite: u.cacheWriteTokens ?? 0, output: u.outputTokens, thoughts: null }).usd;
+  turnCost.model = model;
+};
+const tallyImage = (turnCost: TurnCost | null, u: Usage): void => {
+  if (turnCost) turnCost.image += imageCost(u);
+};
 
 /** The classic pipeline's requests of turns in flight (development builds), by request id: numbers and model names only. */
 const classicRequests = new Map<string, RequestRecord[]>();

@@ -11,6 +11,7 @@ import { AccountCard, useAccount } from './Account';
 import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import { EngineSettings } from './EngineSettings';
+import { costLine, DevBar } from './DevBar';
 import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
 import { activeIndex, editsSinceVersion, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
@@ -1402,6 +1403,7 @@ export function App() {
         <div className="bubble-foot">
           <span>{fmt(m.createdAt)}</span>
           {m.usage && <span title="Input tokens (cached portion) and output tokens">{fmtUsage(m.usage)}</span>}
+          {OWN_KEYS && m.cost && <span className="dev-cost" title="What this reply cost: every model request of the turn, and the pictures painted for it">{costLine(m.cost)}</span>}
           {tag && <span className="ver">{tag}</span>}
           {goBackButton(m)}
         </div>
@@ -1724,6 +1726,7 @@ export function App() {
               <button className="calm-btn" onClick={() => void turnThemeOn(currentDesign)}>Turn it on</button>
             </div>
           )}
+          {OWN_KEYS && <DevBar messages={current?.messages ?? []} />}
           <textarea
             rows={3}
             value={input}

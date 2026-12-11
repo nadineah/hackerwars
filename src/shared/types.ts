@@ -440,6 +440,11 @@ export interface ChatMessage {
   /** A revision that was undone and then replaced by a newer change (kept in the transcript, never applied again). */
   discarded?: boolean;
   usage?: Usage;
+  /**
+   * Development builds: what this reply cost in dollars, from the use each provider reported and its prices: every
+   * model request of the turn (also the ones behind tools and checks), and the pictures painted or edited for it.
+   */
+  cost?: { llm: number; image: number; model?: string; arch?: 'legacy' | 'engine' };
 }
 
 export interface Conversation {

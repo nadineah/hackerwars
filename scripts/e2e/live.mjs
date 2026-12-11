@@ -239,20 +239,22 @@ try {
         await new Promise((res) => setTimeout(res, 400));
         const s = await chrome.storage.local.get('engineLedger');
         const messages = r && r.conversation ? r.conversation.messages : [];
-        return JSON.stringify({ ok: !!(r && r.ok), error: r && r.error, convo: r && r.conversation && r.conversation.id, name: r && r.design && r.design.name, edits: r && r.design && r.design.edits ? r.design.edits.length : 0, reply: messages.length ? messages.at(-1).text : '', ledger: (s.engineLedger || []).at(-1) || null });
+        return JSON.stringify({ ok: !!(r && r.ok), error: r && r.error, convo: r && r.conversation && r.conversation.id, name: r && r.design && r.design.name, edits: r && r.design && r.design.edits ? r.design.edits.length : 0, reply: messages.length ? messages.at(-1).text : '', cost: messages.length ? messages.at(-1).cost || null : null, ledger: (s.engineLedger || []).at(-1) || null });
       })()`)
       .then(JSON.parse);
     convo = out.convo || convo;
     await sleep(1500);
     await shot(`after-${i + 1}`);
     const requests = out.ledger?.requests ?? [];
-    const usd = requests.reduce((n, r) => n + (r.usd ?? 0), 0);
+    // (the engine's ledger when there is one; otherwise what the extension saved with the reply: the classic pipeline)
+    const usd = requests.length ? requests.reduce((n, r) => n + (r.usd ?? 0), 0) : out.cost ? out.cost.llm + out.cost.image : 0;
     const turn = { prompt, ok: out.ok, error: out.error, seconds: (Date.now() - t0) / 1000, design: out.name, edits: out.edits, reply: out.reply, usd, outcome: out.ledger?.outcome, firstPreviewMs: out.ledger?.firstPreviewMs, counters: out.ledger?.counters, requests, page: await state(), pageErrors: page.errors.splice(0) };
     report.turns.push(turn);
     say(`\n"${prompt}" -> ${out.ok ? 'done' : 'FAILED'} in ${turn.seconds.toFixed(1)}s, ${requests.length} requests, $${usd.toFixed(4)}${out.error ? `\n  error: ${out.error}` : ''}`);
     for (const r of requests) say(`  ${r.role} ${r.model} ${r.status} ${r.ms}ms $${(r.usd ?? 0).toFixed(4)}${r.assumed ? ' (assumed)' : ''} ${JSON.stringify(r.usage)}`);
     if (out.ledger) say(`  outcome ${turn.outcome}; first change after ${turn.firstPreviewMs ?? '-'}ms; ${JSON.stringify(Object.fromEntries(Object.entries(turn.counters).filter(([, v]) => v)))}`);
     say(`  design "${turn.design ?? ''}" with ${turn.edits} edits; page marks ${turn.page.marks}, sideways scroll ${turn.page.wide > 0 ? `${turn.page.wide}px` : 'none'}, ${turn.pageErrors.length} page errors`);
+    if (out.cost) say(`  cost saved with the reply: AI $${out.cost.llm.toFixed(4)} + images $${out.cost.image.toFixed(4)} (${out.cost.model || '?'}, ${out.cost.arch || '?'})`);
     say(`  reply: ${String(turn.reply).split('\n').join(' / ').slice(0, 600)}`);
   }
 

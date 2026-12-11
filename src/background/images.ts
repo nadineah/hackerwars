@@ -119,6 +119,12 @@ const FALLBACK_OUTPUT_TOKENS: Record<Quality, Record<Shape, number>> = {
   high: { square: 9360, wide: 14600, tall: 14600 },
 };
 
+/**
+ * Dollars for one image request's use (gpt-image-2.5-flare, OpenAI's model page, read 2026-12-11: image output $30
+ * and image input $8 per million tokens; a prompt's text is counted at the input price here).
+ */
+export const imageCost = (u: Usage): number => (u.inputTokens * 8 + u.outputTokens * 30) / 1e6;
+
 /** Token usage of one image response: what OpenAI reported, or the documented size when it reported nothing. */
 export function imageUsage(body: unknown, shape: Shape, quality: Quality = 'medium'): Usage {
   const u = (body as { usage?: { input_tokens?: unknown; output_tokens?: unknown } } | null)?.usage;

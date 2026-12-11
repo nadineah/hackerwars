@@ -1,3 +1,4 @@
+import { GEMINI_PARTS, sendGeminiTurn } from './geminiTurn';
 import type { Usage } from '../shared/types';
 import { askServer, VIA_ACCOUNT, wordsFor } from './account';
 
@@ -222,6 +223,8 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
 }
 
 export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; maxTokens?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+  // a Gemini model: the same turn, in Gemini's format (geminiTurn.ts)
+  if (/^gemini-/i.test(a.model)) return sendGeminiTurn(a);
   const messages = a.messages.map((m, i) => {
     if (i !== a.messages.length - 1) return m;
     const msg = m as { role: string; content: unknown };
@@ -230,6 +233,8 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
     content[content.length - 1] = { ...(content[content.length - 1] as object), cache_control: { type: 'ephemeral' } };
     return { ...msg, content };
   });
+  // (a reply a Gemini model gave earlier in the conversation carries its own parts along: they are not Anthropic's)
+  const own = (k: string, v: unknown) => (k === GEMINI_PARTS || k === '_gemini' ? undefined : v);
   const body = JSON.stringify({
     model: a.model,
     max_tokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(256, a.maxTokens ?? MAX_OUTPUT_TOKENS)),
@@ -240,7 +245,7 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
     messages,
     // streamed when someone wants Claude's words as it works (and a long answer never waits on one silent request)
     ...(a.onDoing ? { stream: true } : {}),
-  });
+  }, own);
   const viaAccount = a.apiKey === VIA_ACCOUNT;
   const res = viaAccount
     ? await patiently(() => askServer('/ai/messages', { body, signal: a.signal }), a.signal)

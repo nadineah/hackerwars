@@ -1200,3 +1200,12 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .ed-note-row .hint { margin: 0; min-width: 0; }
 /* a hover overlay the site does not show in the look being edited: said in red, with a way to show it */
 .ed-warn { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--ink); font-size: 13px; line-height: 1.4; }
+
+/* Development builds: the pipeline and model for the next reply, and what the design has cost (DevBar.tsx) */
+.dev-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 4px; font-size: 11px; }
+.dev-bar select { font: inherit; padding: 1px 4px; width: auto; min-width: 0; flex: 0 1 auto; }
+.dev-bar .dev-total { margin-left: auto; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bubble-foot .dev-cost { font-variant-numeric: tabular-nums; }
+.dev-bar .dev-think { display: inline-flex; align-items: center; gap: 4px; }
+.dev-bar .dev-think input { width: 64px; margin: 0; }
+.dev-bar .dev-think span { min-width: 3.6em; }

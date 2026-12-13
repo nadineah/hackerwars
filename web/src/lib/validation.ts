@@ -81,8 +81,19 @@ export const REPORT_REASONS = [
   { id: 'copyright', label: 'Copyright or trademark problem' },
   { id: 'personal-info', label: 'Shows personal information in its previews' },
   { id: 'broken', label: 'Does not work or breaks the website' },
+  // the form asks how (ReportForm.tsx); a child is a separate, legally required path (child-safety), never this one
+  { id: 'sexual', label: 'Sexual or inappropriate' },
   { id: 'other', label: 'Something else' },
 ] as const;
+/** How long a report's own description may be: a few words at least (keeps out empty, one-click spam), a short paragraph at most. */
+export const REPORT_DETAIL = { min: 10, max: 500 } as const;
+export function validateReportDetail(input: unknown): string {
+  const text = cleanText(input, REPORT_DETAIL.max + 1);
+  if (text.length < REPORT_DETAIL.min) throw new AppError(400, `Please describe the problem in a few words (at least ${REPORT_DETAIL.min} characters).`, 'detail');
+  if (text.length > REPORT_DETAIL.max) throw new AppError(400, `Please keep it under ${REPORT_DETAIL.max} characters.`, 'detail');
+  return text;
+}
+
 export function validateReportReason(input: unknown): string {
   if (REPORT_REASONS.some((r) => r.id === input)) return input as string;
   throw new AppError(400, 'Please choose a reason.', 'reason');

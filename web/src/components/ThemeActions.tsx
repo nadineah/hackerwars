@@ -86,7 +86,7 @@ export function PublishForm({ themeId, problems, isUpdate }: { themeId: string; 
       )}
       <label className="check">
         <input type="checkbox" name="permission" required />
-        <span>I made this theme and its screenshots or have the right to share them, they contain no personal information, and I accept the community guidelines.</span>
+        <span>I made this theme and its screenshots or have the right to share them, they contain no personal information, and I accept the community guidelines. Once shared, anyone may copy, change and share it, no credit needed.</span>
       </label>
       {isUpdate && <p className="hint">Publishing creates a new version. People who already installed an earlier version keep it until they choose to update.</p>}
       <Msg s={state} />

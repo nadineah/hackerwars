@@ -4,12 +4,13 @@ import Filters from '@/components/Filters';
 import ThemeCard from '@/components/ThemeCard';
 import { galleryFacets, listPublishedThemes } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
+import { kindOf } from '@/lib/tags';
 import { normalizeHostname, siteName } from '../../../../theme-core/src';
 
 export const metadata: Metadata = { title: 'Explore themes' };
 export const dynamic = 'force-dynamic';
 
-type SP = { q?: string; site?: string; tag?: string; look?: string; sort?: string; page?: string };
+type SP = { q?: string; site?: string; tag?: string; kind?: string; sort?: string; page?: string };
 
 function href(sp: SP, over: Partial<SP>): string {
   const p = new URLSearchParams();
@@ -21,19 +22,19 @@ function href(sp: SP, over: Partial<SP>): string {
 export default async function Explore({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const hostname = sp.site ? (normalizeHostname(sp.site) ?? undefined) : undefined;
-  const look = sp.look === 'light' || sp.look === 'dark' || sp.look === 'mixed' ? sp.look : undefined;
+  const kind = kindOf(sp.kind)?.tag;
   const sort = sp.sort === 'saved' ? 'saved' : 'recent';
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
-  const result = await listPublishedThemes(db(), { q: sp.q, hostname, tag: sp.tag, appearance: look, sort, page, pageSize: 12 });
+  const result = await listPublishedThemes(db(), { q: sp.q, hostname, tag: sp.tag, kind, sort, page, pageSize: 12 });
   const facets = await galleryFacets(db());
   // the websites there are themes for (and the one asked for)
   const sites = [...facets.hostnames, ...(hostname && !facets.hostnames.some((s) => s.hostname === hostname) ? [{ hostname, name: siteName(hostname) }] : [])].sort((a, b) => a.name.localeCompare(b.name));
-  const filtered = !!(sp.q || hostname || sp.tag || look);
+  const filtered = !!(sp.q || hostname || sp.tag || kind);
 
   return (
     <>
       <h1>Explore themes</h1>
-      <Filters q={sp.q ?? ''} site={hostname ?? ''} look={look ?? ''} sort={sort} tag={sp.tag} sites={sites} />
+      <Filters q={sp.q ?? ''} site={hostname ?? ''} kind={kind ?? ''} sort={sort} tag={sp.tag} sites={sites} />
 
       {facets.tags.length > 0 && (
         <div className="chips scroll" aria-label="Popular tags">

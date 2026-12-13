@@ -2,14 +2,16 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import ApplyPanel from '@/components/ApplyPanel';
+import PreviewGallery from '@/components/PreviewGallery';
 import ReportForm, { ReportSignedOut } from '@/components/ReportForm';
-import { toggleSaveAction } from '@/app/actions';
+import SaveButton from '@/components/SaveButton';
 import { getProfile } from '@/lib/repo/accounts';
 import { getPublishedThemeBySlug, isSavedBy } from '@/lib/repo/themes';
 import { contact } from '@/lib/contact';
 import { currentUser } from '@/lib/session';
 import { db, extensionIds, siteUrl } from '@/lib/server';
-import { LICENSES, describePathScope } from '../../../../../theme-core/src';
+import { LICENSE_LONG, LICENSE_SHORT, LICENSE_URL } from '@/lib/license';
+import { describePathScope } from '../../../../../theme-core/src';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +40,6 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
   const before = theme.previews.find((p) => p.role === 'before');
   const after = theme.previews.find((p) => p.role === 'after');
   const extras = theme.previews.filter((p) => p.role === 'extra');
-  const license = LICENSES.find((l) => l.id === theme.license)?.label ?? theme.license;
   const isOwner = user?.id === theme.creator.userId;
 
   return (
@@ -56,9 +57,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
         <div className="row">
           {isOwner && <Link className="btn secondary small" href={`/themes/${theme.slug}/edit`}>Edit</Link>}
           {user ? (
-            <form action={toggleSaveAction.bind(null, theme.id, theme.slug, !saved)}>
-              <button className="btn secondary small" type="submit" aria-pressed={saved}>{saved ? '✓ Saved' : 'Save'}</button>
-            </form>
+            <SaveButton themeId={theme.id} slug={theme.slug} saved={saved} />
           ) : (
             <Link className="btn secondary small" href={`/sign-in?next=${encodeURIComponent(`/themes/${theme.slug}`)}`}>Sign in to save</Link>
           )}
@@ -67,36 +66,14 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
 
       <div className="two-col">
         <div className="stack">
-          {before || after ? (
-            <section aria-label="Before and after">
-              <div className="ba">
-                {before && (
-                  <figure>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/media/${before.mediaId}`} alt={before.alt || `${theme.siteName} before the theme`} />
-                    <figcaption>Before</figcaption>
-                  </figure>
-                )}
-                {after && (
-                  <figure>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/media/${after.mediaId}`} alt={after.alt || `${theme.siteName} with the ${theme.title} theme`} />
-                    <figcaption>After</figcaption>
-                  </figure>
-                )}
-              </div>
-            </section>
-          ) : null}
-          {extras.length > 0 && (
-            <section aria-label="More screenshots" className="ba">
-              {extras.map((e) => (
-                <figure key={e.id}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/media/${e.mediaId}`} alt={e.alt || `More of the ${theme.title} theme`} loading="lazy" />
-                </figure>
-              ))}
-            </section>
-          )}
+          <PreviewGallery
+            title={theme.title}
+            shots={[
+              ...(before ? [{ src: `/media/${before.mediaId}`, alt: before.alt || `${theme.siteName} before the theme`, label: 'Before' }] : []),
+              ...(after ? [{ src: `/media/${after.mediaId}`, alt: after.alt || `${theme.siteName} with the ${theme.title} theme`, label: 'After' }] : []),
+              ...extras.map((e) => ({ src: `/media/${e.mediaId}`, alt: e.alt || `More of the ${theme.title} theme` })),
+            ]}
+          />
 
           {theme.description && <section><h2>About this theme</h2><p style={{ whiteSpace: 'pre-wrap' }}>{theme.description}</p></section>}
 
@@ -127,7 +104,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               <dt>Pages</dt><dd>{describePathScope(theme.current.pathScope)}</dd>
               <dt>Look</dt><dd>{theme.appearance === 'mixed' ? 'Light & dark' : theme.appearance === 'dark' ? 'Dark' : 'Light'}</dd>
               <dt>Version</dt><dd>{theme.current.version}{theme.current.publishedAt && <span className="muted small"> · {new Date(theme.current.publishedAt).toLocaleDateString()}</span>}</dd>
-              <dt>License</dt><dd>{license}</dd>
+              <dt>License</dt><dd>{LICENSE_SHORT} <span className="muted">· <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer" title={LICENSE_LONG}>CC0</a></span></dd>
               {theme.saveCount > 0 && (<><dt>Saved by</dt><dd>{theme.saveCount} {theme.saveCount === 1 ? 'person' : 'people'}</dd></>)}
             </dl>
             {theme.tags.length > 0 && <div className="chips" style={{ marginTop: 12 }}>{theme.tags.map((t) => <Link key={t} className="badge" href={`/explore?tag=${encodeURIComponent(t)}`}>{t}</Link>)}</div>}

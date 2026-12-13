@@ -1,7 +1,6 @@
 import {
   LIMITS,
   THEME_FORMAT_VERSION,
-  isLicenseId,
   pictureHashes,
   siteName,
   themeTarget,
@@ -21,6 +20,7 @@ import type { Issue, Person, Preview, Theme, ThemeStatus, Version, VersionState 
 import { AppError, cleanChangeNotes, cleanCompatNotes, cleanDescription, forbidden, normalizeTags, notFound, slugify, validateAppearance, validateTitle } from '../validation';
 import { hides, isHidden, requireUser } from './accounts';
 import { gallery, touchGallery } from './gallery';
+import { THEME_LICENSE } from '../license';
 
 // ------------------------------------------------------------------------------------------ shapes
 
@@ -129,6 +129,8 @@ export interface ListOptions {
   q?: string;
   hostname?: string;
   tag?: string;
+  /** What the theme is for (a tag from KINDS in lib/tags.ts), applied on top of `tag`. */
+  kind?: string;
   appearance?: Appearance;
   sort?: 'recent' | 'saved';
   page?: number;
@@ -142,12 +144,14 @@ export async function listPublishedThemes(db: Db, opts: ListOptions = {}): Promi
   const pageSize = Math.min(48, Math.max(1, opts.pageSize ?? 12));
   const page = Math.max(1, Math.floor(opts.page ?? 1));
   const tag = opts.tag?.toLowerCase();
+  const kind = opts.kind?.toLowerCase();
   const q = (opts.q ?? '').trim().toLowerCase().slice(0, 80);
   const found = (await gallery(db)).filter(
     ({ theme: t, by }) =>
       (!opts.hostname || t.hostname === opts.hostname) &&
       (!opts.appearance || t.appearance === opts.appearance) &&
       (!tag || t.tags.includes(tag)) &&
+      (!kind || t.tags.includes(kind)) &&
       // Also match the friendly site name ("wiki" -> en.wikipedia.org), not just the hostname.
       (!q || [t.title, t.description, t.tags.join(' '), t.hostname, by.displayName, siteName(t.hostname)].some((x) => x.toLowerCase().includes(q))),
   );
@@ -246,7 +250,8 @@ export interface ThemeMetaInput {
   hostname: unknown;
   tags?: unknown;
   appearance: unknown;
-  license: unknown;
+  /** Ignored: every theme is CC0 (lib/license.ts). Still accepted so older callers keep working. */
+  license?: unknown;
   compatNotes?: unknown;
 }
 export interface VersionInput {
@@ -258,14 +263,13 @@ export interface VersionInput {
 function validateMeta(input: ThemeMetaInput): { title: string; description: string; hostname: string; tags: string[]; appearance: Appearance; license: LicenseId; compatNotes: string } {
   const target = themeTarget(input.hostname);
   if ('problem' in target) throw new AppError(400, target.problem, 'hostname');
-  if (!isLicenseId(input.license)) throw new AppError(400, 'Choose a license.', 'license');
   return {
     title: validateTitle(input.title),
     description: cleanDescription(input.description),
     hostname: target.hostname,
     tags: normalizeTags(input.tags),
     appearance: validateAppearance(input.appearance),
-    license: input.license,
+    license: THEME_LICENSE, // every theme, whatever was sent (lib/license.ts)
     compatNotes: cleanCompatNotes(input.compatNotes),
   };
 }

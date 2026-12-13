@@ -18,7 +18,7 @@ export default async function Terms() {
           <strong>Themes are provided as is.</strong> Websites change, so a theme may stop working or look different. Compatibility notes on each theme describe what was checked.
         </li>
         <li>
-          <strong>Your designs.</strong> The designs you make are yours. They stay on your computer unless you share them. When you share one, it’s under the license you choose, and by sharing you confirm you have the right to share its style sheet and screenshots.
+          <strong>Your designs.</strong> The designs you make are yours. They stay on your computer unless you share them. When you share one, you give it to everyone: anyone may copy, change and share it again, for any purpose, without crediting you (CC0, a public domain dedication). By sharing you confirm you have the right to do that with its style sheet, pictures and screenshots.
         </li>
         <li>
           <strong>Why we keep pictures.</strong> Making a new picture with AI from nothing costs money and takes time. When our AI can start from a good picture it made before and turn it into something new, it’s faster, cheaper and often better. Keeping the pictures our AI makes gives it that head start, which keeps Web Whimsy fast and affordable. We don’t use them to train AI models.

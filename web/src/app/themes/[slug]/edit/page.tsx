@@ -64,7 +64,6 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
               description: t.description,
               tags: t.tags.join(', '),
               appearance: t.appearance,
-              license: t.license,
               compatNotes: t.compatNotes,
               changeNotes: t.draft?.changeNotes ?? '',
               css: version?.css ?? '',

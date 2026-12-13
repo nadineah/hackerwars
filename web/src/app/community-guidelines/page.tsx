@@ -22,7 +22,7 @@ export default async function Guidelines() {
           <strong>Declared websites only.</strong> A theme targets one website and optionally some of its pages. There are no all-site themes.
         </li>
         <li>
-          <strong>Your own work.</strong> Publish only styles and screenshots you made or have the right to share, under the license you choose.
+          <strong>Your own work.</strong> Publish only styles, pictures and screenshots you made or have the right to share. Everything shared here is free for anyone to copy and change, no credit needed.
         </li>
         <li>
           <strong>Honest previews.</strong> Screenshots must show the real result of the theme.

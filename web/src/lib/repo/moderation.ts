@@ -82,7 +82,8 @@ export async function reportCopyright(db: Db, reporterId: string, themeId: strin
   const claim: CopyrightClaim = { work: cleanText(input.work, 1000), name: cleanText(input.name, 100), email: cleanText(input.email, 254), contact: cleanText(input.contact, 400) };
   const same = (x: string): string => x.toLowerCase().replace(/\s+/g, ' ');
   if (claim.work.length < 10) throw new AppError(400, 'Describe your work, and where it is used.', 'work');
-  if (claim.name.length < 3 || claim.contact.length < 10) throw new AppError(400, 'A copyright notice needs your full name, address and phone number.', 'name');
+  // The DMCA asks for enough to reach them: the email does that. A phone number is theirs to add, never required.
+  if (claim.name.length < 3) throw new AppError(400, 'A copyright notice needs your full name.', 'name');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(claim.email)) throw new AppError(400, 'Enter a valid email address.', 'email');
   if (!input.goodFaith || !input.perjury) throw new AppError(400, 'A copyright notice needs both statements.');
   if (same(cleanText(input.signature, 100)) !== same(claim.name)) throw new AppError(400, 'Sign by typing your full name, the same as above.', 'signature');

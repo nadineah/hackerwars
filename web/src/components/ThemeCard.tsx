@@ -1,14 +1,13 @@
 import Link from 'next/link';
 import type { ThemeCard as Card } from '@/lib/repo/themes';
+import PreviewZoom from './PreviewZoom';
 
 export default function ThemeCard({ theme }: { theme: Card }) {
   return (
     <article className="theme-card">
       <div className="thumb">
         {theme.previewMediaId ? (
-          // Previews are re-encoded WebP served from our own origin.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/media/${theme.previewMediaId}`} alt={`Preview of the ${theme.title} theme on ${theme.siteName}`} loading="lazy" />
+          <PreviewZoom mediaId={theme.previewMediaId} alt={`Preview of the ${theme.title} theme on ${theme.siteName}`} title={theme.title} href={`/themes/${theme.slug}`} />
         ) : (
           <div className="noimg">No preview</div>
         )}

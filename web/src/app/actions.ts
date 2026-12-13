@@ -18,7 +18,7 @@ import { decide, logIncident, reportChildSafety, type Decision } from '@/lib/saf
 import { requireSharing } from '@/lib/safety/ready';
 import { note } from '@/lib/stats';
 import { requireUserOrThrow } from '@/lib/session';
-import { AppError } from '@/lib/validation';
+import { AppError, validateReportDetail } from '@/lib/validation';
 
 // ------------------------------------------------------------------------------------------ saving
 
@@ -50,7 +50,9 @@ export async function reportThemeAction(_prev: ActionState, fd: FormData): Promi
       await note(db(), 'reported');
       return { ok: hidden ? 'Thank you. This theme is hidden while we look at your notice.' : 'Thank you. We’ll look at your notice.' };
     }
-    const r = await createReport(db(), user.id, str(fd, 'themeId'), str(fd, 'reason'), str(fd, 'detail'));
+    // "how" is the follow-up answer some reasons ask for (such as how a theme is sexual or inappropriate)
+    const detail = [str(fd, 'how').trim().slice(0, 80), validateReportDetail(str(fd, 'detail'))].filter(Boolean).join(': ');
+    const r = await createReport(db(), user.id, str(fd, 'themeId'), str(fd, 'reason'), detail);
     if (!r.duplicate) await note(db(), 'reported');
     if (r.hidden) return { ok: 'Thanks. This theme is hidden until we have looked at it.' };
     return { ok: r.duplicate ? 'You already reported this theme. A moderator will take a look.' : 'Thanks. A moderator will review this report.' };
@@ -108,7 +110,6 @@ function themeFields(fd: FormData) {
     description: str(fd, 'description'),
     tags: str(fd, 'tags'),
     appearance: str(fd, 'appearance'),
-    license: str(fd, 'license'),
     compatNotes: str(fd, 'compatNotes'),
   };
 }

@@ -99,7 +99,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   await throwsStatus('a private address is rejected', 400, () => themes.createDraft(db, alice.id, meta({ hostname: 'router.local' }), ver()));
   await throwsStatus('a sign-in website is rejected', 400, () => themes.createDraft(db, alice.id, meta({ hostname: 'accounts.google.com' }), ver()));
   await throwsStatus('wildcard hostname is rejected', 400, () => themes.createDraft(db, alice.id, meta({ hostname: '*.wikipedia.org' }), ver()));
-  await throwsStatus('unknown license is rejected', 400, () => themes.createDraft(db, alice.id, meta({ license: 'do-whatever' }), ver()));
+  ok('every theme is CC0, whatever license is sent', (await themes.createDraft(db, alice.id, meta({ title: 'Any License', license: 'all-rights-reserved' }), ver())).license === 'cc0');
   await throwsStatus('short title is rejected', 400, () => themes.createDraft(db, alice.id, meta({ title: 'ab' }), ver()));
   const sens = await themes.createDraft(db, alice.id, meta({ title: 'Login Theme' }), ver({ pathScope: { mode: 'prefix', paths: ['/login'] } }));
   ok('a scope covering a sign-in path makes the version invalid', sens.draft!.validationStatus === 'invalid' && sens.draft!.validationReport.errors.some((e) => e.code === 'scope'), sens.draft!.validationReport);
@@ -312,6 +312,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('filter by website', (await names({ hostname: 'news.ycombinator.com' })).join() === 'Sunday Edition,Terminal Green');
   ok('filter by appearance', (await names({ appearance: 'dark' })).join() === 'Terminal Green' && (await names({ appearance: 'mixed' })).join() === '100% Contrast_Mode');
   ok('filter by tag', (await names({ tag: 'green' })).join() === 'Terminal Green');
+  ok('filter by kind, on top of a tag', (await names({ kind: 'terminal' })).join() === 'Terminal Green' && (await names({ kind: 'terminal', tag: 'newspaper' })).length === 0);
   ok('combined filters intersect', (await names({ hostname: 'news.ycombinator.com', appearance: 'light' })).join() === 'Sunday Edition');
   (await themes.saveTheme(db, alice.id, hn.id));
   (await themes.saveTheme(db, mod.id, hn.id));
@@ -413,9 +414,9 @@ async function png(w = 800, h = 500, color = '#ffffff') {
 
   // =================================================================== copyright notices
   const cp = await pubTheme(bob, { title: 'Borrowed Art' });
-  const notice = { work: 'My painting, used as the background', name: 'Ada Painter', email: 'ada@example.com', contact: '1 Main St, Town\n555 0100', signature: ' ada  painter', goodFaith: true, perjury: true };
+  const notice = { work: 'My painting, used as the background', name: 'Ada Painter', email: 'ada@example.com', contact: '555 0100', signature: ' ada  painter', goodFaith: true, perjury: true };
   const claims = (over: object, who = mod.id) => moderation.reportCopyright(db, who, cp.id, { ...notice, ...over });
-  for (const [missing, over] of Object.entries({ work: { work: '' }, name: { name: '' }, 'a real email': { email: 'x' }, contact: { contact: '' }, 'good faith': { goodFaith: false }, perjury: { perjury: false }, signature: { signature: 'Someone Else' } })) await throwsStatus(`a copyright notice without ${missing} is not one`, 400, () => claims(over));
+  for (const [missing, over] of Object.entries({ work: { work: '' }, name: { name: '' }, 'a real email': { email: 'x' }, 'good faith': { goodFaith: false }, perjury: { perjury: false }, signature: { signature: 'Someone Else' } })) await throwsStatus(`a copyright notice without ${missing} is not one`, 400, () => claims(over));
   ok('...and hides nothing', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null);
   await throwsStatus('nor does one by someone who is not signed in', 401, () => claims({}, ''));
   ok('a real one hides the theme at once', (await claims({})).hidden && (await themes.getPublishedThemeBySlug(db, cp.slug)) === null && (await themes.getVersionPayload(db, cp.id)) === null);
@@ -431,6 +432,8 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   await tellOfNotices(db, tellDeps);
   await tellOfNotices(db, tellDeps);
   ok('...and is emailed once, at the copyright address, without their private details', told.length === 1 && told[0].startsWith('copyright ') && !told[0].includes('555') && !told[0].includes('ada@example.com'), told);
+  const cpQuiet = await pubTheme(bob, { title: 'Borrowed Photo' });
+  ok('a phone number or address is optional: the email is enough to reach them', (await moderation.reportCopyright(db, mod.id, cpQuiet.id, { ...notice, contact: '' })).hidden);
   await moderation.resolveReport(db, mod.id, waiting.id, 'dismiss', 'licensed');
   ok('found wrong: it is back, and that version is not hidden again', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await claims({})).hidden && (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await themes.getThemeForOwner(db, bob.id, cp.id)).forCopyright);
   await db.drop('reports');

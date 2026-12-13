@@ -4,7 +4,8 @@ import { useActionState, useEffect, useRef, useState } from 'react';
 import { createDraftAction, saveThemeAction } from '@/app/actions';
 import { detectExtension, sendToExtension, isExtError } from '@/lib/extension-client';
 import { EMPTY_VALUES, scopeToForm, type ThemeFormValues } from '@/lib/theme-form';
-import { LICENSES, LIMITS, PROTOCOL, siteName, themeTarget, type Appearance, type LicenseId } from '../../../theme-core/src';
+import { KINDS, SUGGESTED_TAGS, tagsIn, toggleTag } from '@/lib/tags';
+import { LIMITS, PROTOCOL, siteName, themeTarget, type Appearance } from '../../../theme-core/src';
 
 interface Props {
   /** Present when editing an existing theme. */
@@ -23,6 +24,8 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
   const imported = useRef(false);
   const set = <K extends keyof ThemeFormValues>(k: K, val: ThemeFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
   const bad = (f: string) => state?.field === f;
+  const picked = tagsIn(v.tags);
+  const full = picked.length >= LIMITS.tags;
 
   // Extension -> website draft transfer: the website asks the extension for the draft by its one-time id.
   useEffect(() => {
@@ -120,33 +123,37 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
           <label htmlFor="description">Description</label>
           <textarea id="description" name="description" value={v.description} onChange={(e) => set('description', e.target.value)} maxLength={LIMITS.descriptionChars} style={{ minHeight: 90 }} />
         </div>
+        <fieldset className="field kinds">
+          <legend>What is it for? <span className="muted">(optional)</span></legend>
+          {KINDS.map((k) => (
+            <label key={k.tag} className="check">
+              <input type="checkbox" checked={picked.includes(k.tag)} onChange={() => set('tags', toggleTag(v.tags, k.tag))} disabled={full && !picked.includes(k.tag)} />
+              <span><strong>{k.label}</strong> <span className="muted">· {k.hint}</span></span>
+            </label>
+          ))}
+        </fieldset>
         <div className="field">
           <label htmlFor="tags">Tags</label>
-          <input id="tags" name="tags" value={v.tags} onChange={(e) => set('tags', e.target.value)} placeholder="cozy, serif, minimal" />
-          <p className="hint">Comma separated. Up to {LIMITS.tags} tags describing the look, such as “cozy” or “high contrast”.</p>
+          <input id="tags" name="tags" value={v.tags} onChange={(e) => set('tags', e.target.value)} placeholder="cozy, serif, minimal" aria-describedby="tags-hint" />
+          <p className="hint" id="tags-hint">Comma separated, or pick below. Up to {LIMITS.tags} tags ({picked.length} used).</p>
+          <div className="tag-picks">
+            {SUGGESTED_TAGS.map((g) => (
+              <div key={g.group} className="tag-group" role="group" aria-label={`${g.group} tags`}>
+                <span className="tag-group-name">{g.group}</span>
+                {g.tags.map((t) => (
+                  <button key={t} type="button" className="badge tag-pick" aria-pressed={picked.includes(t)} disabled={full && !picked.includes(t)} onClick={() => set('tags', toggleTag(v.tags, t))}>{t}</button>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="row" style={{ alignItems: 'flex-start' }}>
-          <div className="field grow">
-            <label htmlFor="appearance">Appearance</label>
-            <select id="appearance" name="appearance" value={v.appearance} onChange={(e) => set('appearance', e.target.value as Appearance)}>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-              <option value="mixed">Light and dark</option>
-            </select>
-          </div>
-          <div className="field grow">
-            <label htmlFor="license">License</label>
-            <select id="license" name="license" required value={v.license} onChange={(e) => set('license', e.target.value as LicenseId)} aria-invalid={bad('license')}>
-              <option value="" disabled>
-                Choose a license…
-              </option>
-              {LICENSES.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="field">
+          <label htmlFor="appearance">Appearance</label>
+          <select id="appearance" name="appearance" value={v.appearance} onChange={(e) => set('appearance', e.target.value as Appearance)}>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="mixed">Light and dark</option>
+          </select>
         </div>
         <div className="field">
           <label htmlFor="compatNotes">Compatibility notes</label>

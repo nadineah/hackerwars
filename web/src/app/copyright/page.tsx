@@ -22,7 +22,7 @@ export default async function Copyright() {
       <ul className="stack">
         <li>What work is yours.</li>
         <li>The address of the theme’s page, so we can find it.</li>
-        <li>Your name, address, phone number and email.</li>
+        <li>Your name and email, and a phone number if you like.</li>
         <li>A statement that you believe in good faith that the use isn’t allowed by the owner, its agent or the law.</li>
         <li>A statement that what you wrote is accurate and, under penalty of perjury, that you are the owner or may act for them.</li>
         <li>Your signature. Typing your full name is fine.</li>

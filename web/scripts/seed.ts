@@ -1,6 +1,7 @@
 // Publishes the starter themes under the "Web Whimsy Studio" account. Repeatable: running it again creates no
 // duplicates; a theme whose CSS changed gets a NEW version (older installs are untouched).
 // Run against the Firestore emulator (FIRESTORE_EMULATOR_HOST set): npm run db:seed   (screenshots come from `npm run seed:capture`, already committed in seed/previews)
+import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { processImage, storeMedia } from '../src/lib/media';
@@ -20,6 +21,8 @@ interface Seed {
   license: string;
   compatNotes: string;
   previewAlt: string;
+  /** Artwork the CSS names as url("ww-pic:<hash>"): a PNG in seed/pictures, and the fingerprint the CSS was written with. */
+  pictures?: { file: string; hash: string }[];
 }
 
 const root = path.resolve('seed');
@@ -39,7 +42,14 @@ const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) a
 
   for (const s of seeds) {
     const slugBase = s.file.replace(/\.css$/, '');
-    const css = readFileSync(path.join(root, 'themes', s.file), 'utf8');
+    let css = readFileSync(path.join(root, 'themes', s.file), 'utf8');
+    // A theme's own artwork (seed/pictures) is kept the way an uploaded picture is, and named in the CSS by what it comes to here.
+    for (const p of s.pictures ?? []) {
+      const img = await processImage(readFileSync(path.join(root, 'pictures', p.file)), 'art');
+      const hash = createHash('sha256').update(img.data).digest('hex');
+      if (!(await db.get('pictures', hash))) await storeMedia(db, studio.userId, img, hash);
+      css = css.split(`ww-pic:${p.hash}`).join(`ww-pic:${hash}`);
+    }
     const report = validateCommunityCss(css);
     if (!report.ok) throw new Error(`${s.title}: CSS is invalid: ${report.errors.map((e) => e.message).join('; ')}`);
 
@@ -68,7 +78,8 @@ const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) a
     const have = (await themes.getThemeForOwner(db, studio.userId, id)).previews.length;
     if (have === 0) {
       for (const role of ['before', 'after'] as const) {
-        const file = path.join(root, 'previews', `${slugBase}-${role}.png`);
+        // (a PNG from `npm run seed:capture`, or a JPEG for themes whose screenshots are taken by hand on signed-in sites)
+        const file = ['png', 'jpg'].map((ext) => path.join(root, 'previews', `${slugBase}-${role}.${ext}`)).find((f) => existsSync(f)) ?? path.join(root, 'previews', `${slugBase}-${role}.png`);
         if (!existsSync(file)) throw new Error(`Missing preview ${file}. Run: npm run seed:capture`);
         const { id: mediaId } = await storeMedia(db, studio.userId, await processImage(readFileSync(file), 'preview'));
         await themes.addPreview(db, studio.userId, id, mediaId, role, `${s.previewAlt}${role === 'before' ? ' without the theme' : ` with the ${s.title} theme`}`);

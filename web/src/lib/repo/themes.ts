@@ -305,10 +305,12 @@ function putDraft(t: Tx, id: string, themeId: string, version: number, hostname:
 
 export async function createDraft(db: Db, userId: string, meta: ThemeMetaInput, version: VersionInput): Promise<ThemeDetail> {
   await requireUser(db, userId);
+  const official = !!(await db.get('people', userId))?.official;
   const m = validateMeta(meta);
   const v = await evaluateVersion(m.hostname, version);
   const id = await db.tx(async (t) => {
-    if ((await t.find('themes', ['ownerId', '==', userId])).length >= MAX_THEMES_PER_USER) throw new AppError(400, `You can have up to ${MAX_THEMES_PER_USER} themes.`);
+    // (an official account, such as Web Whimsy Studio's curated library, is not held to the per-person limit)
+    if (!official && (await t.find('themes', ['ownerId', '==', userId])).length >= MAX_THEMES_PER_USER) throw new AppError(400, `You can have up to ${MAX_THEMES_PER_USER} themes.`);
     const slug = await uniqueSlug(t, m.title);
     const themeId = newId();
     const now = Date.now();

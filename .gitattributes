@@ -1,0 +1,8 @@
+website-design-themes/**/*.png filter=lfs diff=lfs merge=lfs -text
+website-design-themes/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+website-design-themes/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
+website-design-themes/**/*.webp filter=lfs diff=lfs merge=lfs -text
+web/seed/**/*.png filter=lfs diff=lfs merge=lfs -text
+web/seed/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+web/seed/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
+web/seed/**/*.webp filter=lfs diff=lfs merge=lfs -text

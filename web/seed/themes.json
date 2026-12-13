@@ -3,9 +3,19 @@
     "file": "paper-trail.css",
     "title": "Paper Trail",
     "hostname": "en.wikipedia.org",
-    "pathScope": { "mode": "prefix", "paths": ["/wiki"] },
+    "pathScope": {
+      "mode": "prefix",
+      "paths": [
+        "/wiki"
+      ]
+    },
     "description": "Warm paper, ink-brown text and a classic book serif for long Wikipedia reads. Every colour is set through Wikipedia's own colour tokens plus a few explicit overrides.",
-    "tags": ["paper", "serif", "warm", "editorial"],
+    "tags": [
+      "paper",
+      "serif",
+      "warm",
+      "editorial"
+    ],
     "appearance": "light",
     "license": "cc-by-4.0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Not tested on editing screens, special pages, the legacy Vector skin, or with Wikipedia's own dark mode turned on.",
@@ -16,9 +26,19 @@
     "file": "quiet-focus.css",
     "title": "Quiet Focus",
     "hostname": "en.wikipedia.org",
-    "pathScope": { "mode": "prefix", "paths": ["/wiki"] },
+    "pathScope": {
+      "mode": "prefix",
+      "paths": [
+        "/wiki"
+      ]
+    },
     "description": "A narrow reading column with the side tools softened until you reach for them. Fewer distractions, same Wikipedia.",
-    "tags": ["minimal", "reading", "focus", "sans"],
+    "tags": [
+      "minimal",
+      "reading",
+      "focus",
+      "sans"
+    ],
     "appearance": "light",
     "license": "cc-by-4.0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Side panels fade to about half strength and return on hover. Not tested on editing screens or special pages.",
@@ -29,9 +49,19 @@
     "file": "lavender-library.css",
     "title": "Lavender Library",
     "hostname": "en.wikipedia.org",
-    "pathScope": { "mode": "prefix", "paths": ["/wiki"] },
+    "pathScope": {
+      "mode": "prefix",
+      "paths": [
+        "/wiki"
+      ]
+    },
     "description": "A soft lavender page around a cream reading card, with plum headings and a Palatino-style serif.",
-    "tags": ["lavender", "soft", "serif", "cozy"],
+    "tags": [
+      "lavender",
+      "soft",
+      "serif",
+      "cozy"
+    ],
     "appearance": "light",
     "license": "cc-by-4.0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Not tested on editing screens, special pages, or with Wikipedia's own dark mode turned on.",
@@ -42,9 +72,16 @@
     "file": "terminal-green.css",
     "title": "Terminal Green",
     "hostname": "news.ycombinator.com",
-    "pathScope": { "mode": "all" },
+    "pathScope": {
+      "mode": "all"
+    },
     "description": "Restrained green on near-black with a monospace face, inspired by old terminals. The orange bar becomes a deep green header.",
-    "tags": ["terminal", "dark", "monospace", "green"],
+    "tags": [
+      "terminal",
+      "dark",
+      "monospace",
+      "green"
+    ],
     "appearance": "dark",
     "license": "cc-by-4.0",
     "compatNotes": "Checked on the front page. Comment threads use Hacker News's own shades of grey for downvoted comments, which are remapped to muted green. Not tested on the submit or profile pages.",
@@ -55,13 +92,1582 @@
     "file": "sunday-edition.css",
     "title": "Sunday Edition",
     "hostname": "news.ycombinator.com",
-    "pathScope": { "mode": "all" },
+    "pathScope": {
+      "mode": "all"
+    },
     "description": "The front page set like a broadsheet: a double-ruled masthead, serif headlines and small-caps bylines on newsprint.",
-    "tags": ["newspaper", "serif", "editorial", "light"],
+    "tags": [
+      "newspaper",
+      "serif",
+      "editorial",
+      "light"
+    ],
     "appearance": "light",
     "license": "cc-by-4.0",
     "compatNotes": "Checked on the front page. Not tested on the submit or profile pages.",
     "targetUrl": "https://news.ycombinator.com/news",
     "previewAlt": "the Hacker News front page"
+  },
+  {
+    "file": "kawaii-dream-subtle-roblox.css",
+    "title": "Kawaii Dream for Roblox · Subtle",
+    "collection": "Kawaii Dream",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox with a gentle spring touch: blush and cream in place of grey, rounder corners on every game and button, cherry-pink actions, and one small blossom by the logo.",
+    "tags": [
+      "kawaii-dream",
+      "subtle",
+      "kawaii",
+      "sakura",
+      "pastel",
+      "pink",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox's Charts, a full chart list, a game's page, Marketplace and search results, with the search suggestions and filter menu open, in Roblox's light and dark modes. Colours and shapes only: nothing is moved, hidden or animated.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "kawaii-dream-themed-twitch.css",
+    "title": "Kawaii Dream for Twitch · Themed",
+    "collection": "Kawaii Dream",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in spring pastels: a blossom-pink top bar, a sky of petals and little clouds behind the streams, round candy-coloured tags, and a lucky cat sitting with your channels.",
+    "tags": [
+      "kawaii-dream",
+      "themed",
+      "kawaii",
+      "sakura",
+      "pastel",
+      "pink",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos and search pages, in Twitch's dark and light modes. The cat and the petals never take a click; nothing is animated.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "kawaii-dream-bold-youtube.css",
+    "title": "Kawaii Dream for YouTube · Bold",
+    "collection": "Kawaii Dream",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in cherry-blossom season: a pastel spring behind your videos, a blossom-pink header, soft round cards, petals drifting down, a branch in bloom and a lucky cat who pops up to say hello.",
+    "tags": [
+      "kawaii-dream",
+      "bold",
+      "kawaii",
+      "sakura",
+      "pastel",
+      "pink",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube's home, hashtag, watch, channel and Shorts pages, in light and in dark mode. The cat, the branch and the petals never take a click, and stop moving when your device asks for reduced motion. Also checked signed in on the home feed and a watch page with comments, in light mode. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/hashtag/cherryblossom",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "kawaii-dream-spring.png",
+        "hash": "c4605aadddea9212c2e61e418523fd4dfd83524d5e34c09f15786d5319e4e8be"
+      }
+    ]
+  },
+  {
+    "file": "kawaii-dream-ultra-pinterest.css",
+    "title": "Kawaii Dream for Pinterest · Ultra",
+    "collection": "Kawaii Dream",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals tumbling down, a paper lantern swaying, and a lucky cat, a rice ball and a dango who hop, peek and bob along the bottom of the page.",
+    "tags": [
+      "kawaii-dream",
+      "ultra",
+      "kawaii",
+      "sakura",
+      "pastel",
+      "pink",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest's home feed, Explore, search results, a pin's own page, your boards, and the notifications and Create panels, in Pinterest's light mode. The characters, lantern and petals never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic",
+    "previewAlt": "Pinterest",
+    "pictures": [
+      {
+        "file": "kawaii-dream-spring.png",
+        "hash": "c4605aadddea9212c2e61e418523fd4dfd83524d5e34c09f15786d5319e4e8be"
+      }
+    ]
+  },
+  {
+    "file": "enchanted-night-subtle-youtube.css",
+    "title": "Enchanted Night for YouTube · Subtle",
+    "collection": "Enchanted Night",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube after dark, kept simple: indigo instead of grey, lavender words, cyan for what you can press, softer corners, and three small stars by the logo.",
+    "tags": [
+      "enchanted-night",
+      "subtle",
+      "night",
+      "forest",
+      "magical",
+      "purple",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube's home, search, hashtag, watch, channel, playlists and Shorts pages, with the side menu, settings menu and search suggestions open, in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. Also checked signed in on the home feed and a watch page with comments, in light mode. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=fireflies+forest+night+ambience",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "enchanted-night-themed-twitch.css",
+    "title": "Enchanted Night for Twitch · Themed",
+    "collection": "Enchanted Night",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch under a moonlit sky: stars behind the streams, glowing flowers along the foot of the page, a midnight top bar, and an owl watching over your channels.",
+    "tags": [
+      "enchanted-night",
+      "themed",
+      "night",
+      "forest",
+      "magical",
+      "purple",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The owl and the flowers never take a click.",
+    "targetUrl": "https://www.twitch.tv/directory/category/music",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "enchanted-night-meadow.png",
+        "hash": "cfb02e04f21e6ec44c3695bd596e7c1b6254b0dc036f3aad1ddad0cbb482d672"
+      }
+    ]
+  },
+  {
+    "file": "enchanted-night-bold-roblox.css",
+    "title": "Enchanted Night for Roblox · Bold",
+    "collection": "Enchanted Night",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox by moonlight: a waterfall glade behind the games, glowing flowers along the foot of the page, midnight-glass game cards that light up cyan when you reach for them, fireflies adrift, and an owl keeping watch from the corner.",
+    "tags": [
+      "enchanted-night",
+      "bold",
+      "night",
+      "forest",
+      "magical",
+      "purple",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox's Charts, a full chart list, a game's page, Marketplace and search results, with the search suggestions and filter menu open, in Roblox's light and dark modes. The owl and the fireflies never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "enchanted-night-meadow.png",
+        "hash": "cfb02e04f21e6ec44c3695bd596e7c1b6254b0dc036f3aad1ddad0cbb482d672"
+      },
+      {
+        "file": "enchanted-night-falls.png",
+        "hash": "6ecfb958e8d74b97276cdc378aa12ddf0e4e1a83b5cfc7799695ad30a68f9791"
+      }
+    ]
+  },
+  {
+    "file": "enchanted-night-ultra-spotify.css",
+    "title": "Enchanted Night for Spotify · Ultra",
+    "collection": "Enchanted Night",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify deep in the enchanted forest: a moonlit waterfall behind panes of midnight glass, flowers glowing at the foot of your music, fireflies drifting, a butterfly crossing now and then, and an owl perched on the player.",
+    "tags": [
+      "enchanted-night",
+      "ultra",
+      "night",
+      "forest",
+      "magical",
+      "purple",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. The owl, butterfly, fireflies and flowers never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "enchanted-night-meadow.png",
+        "hash": "cfb02e04f21e6ec44c3695bd596e7c1b6254b0dc036f3aad1ddad0cbb482d672"
+      },
+      {
+        "file": "enchanted-night-falls.png",
+        "hash": "6ecfb958e8d74b97276cdc378aa12ddf0e4e1a83b5cfc7799695ad30a68f9791"
+      }
+    ]
+  },
+  {
+    "file": "panda-tea-house-subtle-calendar.css",
+    "title": "Panda Tea House for Google Calendar · Subtle",
+    "collection": "Panda Tea House",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "A calmer calendar: warm cream instead of white, sage and bamboo green for today and for what you can press, soft rounded events, and a single sprig of bamboo in the corner of the page.",
+    "tags": [
+      "panda-tea-house",
+      "subtle",
+      "panda",
+      "bamboo",
+      "cozy",
+      "green",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month, week, day and year views, the view and Create menus and the event editor, with Calendar's dark mode on (its light mode uses the same colours but was not looked at). Colours and shapes only: nothing is moved, hidden or animated. Your own event colours are kept.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar"
+  },
+  {
+    "file": "panda-tea-house-themed-pinterest.css",
+    "title": "Panda Tea House for Pinterest · Themed",
+    "collection": "Panda Tea House",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest with the tea house’s calm: warm cream pages, sage side rail, every pin on a rice-paper mount, bamboo growing quietly up the edge of the page, and one small panda keeping watch from the corner.",
+    "tags": [
+      "panda-tea-house",
+      "themed",
+      "panda",
+      "bamboo",
+      "cozy",
+      "green",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest's home feed, search results and a pin's own page, in Pinterest's light mode. The panda and the bamboo never take a click; nothing is animated.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=bamboo%20forest%20aesthetic",
+    "previewAlt": "Pinterest"
+  },
+  {
+    "file": "panda-tea-house-bold-twitch.css",
+    "title": "Panda Tea House for Twitch · Bold",
+    "collection": "Panda Tea House",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch as a tea house in the bamboo: a misty grove behind the streams, rice-paper stream cards, a roof-green top bar, and a panda keeping your channel list company while leaves drift past.",
+    "tags": [
+      "panda-tea-house",
+      "bold",
+      "panda",
+      "bamboo",
+      "cozy",
+      "green",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch's home, browse, category, channel and search pages, in Twitch's dark and light modes. The panda, the lantern and the leaves never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/animals-aquariums-and-zoos",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "panda-tea-house-grove.png",
+        "hash": "d8e5c531c90fa473bc3042e1d31fd85b30ea8a61be661fdd0136552c933d149f"
+      }
+    ]
+  },
+  {
+    "file": "panda-tea-house-ultra-youtube.css",
+    "title": "Panda Tea House for YouTube · Ultra",
+    "collection": "Panda Tea House",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube moves into the bamboo grove: a tea house behind your videos, a panda asleep in the corner and another peeking in, lanterns swaying under a roof-green header, and every video a rice-paper card.",
+    "tags": [
+      "panda-tea-house",
+      "ultra",
+      "panda",
+      "bamboo",
+      "cozy",
+      "green",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube's home, search, hashtag, watch, channel, playlists and Shorts pages, with the side menu, settings menu and search suggestions open, in light and in dark mode. The pandas, lanterns and leaves never take a click, and stop moving when your device asks for reduced motion. The corner pandas step aside on watch pages. Also checked signed in on the home feed, Subscriptions, the You page and a watch page with comments, with the account, notifications and Create menus open, in light mode. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/hashtag/panda",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "panda-tea-house-grove.png",
+        "hash": "d8e5c531c90fa473bc3042e1d31fd85b30ea8a61be661fdd0136552c933d149f"
+      }
+    ]
+  },
+  {
+    "file": "storybook-sunrise-subtle-spotify.css",
+    "title": "Storybook Sunrise for Spotify · Subtle",
+    "collection": "Storybook Sunrise",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in the hour before sunrise: dusky navy instead of black, parchment-cream words in a storybook serif, gold for what you can press, and a thin gilded line under the top bar.",
+    "tags": [
+      "storybook-sunrise",
+      "subtle",
+      "storybook",
+      "fairytale",
+      "sunrise",
+      "gold",
+      "serif"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. Colours, type and corners only: nothing is moved, hidden or animated.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "storybook-sunrise-themed-calendar.css",
+    "title": "Storybook Sunrise for Google Calendar · Themed",
+    "collection": "Storybook Sunrise",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Your month as a page from a storybook: the calendar set like a gilt-edged plate on parchment, days headed in a book serif, a sunrise glow and a cloud-strewn sky behind it, flourished corners, and a hot air balloon resting by your calendars.",
+    "tags": [
+      "storybook-sunrise",
+      "themed",
+      "storybook",
+      "fairytale",
+      "sunrise",
+      "gold",
+      "serif"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month, week and year views, the Create menu and the event editor, with Calendar's dark mode on (its light mode uses the same colours but was not looked at). The balloon, clouds and flourishes never take a click; nothing is animated, and your own event colours are kept.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar"
+  },
+  {
+    "file": "storybook-sunrise-bold-roblox.css",
+    "title": "Storybook Sunrise for Roblox · Bold",
+    "collection": "Storybook Sunrise",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox as a page from a fairytale: mountains and a castle at sunrise behind the games, a navy cover-board header with gold trim, every game framed like a book plate, clouds drifting and a hot air balloon afloat.",
+    "tags": [
+      "storybook-sunrise",
+      "bold",
+      "storybook",
+      "fairytale",
+      "sunrise",
+      "gold",
+      "serif"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox's Charts, a game's page, Marketplace and search results, in Roblox's light and dark modes. The balloon and the clouds never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "storybook-sunrise-sunrise.png",
+        "hash": "aea677de5ea3575d2abcea2a7b14e733ec90aa64bf97293667efeffeedffd9e9"
+      }
+    ]
+  },
+  {
+    "file": "storybook-sunrise-ultra-twitch.css",
+    "title": "Storybook Sunrise for Twitch · Ultra",
+    "collection": "Storybook Sunrise",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, flourished corners, clouds on the move, and two balloons on a slow voyage across the page.",
+    "tags": [
+      "storybook-sunrise",
+      "ultra",
+      "storybook",
+      "fairytale",
+      "sunrise",
+      "gold",
+      "serif"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The balloons, clouds and flourishes never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "storybook-sunrise-sunrise.png",
+        "hash": "aea677de5ea3575d2abcea2a7b14e733ec90aa64bf97293667efeffeedffd9e9"
+      }
+    ]
+  },
+  {
+    "file": "coquette-bows-subtle-calendar.css",
+    "title": "Coquette Bows for Google Calendar · Subtle",
+    "collection": "Coquette Bows",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Your calendar in ballet pink: blush instead of grey, rose for today and for what you can press, softly rounded events, and one little satin bow beside the month.",
+    "tags": [
+      "coquette-bows",
+      "subtle",
+      "coquette",
+      "bows",
+      "pink",
+      "pearls",
+      "girly"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on. Colours and shapes only: nothing is moved, hidden or animated, and your own event colours are kept.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar"
+  },
+  {
+    "file": "coquette-bows-themed-spotify.css",
+    "title": "Coquette Bows for Spotify · Themed",
+    "collection": "Coquette Bows",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify after a night at the ballet: midnight rose panels, blush-pink words and buttons, a strand of pearls along the top bar, a satin bow on your library and a faint ribbon-stripe on every page.",
+    "tags": [
+      "coquette-bows",
+      "themed",
+      "coquette",
+      "bows",
+      "pink",
+      "pearls",
+      "girly"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on the Spotify web player’s home, search, album and playlist pages. The pearls and the bow never take a click; nothing is animated.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "coquette-bows-bold-youtube.css",
+    "title": "Coquette Bows for YouTube · Bold",
+    "collection": "Coquette Bows",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube wrapped like a gift: a striped pink boudoir behind your videos with bows and roses, a ribbon-pink header trimmed in lace and pearls, rounded cream cards, a bow that sways by the logo and hearts and bows drifting past.",
+    "tags": [
+      "coquette-bows",
+      "bold",
+      "coquette",
+      "bows",
+      "pink",
+      "pearls",
+      "girly"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube hashtag, search and watch pages, with YouTube in light and in dark mode. The bows, roses and hearts never take a click, the corner roses step aside on watch pages, and everything stops moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.youtube.com/hashtag/ballet",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "coquette-bows-boudoir.png",
+        "hash": "c5b032ef9fb12635292530656d8b026ebf0952fa20d48665ff9244069b5cbd4c"
+      }
+    ]
+  },
+  {
+    "file": "coquette-bows-ultra-pinterest.css",
+    "title": "Coquette Bows for Pinterest · Ultra",
+    "collection": "Coquette Bows",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest as the prettiest dressing room: a boudoir of bows and roses behind your pins, lace and pearls under the top bar, a satin bow tied on every pin, bows and hearts drifting down, cherries swaying, sparkles twinkling, and a little bunny peeking up to say hello.",
+    "tags": [
+      "coquette-bows",
+      "ultra",
+      "coquette",
+      "bows",
+      "pink",
+      "pearls",
+      "girly"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest’s home feed, search results and a pin’s own page, in Pinterest’s light mode. The bunny, bows, cherries and hearts never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=coquette%20aesthetic",
+    "previewAlt": "Pinterest",
+    "pictures": [
+      {
+        "file": "coquette-bows-boudoir.png",
+        "hash": "c5b032ef9fb12635292530656d8b026ebf0952fa20d48665ff9244069b5cbd4c"
+      }
+    ]
+  },
+  {
+    "file": "mermaid-lagoon-subtle-youtube.css",
+    "title": "Mermaid Lagoon for YouTube · Subtle",
+    "collection": "Mermaid Lagoon",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube by the sea, kept simple: seafoam and pearl instead of grey, lagoon aqua for what you can press, lilac for what you’ve chosen, softer corners, and one little seashell beside the logo.",
+    "tags": [
+      "mermaid-lagoon",
+      "subtle",
+      "mermaid",
+      "ocean",
+      "pastel",
+      "aqua",
+      "seashells"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. YouTube’s own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=mermaid+aesthetic",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "mermaid-lagoon-themed-roblox.css",
+    "title": "Mermaid Lagoon for Roblox · Themed",
+    "collection": "Mermaid Lagoon",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in a sunny lagoon: an aqua top bar with a wave along its edge, seafoam water and drifting bubbles behind the games, rounded pearl-white game tiles, and a seashell and starfish resting in the corner.",
+    "tags": [
+      "mermaid-lagoon",
+      "themed",
+      "mermaid",
+      "ocean",
+      "pastel",
+      "aqua",
+      "seashells"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The wave, bubbles and shell never take a click; nothing is animated.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "mermaid-lagoon-bold-spotify.css",
+    "title": "Mermaid Lagoon for Spotify · Bold",
+    "collection": "Mermaid Lagoon",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify at the bottom of a moonlit lagoon: coral, shells and glowing sea-sparks behind panes of deep-water glass, lagoon-aqua buttons, bubbles rising past your music and a little school of fish swimming by.",
+    "tags": [
+      "mermaid-lagoon",
+      "bold",
+      "mermaid",
+      "ocean",
+      "pastel",
+      "aqua",
+      "seashells"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on the Spotify web player’s home, search and album pages. The bubbles and the fish never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "mermaid-lagoon-deep.png",
+        "hash": "b4fc4788bc53afb45d05cfbd4173527cc7b2d4e3e29ca1482187241af7afcc1e"
+      }
+    ]
+  },
+  {
+    "file": "mermaid-lagoon-ultra-twitch.css",
+    "title": "Mermaid Lagoon for Twitch · Ultra",
+    "collection": "Mermaid Lagoon",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch beneath the waves: a sunlit lagoon of coral, shells and pearls behind the streams, an aqua top bar edged with a wave, pearly stream cards, bubbles rising, a school of fish swimming by, and a mermaid’s tail flicking up by your channels.",
+    "tags": [
+      "mermaid-lagoon",
+      "ultra",
+      "mermaid",
+      "ocean",
+      "pastel",
+      "aqua",
+      "seashells"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The tail, fish and bubbles never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "mermaid-lagoon-lagoon.png",
+        "hash": "e2ee542c0581408b06087941e61c04a3950fef4c2d6bfa6c3990204821987269"
+      }
+    ]
+  },
+  {
+    "file": "strawberry-milk-subtle-twitch.css",
+    "title": "Strawberry Milk for Twitch · Subtle",
+    "collection": "Strawberry Milk",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch, sweetened: milk-pink and cream instead of grey, strawberry red for what you can press, rounder corners on every stream, and one tiny strawberry beside the logo.",
+    "tags": [
+      "strawberry-milk",
+      "subtle",
+      "strawberry",
+      "gingham",
+      "pink",
+      "cute",
+      "picnic"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch category pages, in Twitch’s dark and light modes. Colours and shapes only: nothing is moved, hidden or animated.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "strawberry-milk-themed-pinterest.css",
+    "title": "Strawberry Milk for Pinterest · Themed",
+    "collection": "Strawberry Milk",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest on a picnic blanket: soft pink gingham behind your pins, a strawberry-milk top bar hung with bunting, every pin on a sweet pink card, and a little strawberry friend sitting by your menu.",
+    "tags": [
+      "strawberry-milk",
+      "themed",
+      "strawberry",
+      "gingham",
+      "pink",
+      "cute",
+      "picnic"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest’s home feed, search results and a pin’s own page, in Pinterest’s light mode. The bunting and the strawberry never take a click; nothing is animated.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=strawberry%20aesthetic",
+    "previewAlt": "Pinterest"
+  },
+  {
+    "file": "strawberry-milk-bold-calendar.css",
+    "title": "Strawberry Milk for Google Calendar · Bold",
+    "collection": "Strawberry Milk",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Plan your month at a strawberry picnic: a meadow of daisies and a gingham blanket behind your calendar, a strawberry-milk header, your month on a sweet pink-rimmed card with strawberries tucked in its corners, and a little milk carton who hops by your calendars.",
+    "tags": [
+      "strawberry-milk",
+      "bold",
+      "strawberry",
+      "gingham",
+      "pink",
+      "cute",
+      "picnic"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month and week views, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The carton and the strawberries never take a click, and stop moving when your device asks for reduced motion. Your own event colours are kept.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar",
+    "pictures": [
+      {
+        "file": "strawberry-milk-picnic.png",
+        "hash": "eb0a912235a93950a416bf21ed7769a9f4d08bf653e18508e32b94d5fe77cbda"
+      }
+    ]
+  },
+  {
+    "file": "strawberry-milk-ultra-youtube.css",
+    "title": "Strawberry Milk for YouTube · Ultra",
+    "collection": "Strawberry Milk",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube at the sweetest picnic: a daisy meadow and gingham blanket behind your videos, a strawberry-milk gingham header with strawberries swaying from it, a strawberry friend hopping in the corner, a milk carton peeking up to say hi, and strawberries and daisies tumbling past.",
+    "tags": [
+      "strawberry-milk",
+      "ultra",
+      "strawberry",
+      "gingham",
+      "pink",
+      "cute",
+      "picnic"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube hashtag, search and watch pages, with YouTube in light and in dark mode. The strawberries, carton and daisies never take a click, the corner friends step aside on watch pages, and everything stops moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.youtube.com/hashtag/strawberry",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "strawberry-milk-picnic.png",
+        "hash": "eb0a912235a93950a416bf21ed7769a9f4d08bf653e18508e32b94d5fe77cbda"
+      }
+    ]
+  },
+  {
+    "file": "y2k-sparkle-subtle-pinterest.css",
+    "title": "Y2K Sparkle for Pinterest · Subtle",
+    "collection": "Y2K Sparkle",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest with a little 2000s shine: lilac and cotton-candy instead of grey, hot pink for what you can press, rounder pins and pills, a candy-gradient glow around the search box, and one tiny chrome heart.",
+    "tags": [
+      "y2k-sparkle",
+      "subtle",
+      "y2k",
+      "sparkle",
+      "butterflies",
+      "pink",
+      "lilac"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest’s home feed and search results, in Pinterest’s light mode. Colours and shapes only: nothing is moved, hidden or animated.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=y2k%20aesthetic",
+    "previewAlt": "Pinterest"
+  },
+  {
+    "file": "y2k-sparkle-themed-youtube.css",
+    "title": "Y2K Sparkle for YouTube · Themed",
+    "collection": "Y2K Sparkle",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube, totally 2000s: a pink-to-lilac-to-baby-blue gradient header, a chrome heart by the logo, glitter scattered over a lilac page, bubbly rounded videos and hot-pink everything you can press.",
+    "tags": [
+      "y2k-sparkle",
+      "themed",
+      "y2k",
+      "sparkle",
+      "butterflies",
+      "pink",
+      "lilac"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The heart and the glitter never take a click; nothing is animated. YouTube’s own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=y2k+aesthetic",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "y2k-sparkle-bold-twitch.css",
+    "title": "Y2K Sparkle for Twitch · Bold",
+    "collection": "Y2K Sparkle",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in a 2000s dream: chrome hearts and butterflies floating over a cotton-candy sky behind the streams, a candy-gradient top bar, holographic stream cards, glitter twinkling and a butterfly fluttering across the page.",
+    "tags": [
+      "y2k-sparkle",
+      "bold",
+      "y2k",
+      "sparkle",
+      "butterflies",
+      "pink",
+      "lilac"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The butterfly, heart and glitter never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/just-chatting",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "y2k-sparkle-dream.png",
+        "hash": "094c7030eb977e0bcb3fa3abf7779affd7246070f470b4b565c7fcf7f6c05b22"
+      }
+    ]
+  },
+  {
+    "file": "y2k-sparkle-ultra-roblox.css",
+    "title": "Y2K Sparkle for Roblox · Ultra",
+    "collection": "Y2K Sparkle",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox as a 2000s dreamland: a cotton-candy sky of chrome hearts, butterflies and stars behind the games, a candy-gradient top bar, holographic game tiles that glow when you reach for them, glitter twinkling everywhere, butterflies fluttering by and a chrome heart bobbing in the corner.",
+    "tags": [
+      "y2k-sparkle",
+      "ultra",
+      "y2k",
+      "sparkle",
+      "butterflies",
+      "pink",
+      "lilac"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The butterflies, heart and glitter never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "y2k-sparkle-dream.png",
+        "hash": "094c7030eb977e0bcb3fa3abf7779affd7246070f470b4b565c7fcf7f6c05b22"
+      }
+    ]
+  },
+  {
+    "file": "sweet-bakery-subtle-twitch.css",
+    "title": "Sweet Bakery for Twitch · Subtle",
+    "collection": "Sweet Bakery",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch with a bakery’s sweetness: strawberry-cream and vanilla instead of grey, frosting pink for what you can press, mint for what’s chosen, rounder corners, and a tiny cupcake by the logo.",
+    "tags": [
+      "sweet-bakery",
+      "subtle",
+      "bakery",
+      "cupcakes",
+      "macarons",
+      "pastel",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch category pages, in Twitch’s dark and light modes. Colours and shapes only: nothing is moved, hidden or animated.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "sweet-bakery-themed-calendar.css",
+    "title": "Sweet Bakery for Google Calendar · Themed",
+    "collection": "Sweet Bakery",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Your month at the pastry counter: a strawberry-cream polka-dot page, a frosting-pink header with a scalloped awning hem, your calendar on a clean white cake board, and a cupcake and macarons waiting by your calendars.",
+    "tags": [
+      "sweet-bakery",
+      "themed",
+      "bakery",
+      "cupcakes",
+      "macarons",
+      "pastel",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The treats and hem never take a click; nothing is animated, and your own event colours are kept.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar"
+  },
+  {
+    "file": "sweet-bakery-bold-roblox.css",
+    "title": "Sweet Bakery for Roblox · Bold",
+    "collection": "Sweet Bakery",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox inside a pastel bakery: shelves of cupcakes, macarons and a strawberry cake behind the games, a frosting-pink top bar with a striped awning hem, game tiles like iced cookies, treats tumbling down and a cupcake bobbing in the corner.",
+    "tags": [
+      "sweet-bakery",
+      "bold",
+      "bakery",
+      "cupcakes",
+      "macarons",
+      "pastel",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The treats never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "sweet-bakery-bakery.png",
+        "hash": "a68eb6615eb47fcd46d3593cf26f369ac17dab8a35377736ea3c2c1f82eb7148"
+      }
+    ]
+  },
+  {
+    "file": "sweet-bakery-ultra-youtube.css",
+    "title": "Sweet Bakery for YouTube · Ultra",
+    "collection": "Sweet Bakery",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube as the sweetest pastry shop: shelves of cupcakes, macarons and a strawberry cake behind your videos, a candy-striped awning for a header, iced-cookie video cards, cupcakes and macarons tumbling past, a cupcake hopping in the corner and a macaron tower peeking up to say hi.",
+    "tags": [
+      "sweet-bakery",
+      "ultra",
+      "bakery",
+      "cupcakes",
+      "macarons",
+      "pastel",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The treats never take a click, the corner friends step aside on watch pages, and everything stops moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.youtube.com/results?search_query=cupcake+decorating",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "sweet-bakery-bakery.png",
+        "hash": "a68eb6615eb47fcd46d3593cf26f369ac17dab8a35377736ea3c2c1f82eb7148"
+      }
+    ]
+  },
+  {
+    "file": "cloud-nine-subtle-youtube.css",
+    "title": "Cloud Nine for YouTube · Subtle",
+    "collection": "Cloud Nine",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube on a soft spring sky: periwinkle and cloud-white instead of grey, lilac for what you can press, cotton-candy pink for what’s chosen, a pastel rainbow line under the header and one little smiling cloud by the logo.",
+    "tags": [
+      "cloud-nine",
+      "subtle",
+      "clouds",
+      "rainbow",
+      "pastel",
+      "dreamy",
+      "sky"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. YouTube’s own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=pastel+aesthetic",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "cloud-nine-themed-pinterest.css",
+    "title": "Cloud Nine for Pinterest · Themed",
+    "collection": "Cloud Nine",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest floating on cloud nine: a soft sky of pastel stars behind your pins, a rainbow ribbon under the top bar, puffy white pin cards, and a little rainbow resting by your menu.",
+    "tags": [
+      "cloud-nine",
+      "themed",
+      "clouds",
+      "rainbow",
+      "pastel",
+      "dreamy",
+      "sky"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest’s search results, in Pinterest’s light mode. The rainbow and the stars never take a click; nothing is animated.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=pastel%20clouds",
+    "previewAlt": "Pinterest"
+  },
+  {
+    "file": "cloud-nine-bold-calendar.css",
+    "title": "Cloud Nine for Google Calendar · Bold",
+    "collection": "Cloud Nine",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Plan your days on cloud nine: a pastel sky with a rainbow, smiling clouds and heart balloons behind your calendar, a sky-gradient header, your month on a cloud-white card with clouds tucked in its corners, a heart balloon bobbing by your calendars and stars twinkling by the month.",
+    "tags": [
+      "cloud-nine",
+      "bold",
+      "clouds",
+      "rainbow",
+      "pastel",
+      "dreamy",
+      "sky"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The balloon, clouds and stars never take a click, and stop moving when your device asks for reduced motion. Your own event colours are kept.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar",
+    "pictures": [
+      {
+        "file": "cloud-nine-sky.png",
+        "hash": "83c25e51354b31b047f2d0cceb8619cea7a57e1df1e520b2a02bc3915c202b12"
+      }
+    ]
+  },
+  {
+    "file": "cloud-nine-ultra-roblox.css",
+    "title": "Cloud Nine for Roblox · Ultra",
+    "collection": "Cloud Nine",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox high in a pastel sky: a rainbow, smiling clouds and heart balloons behind the games, a sky-gradient top bar, rainbow-rimmed game tiles, clouds drifting by, stars twinkling, heart balloons floating up and a sleepy cloud bobbing in the corner.",
+    "tags": [
+      "cloud-nine",
+      "ultra",
+      "clouds",
+      "rainbow",
+      "pastel",
+      "dreamy",
+      "sky"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The clouds, balloons and stars never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "cloud-nine-sky.png",
+        "hash": "83c25e51354b31b047f2d0cceb8619cea7a57e1df1e520b2a02bc3915c202b12"
+      }
+    ]
+  },
+  {
+    "file": "fairy-garden-subtle-roblox.css",
+    "title": "Fairy Garden for Roblox · Subtle",
+    "collection": "Fairy Garden",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox with a touch of the fairy garden: soft sage and cream instead of grey, blossom pink for what you can press, rounder game tiles, and one tiny toadstool beside the logo.",
+    "tags": [
+      "fairy-garden",
+      "subtle",
+      "fairycore",
+      "garden",
+      "mushrooms",
+      "green",
+      "pink"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Roblox’s Charts, in Roblox’s light and dark modes. Colours and shapes only: nothing is moved, hidden or animated.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "fairy-garden-themed-youtube.css",
+    "title": "Fairy Garden for YouTube · Themed",
+    "collection": "Fairy Garden",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in a fairy garden: a soft sage header strung with glowing fairy lights, a little toadstool by the logo, fairy dust scattered over a dewy green page, and blossom-pink buttons.",
+    "tags": [
+      "fairy-garden",
+      "themed",
+      "fairycore",
+      "garden",
+      "mushrooms",
+      "green",
+      "pink"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The lights, toadstool and fairy dust never take a click; nothing is animated. YouTube’s own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=fairycore+aesthetic",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "fairy-garden-bold-twitch.css",
+    "title": "Fairy Garden for Twitch · Bold",
+    "collection": "Fairy Garden",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in a sunlit fairy clearing: flowers, toadstools and ferns behind the streams, a sage top bar strung with glowing fairy lights, petal-soft stream cards, fairy dust twinkling and a butterfly fluttering across.",
+    "tags": [
+      "fairy-garden",
+      "bold",
+      "fairycore",
+      "garden",
+      "mushrooms",
+      "green",
+      "pink"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The butterfly, lights and toadstools never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "fairy-garden-garden.png",
+        "hash": "0c3097425faf6ba305557f5c998f10ce9f4efcc61e7120f643a3c45495a909c3"
+      }
+    ]
+  },
+  {
+    "file": "fairy-garden-ultra-pinterest.css",
+    "title": "Fairy Garden for Pinterest · Ultra",
+    "collection": "Fairy Garden",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest as an enchanted garden: a meadow of flowers and toadstools behind your pins, fairy lights glowing along the top bar, a blossom tucked on every pin, petals and fairy dust drifting, butterflies fluttering by, and a little fairy hovering in the corner beside a ring of toadstools.",
+    "tags": [
+      "fairy-garden",
+      "ultra",
+      "fairycore",
+      "garden",
+      "mushrooms",
+      "green",
+      "pink"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. The fairy, butterflies, petals and lights never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=fairycore",
+    "previewAlt": "Pinterest",
+    "pictures": [
+      {
+        "file": "fairy-garden-garden.png",
+        "hash": "0c3097425faf6ba305557f5c998f10ce9f4efcc61e7120f643a3c45495a909c3"
+      }
+    ]
+  },
+  {
+    "file": "matcha-latte-subtle-calendar.css",
+    "title": "Matcha Latte for Google Calendar · Subtle",
+    "collection": "Matcha Latte",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "A calm, clean calendar: oat milk and soft cream instead of white, matcha green for today and for what you can press, gentle corners, a clean modern typeface and two little tea leaves beside the month.",
+    "tags": [
+      "matcha-latte",
+      "subtle",
+      "matcha",
+      "cafe",
+      "minimal",
+      "green",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on. Colours and shapes only: nothing is moved, hidden or animated, and your own event colours are kept.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar"
+  },
+  {
+    "file": "matcha-latte-themed-spotify.css",
+    "title": "Matcha Latte for Spotify · Themed",
+    "collection": "Matcha Latte",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify after hours at the matcha bar: deep tea-green panels, oat-cream words, soft matcha buttons, a café-glow along the top bar, and an iced matcha sitting beside your library.",
+    "tags": [
+      "matcha-latte",
+      "themed",
+      "matcha",
+      "cafe",
+      "minimal",
+      "green",
+      "cozy"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on the Spotify web player’s home, search and album pages. The glass and leaves never take a click; nothing is animated.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "matcha-latte-bold-pinterest.css",
+    "title": "Matcha Latte for Pinterest · Bold",
+    "collection": "Matcha Latte",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest at a sunny matcha café: soft sage shapes, an iced matcha and a whisk and bowl behind your pins, an oat-milk top bar, cream cards with gentle shadows, tea leaves drifting down and an iced matcha bobbing by your menu.",
+    "tags": [
+      "matcha-latte",
+      "bold",
+      "matcha",
+      "cafe",
+      "minimal",
+      "green",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. The leaves and the glass never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=matcha%20aesthetic",
+    "previewAlt": "Pinterest",
+    "pictures": [
+      {
+        "file": "matcha-latte-cafe.png",
+        "hash": "7e1bdb17ea1d9aad6710f66be8f76c87cac2f52be06c7e8968b309e4a7c06dc9"
+      }
+    ]
+  },
+  {
+    "file": "matcha-latte-ultra-twitch.css",
+    "title": "Matcha Latte for Twitch · Ultra",
+    "collection": "Matcha Latte",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch as a cosy matcha café: sage shapes, an iced matcha, a bowl and a whisk behind the streams, an oat-milk top bar, cream stream cards with soft shadows, tea leaves drifting down, and a bamboo whisk busily whisking a bowl of matcha by your channels.",
+    "tags": [
+      "matcha-latte",
+      "ultra",
+      "matcha",
+      "cafe",
+      "minimal",
+      "green",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The whisk, bowl and leaves never take a click, and stop moving when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/just-chatting",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "matcha-latte-cafe.png",
+        "hash": "7e1bdb17ea1d9aad6710f66be8f76c87cac2f52be06c7e8968b309e4a7c06dc9"
+      }
+    ]
+  },
+  {
+    "file": "clear-view-subtle-youtube.css",
+    "title": "Clear View for YouTube · Subtle",
+    "collection": "Clear View",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube a step clearer: everything about 10% larger, pure black words on white with no pale grey text, outlined buttons and boxes, links in descriptions and comments underlined, and a thick black-and-yellow ring around whatever your keyboard is on.",
+    "tags": [
+      "clear-view",
+      "subtle",
+      "accessibility",
+      "high-contrast",
+      "large-text",
+      "low-vision",
+      "readability"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed out on YouTube search, channel, home and watch pages, and signed in with the account menu open. Text was measured for contrast before and after: every measured piece of text reached WCAG AAA (7:1). Nothing is hidden or moved; the page is simply larger, like browser zoom, so wide pages show fewer columns, while menus keep their usual size. YouTube’s own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=easy+recipes",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "clear-view-themed-calendar.css",
+    "title": "Clear View for Google Calendar · Themed",
+    "collection": "Clear View",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "calendar.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Your calendar, easy to see: everything about 20% larger, black words on white, firm black lines between days, today in deep blue, every button outlined, and a thick black-and-yellow ring around whatever your keyboard is on. Your own event colours are kept.",
+    "tags": [
+      "clear-view",
+      "themed",
+      "accessibility",
+      "high-contrast",
+      "large-text",
+      "low-vision",
+      "planner"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on the month view with its view and Create menus, in Calendar’s dark mode (the theme always shows light). Text was measured for contrast before and after: every measured piece of text reached WCAG AAA (7:1), with all-day event colours deepened so white words on them stay readable. Nothing is hidden or moved; the calendar is simply larger, like browser zoom, while menus keep their usual size.",
+    "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+    "previewAlt": "Google Calendar"
+  },
+  {
+    "file": "clear-view-bold-spotify.css",
+    "title": "Clear View for Spotify · Bold",
+    "collection": "Clear View",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify at its clearest, in white on true black: everything about 30% larger, no dim grey words, bright yellow for play and for what you can press, solid outlines around panels and cards, no spinning or pulsing animations, and a thick yellow ring around whatever your keyboard is on.",
+    "tags": [
+      "clear-view",
+      "bold",
+      "accessibility",
+      "high-contrast",
+      "large-text",
+      "low-vision",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on a playlist with the account menu, the playback bar and the now-playing panel, and signed out on home, search, an album and a playlist with its right-click menu. Text was measured for contrast before and after. Nothing is hidden or moved; the page is simply larger, like browser zoom, so the side panels take a narrower share in a small window.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "easy-read-subtle-pinterest.css",
+    "title": "Easy Read for Pinterest · Subtle",
+    "collection": "Easy Read",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.pinterest.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Pinterest, easier on the eyes: warm cream instead of bright white, soft black words in a plain, open typeface, a little more room between letters and words, words about 15% larger (the pins keep their size, so the grid stays as wide as before), links underlined and a clear ring around whatever your keyboard is on.",
+    "tags": [
+      "easy-read",
+      "subtle",
+      "accessibility",
+      "dyslexia",
+      "readability",
+      "calm",
+      "large-text"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. Text was measured for contrast before and after. Nothing is hidden or moved: only the words are larger, so the grid of pins is laid out exactly as before.",
+    "targetUrl": "https://www.pinterest.com/search/pins/?q=cozy%20reading%20nook",
+    "previewAlt": "Pinterest"
+  },
+  {
+    "file": "easy-read-themed-twitch.css",
+    "title": "Easy Read for Twitch · Themed",
+    "collection": "Easy Read",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "A calmer Twitch: warm cream and soft black instead of glare, a plain open typeface, roomy chat with space between messages, everything about 20% larger, links underlined, the page’s own spinning and pulsing animations stopped, and a clear ring around whatever your keyboard is on.",
+    "tags": [
+      "easy-read",
+      "themed",
+      "accessibility",
+      "dyslexia",
+      "readability",
+      "calm",
+      "large-text"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on a channel page with chat and the user menu, and signed out on browse, category, search and channel pages, in Twitch’s light mode. Text was measured for contrast before and after. Streams themselves play as normal; only the page’s own animations are stopped. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "easy-read-bold-roblox.css",
+    "title": "Easy Read for Roblox · Bold",
+    "collection": "Easy Read",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox at its calmest and roomiest: warm cream and soft black, a plain open typeface with generous spacing between letters, words and lines, everything about 25% larger so games show bigger and fewer to a row, links underlined, no spinning or pulsing animations, and a clear ring around whatever your keyboard is on.",
+    "tags": [
+      "easy-read",
+      "bold",
+      "accessibility",
+      "dyslexia",
+      "readability",
+      "calm",
+      "large-text"
+    ],
+    "appearance": "light",
+    "license": "all-rights-reserved",
+    "compatNotes": "Checked signed in on Home with the settings menu, and signed out on Charts, a game’s page, search, Marketplace and the device filter, in Roblox’s light mode. Text was measured for contrast before and after. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
   }
 ]

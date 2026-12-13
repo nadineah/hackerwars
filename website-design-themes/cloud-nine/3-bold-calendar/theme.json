@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "id": "cloud-nine-bold-calendar",
+  "title": "Cloud Nine for Google Calendar · Bold",
+  "collection": "Cloud Nine",
+  "collectionSlug": "cloud-nine",
+  "official": true,
+  "creator": {
+    "username": "whimsyweb-studio",
+    "displayName": "Web Whimsy Studio"
+  },
+  "intensity": "Bold",
+  "site": "Google Calendar",
+  "hostname": "calendar.google.com",
+  "pathScope": {
+    "mode": "all"
+  },
+  "appearance": "light",
+  "license": "all-rights-reserved",
+  "description": "Plan your days on cloud nine: a pastel sky with a rainbow, smiling clouds and heart balloons behind your calendar, a sky-gradient header, your month on a cloud-white card with clouds tucked in its corners, a heart balloon bobbing by your calendars and stars twinkling by the month.",
+  "tags": [
+    "cloud-nine",
+    "bold",
+    "clouds",
+    "rainbow",
+    "pastel",
+    "dreamy",
+    "sky"
+  ],
+  "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The balloon, clouds and stars never take a click, and stop moving when your device asks for reduced motion. Your own event colours are kept.",
+  "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
+  "previewAlt": "Google Calendar",
+  "hash": "6a5e3c4d05a24df722c09e7630fc6c032d2ea3f61f9cd8e87a10f6cb987ce735",
+  "cssBytes": 6631,
+  "pictures": [
+    {
+      "name": "sky",
+      "file": "assets/sky.webp",
+      "source": "assets/sky.png",
+      "hash": "83c25e51354b31b047f2d0cceb8619cea7a57e1df1e520b2a02bc3915c202b12"
+    }
+  ],
+  "drawings": [
+    "assets/balloon.svg",
+    "assets/stars.svg"
+  ],
+  "screenshots": [
+    "screenshots/after.png",
+    "screenshots/before.png",
+    "screenshots/card.jpg"
+  ],
+  "css": "body{--gm3-sys-color-background:#f7f8ff!important;--gm3-sys-color-surface:#f7f8ff!important;--gm3-sys-color-surface-bright:#ffffff!important;--gm3-sys-color-surface-container-lowest:#ffffff!important;--gm3-sys-color-surface-container-low:#f5f6ff!important;--gm3-sys-color-surface-container:#f2f3fe!important;--gm3-sys-color-surface-container-high:#f0f1fe!important;--gm3-sys-color-surface-container-highest:#eaebfd!important;--gm3-sys-color-surface-dim:#c8cdf3!important;--gm3-sys-color-surface-variant:#dfe2fa!important;--gm3-sys-color-surface-tint:#8f7cf0!important;--gm3-sys-color-on-background:#33396b!important;--gm3-sys-color-on-surface:#33396b!important;--gm3-sys-color-on-surface-variant:#62689a!important;--gm3-sys-color-outline:#8e94b4!important;--gm3-sys-color-outline-variant:#dfe2fa!important;--gm3-sys-color-primary:#8f7cf0!important;--gm3-sys-color-on-primary:#ffffff!important;--gm3-sys-color-primary-container:#e2e1fd!important;--gm3-sys-color-on-primary-container:#6c58d8!important;--gm3-sys-color-primary-fixed:#e2e1fd!important;--gm3-sys-color-primary-fixed-dim:#e4e6fc!important;--gm3-sys-color-on-primary-fixed:#33396b!important;--gm3-sys-color-on-primary-fixed-variant:#6c58d8!important;--gm3-sys-color-secondary:#6c58d8!important;--gm3-sys-color-on-secondary:#ffffff!important;--gm3-sys-color-secondary-container:#e2e1fd!important;--gm3-sys-color-on-secondary-container:#33396b!important;--gm3-sys-color-secondary-fixed:#e2e1fd!important;--gm3-sys-color-secondary-fixed-dim:#e4e6fc!important;--gm3-sys-color-on-secondary-fixed:#33396b!important;--gm3-sys-color-on-secondary-fixed-variant:#6c58d8!important;--gm3-sys-color-tertiary:#6c58d8!important;--gm3-sys-color-on-tertiary:#ffffff!important;--gm3-sys-color-tertiary-container:#f0f1fe!important;--gm3-sys-color-on-tertiary-container:#33396b!important;--gm3-sys-color-inverse-surface:#33396b!important;--gm3-sys-color-inverse-on-surface:#f7f8ff!important;--gm3-sys-color-inverse-primary:#e2e1fd!important;--gm3-sys-color-scrim:#000!important;--gm3-sys-color-shadow:#2a2f5c!important;--cal-sys-color-scrollbar:#dfe2fa!important;--cal-sys-color-scrollbar-hover:#c8cdf3!important;--cal-sys-color-scrollbar-active:#b8c3f5!important;--cal-sys-color-helper-variant:#62689a!important;--cal-sys-color-bubble-banner:#ffffff!important;--cal-sys-color-muted-chip-container:#f0f1fe!important;--cal-sys-color-muted-chip-outline:#dfe2fa!important;--cal-sys-color-on-muted-chip:#62689a!important}\nhtml{scrollbar-color:#b8c3f5 #f7f8ff}\n::selection{background:#e2e1fd;color:#33396b}\nbody,body>div,header#gb,[role=\"main\"]{background-color:#f7f8ff!important;color:#33396b}\nbody,button,input,textarea,[role=\"button\"],[role=\"gridcell\"],[role=\"columnheader\"],[data-eventchip],[role=\"heading\"],h1,h2,h3{font-family:\"Nunito\",\"Quicksand\",\"Varela Round\",\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif!important}\n[data-eventchip]{border-radius:10px!important}\n[role=\"gridcell\"],[role=\"columnheader\"],[role=\"row\"],[role=\"main\"] [role=\"presentation\"]{border-color:#dfe2fa!important}\nheader#gb [role=\"search\"],header#gb form{border-radius:28px!important}\n[role=\"dialog\"],[role=\"menu\"],[role=\"listbox\"]{border-radius:18px!important}\n[role=\"tooltip\"]{border-radius:9px!important}\nheader#gb span,header#gb a{color:#33396b!important}\nheader#gb svg:not([aria-label]){fill:#33396b!important}\n[role=\"complementary\"] svg,[role=\"tablist\"]~* svg{fill:#33396b}\nbody{background:linear-gradient(90deg,rgba(247,248,255,.88) 0 250px,transparent 250px) fixed,#e6ecff url(\"ww-pic:83c25e51354b31b047f2d0cceb8619cea7a57e1df1e520b2a02bc3915c202b12\") center/cover no-repeat fixed!important}\nbody>div,header#gb{background-color:transparent!important}\nheader#gb{border-bottom:1.5px solid #c8cdf3}\n[role=\"main\"]{background-color:rgba(255,255,255,.88)!important;border:1.5px solid #c8cdf3;border-radius:24px;box-shadow:0 0 0 4px rgba(255,255,255,.7),0 12px 28px rgba(42,47,92,.14)}\n[role=\"columnheader\"]{letter-spacing:.08em;text-transform:uppercase}\n@keyframes ww-drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-1400px,0,0)}}\n@keyframes ww-twinkle{0%,100%{opacity:.25}50%{opacity:1}}\n@keyframes ww-bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-12px) rotate(3deg)}}\n@keyframes ww-float{0%{transform:translate(0,0) rotate(-4deg)}50%{transform:translate(18px,-52vh) rotate(4deg)}100%{transform:translate(-10px,-110vh) rotate(-4deg)}}\n@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}\nheader#gb{background:linear-gradient(90deg,#cfe8ff,#e6dcff 55%,#ffdced)!important}\n[role=\"main\"]{box-shadow:0 0 0 5px #ffffff,0 0 0 8px #d3c2ff,0 18px 36px rgba(42,47,92,.16)!important}\nheader#gb::before{content:\"\";position:fixed;pointer-events:none;left:190px;top:calc(100vh - 132px);width:44px;height:72px;background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='92' viewBox='0 0 56 92'%3E%3Cg transform='translate(28 26) rotate(0) scale(1)'%3E%3Cpath d='M0 24Q-4 40 2 56' fill='none' stroke='%23b9a6d6' stroke-width='1.4'/%3E%3Cg transform='translate(0 6) rotate(0) scale(2.2)'%3E%3Cpath d='M0 9C-10 2 -12 -4 -8.5 -7.5C-5.5 -10.5 -1.5 -9.5 0 -6.5C1.5 -9.5 5.5 -10.5 8.5 -7.5C12 -4 10 2 0 9Z' fill='%23ffb3c9' /%3E%3C/g%3E%3Cpath d='M-12 -6Q-8 -12 -2 -10' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' opacity='.8'/%3E%3C/g%3E%3C/svg%3E\") center top/contain no-repeat;animation:ww-bob 5.2s ease-in-out infinite;z-index:4}\nheader#gb::after{content:\"\";position:fixed;left:628px;top:16px;width:36px;height:26px;background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='28' viewBox='0 0 40 28'%3E%3Cg transform='translate(12 15) rotate(0) scale(0.9)'%3E%3Cpath d='M0 -12L3.5 -4L12 -3.5L5.5 2.5L7.5 11L0 6.5L-7.5 11L-5.5 2.5L-12 -3.5L-3.5 -4Z' fill='%23fff1a8' stroke='%23fff1a8' stroke-width='3' stroke-linejoin='round'/%3E%3C/g%3E%3Cg transform='translate(30 9) rotate(0) scale(0.5)'%3E%3Cpath d='M0 -12L3.5 -4L12 -3.5L5.5 2.5L7.5 11L0 6.5L-7.5 11L-5.5 2.5L-12 -3.5L-3.5 -4Z' fill='%23ffd3e6' stroke='%23ffd3e6' stroke-width='3' stroke-linejoin='round'/%3E%3C/g%3E%3Cg transform='translate(32 22) rotate(0) scale(0.4)'%3E%3Cpath transform='scale(1)' d='M0 -10Q1.4 -1.4 10 0Q1.4 1.4 0 10Q-1.4 1.4 -10 0Q-1.4 -1.4 0 -10Z' fill='%23ffffff'/%3E%3C/g%3E%3C/svg%3E\") center/contain no-repeat;animation:ww-twinkle 3.2s ease-in-out infinite;pointer-events:none}\n@media (max-width:1100px){header#gb::after{display:none}}\nbody:has(input[aria-label=\"Title\"]) header#gb::before,body:has(input[aria-label=\"Title\"]) header#gb::after{display:none}\n"
+}

@@ -130,7 +130,7 @@ try {
   const before = await page.run(`JSON.stringify({ bg: getComputedStyle(document.body).backgroundColor, marks: document.querySelectorAll('[data-ww-e]').length })`).then(JSON.parse);
   ok('the fixture starts untouched', before.marks === 0 && before.bg === 'rgb(255, 255, 255)', before);
 
-  await panel.run(`chrome.storage.local.set({ engine: { enabled: true, designer: { provider: 'mock', model: 'mock-designer' }, reviewer: { provider: 'mock', model: 'mock-reviewer-issue' }, reviewConsent: true } })`);
+  await panel.run(`chrome.storage.local.set({ engine: { enabled: true, designer: { provider: 'mock', model: 'mock-designer' }, reviewer: { provider: 'mock', model: 'mock-reviewer-issue' }, reviewPasses: 1 } })`);
   const tabId = await panel.run(`chrome.tabs.query({ url: '${SITE}/*' }).then((t) => t[0].id)`);
   // bring the fixture to the front (a screenshot is only ever taken of the tab that is showing)
   await panel.run(`chrome.tabs.update(${tabId}, { active: true })`);

@@ -20,14 +20,19 @@ import { endTrying, leftTrying, startTrying, tried } from './trying';
 import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
 import { answerEngine } from './engineCalls';
 import { withDraft } from './drafting';
+import { initTimeTracker } from './timeTracker';
+import { initFocusWidget } from './focusWidget';
 
 /**
  * The content script is a sync engine: whatever is enabled in storage for this
  * host is what is applied. Reapplying a saved design never calls the AI.
- * It reads only `site:<host>`, never settings or other sites.
+ * It reads only `site:<host>`, never settings or other sites (and the focus tools their own key: shared/focus.ts).
  */
 const host = location.hostname;
 const key = siteKey(host);
+// the focus tools: a floating pomodoro and time per site, each only when switched on in Settings
+initTimeTracker();
+initFocusWidget();
 let original = false; // before/after toggle: show the untouched site
 let chain: Promise<void> = Promise.resolve();
 let appliedKey = ''; // which designs (and versions) are currently applied

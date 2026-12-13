@@ -9,7 +9,10 @@ import { useEffect, useState } from 'react';
 import { ENGINE_KEY, getEngineConfig, updateEngineConfig } from '../engine/config';
 import type { EngineConfig } from '../engine/types';
 import { saveModel } from '../shared/storage';
-import type { ChatMessage } from '../shared/types';
+import { AUTO_MODEL, type ChatMessage } from '../shared/types';
+
+/** The engine's designer following the model under AI models (stored as no model of its own). */
+const SAME = 'same-as-ai-models';
 
 export const DEV_MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku', provider: 'anthropic' },
@@ -63,9 +66,17 @@ export function DevBar({ messages }: { messages: ChatMessage[] }) {
 
   const current = pipelineModel(cfg, model);
   const shown = DEV_MODELS.find((m) => m.id === current);
+  // the choice that follows another: the engine's designer following AI models, or AI models left to Web Whimsy
+  const follow = cfg.enabled ? { value: SAME, label: `Same as AI models${model === AUTO_MODEL ? ' (Default)' : ''}`, on: cfg.designer.provider === 'anthropic' && !cfg.designer.model } : { value: AUTO_MODEL, label: 'Default (Web Whimsy chooses)', on: model === AUTO_MODEL || !model };
+  const selected = follow.on ? follow.value : (shown?.id ?? '');
   // (each changes only its own field of the stored config, one write at a time, so quick changes keep each other)
   const pipeline = async (engine: boolean) => setCfg(await updateEngineConfig({ enabled: engine }, true));
   const choose = async (id: string) => {
+    if (cfg.enabled && id === SAME) return setCfg(await updateEngineConfig({ designer: { provider: 'anthropic', model: '' } }, true));
+    if (!cfg.enabled && id === AUTO_MODEL) {
+      await saveModel(AUTO_MODEL);
+      return setModel(AUTO_MODEL);
+    }
     const m = DEV_MODELS.find((x) => x.id === id);
     if (!m) return;
     if (cfg.enabled) {
@@ -89,8 +100,9 @@ export function DevBar({ messages }: { messages: ChatMessage[] }) {
           Engine
         </button>
       </div>
-      <select aria-label={`Model for the ${cfg.enabled ? 'engine' : 'traditional pipeline'}`} value={shown?.id ?? ''} onChange={(e) => void choose(e.target.value)}>
-        {!shown && <option value="">{current ? `${current} (choose)` : 'Choose a model'}</option>}
+      <select aria-label={`Model for the ${cfg.enabled ? 'engine' : 'traditional pipeline'}`} value={selected} onChange={(e) => void choose(e.target.value)}>
+        {!follow.on && !shown && <option value="">{current ? `${current} (choose)` : 'Choose a model'}</option>}
+        <option value={follow.value}>{follow.label}</option>
         {DEV_MODELS.map((m) => (
           <option key={m.id} value={m.id}>
             {m.label}

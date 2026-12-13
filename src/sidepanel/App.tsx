@@ -38,6 +38,7 @@ import {
 import { ACT_KEY, applyActChange, type ActChange, type ActPrefs } from '../shared/act';
 import { isPrivateHost } from '../shared/network';
 import { mutate as sendMutate } from './mutate';
+import { FocusTools } from './FocusTools';
 import {
   DEFAULT_MODEL,
   MAX_ATTACHMENTS,
@@ -2187,6 +2188,8 @@ export function App() {
         </label>
         <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only the pictures it makes are kept.</p>
       </section>
+
+      <FocusTools flash={flash} />
 
       <section className="set-card" aria-labelledby="set-usage">
         <div className="set-head">

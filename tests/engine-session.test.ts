@@ -371,6 +371,17 @@ const userText = (t: Turn): string => (t.role === 'user' ? [...(t.results ?? [])
     ok('…the designer gets each back with its parts and the picture to look at; the polished one is the second drawing', back.results?.length === 2 && back.results.every((r) => !r.error && r.images?.length === 1) && /drawn again better[\s\S]*cup/.test(back.results[0].text) && /Drawn: a2[\s\S]*fox/.test(back.results[1].text), back.results?.map((r) => r.text.slice(0, 160)));
     const later = answered(d.seen.filter((r) => r.tools.length)[2], 4);
     ok('…they are kept as the session\'s pictures: attached like any other, looked at by id without a screenshot of the page, and paid for in the ledger', out.outcome === 'done' && out.ledger.counters.assetsMade === 2 && later.results?.[0].images?.length === 1 && !later.results?.[1].error && p.shots.length === 0 && out.ledger.requests.filter((r) => r.phase === 'draw').length === 3 && p.art.size === 2, [out.outcome, out.ledger.counters.assetsMade, later.results?.map((r) => r.text.slice(0, 120)), p.shots]);
+    // image review passes from the settings: every picture drawn by hand is shown back that many times
+    const q = page();
+    let n2 = 0;
+    const twice = scriptedDesigner((req) => {
+      if (!req.tools.length) return { text: req.turns.length === 3 ? potAgain : pot };
+      return n2++ === 0 ? { calls: [['draw_picture', { prompt: 'a teapot', about: 'teapot' }]] } : { calls: [['finish', { reply: 'ok' }]] };
+    });
+    const out2 = await runSession(input('cozy', twice, { config: config({ imagePasses: 2 }) }), { ...q.host, render: async () => 'SkBFRw==' });
+    const passes = twice.seen.filter((r) => !r.tools.length);
+    const told2 = answered(twice.seen.filter((r) => r.tools.length)[1], 2).results?.[0].text ?? '';
+    ok('image review passes: a picture is shown to the illustrator as many times as the settings say, without being asked to polish', out2.outcome === 'done' && passes.length === 3 && passes.slice(1).every((r) => r.turns.length === 3 && r.turns[2].parts.some((x) => 'image' in x)) && /drawn again better by the illustrator, 2 times/.test(told2), [passes.length, told2.slice(0, 120)]);
     const none = page();
     const plain = scriptedDesigner((req) => (!req.tools.length ? { text: 'I cannot.' } : req.turns.length < 3 ? { calls: [['draw_picture', { prompt: 'a fox' }]] } : { calls: [['finish', { reply: 'ok' }]] }));
     const o2 = await runSession(input('cozy cottagecore', plain), none.host);
@@ -400,6 +411,23 @@ const userText = (t: Turn): string => (t.role === 'user' ? [...(t.results ?? [])
     ok('…edit changes that painting: the image model gets the stored picture and only the change; it keeps its name', asked.length === 2 && asked[1].editOf === 'ww-asset-art:bbbbbbbbbbb1' && asked[1].prompt === 'make the door red' && /Changed: a1/.test(changed.results?.[0].text ?? '') && changed.results?.[0].images?.length === 1, [asked, changed.results?.map((r) => r.text.slice(0, 140))]);
     ok('…where it is shown follows at once: the page shows the new version, and the design saved has it', JSON.stringify(p.previews.at(-1)).includes('bbbbbbbbbbb2') && !JSON.stringify(p.previews.at(-1)).includes('bbbbbbbbbbb1') && out.outcome === 'done' && JSON.stringify(out.edits).includes('bbbbbbbbbbb2'), [p.previews.length, out.outcome]);
     ok('…a picture that is not a painting of this session is not sent anywhere', changed.results?.[1].error === true && /no picture a7/.test(changed.results[1].text), changed.results?.[1].text);
+  }
+
+  // ---- the house look (watercolour) unless the designer names a style; medium quality unless it asks for low
+  {
+    const p = page();
+    const asked: { prompt: string; quality?: string }[] = [];
+    let n = 0;
+    const host = { ...p.host, paint: async (prompt: string, _shape: string, _transparent: boolean, quality?: 'low' | 'medium') => {
+      asked.push({ prompt, quality });
+      return { ok: true as const, token: 'ww-asset-art:' + String(++n).padStart(12, 'c'), w: 1024, h: 1024 };
+    } };
+    const d = scriptedDesigner((_r, step) =>
+      step === 0 ? { calls: [['paint_picture', { prompt: 'a sleepy panda' }], ['paint_picture', { prompt: 'a robot', style: 'pixel art.' }]] }
+      : { calls: [['finish', { reply: 'ok' }]] });
+    await runSession(input('cozy', d, { paint: true }), host);
+    ok('a painting asked for without a style gets the house watercolour look, at medium quality', /^a sleepy panda\n\nStyle: soft watercolour storybook/.test(asked[0]?.prompt ?? '') && /about 120 pixels wide/.test(asked[0].prompt) && asked[0].quality === 'medium', asked[0]);
+    ok('…a style the designer names replaces the house look, and the accent rules stay', /\n\nStyle: pixel art\. One subject only/.test(asked[1]?.prompt ?? '') && !/watercolour/.test(asked[1].prompt), asked[1]);
   }
 
   // ---- a pattern behind the whole page that stands out from the page colour (words lie on it)

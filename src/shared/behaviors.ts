@@ -3,6 +3,7 @@
  * the person) only fills in settings, as plain values; this file checks them. Nothing here is ever code or HTML.
  */
 import type { EditTarget } from './edits';
+import { FOCUS_LOOKS, isLook, pomoConfig, type FocusLook } from './focus';
 
 export type Behavior =
   | { type: 'link'; url: string; newTab: boolean }
@@ -23,7 +24,11 @@ export type Behavior =
   | { type: 'scroll_progress' }
   | { type: 'counter'; label: string; step: number }
   | { type: 'checklist'; items: string[] }
-  | { type: 'note'; text: string };
+  | { type: 'note'; text: string }
+  /** Focus, rest, focus, … and a long rest after `rounds` (minutes); a little drawing fills as time passes. */
+  | { type: 'pomodoro'; focus: number; rest: number; longRest: number; rounds: number; look: FocusLook; focusWords: string; restWords: string; chime: boolean }
+  /** Time spent on this site today, and today's sites under a button (only when time tracking is switched on). */
+  | { type: 'time_today'; top: number; words: string };
 
 export type ClockFormat = 'time' | 'date' | 'both';
 export type BehaviorType = Behavior['type'];
@@ -32,13 +37,13 @@ export type BehaviorType = Behavior['type'];
 /** Fields people type or pick in: a behaviour never goes on one (its click must reach the field). */
 export const FIELDS = 'input,select,textarea,[contenteditable=""],[contenteditable="true"]';
 export const INTERACTIVE = 'a[href],button,input,select,textarea,label,summary,[contenteditable=""],[contenteditable="true"],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[role="menuitem"]';
-export const BEHAVIOR_TYPES: BehaviorType[] = ['link', 'scroll_to', 'copy', 'toggle', 'dismiss', 'countdown', 'timer', 'clock', 'greeting', 'progress', 'rotator', 'scroll_progress', 'counter', 'checklist', 'note'];
+export const BEHAVIOR_TYPES: BehaviorType[] = ['link', 'scroll_to', 'copy', 'toggle', 'dismiss', 'countdown', 'timer', 'clock', 'greeting', 'progress', 'rotator', 'scroll_progress', 'counter', 'checklist', 'note', 'pomodoro', 'time_today'];
 
 /** Ones that show something of their own (their content is theirs): only on an element Claude added. */
-export const LIVE_TYPES: BehaviorType[] = ['countdown', 'timer', 'clock', 'greeting', 'progress', 'rotator', 'scroll_progress', 'counter', 'checklist', 'note'];
+export const LIVE_TYPES: BehaviorType[] = ['countdown', 'timer', 'clock', 'greeting', 'progress', 'rotator', 'scroll_progress', 'counter', 'checklist', 'note', 'pomodoro', 'time_today'];
 
 /** Ones with controls or a bar inside: they go in a box (never in a line of text or a button). */
-export const BOX_TYPES: BehaviorType[] = ['timer', 'progress', 'scroll_progress', 'counter', 'checklist', 'note'];
+export const BOX_TYPES: BehaviorType[] = ['timer', 'progress', 'scroll_progress', 'counter', 'checklist', 'note', 'pomodoro', 'time_today'];
 
 /**
  * Where what behaviours keep on this device is stored (not part of the design): closed ones (`host|editId`), and what
@@ -50,7 +55,7 @@ export const KEPT_KEY = 'ww-kept';
 export const keptEditId = (key: string): string | null => /^[^|]*\|(e[a-f0-9]{6,16})(\||$)/.exec(key)?.[1] ?? null;
 
 /** Ones that keep something on this device (a count, ticks, a note): not part of the design. */
-export const KEEPING_TYPES: BehaviorType[] = ['counter', 'checklist', 'note'];
+export const KEEPING_TYPES: BehaviorType[] = ['counter', 'checklist', 'note', 'pomodoro'];
 
 /** The ones that can go on an element of the site: they act on a click and leave its content alone. */
 export const SITE_TYPES: BehaviorType[] = BEHAVIOR_TYPES.filter((t) => !LIVE_TYPES.includes(t));
@@ -72,6 +77,8 @@ export const BEHAVIOR_NAMES: Record<BehaviorType, string> = {
   counter: 'Counter',
   checklist: 'Checklist',
   note: 'Note',
+  pomodoro: 'Focus timer',
+  time_today: 'Time today',
 };
 
 const words = (v: unknown, max: number): string =>
@@ -177,6 +184,10 @@ export function cleanBehavior(raw: unknown, added: boolean, cleanTarget: (t: unk
     }
     case 'note':
       return { type, text: typeof b.text === 'string' ? b.text.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').slice(0, 2000) : '' };
+    case 'pomodoro':
+      return { type, ...pomoConfig(b), look: isLook(b.look) ? b.look : 'tomato', focusWords: words(b.focusWords, 30) || 'Focus', restWords: words(b.restWords, 30) || 'Rest', chime: b.chime !== false };
+    case 'time_today':
+      return { type, top: Math.round(num(b.top, 1, 10, 5)), words: words(b.words, 40) || 'Here today' };
   }
   return null;
 }
@@ -214,6 +225,10 @@ export function describeBehavior(b: Behavior): string {
       return `a checklist of ${b.items.length}`;
     case 'note':
       return 'a note to write in';
+    case 'pomodoro':
+      return `a focus timer (${b.rounds} × ${b.focus} min, ${b.rest} min rests, ${b.longRest} min long rest; ${b.look})`;
+    case 'time_today':
+      return `shows today’s time on this site and the top ${b.top} sites`;
   }
 }
 
@@ -275,6 +290,20 @@ export const BEHAVIOR_FIELDS: Record<BehaviorType, BehaviorField[]> = {
   ],
   checklist: [{ key: 'items', label: 'Items, one a line', kind: 'lines' }],
   note: [{ key: 'text', label: 'Starts with', kind: 'long' }],
+  pomodoro: [
+    { key: 'focus', label: 'Focus minutes', kind: 'number', min: 1, max: 180 },
+    { key: 'rest', label: 'Rest minutes', kind: 'number', min: 1, max: 60 },
+    { key: 'longRest', label: 'Long rest minutes', kind: 'number', min: 1, max: 60 },
+    { key: 'rounds', label: 'Rounds before the long rest', kind: 'number', min: 1, max: 12 },
+    { key: 'look', label: 'Looks like', kind: 'choice', options: FOCUS_LOOKS },
+    { key: 'focusWords', label: 'Focus is called', kind: 'text' },
+    { key: 'restWords', label: 'Rest is called', kind: 'text' },
+    { key: 'chime', label: 'A soft chime at the end', kind: 'bool' },
+  ],
+  time_today: [
+    { key: 'words', label: 'Words before the time', kind: 'text' },
+    { key: 'top', label: 'Sites in the list', kind: 'number', min: 1, max: 10 },
+  ],
 };
 
 /** "2027-05-03T09:00" in the person's own time, for a date-and-time field. */

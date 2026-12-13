@@ -271,6 +271,13 @@ export interface EngineConfig {
   structure: Structure;
   /** How much a Gemini designer thinks before it answers (billed as output). Empty: the model's own default. */
   thinking: '' | 'low' | 'medium' | 'high';
+  /**
+   * Visual review passes (0: none): the designer's own model looks at screenshots of the page this many times, and the
+   * designer may fix what it finds after each. effectiveConfig turns this into the reviewer and its limits.
+   */
+  reviewPasses: number;
+  /** Image review passes (0: none): each picture drawn by hand is shown to the illustrator this many times to draw it again better. */
+  imagePasses: number;
 }
 
 export type Structure = 'asked' | 'open' | 'off';

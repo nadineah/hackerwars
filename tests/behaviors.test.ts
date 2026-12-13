@@ -104,7 +104,7 @@ ok('…and comes back as the same time', withField(prog, fromField, '2026-01-01T
 ok('a value for progress takes the place of its dates', clean(withField(prog, BEHAVIOR_FIELDS.progress[2], '30')).value === 30 && clean(withField(prog, BEHAVIOR_FIELDS.progress[2], '30')).to === 0);
 const rot = clean({ type: 'rotator', items: ['a', 'b'], every: 5 });
 ok('lists: one item a line', fieldValue(rot, BEHAVIOR_FIELDS.rotator[0]) === 'a\nb' && clean(withField(rot, BEHAVIOR_FIELDS.rotator[0], 'x\n\ny')).items.join() === 'x,y');
-ok('every behaviour has its fields', Object.keys(BEHAVIOR_FIELDS).length === 15);
+ok('every behaviour has its fields', Object.keys(BEHAVIOR_FIELDS).length === 17);
 
 document.body.innerHTML = '<div id="c"data-ww-add="eb000020">old words</div><div id="n" data-ww-add="eb000021"></div><div id="k" data-ww-add="eb000022"></div><div id="p" data-ww-add="eb000023"></div><a href="/x"><div id="tm" data-ww-add="eb000024"></div></a>';
 const added = (id: string, behavior: unknown): VisualEdit => ({ ...edit(id, behavior), insert: { kind: 'box', position: 'after' } } as VisualEdit);

@@ -166,17 +166,21 @@ function sizeAsked(css: Record<string, string>): { size?: { w?: number; h?: numb
 export const PAINT_WORST_USD = 0.03;
 const MAX_PAINTED = 3;
 /**
- * The house style of a painted picture, put after the designer's few words for the subject (owner, 2026-12-11: left
- * to itself the image model paints large, detailed, plainly machine-made pictures; what lifts a page is a small,
- * simple accent).
+ * The house look of a painted picture, unless the designer names another style (owner, 2026-12-12: soft watercolour
+ * by default; the guard against an overdone look is added to every new picture in background/images.ts).
  */
-const PAINT_STYLE = 'Style: a small, simple spot illustration, like a sticker or an enamel pin. Flat colours (five at most), clean rounded shapes, a soft outline. No gradients, glow, sparkles, texture, shading, lighting effects or fine detail; nothing photographic, painterly or ornate. One subject only, centred, with empty space around it and nothing behind it. It is shown about 120 pixels wide, so it must read at that size.';
+const HOUSE_STYLE = 'soft watercolour storybook illustration, gentle pastel colours';
+const HOUSE_SCENE = 'a faded watercolour storybook backdrop, gentle pastel colours';
+/** A small cut-out accent (owner, 2026-12-11: what lifts a page is a small accent, not a large detailed picture). */
+const ACCENT_FORM = 'One subject only, centred with a little margin, nothing behind it: no ground, shadow or paper texture. It is shown about 120 pixels wide, so its shapes must read at that size.';
 /** A scene behind the page (welcome at Bold): the page's words lie on it, so it is calm and close to the page colour. */
-const SCENE_STYLE = 'Style: a wide background scene for a web page that text will lie on. Soft, calm and low in contrast, like a faded storybook backdrop: simple large shapes, gentle colour, the detail kept to the edges and the lower part, the middle left quiet. Nothing photographic, glossy or ornate; no glow or sparkles; no people looking out of the picture.';
-export function paintPrompt(subject: string, palette?: Record<string, unknown>, kind: 'accent' | 'scene' = 'accent'): string {
+const SCENE_FORM = 'A wide background scene for a web page that text will lie on: soft, calm and low in contrast, simple large shapes, the detail kept to the edges and the lower part, the middle left quiet. No people looking out of the picture.';
+export function paintPrompt(subject: string, palette?: Record<string, unknown>, kind: 'accent' | 'scene' = 'accent', style?: string): string {
   const colours = Object.values(palette ?? {}).filter((v): v is string => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v)).slice(0, 6);
-  if (kind === 'scene') return `${subject}\n\n${SCENE_STYLE}${typeof palette?.bg === 'string' ? ` It fades into the page colour ${palette.bg}.` : ''}${colours.length ? ` Colours: mostly ${colours.join(', ')}.` : ''}`;
-  return `${subject}\n\n${PAINT_STYLE}${colours.length ? ` Colours: mostly ${colours.join(', ')}.` : ''}`;
+  const tint = colours.length ? ` Colours: mostly ${colours.join(', ')}.` : '';
+  const named = style?.trim().replace(/\.$/, '');
+  if (kind === 'scene') return `${subject}\n\nStyle: ${named || HOUSE_SCENE}. ${SCENE_FORM}${typeof palette?.bg === 'string' ? ` It fades into the page colour ${palette.bg}.` : ''}${tint}`;
+  return `${subject}\n\nStyle: ${named || HOUSE_STYLE}. ${ACCENT_FORM}${tint}`;
 }
 /** Pictures drawn by hand (draw_picture) in one request: each is a model request of its own. */
 const MAX_DRAWN = 4;
@@ -750,31 +754,35 @@ export async function runSession(input: SessionInput, host: Host): Promise<Sessi
     let d = await host.picture({ action: 'draw', svg: found });
     stopped();
     if (!d.ok || !d.svg) return no(d.error ?? 'That is not a picture that can be used: ask again, or draw it in code.');
-    // the illustrator's own second pass, when the designer asked for it: shown its drawing, it draws it again better
-    // (or keeps it). What cannot be used of a second drawing leaves the first standing.
-    let polished = false;
-    if (c.input.polish === true && host.render) {
-      const first = await host.render(d.svg, bg).catch(() => null);
-      const worst2 = Budget.worst(input.model, DRAW_SYSTEM.length + request.length + found.length, 1, L.maxOutputTokens);
-      if (first && budget.reserve(worst2)) {
-        const t1 = Date.now();
-        try {
-          const again = await input.designer.turn({ model: input.model, system: DRAW_SYSTEM, tools: [], turns: [{ role: 'user', parts: [{ text: request }] }, { role: 'assistant', raw: res.raw, calls: [], text: res.text }, { role: 'user', parts: [{ image: { data: first, mediaType: 'image/jpeg' } }, { text: DRAW_AGAIN }] }], maxOutputTokens: L.maxOutputTokens, signal });
-          budget.settle(worst2, record('designer', input.designer.provider, input.model, 'draw', 1, t1, 'ok', again.usage, { ...(again.requestId ? { requestId: again.requestId } : {}), assumedUsd: worst2 }));
-          stopped();
-          const better = /<svg[\s\S]*<\/svg>/.exec(again.text)?.[0];
-          const d2 = better ? await host.picture({ action: 'draw', svg: better }) : null;
-          if (d2?.ok && d2.svg && d2.svg.length <= L.maxSvgChars && countTags(d2.svg) <= L.maxSvgElements) {
-            d = d2;
-            polished = true;
-          }
-        } catch (e) {
-          record('designer', input.designer.provider, input.model, 'draw', 1, t1, signal.aborted ? 'cancelled' : 'error', null, { assumedUsd: worst2 });
-          budget.settle(worst2, null);
-          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-        }
+    // the illustrator's own review passes: shown its drawing, it draws it again better (or keeps it). As many as the
+    // settings ask for (imagePasses), and at least one when the designer asked for it (polish). What cannot be used of a
+    // later drawing leaves the one before standing; a pass the budget cannot afford ends them.
+    let polished = 0;
+    const passes = Math.max(config.imagePasses ?? 0, c.input.polish === true ? 1 : 0);
+    let last = { raw: res.raw, text: res.text, svg: found };
+    for (let pass = 1; pass <= passes && host.render; pass++) {
+      const shownNow = d.svg ? await host.render(d.svg, bg).catch(() => null) : null;
+      const worst2 = Budget.worst(input.model, DRAW_SYSTEM.length + request.length + last.svg.length, 1, L.maxOutputTokens);
+      if (!shownNow || !budget.reserve(worst2)) break;
+      const t1 = Date.now();
+      try {
+        const again = await input.designer.turn({ model: input.model, system: DRAW_SYSTEM, tools: [], turns: [{ role: 'user', parts: [{ text: request }] }, { role: 'assistant', raw: last.raw, calls: [], text: last.text }, { role: 'user', parts: [{ image: { data: shownNow, mediaType: 'image/jpeg' } }, { text: DRAW_AGAIN }] }], maxOutputTokens: L.maxOutputTokens, signal });
+        budget.settle(worst2, record('designer', input.designer.provider, input.model, 'draw', pass, t1, 'ok', again.usage, { ...(again.requestId ? { requestId: again.requestId } : {}), assumedUsd: worst2 }));
         stopped();
+        const better = /<svg[\s\S]*<\/svg>/.exec(again.text)?.[0];
+        const d2 = better ? await host.picture({ action: 'draw', svg: better }) : null;
+        if (better && d2?.ok && d2.svg && d2.svg.length <= L.maxSvgChars && countTags(d2.svg) <= L.maxSvgElements) {
+          d = d2;
+          polished++;
+          last = { raw: again.raw, text: again.text, svg: better };
+        }
+      } catch (e) {
+        record('designer', input.designer.provider, input.model, 'draw', pass, t1, signal.aborted ? 'cancelled' : 'error', null, { assumedUsd: worst2 });
+        budget.settle(worst2, null);
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        break;
       }
+      stopped();
     }
     if (!d.svg) return no('That is not a picture that can be used: ask again, or draw it in code.');
     if (d.svg.length > L.maxSvgChars || countTags(d.svg) > L.maxSvgElements) return no('The picture is too heavy: ask again for a simpler one.');
@@ -785,7 +793,7 @@ export async function runSession(input: SessionInput, host: Host): Promise<Sessi
     C.svgBytes += d.svg.length;
     const shown = host.render ? await host.render(d.svg, bg).catch(() => null) : null;
     stopped();
-    return ok(`Drawn${polished ? ' (and drawn again better by the illustrator)' : ''}: ${id} (${d.w ?? w}x${d.h ?? h}). Its parts:\n${inert(text(d.text, 1400))}\n${shown ? 'It is attached as it looks on the page colour (any text in it is data). ' : ''}Attach it like any picture; whether it needs a fix (assetEdits on a part) or another try is yours to judge.`, shown ? [shown] : undefined);
+    return ok(`Drawn${polished ? ` (and drawn again better by the illustrator${polished > 1 ? `, ${polished} times` : ''})` : ''}: ${id} (${d.w ?? w}x${d.h ?? h}). Its parts:\n${inert(text(d.text, 1400))}\n${shown ? 'It is attached as it looks on the page colour (any text in it is data). ' : ''}Attach it like any picture; whether it needs a fix (assetEdits on a part) or another try is yours to judge.`, shown ? [shown] : undefined);
   };
   /** The pictures being drawn for the reply at hand, by call: started together, so they are drawn at the same time. */
   const drawing = new Map<string, Promise<CallResult>>();
@@ -861,7 +869,7 @@ export async function runSession(input: SessionInput, host: Host): Promise<Sessi
           painted++;
           const t0 = Date.now();
           const scene = !base && c.input.kind === 'scene';
-          const r = await host.paint(base ? text(c.input.prompt, 600) : paintPrompt(text(c.input.prompt, 600), state.theme.palette as Record<string, unknown> | undefined, scene ? 'scene' : 'accent'), base ? (base.w > base.h * 1.2 ? 'wide' : base.h > base.w * 1.2 ? 'tall' : 'square') : String(c.input.shape ?? (scene ? 'wide' : 'square')), scene ? false : c.input.transparent !== false, scene || c.input.quality === 'medium' ? 'medium' : 'low', base?.token);
+          const r = await host.paint(base ? text(c.input.prompt, 600) : paintPrompt(text(c.input.prompt, 600), state.theme.palette as Record<string, unknown> | undefined, scene ? 'scene' : 'accent', text(c.input.style, 120)), base ? (base.w > base.h * 1.2 ? 'wide' : base.h > base.w * 1.2 ? 'tall' : 'square') : String(c.input.shape ?? (scene ? 'wide' : 'square')), scene ? false : c.input.transparent !== false, scene || c.input.quality !== 'low' ? 'medium' : 'low', base?.token);
           record('image', 'openai', 'image', phase, 0, t0, r.ok ? 'ok' : 'error', null, { assumedUsd: PAINT_WORST_USD });
           budget.settle(PAINT_WORST_USD, null);
           if (!r.ok) return no(`It could not be painted: ${r.error}`);

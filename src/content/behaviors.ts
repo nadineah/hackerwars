@@ -7,6 +7,8 @@
 import type { VisualEdit } from '../shared/edits';
 import { CLOSED_KEY, FIELDS, INTERACTIVE, KEPT_KEY, LIVE_TYPES, type Behavior } from '../shared/behaviors';
 import { resolveTarget } from './identity';
+import { cleanPomo, FOCUS_KEY, normalizeFocus, TIME_KEY } from '../shared/focus';
+import { pomodoroView, readTimes, timeTodayView } from './focusView';
 
 /** The site's own controls that already go somewhere when clicked. */
 const GOES_SOMEWHERE = 'a[href],button,summary,[role="button"],[role="link"]';
@@ -69,6 +71,9 @@ function ensureStyle(): void {
     `${p('controls')}{display:inline-flex;gap:.4em;margin-left:.6em;vertical-align:middle}`,
     `${p('controls')} button{font:inherit;color:inherit;cursor:pointer;min-width:2.2em;padding:.15em .5em;border:1px solid currentColor;border-radius:6px;background:transparent}`,
     `${p('list')}{list-style:none;margin:0;padding:0;display:grid;gap:.35em}`,
+    // the focus timer and today's time (content/focusView.ts): a design may restyle every part
+    `${p('pomodoro')}{display:flex;gap:.8em;align-items:center}${p('face')}{flex:none;width:3.6em;height:3.6em}${p('text')}{display:grid;gap:.1em}${p('phase')}{font-weight:600;opacity:.85}${p('pomodoro')} ${p('value')}{font-size:1.8em;line-height:1.1}${p('rounds')}{font-size:.7em;letter-spacing:.2em}${p('pomodoro')} ${p('controls')}{margin:.3em 0 0}`,
+    `${p('today')}{display:grid;gap:.4em}${p('open')}{justify-self:start;font:inherit;color:inherit;cursor:pointer;padding:.15em .7em;border:1px solid currentColor;border-radius:999px;background:transparent}${p('today')} li{display:grid;grid-template-columns:minmax(5em,8em) 1fr auto;gap:.6em;align-items:center}${p('bar')}{height:.4em;border-radius:.4em;background:currentColor;opacity:.6;width:calc(var(--ww-share) * 100%)}${p('today')} li[data-ww-here]{font-weight:700}`,
     `${p('list')} label{display:flex;gap:.55em;align-items:baseline;cursor:pointer}`,
     `${p('list')} input:checked+span{text-decoration:line-through;opacity:.65}`,
     `${p('note')}{display:block;box-sizing:border-box;width:100%;min-height:5em;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:.5em;resize:vertical}`,
@@ -303,8 +308,45 @@ function makeLive(el: HTMLElement, b: Behavior, keyFor: string): Live {
       return checklistLive(b, keyFor);
     case 'note':
       return noteLive(b, keyFor);
+    case 'pomodoro':
+      return pomodoroLive(b, keyFor);
+    case 'time_today':
+      return timeTodayLive(b);
   }
   return { nodes: [] };
+}
+
+/** A focus timer in a design: its state is kept on this device, so a reload (or the next visit) carries on. */
+function pomodoroLive(b: Of<'pomodoro'>, key: string): Live {
+  const view = pomodoroView({ config: b, look: b.look, words: { focus: b.focusWords, rest: b.restWords }, chime: b.chime, save: (s) => keep(key, s) });
+  void kept(key).then((v) => v && view.take(cleanPomo(v)));
+  return { nodes: [view.root], draw: view.draw };
+}
+
+/** Today's time on this site (and today's sites), read again every 15 seconds while it is on screen. */
+function timeTodayLive(b: Of<'time_today'>): Live {
+  let tracking = false;
+  let view = timeTodayView({ top: b.top, words: b.words, host: location.hostname, tracking });
+  const box = document.createElement('div');
+  box.append(view.root);
+  let last = 0;
+  const refresh = async (now: number) => {
+    last = now;
+    try {
+      const on = normalizeFocus((await chrome.storage.local.get(FOCUS_KEY))[FOCUS_KEY]).track;
+      if (on !== tracking) {
+        tracking = on;
+        const next = timeTodayView({ top: b.top, words: b.words, host: location.hostname, tracking });
+        view.root.replaceWith(next.root);
+        view = next;
+      }
+    } catch {
+      /* the extension was reloaded: keep what shows */
+    }
+    view.show(await readTimes(TIME_KEY), now);
+  };
+  void refresh(Date.now());
+  return { nodes: [box], draw: (now) => now - last >= 15_000 && void refresh(now) };
 }
 
 /** The words for this part of the day (5–12 morning, 12–17 afternoon, 17–22 evening, else night), or the nearest set. */

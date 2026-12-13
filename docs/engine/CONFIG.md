@@ -10,14 +10,13 @@ In a development build (`npm run build`, keys kept on the device) open the side 
 |---|---|---|
 | Make chat designs with the design engine | The switch. Off: classic pipeline. | off |
 | Designer | `Anthropic`, `Gemini`, or `Mock` (no AI, no cost). | Anthropic |
-| Designer model | A model id. For Anthropic, empty means "the model chosen under AI models" (so both pipelines can be compared on the same model). | empty |
+| Designer model | A list: for Anthropic, "Same as under AI models" (so both pipelines can be compared on the same model) or Opus, Sonnet, Haiku; Gemini and Mock models likewise. It also reviews (below). | Same as under AI models |
+| Visual review passes | None to 3. The designer model looks at a screenshot of the page and the designer may fix what it finds, this many times a request (one review and one fix round a pass, `effectiveConfig`). The screenshots go to the designer's provider, as its own already do. | none |
+| Image review passes | None to 3. Each picture drawn by hand (draw_picture) is shown back to the illustrator this many times to draw it again better; at least once when the designer asks (`polish`). Each pass costs about what the drawing did. | none |
 | Gemini API key | Shown when Gemini is chosen. Kept on the device with the other keys (the extension's own IndexedDB, which pages cannot read). | none |
-| Visual reviewer | `Off`, `Gemini`, `Anthropic`, or `Mock`. | off |
-| Reviewer model | A small model that can see pictures. | none |
 | Send screenshots of the page to the reviewer's provider | Consent. The reviewer stays off until this is ticked. | off |
 | Most it may cost (dollars) | Per request. The engine stops asking the model before this could be passed. | 0.60 |
 | Most replies from the designer | Per request. | 12 |
-| Most reviews | Per request. | 3 |
 | Most screenshots for the designer | Per request. | 2 |
 | Layout changes | When the layout tools may be used: when the request calls for them; whenever the designer judges them needed (for benchmarks); never. Stored as `structure`: `asked`, `open`, `off`. See `LAYOUT.md`. | when the request calls for them |
 | Most memory for one run of design code (MB) | The interpreter's memory limit. | 64 |

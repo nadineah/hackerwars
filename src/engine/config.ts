@@ -66,7 +66,12 @@ export const DEFAULT_CONFIG: EngineConfig = {
   structure: 'asked',
   // (the first live run thought for twice as many tokens as it wrote, at the default)
   thinking: 'low',
+  reviewPasses: 0,
+  imagePasses: 0,
 };
+
+/** The most passes of either kind (a review pass is one review and one fix round, so at most HARD.maxReviewFixRounds). */
+export const MAX_PASSES = 3;
 
 const PROVIDERS: ProviderId[] = ['anthropic', 'gemini', 'mock'];
 const MODEL_ID = /^[a-z0-9][a-z0-9.:_-]{1,80}$/i;
@@ -101,7 +106,23 @@ export function normalizeConfig(raw: unknown, allowMock = false): EngineConfig {
     trace: r.trace === true,
     structure: r.structure === 'open' || r.structure === 'off' ? r.structure : 'asked',
     thinking: r.thinking === '' || r.thinking === 'medium' || r.thinking === 'high' ? r.thinking : 'low',
+    reviewPasses: Math.round(num(r.reviewPasses, 0, MAX_PASSES)),
+    imagePasses: Math.round(num(r.imagePasses, 0, MAX_PASSES)),
   };
+}
+
+/**
+ * The config a session runs with. Review passes make the designer's own model the visual reviewer (the model under AI
+ * models when the designer names none), with one review and one fix round a pass; the screenshots go to the provider
+ * the designer already sends its own to. No passes: no reviewer.
+ */
+export function effectiveConfig(cfg: EngineConfig, settingsModel: string): EngineConfig {
+  const off: EngineConfig = { ...cfg, reviewer: { provider: 'off', model: '' } };
+  if (cfg.reviewPasses < 1) return off;
+  const model = cfg.designer.provider === 'mock' ? (cfg.reviewer.provider === 'mock' && cfg.reviewer.model) || 'mock-reviewer' : cfg.designer.model || (cfg.designer.provider === 'anthropic' ? settingsModel : '');
+  if (!model) return off;
+  const passes = Math.min(cfg.reviewPasses, HARD.maxReviewFixRounds);
+  return { ...cfg, reviewer: { provider: cfg.designer.provider, model }, reviewConsent: true, limits: { ...cfg.limits, maxReviews: passes, maxReviewFixRounds: passes } };
 }
 
 export async function getEngineConfig(allowMock = false): Promise<EngineConfig> {

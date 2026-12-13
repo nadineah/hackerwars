@@ -4,8 +4,10 @@ import { capabilitiesFor, classOf, isRecolour, scopeLine } from '../src/engine/s
 import { checkBatch, declarations, type CheckContext } from '../src/engine/ops';
 import { checkCss } from '../src/engine/cssPolicy';
 import { applyBatch, compileDraft, editIdFor, emptyDraft, mergedEdits, ownEditIds, PAGE_REF, reconcile, refOf, settleEdits, withoutParts, type DraftState } from '../src/engine/draft';
-import { DEFAULT_LIMITS, HARD, normalizeConfig } from '../src/engine/config';
+import { DEFAULT_LIMITS, effectiveConfig, HARD, MAX_PASSES, normalizeConfig } from '../src/engine/config';
 import { validateEdits, compileEdits } from '../src/shared/edits';
+import { modelFor } from '../src/shared/router';
+import { AUTO_MODEL } from '../src/shared/types';
 import type { Asset, Capabilities, SceneGroup } from '../src/engine/types';
 
 let fails = 0;
@@ -223,6 +225,15 @@ ww-editor .x{color:red}
   ok('the engine is off unless switched on; the reviewer is off unless chosen', !normalizeConfig({}).enabled && normalizeConfig({}).reviewer.provider === 'off' && !normalizeConfig({}).reviewConsent);
   ok('the mock provider cannot be chosen outside development', normalizeConfig({ designer: { provider: 'mock', model: 'mock-designer' } }).designer.provider === 'anthropic' && normalizeConfig({ designer: { provider: 'mock', model: 'mock-designer' } }, true).designer.provider === 'mock');
   ok('a model id is plain', normalizeConfig({ designer: { provider: 'gemini', model: 'x"; drop' } }).designer.model === '');
+  // review passes: the designer's own model reviews
+  const passes = (more: Record<string, unknown>, settingsModel = 'claude-sonnet-5-5') => effectiveConfig(normalizeConfig({ enabled: true, ...more }, true), settingsModel);
+  ok('passes are none by default and never more than three', normalizeConfig({}).reviewPasses === 0 && normalizeConfig({}).imagePasses === 0 && normalizeConfig({ reviewPasses: 9, imagePasses: -2 }).reviewPasses === MAX_PASSES && normalizeConfig({ imagePasses: -2 }).imagePasses === 0);
+  ok('no review passes: no reviewer, even one stored from before', passes({ reviewer: { provider: 'gemini', model: 'gemini-3.5-flash-lite' }, reviewConsent: true }).reviewer.provider === 'off');
+  const two = passes({ designer: { provider: 'anthropic', model: 'claude-opus-5-5' }, reviewPasses: 2 });
+  ok('review passes: the designer model reviews, as many reviews and fix rounds as passes', two.reviewer.provider === 'anthropic' && two.reviewer.model === 'claude-opus-5-5' && two.reviewConsent && two.limits.maxReviews === 2 && two.limits.maxReviewFixRounds === 2, two);
+  ok('…with AI models on Default, the reviewer gets the model Default stands for, never the word', /^claude-/.test(passes({ designer: { provider: 'anthropic', model: '' }, reviewPasses: 1 }, modelFor(AUTO_MODEL, false)).reviewer.model));
+  ok('…an Anthropic designer with no model named reviews with the model under AI models', passes({ designer: { provider: 'anthropic', model: '' }, reviewPasses: 1 }).reviewer.model === 'claude-sonnet-5-5');
+  ok('…a Gemini designer reviews with its own model; the mock with the mock reviewer', passes({ designer: { provider: 'gemini', model: 'gemini-3.8-flash' }, reviewPasses: 1 }).reviewer.model === 'gemini-3.8-flash' && passes({ designer: { provider: 'mock', model: 'mock-designer' }, reviewPasses: 3 }).reviewer.model === 'mock-reviewer');
 }
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');

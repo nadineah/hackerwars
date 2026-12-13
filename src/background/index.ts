@@ -75,7 +75,7 @@ import type { PictureDone, PictureWork } from '../content/picture';
 import { plainWords } from '../shared/plainWords';
 import { capturePreview } from './preview';
 import { ACT_KEY, applyActChange, pageMayChange, type ActChange, type ActPrefs } from '../shared/act';
-import { getEngineConfig } from '../engine/config';
+import { effectiveConfig, getEngineConfig } from '../engine/config';
 import { capabilitiesFor } from '../engine/scope';
 import { runSession, type SessionOutput } from '../engine/orchestrator';
 import { settleEdits } from '../engine/draft';
@@ -954,7 +954,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const apiKey = onGemini ? settings.geminiKey ?? '' : provider === 'openai' ? settings.openaiKey : settings.apiKey;
   // The design engine (docs/engine), only when switched on in the development settings: its own designer, model and key.
   // Off, nothing below changes.
-  const engineCfg = await getEngineConfig(DEV_BUILD);
+  const engineRaw = await getEngineConfig(DEV_BUILD);
+  // (the reviewer is the designer's model: here the model AI models resolves to; for the session itself, the very one the designer gets)
+  const engineCfg = effectiveConfig(engineRaw, modelFor(settings.model, false));
   const turnCost: TurnCost | null = DEV_BUILD ? { llm: 0, image: 0, model: '' } : null;
   const engineAi = engineCfg.enabled ? engineProviders(engineCfg, settings) : null;
   if (engineAi && 'error' in engineAi) return { ok: false, error: engineAi.error };
@@ -1133,7 +1135,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       engineHosts.set(session, host);
       const model = engineAi.model || modelFor(settings.model, fresh1 || msg.whole === true);
       engineOut = await runSession(
-        { session, prompt, history, images, host: page.host, path: page.path, scope, level, refinement: !fresh1, caps: capabilitiesFor({ prompt, level, refinement: !fresh1, structure: engineCfg.structure }), config: engineCfg, designer: engineAi.designer, model, ...(engineAi.vision ? { vision: engineAi.vision } : {}), paint: wantArt, ...(base ? { base: { css: base.css, edits: base.edits ?? [], ...(base.engine ? { engine: base.engine } : {}) } } : {}), signal },
+        { session, prompt, history, images, host: page.host, path: page.path, scope, level, refinement: !fresh1, caps: capabilitiesFor({ prompt, level, refinement: !fresh1, structure: engineCfg.structure }), config: effectiveConfig(engineRaw, model), designer: engineAi.designer, model, ...(engineAi.vision ? { vision: engineAi.vision } : {}), paint: wantArt, ...(base ? { base: { css: base.css, edits: base.edits ?? [], ...(base.engine ? { engine: base.engine } : {}) } } : {}), signal },
         host,
       );
       // Claude's use goes into Token usage as always (other providers are in the engine's own ledger)

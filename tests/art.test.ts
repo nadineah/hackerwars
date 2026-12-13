@@ -1,6 +1,6 @@
 // Generated illustrations: tokens, the sanitizer's rule for them, and cleaning what the model asks for.
 import { bindArtNames, isArtToken, newArtToken, resolveArtTokens, tokensIn } from '../src/shared/art';
-import { cleanSpecs, generateIllustrations, imageUsage, shrinkArt } from '../src/background/images';
+import { cleanSpecs, generateIllustrations, imageUsage, RESTRAINT, shrinkArt } from '../src/background/images';
 import { isAllowedCssUrl, isAllowedImgSrc, sanitizeCss, sanitizeOps } from '../src/shared/validate';
 
 let fails = 0;
@@ -58,6 +58,7 @@ ok('cleanSpecs honours a larger limit when asked', cleanSpecs(Array.from({ lengt
   ok('reference mode: the hero is painted first (alone), then the rest are edits that use it as the reference', calls.length === 2 && calls[0].url.endsWith('/images/generations') && calls[1].url.endsWith('/images/edits') && calls[1].body instanceof FormData && !!calls[1].body.get('image[]') && r1.made.size === 2, calls.map((c) => c.url));
   ok('the shared style paragraph leads every prompt (generation and edit)', JSON.parse(calls[0].body).prompt.startsWith('Art direction shared by every picture') && String(calls[1].body.get('prompt')).startsWith('Art direction shared by every picture') && /same art style/.test(String(calls[1].body.get('prompt'))));
   ok('every image call is counted', usage === 2);
+  ok('every new picture carries the guard against an overdone look (generation and reference edit)', JSON.parse(calls[0].body).prompt.includes(RESTRAINT) && String(calls[1].body.get('prompt')).includes(RESTRAINT));
 
   calls.length = 0;
   const r2 = await generateIllustrations(specs, 'k', undefined, { styleSpec: 'Soft painterly pastel storybook.', referenceFirst: true, shrink, fetch: (async (url: string, init: any) => { calls.push({ url, body: init.body }); return url.endsWith('/images/edits') ? { ok: false, status: 400, json: async () => ({ error: { message: 'bad' } }) } : okImg; }) as any });

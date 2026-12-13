@@ -1210,3 +1210,16 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .dev-bar .dev-seg button { font: inherit; padding: 1px 8px; border: 0; border-radius: 0; background: transparent; color: inherit; cursor: pointer; }
 .dev-bar .dev-seg button + button { border-left: 1px solid var(--line); }
 .dev-bar .dev-seg button.on { background: var(--plum); color: var(--on-accent); font-weight: 600; }
+
+/* Settings → Focus tools (FocusTools.tsx) */
+.focus-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 10px 0 4px; }
+.focus-num { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.focus-num input, .focus-num select { width: 100%; box-sizing: border-box; }
+.focus-chime { align-self: end; margin-bottom: 4px; }
+.focus-today { margin-top: 12px; }
+.focus-today h3 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #6b6470); }
+.focus-today ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.focus-today li { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.focus-site { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-bar { height: 7px; border-radius: 7px; background: var(--plum); opacity: .7; }
+.focus-mins { font-variant-numeric: tabular-nums; color: var(--muted, #6b6470); }

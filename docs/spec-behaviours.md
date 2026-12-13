@@ -165,3 +165,38 @@ The extension never trusts the answer:
 - JavaScript written by Claude or the person, in any form (including `chrome.userScripts` as an opt-in): maybe later,
   as its own decision.
 - Fetching anything from the internet, and acting on the site for the person.
+
+## Focus tools (added 2026-12-13)
+
+Owner's request: a cute pomodoro and a "time per site" summary as a widget, and the same available to the AI when people
+make their own designs, with room for it to make different versions. Within the rules above (no code from a model),
+that means built-in pieces with settings, which a design styles freely.
+
+### Two more behaviours (live, on an element Web Whimsy added)
+
+| Type | What it shows | Settings |
+|---|---|---|
+| `pomodoro` | a ring with a little drawing that fills as time passes, the phase ("Focus", "Rest"), the time left, round dots, and start/pause, skip and restart buttons. When focus ends the rest starts by itself; when a rest ends the next focus waits for a press. Kept on this device, so a reload carries on. | `focus`, `rest`, `longRest` (minutes), `rounds`, `look` (`tomato`, `teacup`, `plant`, `moon`, `plain`), `focusWords`, `restWords`, `chime` |
+| `time_today` | "Here today: 25 min", and a button that opens today's top sites with bars. Says so when time tracking is off. | `words`, `top` (1–10) |
+
+Every part carries `data-ww-part` (`pomodoro`, `face`, `text`, `phase`, `value`, `rounds`, `controls`, `today`, `open`,
+`list`, `site`, `bar`, `mins`), and the ring and bars are drawn in the text colour, so a design can make it a floating
+card, a strip in a header or a large calm focus screen. The AI is told this (background/elementAi.ts).
+
+### The floating widget and time per site (Settings → Focus tools)
+
+- **Show the focus timer on every page**: a small button in a corner of the window (it moves between corners) opens
+  into the pomodoro and today's time. One timer for every tab (`ww-focus-state`): started on one site, it keeps
+  running on the next. It sits in a closed shadow root, so no site's styles reach it; it hides in fullscreen.
+- **Count the time I spend on each site**: off unless switched on. Counted only while the tab is visible and focused
+  and someone is there (input in the last 3 minutes, or a video playing). Kept only in this browser (`ww-time`), as
+  seconds per hostname per day, for 14 days; never the address, the title or anything on the page, and never sent
+  anywhere. Settings shows today's list and can forget it all.
+- Both settings live in their own key (`ww-focus`): the content script reads that, never the main settings.
+
+Code: `src/shared/focus.ts` (logic, checked settings, the time store), `src/content/focusView.ts` (drawing, used by
+both), `src/content/focusWidget.ts`, `src/content/timeTracker.ts`, `src/sidepanel/FocusTools.tsx`. Tests:
+`tests/focus.test.ts`, `scripts/e2e/focus.mjs` (real browser).
+
+For the Chrome Web Store listing: time tracking reads which site is open (hostname) while it is switched on; the data
+stays on the device. That belongs in the privacy disclosure.

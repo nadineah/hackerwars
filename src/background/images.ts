@@ -142,6 +142,8 @@ export interface IllustrationResult {
 }
 
 const NO_TEXT = 'No text, letters, numbers, logos or watermarks anywhere in the image.';
+/** Added to every new picture, whatever its style (owner, 2026-12-12: image models overdo it when left alone). */
+export const RESTRAINT = "Keep it restrained, like a skilled illustrator's work: a few clear shapes, little fine detail, nothing crowded. Not glossy, airbrushed, plastic or 3D-rendered; no glow, sparkles, lens flare or dramatic lighting, unless the style above asks for it.";
 
 function formatFor(spec: IllustrationSpec): { output_format: 'webp' | 'jpeg'; type: MadeImage['type'] } {
   // WebP keeps transparency and is much smaller than PNG; JPEG for opaque scenery.
@@ -188,7 +190,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
     const fd = new FormData();
     fd.append('model', IMAGE_MODEL);
     fd.append('image[]', new Blob([bin], { type: ref.type }), ref.type === 'image/webp' ? 'reference.webp' : 'reference.jpg');
-    fd.append('prompt', `${style}Create a NEW, separate asset in exactly the same art style, palette, materials, lighting and level of detail as the reference image. Do not copy its composition or scene. The new asset: ${spec.prompt}\n\n${NO_TEXT}`);
+    fd.append('prompt', `${style}Create a NEW, separate asset in exactly the same art style, palette, materials, lighting and level of detail as the reference image. Do not copy its composition or scene. The new asset: ${spec.prompt}\n\n${RESTRAINT} ${NO_TEXT}`);
     fd.append('size', paintSize(spec.shape, spec.quality));
     fd.append('quality', spec.quality ?? 'medium');
     fd.append('n', '1');
@@ -202,7 +204,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
   if (!res) {
     const body = JSON.stringify({
         model: IMAGE_MODEL,
-        prompt: `${style}${spec.prompt}\n\n${NO_TEXT}`,
+        prompt: `${style}${spec.prompt}\n\n${RESTRAINT} ${NO_TEXT}`,
         size: paintSize(spec.shape, spec.quality),
         quality: spec.quality ?? 'medium',
         n: 1,

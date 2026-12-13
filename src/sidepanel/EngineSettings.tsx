@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DEFAULT_CONFIG, ENGINE_KEY, getEngineConfig, saveEngineConfig } from '../engine/config';
+import { DEFAULT_CONFIG, ENGINE_KEY, getEngineConfig, MAX_PASSES, saveEngineConfig } from '../engine/config';
 import { LEDGER_KEY, ledgerLine, ledgersCsv, readLedgers, totalsOf, type SessionLedger } from '../engine/ledger';
 import type { EngineConfig, ProviderId } from '../engine/types';
 import { getSettings, saveGeminiKey } from '../shared/storage';
@@ -15,12 +15,14 @@ const DESIGNERS: Record<Exclude<ProviderId, 'mock'>, string[]> = {
   anthropic: ['', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
   gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
 };
-const REVIEWERS: Record<Exclude<ProviderId, 'mock'>, string[]> = {
-  anthropic: ['claude-haiku-5-5'],
-  gemini: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
+const MODEL_NAMES: Record<string, string> = {
+  'claude-opus-5-5': 'Claude Opus 5.5',
+  'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+  'claude-haiku-5-5': 'Claude Haiku 5.5',
 };
 const MOCK_DESIGNERS = ['mock-designer', 'mock-layout', 'mock-chatty', 'mock-loop', 'mock-invalid', 'mock-429'];
-const MOCK_REVIEWERS = ['mock-reviewer', 'mock-reviewer-issue', 'mock-reviewer-bad', 'mock-reviewer-fail'];
+/** Review passes of either kind: none to MAX_PASSES. */
+const PASSES = Array.from({ length: MAX_PASSES + 1 }, (_, n) => n);
 
 function download(name: string, text: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -59,8 +61,6 @@ export function EngineSettings({ flash }: { flash: (text: string) => void }) {
   };
   const limit = (k: keyof EngineConfig['limits'], v: string) => save({ ...cfg, limits: { ...cfg.limits, [k]: Number(v) } });
   const designerModels = cfg.designer.provider === 'mock' ? MOCK_DESIGNERS : DESIGNERS[cfg.designer.provider];
-  const reviewerModels = cfg.reviewer.provider === 'off' ? [] : cfg.reviewer.provider === 'mock' ? MOCK_REVIEWERS : REVIEWERS[cfg.reviewer.provider];
-  const reviewerReady = cfg.reviewer.provider !== 'off' && !!cfg.reviewer.model && cfg.reviewConsent;
   const last = ledgers.slice(-8).reverse();
   const spent = ledgers.reduce((n, l) => n + totalsOf(l.requests).usd, 0);
 
@@ -84,11 +84,18 @@ export function EngineSettings({ flash }: { flash: (text: string) => void }) {
       </label>
       <label>
         Designer model
-        <input list="ww-engine-designers" value={cfg.designer.model} placeholder={cfg.designer.provider === 'anthropic' ? 'The model chosen under AI models' : 'A model id'} onChange={(e) => save({ ...cfg, designer: { ...cfg.designer, model: e.target.value.trim() } })} />
-        <datalist id="ww-engine-designers">{designerModels.filter(Boolean).map((m) => <option key={m} value={m} />)}</datalist>
-        {cfg.designer.provider === 'anthropic' && <span className="hint">Empty: the model chosen under AI models. The engine never switches to a dearer model by itself.</span>}
+        <select value={cfg.designer.model} onChange={(e) => save({ ...cfg, designer: { ...cfg.designer, model: e.target.value } })}>
+          {/* (a model typed in before, not on the list, stays choosable) */}
+          {cfg.designer.model && !designerModels.includes(cfg.designer.model) && <option value={cfg.designer.model}>{cfg.designer.model}</option>}
+          {designerModels.map((m) => (
+            <option key={m || 'same'} value={m}>
+              {m ? MODEL_NAMES[m] ?? m : 'Same as under AI models'}
+            </option>
+          ))}
+        </select>
+        <span className="hint">It also reviews: the review passes below use this model. The engine never switches to a dearer model by itself.</span>
       </label>
-      {(cfg.designer.provider === 'gemini' || cfg.reviewer.provider === 'gemini') && (
+      {cfg.designer.provider === 'gemini' && (
         <label>
           Gemini API key
           <input type="password" value={key} placeholder="Paste it here, never into a chat" autoComplete="off" onChange={(e) => setKey(e.target.value)} />
@@ -101,26 +108,29 @@ export function EngineSettings({ flash }: { flash: (text: string) => void }) {
         </label>
       )}
       <label>
-        Visual reviewer
-        <select value={cfg.reviewer.provider} onChange={(e) => { const provider = e.target.value as ProviderId | 'off'; save({ ...cfg, reviewer: { provider, model: provider === 'off' ? '' : provider === 'mock' ? MOCK_REVIEWERS[0] : REVIEWERS[provider][0] } }); }}>
-          <option value="off">Off (the page's own checks only)</option>
-          <option value="gemini">Gemini</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="mock">Mock (no AI, no cost)</option>
+        Visual review passes
+        <select value={cfg.reviewPasses} onChange={(e) => save({ ...cfg, reviewPasses: Number(e.target.value) })}>
+          {PASSES.map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? 'None (the page’s own checks only)' : `${n} pass${n === 1 ? '' : 'es'}`}
+            </option>
+          ))}
         </select>
+        <span className="hint">
+          The designer model looks at a screenshot of the page and the designer may fix what it finds, this many times a request. The screenshots go to the designer’s provider, as its own already do: only of the tab being designed, while it is showing, with what is typed into fields blanked, and never of sign-in, account, mail, message or payment pages.
+        </span>
       </label>
-      {cfg.reviewer.provider !== 'off' && <>
-        <label>
-          Reviewer model
-          <input list="ww-engine-reviewers" value={cfg.reviewer.model} placeholder="A small model that can see pictures" onChange={(e) => save({ ...cfg, reviewer: { ...cfg.reviewer, model: e.target.value.trim() } })} />
-          <datalist id="ww-engine-reviewers">{reviewerModels.map((m) => <option key={m} value={m} />)}</datalist>
-        </label>
-        <label className="check-row">
-          <input type="checkbox" checked={cfg.reviewConsent} onChange={(e) => save({ ...cfg, reviewConsent: e.target.checked })} />
-          <span>Send screenshots of the page to the reviewer's provider</span>
-        </label>
-        <p className="hint">Only of the tab being designed, while it is showing; what is typed into fields is blanked; sign-in, account, mail, message and payment pages are never photographed. {reviewerReady ? 'The reviewer is on.' : 'The reviewer stays off until a model is chosen and this is ticked.'}</p>
-      </>}
+      <label>
+        Image review passes
+        <select value={cfg.imagePasses} onChange={(e) => save({ ...cfg, imagePasses: Number(e.target.value) })}>
+          {PASSES.map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? 'None (only when the designer asks for one)' : `${n} pass${n === 1 ? '' : 'es'}`}
+            </option>
+          ))}
+        </select>
+        <span className="hint">Each picture the designer draws is shown back to it this many times to draw it again better. Every pass costs about as much as the drawing did.</span>
+      </label>
       <div className="set-head">
         <p className="set-sub">Limits for one request</p>
       </div>
@@ -131,10 +141,6 @@ export function EngineSettings({ flash }: { flash: (text: string) => void }) {
       <label>
         Most replies from the designer
         <input type="number" min="1" max="30" step="1" value={cfg.limits.maxTurns} onChange={(e) => limit('maxTurns', e.target.value)} />
-      </label>
-      <label>
-        Most reviews
-        <input type="number" min="1" max="8" step="1" value={cfg.limits.maxReviews} onChange={(e) => limit('maxReviews', e.target.value)} />
       </label>
       <label>
         Most screenshots for the designer

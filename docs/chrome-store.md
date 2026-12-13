@@ -59,6 +59,8 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 - *Website content* (also): the pictures our AI makes for the person, and their changed versions, with the AI's description of each (Remake, docs/spec-remake.md). Only once collecting is switched on, and only after the Terms and Privacy pages say so.
 - *User activity:* no. *Web history:* no (which websites have designs is only kept on their computer). *Financial information:* no (paid on Stripe's website).
 
+> Focus tools (docs/spec-behaviours.md, 2026-12-13): the time counted per site stays on the computer, so it is not *collected* in the store's sense and *Web history* stays no. But the single purpose above is about how websites look; a reviewer may see a pomodoro and time tracking as a second purpose. Before submitting, either word the purpose to include focus ("…change how websites look and feel, including calmer, focused versions of them") or ship the focus tools later. Owner to decide.
+
 **Certify all three:** not sold; not used for anything but the single purpose; not used for creditworthiness or lending.
 
 ## For the reviewers

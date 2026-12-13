@@ -109,8 +109,27 @@ export async function getEngineConfig(allowMock = false): Promise<EngineConfig> 
   return normalizeConfig(got[ENGINE_KEY], allowMock);
 }
 
-export async function saveEngineConfig(next: EngineConfig, allowMock = false): Promise<EngineConfig> {
-  const clean = normalizeConfig(next, allowMock);
-  await chrome.storage.local.set({ [ENGINE_KEY]: clean });
-  return clean;
+// Every write in this page goes one at a time, so a quick change cannot restore another one's older value.
+let writes: Promise<unknown> = Promise.resolve();
+const queued = <T>(run: () => Promise<T>): Promise<T> => {
+  const next = writes.then(run);
+  writes = next.catch(() => undefined);
+  return next;
+};
+
+export function saveEngineConfig(next: EngineConfig, allowMock = false): Promise<EngineConfig> {
+  return queued(async () => {
+    const clean = normalizeConfig(next, allowMock);
+    await chrome.storage.local.set({ [ENGINE_KEY]: clean });
+    return clean;
+  });
+}
+
+/** Changes only these fields of the stored config (read when the write's turn comes), and returns the result. */
+export function updateEngineConfig(patch: Partial<EngineConfig>, allowMock = false): Promise<EngineConfig> {
+  return queued(async () => {
+    const clean = normalizeConfig({ ...(await getEngineConfig(allowMock)), ...patch }, allowMock);
+    await chrome.storage.local.set({ [ENGINE_KEY]: clean });
+    return clean;
+  });
 }

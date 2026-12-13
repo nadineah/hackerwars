@@ -1,3 +1,4 @@
+import { getEngineConfig } from '../engine/config';
 import { GEMINI_PARTS, sendGeminiTurn } from './geminiTurn';
 import type { Usage } from '../shared/types';
 import { askServer, VIA_ACCOUNT, wordsFor } from './account';
@@ -376,10 +377,12 @@ const GEMINI_CHAT = 'https://generativelanguage.googleapis.com/v1beta/openai/cha
 
 export async function sendOpenAI(a: SendArgs): Promise<Raw> {
   if (supportsOpenAIReasoningEffort(a.model)) return sendOpenAIResponses(a);
+  // (Gemini thinks as much as the design engine has it think, the level chosen in the development bar: thinking is
+  // billed as output; no level set leaves it to the model)
+  const thinking = isGemini(a.model) ? await getEngineConfig(true).then((c) => c.thinking, () => 'low' as const) : '';
   const base = {
     model: a.model,
-    // (Gemini thinks as little as the design engine has it think: its thinking is billed as output)
-    ...(isGemini(a.model) ? { reasoning_effort: 'low' } : {}),
+    ...(thinking ? { reasoning_effort: thinking } : {}),
     // Newer OpenAI models reject the older `max_tokens` name.
     max_completion_tokens: MAX_OUTPUT_TOKENS,
     messages: toOpenAIMessages(a.system, a.messages),

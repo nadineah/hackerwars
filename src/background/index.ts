@@ -106,7 +106,7 @@ enqueue(async () => {
 const community = initCommunity(enqueue);
 initAccount();
 
-const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Web Whimsy first (Settings, Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key in Settings first.`);
+const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Web Whimsy first (Settings, Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : provider === 'gemini' ? 'Gemini' : 'Anthropic'} API key in Settings first.`);
 
 /** The settings, with the Web Whimsy account in place of API keys when someone is signed in. */
 async function aiSettings(): ReturnType<typeof getSettings> {
@@ -766,7 +766,7 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
   const onGemini = /^gemini-/i.test(model);
   const provider = onGemini ? 'anthropic' : providerOf(model);
   const apiKey = onGemini ? settings.geminiKey ?? '' : provider === 'openai' ? settings.openaiKey : settings.apiKey;
-  if (!apiKey) return { ok: false, error: noAi(provider) };
+  if (!apiKey) return { ok: false, error: noAi(onGemini ? 'gemini' : provider) };
   // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
   const imageKey = settings.openaiKey;
   const painting = !imageKey ? 'unavailable' : msg.paint === true ? 'on' : 'off';
@@ -959,7 +959,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const engineAi = engineCfg.enabled ? engineProviders(engineCfg, settings) : null;
   if (engineAi && 'error' in engineAi) return { ok: false, error: engineAi.error };
   if (!apiKey && !engineAi) {
-    return { ok: false, error: noAi(provider) };
+    return { ok: false, error: noAi(onGemini ? 'gemini' : provider) };
   }
   // (with the engine on, its designer reads the pictures: the classic model's abilities say nothing about it)
   const readsImages = engineAi ? engineCfg.designer.provider !== 'anthropic' || supportsImages(engineCfg.designer.model || settings.model) : supportsImages(settings.model);

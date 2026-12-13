@@ -537,9 +537,14 @@ export function saveTheme(theme: Settings['theme']): Promise<void> {
   return updateSettings({ theme });
 }
 
-/** Saves ONLY the API keys and model. */
-export function saveModelSettings(m: Pick<Settings, 'apiKey' | 'openaiKey' | 'model'>): Promise<void> {
-  return updateSettings({ apiKey: m.apiKey, openaiKey: m.openaiKey, model: m.model });
+/** Saves ONLY the API keys and model (no model given: the stored one is kept). */
+export function saveModelSettings(m: Pick<Settings, 'apiKey' | 'openaiKey'> & { model?: string }): Promise<void> {
+  return updateSettings({ apiKey: m.apiKey, openaiKey: m.openaiKey, ...(m.model !== undefined ? { model: m.model } : {}) });
+}
+
+/** Saves ONLY the model, leaving the keys exactly as stored (the development bar over the chat box). */
+export function saveModel(model: string): Promise<void> {
+  return updateSettings({ model });
 }
 
 /** Saves ONLY the Gemini key (the design engine's development settings). */

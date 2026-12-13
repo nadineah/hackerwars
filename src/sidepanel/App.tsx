@@ -11,7 +11,7 @@ import { AccountCard, useAccount } from './Account';
 import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import { EngineSettings } from './EngineSettings';
-import { costLine, DevBar } from './DevBar';
+import { costLine, DEV_MODELS, DevBar } from './DevBar';
 import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
 import { activeIndex, editsSinceVersion, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
@@ -61,6 +61,11 @@ import {
   clampLevel,
   levelOf,
 } from '../shared/types';
+
+/** The models a chat can use: the Claude models, and in development builds (own keys) Gemini as well. */
+const CHAT_MODELS: { id: string; label: string }[] = OWN_KEYS
+  ? [...MODEL_OPTIONS, ...DEV_MODELS.filter((m) => m.provider === 'gemini').map((m) => ({ id: m.id, label: `${m.label} (development, Gemini key)` }))]
+  : MODEL_OPTIONS;
 
 type MutateAction =
   | { action: 'resetUsage' }
@@ -739,8 +744,9 @@ export function App() {
     refreshConvos();
     refreshAllDesigns();
     getSettings().then((s) => {
-      // only Claude models write designs now: a GPT (or other) model chosen before becomes the default
-      if (!MODEL_OPTIONS.some((m) => m.id === s.model)) {
+      // only Claude models write designs now (and Gemini, in development builds): a GPT (or other) model chosen
+      // before becomes the default
+      if (!CHAT_MODELS.some((m) => m.id === s.model)) {
         s = { ...s, model: DEFAULT_MODEL };
         void saveModelSettings({
           apiKey: s.apiKey,
@@ -759,6 +765,21 @@ export function App() {
       if (!s.apiKey) void chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((a?: { email?: string | null }) => !a?.email && setSettingsOpen(true), () => setSettingsOpen(true));
     });
   }, [refreshConvos, refreshAllDesigns]);
+
+  // The model can be changed outside this page's form (the development bar over the chat box): follow it, unless the
+  // form holds an unsaved choice of its own, so a later Save never writes the old model back.
+  useEffect(() => {
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== 'local' || !changes.settings) return;
+      const was = String((changes.settings.oldValue as { model?: string } | undefined)?.model || DEFAULT_MODEL);
+      const now = String((changes.settings.newValue as { model?: string } | undefined)?.model || DEFAULT_MODEL);
+      if (was === now) return;
+      setSettings((cur) => (cur.model === was ? { ...cur, model: now } : cur));
+      setSavedModels((cur) => (cur && cur.model === was ? { ...cur, model: now } : cur));
+    };
+    chrome.storage.onChanged.addListener(onChange);
+    return () => chrome.storage.onChanged.removeListener(onChange);
+  }, []);
 
   useEffect(() => {
     refreshDesigns(host);
@@ -1998,9 +2019,12 @@ export function App() {
   /** Saves the API keys and model only, and stays on this page. */
   const saveModels = async () => {
     const model = settings.model.trim() || DEFAULT_MODEL;
-    await saveModelSettings({ apiKey: settings.apiKey, openaiKey: settings.openaiKey, model });
-    setSettings((cur) => ({ ...cur, model }));
-    setSavedModels({ apiKey: settings.apiKey, openaiKey: settings.openaiKey, model });
+    // (the model only when it was changed here: saving a key never writes back a model the bar has changed meanwhile)
+    const changed = model !== savedModels?.model;
+    await saveModelSettings({ apiKey: settings.apiKey, openaiKey: settings.openaiKey, ...(changed ? { model } : {}) });
+    const stored = changed ? model : (await getSettings()).model;
+    setSettings((cur) => ({ ...cur, model: stored }));
+    setSavedModels({ apiKey: settings.apiKey, openaiKey: settings.openaiKey, model: stored });
     flash('Saved');
   };
 
@@ -2055,7 +2079,7 @@ export function App() {
         <label>
           Model
           <select value={settings.model} onChange={(e) => (OWN_KEYS ? setSettings({ ...settings, model: e.target.value }) : void chooseModel(e.target.value))}>
-            {MODEL_OPTIONS.map((m) => (
+            {CHAT_MODELS.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}
               </option>

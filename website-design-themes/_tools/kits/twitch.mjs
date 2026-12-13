@@ -42,7 +42,7 @@ ${x.recolorIn('.top-nav [class*="ScLayoutCssVars"],.top-nav', H.palette)}
 .top-nav .tw-combo-input__button-icon:hover{background:${H.searchBtnHover}!important}
 .top-nav .navigation-link__active-indicator{background:${H.palette.accent}!important}
 .top-nav a.navigation-link,.top-nav [data-a-target="browse-link"],.top-nav [data-a-target="home-link"]~* a{color:${H.ink}!important}
-.side-nav{background:${T.sideBg ?? T.paper}!important;border-right:1.5px solid ${T.line}}
+.side-nav{position:relative;background:${T.sideBg ?? T.paper}!important;border-right:1.5px solid ${T.line}}
 .side-nav-card__link:hover,.side-nav-card:hover{background:${T.hover}!important;border-radius:${r.btn}px}
 ${pageBg ? `.twilight-main{background:${pageBg}}` : ''}
 .root-scrollable:not(:has(.tw-tower,.channel-root)){background:${hexa(T.page, 0.84)}!important}

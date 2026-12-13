@@ -31,7 +31,7 @@ a.tw-tag:hover,button.tw-tag:hover{background:#e9e4d3!important}
 .top-nav .tw-combo-input__button-icon:hover{background:#ffffff!important}
 .top-nav .navigation-link__active-indicator{background:#4f7a2f!important}
 .top-nav a.navigation-link,.top-nav [data-a-target="browse-link"],.top-nav [data-a-target="home-link"]~* a{color:#2f3526!important}
-.side-nav{background:#fffdf7!important;border-right:1.5px solid #e6dfcd}
+.side-nav{position:relative;background:#fffdf7!important;border-right:1.5px solid #e6dfcd}
 .side-nav-card__link:hover,.side-nav-card:hover{background:#f1ecdf!important;border-radius:18px}
 .root-scrollable:not(:has(.tw-tower,.channel-root)){background:rgba(248,244,234,.84)!important}
 body{background:#f8f4ea url("ww-pic:7e1bdb17ea1d9aad6710f66be8f76c87cac2f52be06c7e8968b309e4a7c06dc9") center/cover no-repeat fixed!important}

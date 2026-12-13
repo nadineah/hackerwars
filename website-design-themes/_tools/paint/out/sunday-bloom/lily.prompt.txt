@@ -1,0 +1,13 @@
+Use your image generation tool to create ONE image with a transparent background, then save it in the current folder as lily.png (overwrite if it exists). Attached: a style reference.
+
+The image prompt to use (pass it on as written):
+
+a single sprig of lily of the valley: an arching stem with five small white bell flowers and two broad green leaves. Taller than wide..
+
+Style: soft watercolour storybook illustration, gentle pastel colours (sage green #8daa7b, blush pink #efc3c4, peach #f4cfae, butter yellow #f3d78a, warm cream #faf4ea), soft hand-painted edges, delicate warm-grey line work only where it helps. Match the painting style of the attached panda reference (its softness, its level of detail, its palette), never its subject.
+
+One subject only, centred with a little margin. Fully TRANSPARENT background: nothing behind it, no ground, no cast shadow, no paper texture. It is shown small on a web page (about 80 to 160 pixels), so its shapes must read at that size.
+
+Keep it restrained, like a skilled illustrator's work: a few clear shapes, little fine detail, nothing crowded. Not glossy, airbrushed, plastic or 3D-rendered; no glow, sparkles, lens flare or dramatic lighting. No text, letters, numbers, logos or watermarks.
+
+Do not do anything else: no checks, no other files. Reply with the file name only.

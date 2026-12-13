@@ -78,6 +78,8 @@ export async function buildTheme(c, t, rules) {
   }
   css = css.replace(/\n\s*\n+/g, '\n').trim() + '\n';
   const report = rules.validateCommunityCss(css);
+  // the library keeps at most MAX_PICTURES painted pictures per theme and blanks the rest
+  if (pictures.size > rules.MAX_PICTURES) { report.ok = false; report.errors.push({ code: 'too-many-pictures', message: `${pictures.size} pictures, the library keeps at most ${rules.MAX_PICTURES}` }); }
   // our own rule, on top of the library's: every decoration (a pseudo-element we add) lets clicks through
   for (const m of css.matchAll(/([^{}\n]+)\{([^{}]*content:""[^{}]*)\}/g)) {
     // (a layer behind the page, z-index 0 or below, is the exception: a click there reaches the page anyway)
@@ -126,7 +128,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         hostname: b.site.hostname,
         pathScope: b.pathScope,
         appearance: t.appearance ?? ((t.palette ?? c.palette).dark ? 'dark' : 'light'),
-        license: 'all-rights-reserved',
+        license: 'cc0',
         description: t.description,
         tags: [c.slug, t.intensity, ...(t.tags ?? c.tags)].slice(0, 8),
         compatNotes: t.compatNotes ?? '',

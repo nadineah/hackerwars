@@ -69,10 +69,10 @@ ytd-browse ytd-item-section-renderer,ytd-browse ytd-rich-section-renderer{backgr
 ytd-tabbed-page-header yt-tab-group-shape,ytd-tabbed-page-header #tabsContent,ytd-browse #tabs-inner-container{background:${hexa(T.page, 0.9)};border-radius:${T.r.btn}px;padding:0 12px}
 ytd-mini-guide-renderer,#guide-content,#guide-inner-content,tp-yt-app-drawer #contentContainer{background:${hexa(T.page, 0.9)}!important}
 ytd-mini-guide-renderer{backdrop-filter:blur(6px);border-right:1.5px solid ${hexa(T.lineDeep, 0.6)}}
-ytd-rich-item-renderer,ytd-video-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer,ytd-compact-video-renderer,#related yt-lockup-view-model,ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{background:${hexa(T.paper, T.paperAlpha ?? 0.93)};border:1.5px solid ${T.line};border-radius:${T.r.card}px;box-shadow:0 3px 0 ${T.lineDeep},0 10px 24px ${hexa(T.shade, 0.13)};box-sizing:border-box}
+ytd-rich-item-renderer,ytd-video-renderer,ytd-movie-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer,ytd-compact-video-renderer,#related yt-lockup-view-model,ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{background:${hexa(T.paper, T.paperAlpha ?? 0.93)};border:1.5px solid ${T.line};border-radius:${T.r.card}px;box-shadow:0 3px 0 ${T.lineDeep},0 10px 24px ${hexa(T.shade, 0.13)};box-sizing:border-box}
 ytd-rich-item-renderer{padding:8px 8px 2px;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
 ytd-rich-item-renderer:hover{transform:translateY(-3px);border-color:${T.accentHover};box-shadow:0 5px 0 ${T.lineDeep},0 16px 30px ${hexa(T.shade, 0.2)}}
-ytd-video-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer{padding:10px!important;margin-top:14px!important}
+ytd-video-renderer,ytd-movie-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer{padding:10px!important;margin-top:14px!important}
 ytd-compact-video-renderer,#related yt-lockup-view-model{padding:6px;margin-bottom:10px!important}
 ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{padding:10px 14px!important;margin:14px 0!important}
 ytd-rich-shelf-renderer ytd-rich-item-renderer,grid-shelf-view-model ytd-rich-item-renderer{background:transparent;border-color:transparent;box-shadow:none}

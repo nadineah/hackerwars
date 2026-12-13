@@ -1,6 +1,6 @@
 # Web Whimsy curated themes
 
-Twelve collections, four intensities each: 48 themes. ,  and  show them (rows: collections; columns: Subtle, Themed, Bold, Ultra).
+Twelve illustrated collections at four intensities (48 themes), four accessible collections (12), seven palettes (28), Deep Focus (3) and seven painted collections (28): 119 themes. `overview*.jpg` show the first twelve (rows: collections; columns: Subtle, Themed, Bold, Ultra).
 
 | | Subtle | Themed | Bold | Ultra |
 |---|---|---|---|---|
@@ -23,8 +23,24 @@ Accessible collections: intensity means strength here (Subtle a gentle step, Bol
 |---|---|---|---|
 | Clear View (high contrast) | YouTube | Google Calendar | Spotify (white on black) |
 | Easy Read (calm, spacious) | Pinterest | Twitch | Roblox |
+| Night Comfort (warm, dim, less blue) | Spotify | YouTube | Twitch |
+| Colour Safe (colour-blindness) | Twitch | Roblox | YouTube |
 
-Both add, on top of a site kit at level 1, the layer in `_tools/access.mjs`: everything larger through `zoom` (on the app container where a site places its menus by script, so menus still land under their button; Pinterest gets larger font tokens instead, since its pin grid does not follow zoom), a thick keyboard focus ring, underlined links in running text, roomier text (Easy Read) and stopped page animations (calm). `node contrast.mjs <id> [--urls a,b]` measures text contrast before and after (`contrast-check.js`, also pasteable into a signed-in page).
+All add, on top of a site kit, the layer in `_tools/access.mjs`: everything larger through `zoom` (on the app container where a site places its menus by script, so menus still land under their button; Pinterest gets larger font tokens instead, since its pin grid does not follow zoom), a thick keyboard focus ring, underlined links in running text, roomier text (Easy Read, Night Comfort) and stopped page animations (calm). Night Comfort also dims pictures (they brighten when pointed at); Colour Safe moves meaningful reds and greens to blue and vermillion (Okabe–Ito) and marks what is selected by shape and weight as well as colour. `node contrast.mjs <id> [--urls a,b]` measures text contrast before and after (`contrast-check.js`, also pasteable into a signed-in page).
+
+**Palettes** (Subtle only, colour only: no pictures, nothing moving), each on YouTube, Twitch, Roblox and Spotify (Spotify, always dark, gets the palette's dusky twin): Rose Petal, Sage Garden, Lavender Haze, Sea Glass, Warm Sand, Midnight Black (true black), Forest Night. Built by `_tools/palette.mjs` from four colours each in `_tools/palettes.mjs`; `node check-palettes.mjs` checks every pair's contrast.
+
+**Deep Focus** (YouTube; Subtle, Themed, Bold as strength): no Shorts, no promoted slots on the page, no notification counts, quiet colours, and feeds that end (YouTube loads more only when its "load more" marker shows; the marker is hidden). Themed makes the home feed one calm column and keeps three suggestions beside a video; Bold drops the home feed for a quiet prompt to search, and the watch page keeps only the video and its description. Video ads inside the player are YouTube's and stay: this is never described as an ad blocker.
+
+**Sunday in Bloom** (the first collection with painted pictures): Roblox Subtle, Twitch Themed, Spotify Bold (at dusk), YouTube Ultra. The paintings come from Codex (`_tools/paint/`, below); what moves is drawn and laid over them (steam over a teacup painted without it, a flame over an unlit candle, z's, petals, fireflies, a fluttering butterfly).
+
+**More painted collections**, each at four intensities on YouTube, Twitch, Roblox and Spotify, built by `_tools/painted.mjs` (one shared builder: a collection is its colours, its paintings and where each goes). Pictures sit in the page's own flow or in space that is really empty (beside a title, a little shelf above the results, the foot of Twitch's channel list, a banner's edge, the empty middle of Spotify's top bar), never pinned to a corner of the window; snow, leaves, hearts and stars drift behind the panels.
+- Snowberry Lane (winter village, a white bunny), Maple Hollow (autumn wood, a fox cub), Salt & Seashells (seaside, a seal pup).
+- Holidays: Hearthside Christmas (a snowy cottage, a reindeer fawn with a gold bell), Pumpkin Moon (a cosy, never scary Halloween, a black kitten in a witch hat), Sweetheart Post (Valentine's Day in a rose garden, a hedgehog hugging a heart).
+
+## Painted pictures (`_tools/paint/`)
+
+`node paint/run.mjs <set>` paints a set's pictures with the Codex CLI's image tool, one at a time with a pause between (resumable: what is saved is skipped; `node paint/run.mjs <set> <name>` paints one again). A set (`paint/sunday-bloom.mjs`) holds the shared style words, the restraint line, and per picture its subject, form (cut-out, banner or scene) and reference: the panda in `paint/ref/` for style, and for a character's later poses its first picture, which keeps the same cat in every pose. Out: `paint/out/<set>/<name>.png` (transparent, about 1254 px) and the prompt each used. A collection names them with `x.pic(name)` and shrinks them to twice their shown size (`pictures` in the collection). Library rules to keep in mind: at most 6 pictures per theme (`build.mjs` fails a theme with more), and drawings may not hold their own animation (no `<animate>` or `<style>`): motion is CSS keyframes on the decoration, and one decoration can animate one of its background layers alone through `background-size`/`background-position` lists (the candle's flame).
 
 ## What is in a theme folder
 
@@ -52,6 +68,10 @@ node shoot.mjs <id part> --out x.png      # look at one on the live site, signed
 node shoot.mjs <id part> --final          # save before/after into its screenshots folder
 node tour.mjs <id part> <out folder>      # walk it through many pages and states of its site (tours.mjs), four to a sheet
 node bundle.mjs <id part> out.css         # the CSS as the extension applies it, to try by hand on a signed-in site
+node sheet.mjs out.jpg a.png b.png ...   # several screenshots on one labelled sheet, for looking over a batch
+OUT=dir OTHER=--dark ./shoot-batch.sh <ids>   # shoot each theme (and in the site's other mode) into dir
+node check-palettes.mjs                   # contrast of every palette's key colour pairs
+node paint/run.mjs <set> [name]           # paint a set's pictures with Codex, one at a time (resumable)
 node seed.mjs                             # hand the finished themes to the website library's seed (web/seed)
 ```
 

@@ -17,7 +17,7 @@
       "editorial"
     ],
     "appearance": "light",
-    "license": "cc-by-4.0",
+    "license": "cc0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Not tested on editing screens, special pages, the legacy Vector skin, or with Wikipedia's own dark mode turned on.",
     "targetUrl": "https://en.wikipedia.org/wiki/Hedgehog",
     "previewAlt": "the Hedgehog article on Wikipedia"
@@ -40,7 +40,7 @@
       "sans"
     ],
     "appearance": "light",
-    "license": "cc-by-4.0",
+    "license": "cc0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Side panels fade to about half strength and return on hover. Not tested on editing screens or special pages.",
     "targetUrl": "https://en.wikipedia.org/wiki/Hedgehog",
     "previewAlt": "the Hedgehog article on Wikipedia"
@@ -63,7 +63,7 @@
       "cozy"
     ],
     "appearance": "light",
-    "license": "cc-by-4.0",
+    "license": "cc0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Not tested on editing screens, special pages, or with Wikipedia's own dark mode turned on.",
     "targetUrl": "https://en.wikipedia.org/wiki/Hedgehog",
     "previewAlt": "the Hedgehog article on Wikipedia"
@@ -83,7 +83,7 @@
       "green"
     ],
     "appearance": "dark",
-    "license": "cc-by-4.0",
+    "license": "cc0",
     "compatNotes": "Checked on the front page. Comment threads use Hacker News's own shades of grey for downvoted comments, which are remapped to muted green. Not tested on the submit or profile pages.",
     "targetUrl": "https://news.ycombinator.com/news",
     "previewAlt": "the Hacker News front page"
@@ -103,7 +103,7 @@
       "light"
     ],
     "appearance": "light",
-    "license": "cc-by-4.0",
+    "license": "cc0",
     "compatNotes": "Checked on the front page. Not tested on the submit or profile pages.",
     "targetUrl": "https://news.ycombinator.com/news",
     "previewAlt": "the Hacker News front page"
@@ -129,7 +129,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's Charts, a full chart list, a game's page, Marketplace and search results, with the search suggestions and filter menu open, in Roblox's light and dark modes. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox"
@@ -155,7 +155,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos and search pages, in Twitch's dark and light modes. The cat and the petals never take a click; nothing is animated.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch"
@@ -181,7 +181,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube's home, hashtag, watch, channel and Shorts pages, in light and in dark mode. The cat, the branch and the petals never take a click, and stop moving when your device asks for reduced motion. Also checked signed in on the home feed and a watch page with comments, in light mode. YouTube's own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/hashtag/cherryblossom",
     "previewAlt": "YouTube",
@@ -213,7 +213,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest's home feed, Explore, search results, a pin's own page, your boards, and the notifications and Create panels, in Pinterest's light mode. The characters, lantern and petals never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic",
     "previewAlt": "Pinterest",
@@ -245,7 +245,7 @@
       "dark"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube's home, search, hashtag, watch, channel, playlists and Shorts pages, with the side menu, settings menu and search suggestions open, in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. Also checked signed in on the home feed and a watch page with comments, in light mode. YouTube's own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=fireflies+forest+night+ambience",
     "previewAlt": "YouTube"
@@ -271,7 +271,7 @@
       "dark"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The owl and the flowers never take a click.",
     "targetUrl": "https://www.twitch.tv/directory/category/music",
     "previewAlt": "Twitch",
@@ -303,7 +303,7 @@
       "dark"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's Charts, a full chart list, a game's page, Marketplace and search results, with the search suggestions and filter menu open, in Roblox's light and dark modes. The owl and the fireflies never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox",
@@ -339,7 +339,7 @@
       "dark"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. The owl, butterfly, fireflies and flowers never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://open.spotify.com/",
     "previewAlt": "Spotify",
@@ -375,7 +375,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month, week, day and year views, the view and Create menus and the event editor, with Calendar's dark mode on (its light mode uses the same colours but was not looked at). Colours and shapes only: nothing is moved, hidden or animated. Your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar"
@@ -401,7 +401,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest's home feed, search results and a pin's own page, in Pinterest's light mode. The panda and the bamboo never take a click; nothing is animated.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=bamboo%20forest%20aesthetic",
     "previewAlt": "Pinterest"
@@ -427,7 +427,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, browse, category, channel and search pages, in Twitch's dark and light modes. The panda, the lantern and the leaves never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.twitch.tv/directory/category/animals-aquariums-and-zoos",
     "previewAlt": "Twitch",
@@ -459,7 +459,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube's home, search, hashtag, watch, channel, playlists and Shorts pages, with the side menu, settings menu and search suggestions open, in light and in dark mode. The pandas, lanterns and leaves never take a click, and stop moving when your device asks for reduced motion. The corner pandas step aside on watch pages. Also checked signed in on the home feed, Subscriptions, the You page and a watch page with comments, with the account, notifications and Create menus open, in light mode. YouTube's own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/hashtag/panda",
     "previewAlt": "YouTube",
@@ -491,7 +491,7 @@
       "serif"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. Colours, type and corners only: nothing is moved, hidden or animated.",
     "targetUrl": "https://open.spotify.com/",
     "previewAlt": "Spotify"
@@ -517,7 +517,7 @@
       "serif"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month, week and year views, the Create menu and the event editor, with Calendar's dark mode on (its light mode uses the same colours but was not looked at). The balloon, clouds and flourishes never take a click; nothing is animated, and your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar"
@@ -543,7 +543,7 @@
       "serif"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's Charts, a game's page, Marketplace and search results, in Roblox's light and dark modes. The balloon and the clouds never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox",
@@ -575,7 +575,7 @@
       "serif"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The balloons, clouds and flourishes never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch",
@@ -607,7 +607,7 @@
       "girly"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on. Colours and shapes only: nothing is moved, hidden or animated, and your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar"
@@ -633,7 +633,7 @@
       "girly"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player’s home, search, album and playlist pages. The pearls and the bow never take a click; nothing is animated.",
     "targetUrl": "https://open.spotify.com/",
     "previewAlt": "Spotify"
@@ -659,7 +659,7 @@
       "girly"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube hashtag, search and watch pages, with YouTube in light and in dark mode. The bows, roses and hearts never take a click, the corner roses step aside on watch pages, and everything stops moving when your device asks for reduced motion.",
     "targetUrl": "https://www.youtube.com/hashtag/ballet",
     "previewAlt": "YouTube",
@@ -691,7 +691,7 @@
       "girly"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s home feed, search results and a pin’s own page, in Pinterest’s light mode. The bunny, bows, cherries and hearts never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=coquette%20aesthetic",
     "previewAlt": "Pinterest",
@@ -723,7 +723,7 @@
       "seashells"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=mermaid+aesthetic",
     "previewAlt": "YouTube"
@@ -749,7 +749,7 @@
       "seashells"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The wave, bubbles and shell never take a click; nothing is animated.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox"
@@ -775,7 +775,7 @@
       "seashells"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player’s home, search and album pages. The bubbles and the fish never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://open.spotify.com/",
     "previewAlt": "Spotify",
@@ -807,7 +807,7 @@
       "seashells"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The tail, fish and bubbles never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch",
@@ -839,7 +839,7 @@
       "picnic"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category pages, in Twitch’s dark and light modes. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch"
@@ -865,7 +865,7 @@
       "picnic"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s home feed, search results and a pin’s own page, in Pinterest’s light mode. The bunting and the strawberry never take a click; nothing is animated.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=strawberry%20aesthetic",
     "previewAlt": "Pinterest"
@@ -891,7 +891,7 @@
       "picnic"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month and week views, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The carton and the strawberries never take a click, and stop moving when your device asks for reduced motion. Your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar",
@@ -923,7 +923,7 @@
       "picnic"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube hashtag, search and watch pages, with YouTube in light and in dark mode. The strawberries, carton and daisies never take a click, the corner friends step aside on watch pages, and everything stops moving when your device asks for reduced motion.",
     "targetUrl": "https://www.youtube.com/hashtag/strawberry",
     "previewAlt": "YouTube",
@@ -955,7 +955,7 @@
       "lilac"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s home feed and search results, in Pinterest’s light mode. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=y2k%20aesthetic",
     "previewAlt": "Pinterest"
@@ -981,7 +981,7 @@
       "lilac"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The heart and the glitter never take a click; nothing is animated. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=y2k+aesthetic",
     "previewAlt": "YouTube"
@@ -1007,7 +1007,7 @@
       "lilac"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The butterfly, heart and glitter never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.twitch.tv/directory/category/just-chatting",
     "previewAlt": "Twitch",
@@ -1039,7 +1039,7 @@
       "lilac"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The butterflies, heart and glitter never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox",
@@ -1071,7 +1071,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category pages, in Twitch’s dark and light modes. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch"
@@ -1097,7 +1097,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The treats and hem never take a click; nothing is animated, and your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar"
@@ -1123,7 +1123,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The treats never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox",
@@ -1155,7 +1155,7 @@
       "cute"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The treats never take a click, the corner friends step aside on watch pages, and everything stops moving when your device asks for reduced motion.",
     "targetUrl": "https://www.youtube.com/results?search_query=cupcake+decorating",
     "previewAlt": "YouTube",
@@ -1187,7 +1187,7 @@
       "sky"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=pastel+aesthetic",
     "previewAlt": "YouTube"
@@ -1213,7 +1213,7 @@
       "sky"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s search results, in Pinterest’s light mode. The rainbow and the stars never take a click; nothing is animated.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=pastel%20clouds",
     "previewAlt": "Pinterest"
@@ -1239,7 +1239,7 @@
       "sky"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The balloon, clouds and stars never take a click, and stop moving when your device asks for reduced motion. Your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar",
@@ -1271,7 +1271,7 @@
       "sky"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The clouds, balloons and stars never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox",
@@ -1303,7 +1303,7 @@
       "pink"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Roblox’s Charts, in Roblox’s light and dark modes. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox"
@@ -1329,7 +1329,7 @@
       "pink"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The lights, toadstool and fairy dust never take a click; nothing is animated. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=fairycore+aesthetic",
     "previewAlt": "YouTube"
@@ -1355,7 +1355,7 @@
       "pink"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The butterfly, lights and toadstools never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch",
@@ -1387,7 +1387,7 @@
       "pink"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. The fairy, butterflies, petals and lights never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=fairycore",
     "previewAlt": "Pinterest",
@@ -1419,7 +1419,7 @@
       "cozy"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on. Colours and shapes only: nothing is moved, hidden or animated, and your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar"
@@ -1445,7 +1445,7 @@
       "cozy"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player’s home, search and album pages. The glass and leaves never take a click; nothing is animated.",
     "targetUrl": "https://open.spotify.com/",
     "previewAlt": "Spotify"
@@ -1471,7 +1471,7 @@
       "cozy"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. The leaves and the glass never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=matcha%20aesthetic",
     "previewAlt": "Pinterest",
@@ -1503,7 +1503,7 @@
       "cozy"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The whisk, bowl and leaves never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.twitch.tv/directory/category/just-chatting",
     "previewAlt": "Twitch",
@@ -1535,7 +1535,7 @@
       "readability"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, channel, home and watch pages, and signed in with the account menu open. Text was measured for contrast before and after: every measured piece of text reached WCAG AAA (7:1). Nothing is hidden or moved; the page is simply larger, like browser zoom, so wide pages show fewer columns, while menus keep their usual size. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=easy+recipes",
     "previewAlt": "YouTube"
@@ -1561,7 +1561,7 @@
       "planner"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on the month view with its view and Create menus, in Calendar’s dark mode (the theme always shows light). Text was measured for contrast before and after: every measured piece of text reached WCAG AAA (7:1), with all-day event colours deepened so white words on them stay readable. Nothing is hidden or moved; the calendar is simply larger, like browser zoom, while menus keep their usual size.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
     "previewAlt": "Google Calendar"
@@ -1587,7 +1587,7 @@
       "dark"
     ],
     "appearance": "dark",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on a playlist with the account menu, the playback bar and the now-playing panel, and signed out on home, search, an album and a playlist with its right-click menu. Text was measured for contrast before and after. Nothing is hidden or moved; the page is simply larger, like browser zoom, so the side panels take a narrower share in a small window.",
     "targetUrl": "https://open.spotify.com/",
     "previewAlt": "Spotify"
@@ -1613,7 +1613,7 @@
       "large-text"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. Text was measured for contrast before and after. Nothing is hidden or moved: only the words are larger, so the grid of pins is laid out exactly as before.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=cozy%20reading%20nook",
     "previewAlt": "Pinterest"
@@ -1639,7 +1639,7 @@
       "large-text"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on a channel page with chat and the user menu, and signed out on browse, category, search and channel pages, in Twitch’s light mode. Text was measured for contrast before and after. Streams themselves play as normal; only the page’s own animations are stopped. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch"
@@ -1665,9 +1665,2161 @@
       "large-text"
     ],
     "appearance": "light",
-    "license": "all-rights-reserved",
+    "license": "cc0",
     "compatNotes": "Checked signed in on Home with the settings menu, and signed out on Charts, a game’s page, search, Marketplace and the device filter, in Roblox’s light mode. Text was measured for contrast before and after. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
     "targetUrl": "https://www.roblox.com/charts",
     "previewAlt": "Roblox"
+  },
+  {
+    "file": "colour-safe-subtle-twitch.css",
+    "title": "Colour Safe for Twitch · Subtle",
+    "collection": "Colour Safe",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch for colour-blind eyes: purple and red signals moved to blue and orange, which nearly everyone can tell apart, \"live\" marked in deep orange with its word kept, links in chat and panels underlined, and a thick ring around whatever your keyboard is on.",
+    "tags": [
+      "colour-safe",
+      "subtle",
+      "accessibility",
+      "colour-blind",
+      "readability",
+      "high-contrast"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). Colours and underlines only: nothing is moved, hidden or animated. Streams and pictures keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "colour-safe-themed-roblox.css",
+    "title": "Colour Safe for Roblox · Themed",
+    "collection": "Colour Safe",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox for colour-blind eyes: signals in blue and orange instead of red and green, every button outlined, the selected tab and filter marked by weight and a bar as well as colour, links in descriptions underlined, everything about 10% larger, and a thick ring around whatever your keyboard is on.",
+    "tags": [
+      "colour-safe",
+      "themed",
+      "accessibility",
+      "colour-blind",
+      "readability",
+      "large-text"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). Game pictures keep their own colours. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "colour-safe-bold-youtube.css",
+    "title": "Colour Safe for YouTube · Bold",
+    "collection": "Colour Safe",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube at its clearest for colour-blind eyes: red moved to blue, \"live\" in deep orange with its word kept, the bar of how much you have watched in blue, a tick on the selected filter, every button outlined, links in descriptions and comments underlined, everything about 15% larger, and a thick ring around whatever your keyboard is on.",
+    "tags": [
+      "colour-safe",
+      "bold",
+      "accessibility",
+      "colour-blind",
+      "readability",
+      "large-text"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). YouTube's own video player is left as it is. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
+    "targetUrl": "https://www.youtube.com/results?search_query=nature+documentary",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "deep-focus-subtle-youtube.css",
+    "title": "Deep Focus for YouTube · Subtle",
+    "collection": "Deep Focus",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube with less pull: no Shorts, no notification counts, quiet colours, and a home feed that ends after a couple of screens instead of scrolling forever. Next to a video, only the first five suggestions stay.",
+    "tags": [
+      "deep-focus",
+      "subtle",
+      "focus",
+      "productivity",
+      "calm",
+      "no-shorts"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). Shorts, promoted slots on the page and notification counts are hidden; feeds stop where they are instead of loading more. YouTube's own video player, and anything YouTube plays inside it, is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=study+with+me",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "deep-focus-themed-youtube.css",
+    "title": "Deep Focus for YouTube · Themed",
+    "collection": "Deep Focus",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube one thing at a time: the home feed becomes a single calm column, one video per row with room around it, and it ends after eight. No Shorts, no notification counts, quiet colours, and next to a video only the first three suggestions.",
+    "tags": [
+      "deep-focus",
+      "themed",
+      "focus",
+      "productivity",
+      "calm",
+      "no-shorts",
+      "minimal"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). Shorts, promoted slots on the page and notification counts are hidden; feeds stop where they are instead of loading more. YouTube's own video player, and anything YouTube plays inside it, is left as it is.",
+    "targetUrl": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "deep-focus-bold-youtube.css",
+    "title": "Deep Focus for YouTube · Bold",
+    "collection": "Deep Focus",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube only for what you came for: no home feed at all, just a quiet prompt to search; a watch page with only the video and its description (no suggestions, no comments); plain search results that end after ten; no Shorts or notification counts; and a side menu with only Home, Subscriptions and History.",
+    "tags": [
+      "deep-focus",
+      "bold",
+      "focus",
+      "productivity",
+      "minimal",
+      "no-shorts",
+      "no-feed"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The home feed, suggestions, comments, Shorts, promoted slots on the page and notification counts are hidden; search results stop after ten. Subscriptions and History still work from the side menu. YouTube's own video player, and anything YouTube plays inside it, is left as it is.",
+    "targetUrl": "https://www.youtube.com/",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "night-comfort-subtle-spotify.css",
+    "title": "Night Comfort for Spotify · Subtle",
+    "collection": "Night Comfort",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify for late listening: a deep warm brown instead of black, soft parchment words instead of bright white, amber instead of green, and covers a little dimmer until you point at them.",
+    "tags": [
+      "night-comfort",
+      "subtle",
+      "accessibility",
+      "night",
+      "eye-comfort",
+      "warm",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours and picture brightness only: nothing is moved, hidden or animated. Covers brighten back to normal when you point at them.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "night-comfort-themed-youtube.css",
+    "title": "Night Comfort for YouTube · Themed",
+    "collection": "Night Comfort",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube for the evening: deep warm brown instead of white or black, soft parchment words, amber for what you can press, thumbnails dimmer and warmer until you point at them, roomier lines in descriptions and comments, and the page’s own spinning and pulsing stopped.",
+    "tags": [
+      "night-comfort",
+      "themed",
+      "accessibility",
+      "night",
+      "eye-comfort",
+      "warm",
+      "calm"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always warm and dark). YouTube's own video player is left as it is: only the page around it changes. Thumbnails brighten back to normal when you point at them.",
+    "targetUrl": "https://www.youtube.com/results?search_query=rain+sounds+for+sleeping",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "night-comfort-bold-twitch.css",
+    "title": "Night Comfort for Twitch · Bold",
+    "collection": "Night Comfort",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch at its warmest and dimmest: deep brown and soft parchment instead of glare, amber for what you can press, stream previews dimmer and warmer until you point at them, chat and text about 10% larger with roomier lines, and no spinning or pulsing animations.",
+    "tags": [
+      "night-comfort",
+      "bold",
+      "accessibility",
+      "night",
+      "eye-comfort",
+      "warm",
+      "large-text"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page with chat, in Twitch's light and dark modes (the theme is always warm and dark). Streams themselves play as normal; only the page around them changes. Previews brighten back to normal when you point at them.",
+    "targetUrl": "https://www.twitch.tv/directory/category/just-chatting",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "forest-night-subtle-youtube.css",
+    "title": "Forest Night for YouTube · Subtle",
+    "collection": "Forest Night",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in a forest at night: deep pine-green pages, pale mint words and fern green for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "forest-night",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "green",
+      "dark-mode",
+      "calm"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "forest-night-subtle-twitch.css",
+    "title": "Forest Night for Twitch · Subtle",
+    "collection": "Forest Night",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in a forest at night: deep pine-green pages, pale mint words and fern green for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "forest-night",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "green",
+      "dark-mode",
+      "calm"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "forest-night-subtle-roblox.css",
+    "title": "Forest Night for Roblox · Subtle",
+    "collection": "Forest Night",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in a forest at night: deep pine-green pages, pale mint words and fern green for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "forest-night",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "green",
+      "dark-mode",
+      "calm"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "forest-night-subtle-spotify.css",
+    "title": "Forest Night for Spotify · Subtle",
+    "collection": "Forest Night",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in a forest at night: deep pine-green pages, pale mint words and fern green for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "forest-night",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "green",
+      "dark-mode",
+      "calm"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "lavender-haze-subtle-youtube.css",
+    "title": "Lavender Haze for YouTube · Subtle",
+    "collection": "Lavender Haze",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in soothing lavender: misty lilac pages, violet for what you can press, and deep indigo words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "lavender-haze",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "purple",
+      "soothing",
+      "calm"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "lavender-haze-subtle-twitch.css",
+    "title": "Lavender Haze for Twitch · Subtle",
+    "collection": "Lavender Haze",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in soothing lavender: misty lilac pages, violet for what you can press, and deep indigo words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "lavender-haze",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "purple",
+      "soothing",
+      "calm"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "lavender-haze-subtle-roblox.css",
+    "title": "Lavender Haze for Roblox · Subtle",
+    "collection": "Lavender Haze",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in soothing lavender: misty lilac pages, violet for what you can press, and deep indigo words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "lavender-haze",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "purple",
+      "soothing",
+      "calm"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "lavender-haze-subtle-spotify.css",
+    "title": "Lavender Haze for Spotify · Subtle",
+    "collection": "Lavender Haze",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in lavender at twilight: deep violet panels, pale lilac words and soft violet for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "lavender-haze",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "purple",
+      "soothing",
+      "calm"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "midnight-black-subtle-youtube.css",
+    "title": "Midnight Black for YouTube · Subtle",
+    "collection": "Midnight Black",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in true black: pure black pages (easy on night eyes and on OLED screens), soft white words and periwinkle for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "midnight-black",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "black",
+      "dark-mode",
+      "oled"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "midnight-black-subtle-twitch.css",
+    "title": "Midnight Black for Twitch · Subtle",
+    "collection": "Midnight Black",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in true black: pure black pages (easy on night eyes and on OLED screens), soft white words and periwinkle for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "midnight-black",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "black",
+      "dark-mode",
+      "oled"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "midnight-black-subtle-roblox.css",
+    "title": "Midnight Black for Roblox · Subtle",
+    "collection": "Midnight Black",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in true black: pure black pages (easy on night eyes and on OLED screens), soft white words and periwinkle for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "midnight-black",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "black",
+      "dark-mode",
+      "oled"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "midnight-black-subtle-spotify.css",
+    "title": "Midnight Black for Spotify · Subtle",
+    "collection": "Midnight Black",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in true black: pure black pages (easy on night eyes and on OLED screens), soft white words and periwinkle for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "midnight-black",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "black",
+      "dark-mode",
+      "oled"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "rose-petal-subtle-youtube.css",
+    "title": "Rose Petal for YouTube · Subtle",
+    "collection": "Rose Petal",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in soft rose: blush pink pages, deep rose for what you can press, and warm plum words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "rose-petal",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "pink",
+      "soft",
+      "romantic"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "rose-petal-subtle-twitch.css",
+    "title": "Rose Petal for Twitch · Subtle",
+    "collection": "Rose Petal",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in soft rose: blush pink pages, deep rose for what you can press, and warm plum words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "rose-petal",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "pink",
+      "soft",
+      "romantic"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "rose-petal-subtle-roblox.css",
+    "title": "Rose Petal for Roblox · Subtle",
+    "collection": "Rose Petal",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in soft rose: blush pink pages, deep rose for what you can press, and warm plum words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "rose-petal",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "pink",
+      "soft",
+      "romantic"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "rose-petal-subtle-spotify.css",
+    "title": "Rose Petal for Spotify · Subtle",
+    "collection": "Rose Petal",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in rose at dusk: deep plum panels, blush-pink words and rose for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "rose-petal",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "pink",
+      "soft",
+      "romantic"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "sage-garden-subtle-youtube.css",
+    "title": "Sage Garden for YouTube · Subtle",
+    "collection": "Sage Garden",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in sage green: pale herb-green pages, leaf green for what you can press, and deep moss words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sage-garden",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "green",
+      "calm",
+      "natural"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "sage-garden-subtle-twitch.css",
+    "title": "Sage Garden for Twitch · Subtle",
+    "collection": "Sage Garden",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in sage green: pale herb-green pages, leaf green for what you can press, and deep moss words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sage-garden",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "green",
+      "calm",
+      "natural"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "sage-garden-subtle-roblox.css",
+    "title": "Sage Garden for Roblox · Subtle",
+    "collection": "Sage Garden",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in sage green: pale herb-green pages, leaf green for what you can press, and deep moss words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sage-garden",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "green",
+      "calm",
+      "natural"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "sage-garden-subtle-spotify.css",
+    "title": "Sage Garden for Spotify · Subtle",
+    "collection": "Sage Garden",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in a garden after dark: deep moss panels, pale sage words and leaf green for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sage-garden",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "green",
+      "calm",
+      "natural"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "sea-glass-subtle-youtube.css",
+    "title": "Sea Glass for YouTube · Subtle",
+    "collection": "Sea Glass",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in relaxing sea glass: pale aqua pages, deep teal for what you can press, and ocean-dark words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sea-glass",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "blue",
+      "relaxing",
+      "calm"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "sea-glass-subtle-twitch.css",
+    "title": "Sea Glass for Twitch · Subtle",
+    "collection": "Sea Glass",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in relaxing sea glass: pale aqua pages, deep teal for what you can press, and ocean-dark words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sea-glass",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "blue",
+      "relaxing",
+      "calm"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "sea-glass-subtle-roblox.css",
+    "title": "Sea Glass for Roblox · Subtle",
+    "collection": "Sea Glass",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in relaxing sea glass: pale aqua pages, deep teal for what you can press, and ocean-dark words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sea-glass",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "blue",
+      "relaxing",
+      "calm"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "sea-glass-subtle-spotify.css",
+    "title": "Sea Glass for Spotify · Subtle",
+    "collection": "Sea Glass",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in the sea at night: deep teal panels, pale sea-foam words and aqua for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "sea-glass",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "blue",
+      "relaxing",
+      "calm"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "warm-sand-subtle-youtube.css",
+    "title": "Warm Sand for YouTube · Subtle",
+    "collection": "Warm Sand",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in warm sand: soft linen pages, terracotta for what you can press, and coffee-brown words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "warm-sand",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "beige",
+      "warm",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "warm-sand-subtle-twitch.css",
+    "title": "Warm Sand for Twitch · Subtle",
+    "collection": "Warm Sand",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in warm sand: soft linen pages, terracotta for what you can press, and coffee-brown words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "warm-sand",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "beige",
+      "warm",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch"
+  },
+  {
+    "file": "warm-sand-subtle-roblox.css",
+    "title": "Warm Sand for Roblox · Subtle",
+    "collection": "Warm Sand",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in warm sand: soft linen pages, terracotta for what you can press, and coffee-brown words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "warm-sand",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "beige",
+      "warm",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox"
+  },
+  {
+    "file": "warm-sand-subtle-spotify.css",
+    "title": "Warm Sand for Spotify · Subtle",
+    "collection": "Warm Sand",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify in sand at sunset: deep coffee panels, linen words and terracotta for what you can press. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "warm-sand",
+      "subtle",
+      "palette",
+      "colours-only",
+      "dark",
+      "beige",
+      "warm",
+      "cozy"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify"
+  },
+  {
+    "file": "sunday-in-bloom-subtle-roblox.css",
+    "title": "Sunday in Bloom for Roblox · Subtle",
+    "collection": "Sunday in Bloom",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox on a slow Sunday: warm cream paper instead of white, sage green for what you can press, rosy links, softly rounded corners, storybook headings, and a watercolour sprig of lily of the valley beside the page title.",
+    "tags": [
+      "sunday-in-bloom",
+      "subtle",
+      "cottagecore",
+      "watercolour",
+      "cat",
+      "garden",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The lily of the valley sits beside the page title, never takes a click and does not move.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "sunday-in-bloom-lily.png",
+        "hash": "3b148ba44a3936d5628d1eb1184a36549d0f8c122bbf0d568ef87f0609404ce0"
+      }
+    ]
+  },
+  {
+    "file": "sunday-in-bloom-themed-twitch.css",
+    "title": "Sunday in Bloom for Twitch · Themed",
+    "collection": "Sunday in Bloom",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in a cottage garden: cream paper and sage, a blush-trimmed top bar, a tabby cat dozing upright at the foot of your channel list, apple blossom hanging into the category banner, and its name on a soft brush stroke beside a steaming cup of tea.",
+    "tags": [
+      "sunday-in-bloom",
+      "themed",
+      "cottagecore",
+      "watercolour",
+      "cat",
+      "garden",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The cat, the tea and the blossom never take a click or cover anything; the steam and the cat's breathing stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "sunday-in-bloom-cat-sit.png",
+        "hash": "e1e331f8e6fb94cfc2d99bec165d81ba6cf3514bef790ee4a25225d354d38ffa"
+      },
+      {
+        "file": "sunday-in-bloom-blossom.png",
+        "hash": "4dc9944c193a685d4582b8cc377cd3fc35b57c0d886a71bbd8e792a79012eb94"
+      },
+      {
+        "file": "sunday-in-bloom-brush-blush.png",
+        "hash": "132c6fcbe48dad3e35b1854cbce1b902be94d110b9959149f10f46a2b5930a82"
+      },
+      {
+        "file": "sunday-in-bloom-teacup.png",
+        "hash": "4573f707a5768dea47e597be412f9774aa548c8721f770b0e7c7fb48507abe01"
+      }
+    ]
+  },
+  {
+    "file": "sunday-in-bloom-bold-spotify.css",
+    "title": "Sunday in Bloom for Spotify · Bold",
+    "collection": "Sunday in Bloom",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify on a Sunday evening in the garden: a watercolour cottage garden at dusk behind everything with fireflies drifting through it, plum and blush instead of black and green, and up in the top bar a little jar candle that flickers beside a sleeping tabby cat.",
+    "tags": [
+      "sunday-in-bloom",
+      "bold",
+      "cottagecore",
+      "watercolour",
+      "cat",
+      "garden",
+      "cozy"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. The cat, the candle and the fireflies never take a click, and stop moving when your device asks for reduced motion. The candle and cat sit in the top bar on wide windows only.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "sunday-in-bloom-scene-dusk.png",
+        "hash": "66ce1200f52fa18c8effc4a066c38fe525f0a4eff7ce77eb0c561b6f02cdbc05"
+      },
+      {
+        "file": "sunday-in-bloom-candle.png",
+        "hash": "bc04372bd364a435c517f61abb62eabe6d8d0bdcb6cb177949a147c7fed5ace3"
+      },
+      {
+        "file": "sunday-in-bloom-cat-sleep.png",
+        "hash": "0e4d00eb0b4fdce49c119243b20686d9897731c3c6fe24af694bf26695d730e2"
+      }
+    ]
+  },
+  {
+    "file": "sunday-in-bloom-ultra-youtube.css",
+    "title": "Sunday in Bloom for YouTube · Ultra",
+    "collection": "Sunday in Bloom",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube moves into a cottage garden on a spring morning: a watercolour garden behind your videos, every video on cream paper, apple blossom swaying beside the logo, petals drifting down, and a little windowsill under the top bar with wildflowers, a sleeping tabby cat and a steaming cup of tea.",
+    "tags": [
+      "sunday-in-bloom",
+      "ultra",
+      "cottagecore",
+      "watercolour",
+      "cat",
+      "garden",
+      "cozy"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The windowsill, the blossom and the petals never take a click, and stop moving when your device asks for reduced motion. The windowsill shows on search and browse pages, not on watch pages. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=cottage+garden",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "sunday-in-bloom-scene-day.png",
+        "hash": "ec09e89c6e68203a186d721dfca588d4f99c7695ba52bedf516830644236262c"
+      },
+      {
+        "file": "sunday-in-bloom-blossom.png",
+        "hash": "4dc9944c193a685d4582b8cc377cd3fc35b57c0d886a71bbd8e792a79012eb94"
+      },
+      {
+        "file": "sunday-in-bloom-brush-peach.png",
+        "hash": "74ad891ffe7858c83cf89a9c9f65b4d46b826efb1cf3b5ca40b33682f4253f69"
+      },
+      {
+        "file": "sunday-in-bloom-wildflowers.png",
+        "hash": "e17c0399ad28b53275e0eddc0c27d0c59efbe87cbdb59f6062cc5d9fb83518df"
+      },
+      {
+        "file": "sunday-in-bloom-cat-sleep.png",
+        "hash": "0e4d00eb0b4fdce49c119243b20686d9897731c3c6fe24af694bf26695d730e2"
+      },
+      {
+        "file": "sunday-in-bloom-teacup.png",
+        "hash": "4573f707a5768dea47e597be412f9774aa548c8721f770b0e7c7fb48507abe01"
+      }
+    ]
+  },
+  {
+    "file": "maple-hollow-subtle-spotify.css",
+    "title": "Maple Hollow for Spotify · Subtle",
+    "collection": "Maple Hollow",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify on an autumn evening: deep plum-brown instead of black, warm cream words, pumpkin orange for what you can press, and one painted maple leaf in the top bar.",
+    "tags": [
+      "maple-hollow",
+      "subtle",
+      "autumn",
+      "watercolour",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. The leaf sits in the top bar on wide windows only, never takes a click and does not move.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "maple-hollow-leaf.png",
+        "hash": "4630e9cd11801dfba242b8ad0d8daee7ff4c2ecab7c7e1df6cdd3f0256a8759d"
+      }
+    ]
+  },
+  {
+    "file": "maple-hollow-themed-twitch.css",
+    "title": "Maple Hollow for Twitch · Themed",
+    "collection": "Maple Hollow",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in an autumn wood: oat-cream pages and maple red, a fox cub in a mustard scarf at the foot of your channel list, an autumn branch over the category banner, and its name on a pumpkin brush stroke beside a mug of steaming cider.",
+    "tags": [
+      "maple-hollow",
+      "themed",
+      "autumn",
+      "watercolour",
+      "fox"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The pictures never take a click or cover anything; the steam and the fox's breathing stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "maple-hollow-brush-pumpkin.png",
+        "hash": "56c81acdd3af8605df64e62d63a317399f1e0d41f5cb2fafd27740403f97ec92"
+      },
+      {
+        "file": "maple-hollow-cider.png",
+        "hash": "239b43b2a911bab62c3694f46a363d89777643a34c4f0af14b3cd5c7223bacf2"
+      },
+      {
+        "file": "maple-hollow-fox-sit.png",
+        "hash": "2a47a798e0496fe2e9401c2e4e5ac3c23eaa07cc63664a371d336c1d9e1fb4a7"
+      },
+      {
+        "file": "maple-hollow-branch.png",
+        "hash": "28d0592350a57a41eae85f01206aecc2a8b81fa0c45768737a7d8eed7b83ec3f"
+      }
+    ]
+  },
+  {
+    "file": "maple-hollow-bold-youtube.css",
+    "title": "Maple Hollow for YouTube · Bold",
+    "collection": "Maple Hollow",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in an autumn woodland hollow: a watercolour wood behind your videos, every video on oat-cream paper, acorns beside the logo, the chosen filter on a pumpkin brush stroke, and a little shelf of toadstools, a sleeping fox cub and a mug of steaming cider above the results.",
+    "tags": [
+      "maple-hollow",
+      "bold",
+      "autumn",
+      "watercolour",
+      "fox",
+      "woodland"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The shelf shows on search and browse pages, not on watch pages; nothing takes a click, and the motion stops when your device asks for reduced motion. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=autumn+forest+walk",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "maple-hollow-scene-day.png",
+        "hash": "fd4130f9c6c63363d8dbf932e15bd253dda893a7b820bfe1a060bf1d60f363e8"
+      },
+      {
+        "file": "maple-hollow-acorns.png",
+        "hash": "be07a765b8a56ad0499adcf54ee7fd9ac7eec37a0caac8350e66fdf99b6843f9"
+      },
+      {
+        "file": "maple-hollow-brush-pumpkin.png",
+        "hash": "56c81acdd3af8605df64e62d63a317399f1e0d41f5cb2fafd27740403f97ec92"
+      },
+      {
+        "file": "maple-hollow-mushrooms.png",
+        "hash": "45204a6cc6e2d74af7ba1192abd7f94658644d754454f5724ddc58703ccdf0d8"
+      },
+      {
+        "file": "maple-hollow-fox-sleep.png",
+        "hash": "2a05372aa12cdfb4df78b0c5bbcecff3cee72ac35ce5a69883308655ed140dd5"
+      },
+      {
+        "file": "maple-hollow-cider.png",
+        "hash": "239b43b2a911bab62c3694f46a363d89777643a34c4f0af14b3cd5c7223bacf2"
+      }
+    ]
+  },
+  {
+    "file": "maple-hollow-ultra-roblox.css",
+    "title": "Maple Hollow for Roblox · Ultra",
+    "collection": "Maple Hollow",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox moves into an autumn woodland: a watercolour wood behind the games, leaves drifting down, oat-cream cards and maple red, a maple leaf beside the page title and above it a shelf with apples, a fox cub and toadstools.",
+    "tags": [
+      "maple-hollow",
+      "ultra",
+      "autumn",
+      "watercolour",
+      "fox",
+      "woodland"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The pictures sit in the page and never take a click; the falling leaves stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "maple-hollow-scene-day.png",
+        "hash": "fd4130f9c6c63363d8dbf932e15bd253dda893a7b820bfe1a060bf1d60f363e8"
+      },
+      {
+        "file": "maple-hollow-leaf.png",
+        "hash": "4630e9cd11801dfba242b8ad0d8daee7ff4c2ecab7c7e1df6cdd3f0256a8759d"
+      },
+      {
+        "file": "maple-hollow-basket.png",
+        "hash": "eb9787b87d5ebfe28ba94dad0df8c96ce1a9bc41dd91796e3cfc53ede6be7bda"
+      },
+      {
+        "file": "maple-hollow-fox-sit.png",
+        "hash": "2a47a798e0496fe2e9401c2e4e5ac3c23eaa07cc63664a371d336c1d9e1fb4a7"
+      },
+      {
+        "file": "maple-hollow-mushrooms.png",
+        "hash": "45204a6cc6e2d74af7ba1192abd7f94658644d754454f5724ddc58703ccdf0d8"
+      }
+    ]
+  },
+  {
+    "file": "salt-and-seashells-subtle-roblox.css",
+    "title": "Salt & Seashells for Roblox · Subtle",
+    "collection": "Salt & Seashells",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox by the sea: soft sand-cream pages, sea-teal for what you can press, storybook headings and a little cluster of painted seashells beside the page title.",
+    "tags": [
+      "salt-and-seashells",
+      "subtle",
+      "seaside",
+      "watercolour",
+      "light"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The shells never take a click and do not move.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "salt-and-seashells-shells.png",
+        "hash": "1cc3956d32df18c5dc0c3309206d1d2175f32c2cae0c00ff1feb2b6fc0cda3e4"
+      }
+    ]
+  },
+  {
+    "file": "salt-and-seashells-themed-youtube.css",
+    "title": "Salt & Seashells for YouTube · Themed",
+    "collection": "Salt & Seashells",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube on a seaside morning: sand-cream pages and sea-teal, a seagull gliding beside the logo, the chosen filter on an aqua brush stroke, and above the results a little shelf with sea grass, a seal pup, pink lemonade and seashells.",
+    "tags": [
+      "salt-and-seashells",
+      "themed",
+      "seaside",
+      "watercolour",
+      "seal"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The shelf shows on search and browse pages, not on watch pages; nothing takes a click. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=seaside+cottage",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "salt-and-seashells-gull.png",
+        "hash": "dda1bc6757cad292776a3dd81b9269871888c61a8239a02cc9c67d8fada44f20"
+      },
+      {
+        "file": "salt-and-seashells-brush-aqua.png",
+        "hash": "49d03ec2a651f0ae78c868d1b4b6e4702de329357791e70fb6c4e536d5e1d160"
+      },
+      {
+        "file": "salt-and-seashells-kelp.png",
+        "hash": "d3836cc17323f9fd2a48d10a961be2ede560dcccebf1f3cd68c3d07d2dc0e35f"
+      },
+      {
+        "file": "salt-and-seashells-seal-sit.png",
+        "hash": "64c647fda837cc2a072580a881ad9bd2f9f86f2a17a8ad6aa2843359ce23d66b"
+      },
+      {
+        "file": "salt-and-seashells-lemonade.png",
+        "hash": "24803c55c76c1e05ddbc8f8bf5e256ad1a93e05dd02303a63baae71be7dcb32c"
+      },
+      {
+        "file": "salt-and-seashells-shells.png",
+        "hash": "1cc3956d32df18c5dc0c3309206d1d2175f32c2cae0c00ff1feb2b6fc0cda3e4"
+      }
+    ]
+  },
+  {
+    "file": "salt-and-seashells-bold-spotify.css",
+    "title": "Salt & Seashells for Spotify · Bold",
+    "collection": "Salt & Seashells",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify by the sea at night: a watercolour shore under a navy sky behind everything with soft stars drifting, deep-sea panels and sea-foam, and up in the top bar a little lighthouse beside a sleeping seal pup.",
+    "tags": [
+      "salt-and-seashells",
+      "bold",
+      "seaside",
+      "watercolour",
+      "night",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. The lighthouse and the seal sit in the top bar on wide windows only; nothing takes a click, and the stars stop drifting when your device asks for reduced motion.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "salt-and-seashells-scene-night.png",
+        "hash": "13a5052e2d2d6666116701e587048d4b66045918530c4026ace01fd01c189186"
+      },
+      {
+        "file": "salt-and-seashells-lighthouse.png",
+        "hash": "b92b15928c18789ed9cfb6641ece45328118feaac5ce9a18cf629969ca742f89"
+      },
+      {
+        "file": "salt-and-seashells-seal-sleep.png",
+        "hash": "060f218d65843354abade5fa70f652a5f34a3571630c79f91f33d6ae69eb5258"
+      }
+    ]
+  },
+  {
+    "file": "salt-and-seashells-ultra-twitch.css",
+    "title": "Salt & Seashells for Twitch · Ultra",
+    "collection": "Salt & Seashells",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch moves to the seaside: a watercolour shore with a lighthouse behind the streams, bubbles drifting, sand-cream cards and sea-teal, a seal pup at the foot of your channel list, sea grass swaying up from the bottom of the category banner and its name on a coral brush stroke.",
+    "tags": [
+      "salt-and-seashells",
+      "ultra",
+      "seaside",
+      "watercolour",
+      "seal",
+      "beach"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The pictures never take a click or cover anything; the bubbles and the seal's breathing stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "salt-and-seashells-scene-day.png",
+        "hash": "f7f3cbd54d47f09c075cbe27ba411dccf2093bc0c9322fafbed71704009b897f"
+      },
+      {
+        "file": "salt-and-seashells-brush-coral.png",
+        "hash": "52d563e3bf2ed968c34a371cf23e30837e6e8a4fc88f2f32becc38900bb50b15"
+      },
+      {
+        "file": "salt-and-seashells-seal-sit.png",
+        "hash": "64c647fda837cc2a072580a881ad9bd2f9f86f2a17a8ad6aa2843359ce23d66b"
+      },
+      {
+        "file": "salt-and-seashells-kelp.png",
+        "hash": "d3836cc17323f9fd2a48d10a961be2ede560dcccebf1f3cd68c3d07d2dc0e35f"
+      }
+    ]
+  },
+  {
+    "file": "snowberry-lane-subtle-youtube.css",
+    "title": "Snowberry Lane for YouTube · Subtle",
+    "collection": "Snowberry Lane",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube on a snowy morning: frost-white pages, berry red for what you can press, soft storybook headings and a little sprig of snowberries beside the logo.",
+    "tags": [
+      "snowberry-lane",
+      "subtle",
+      "winter",
+      "watercolour",
+      "light"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The snowberries never take a click and do not move.",
+    "targetUrl": "https://www.youtube.com/results?search_query=winter+cabin",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "snowberry-lane-berries.png",
+        "hash": "6f7736799b7fcf7e9a6faaa0978bca7fa181a91dceeb67e2180424d9e890ea98"
+      }
+    ]
+  },
+  {
+    "file": "snowberry-lane-themed-roblox.css",
+    "title": "Snowberry Lane for Roblox · Themed",
+    "collection": "Snowberry Lane",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox in a snowy village: frost-white pages and berry red, storybook headings with a little pine beside the title, and above it a windowsill with mittens, a white bunny in a red scarf, a mug of cocoa and a snowman.",
+    "tags": [
+      "snowberry-lane",
+      "themed",
+      "winter",
+      "watercolour",
+      "bunny"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The pictures sit in the page above its title and never take a click.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "snowberry-lane-pine.png",
+        "hash": "6cdf1a2e248a4e8547f29889e7b6286efbb1f9f4ea4a709735c1348c7cad0115"
+      },
+      {
+        "file": "snowberry-lane-mittens.png",
+        "hash": "fed1800a95b4a26308f11e4edf448852beabd73177fc3243829835be0c30ba24"
+      },
+      {
+        "file": "snowberry-lane-bunny-sit.png",
+        "hash": "6bf0d624dc97c60c268a476e469a1549233e85df0fed02854357bf7922244964"
+      },
+      {
+        "file": "snowberry-lane-cocoa.png",
+        "hash": "217c447faaf26f3f3a4f66f941b11048fd7f57f6561c83cabf04738250db224a"
+      },
+      {
+        "file": "snowberry-lane-snowman.png",
+        "hash": "f9318c1ce8b6c410c9f3646184a1dce108ecceaa348c05895ec885bffa2ede95"
+      }
+    ]
+  },
+  {
+    "file": "snowberry-lane-bold-twitch.css",
+    "title": "Snowberry Lane for Twitch · Bold",
+    "collection": "Snowberry Lane",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in a snowy village lane: a watercolour winter village behind the streams, frost-white cards, a white bunny in a red scarf at the foot of your channel list, a pine garland in the category banner and its name on a berry brush stroke beside a mug of steaming cocoa.",
+    "tags": [
+      "snowberry-lane",
+      "bold",
+      "winter",
+      "watercolour",
+      "bunny",
+      "snow"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The pictures never take a click or cover anything; the steam and the bunny's breathing stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "snowberry-lane-scene-day.png",
+        "hash": "5e722456be24f088d672ae054794de8ad5ce1055d59f1385f0d0d9bccab75890"
+      },
+      {
+        "file": "snowberry-lane-brush-berry.png",
+        "hash": "74adab32fc59841c0b3f833d905ead26f4d5c5f9b7fc3907984fcd7c27303376"
+      },
+      {
+        "file": "snowberry-lane-cocoa.png",
+        "hash": "217c447faaf26f3f3a4f66f941b11048fd7f57f6561c83cabf04738250db224a"
+      },
+      {
+        "file": "snowberry-lane-bunny-sit.png",
+        "hash": "6bf0d624dc97c60c268a476e469a1549233e85df0fed02854357bf7922244964"
+      },
+      {
+        "file": "snowberry-lane-garland.png",
+        "hash": "997ff6c5c4f8af76d62d797dfecd151fea8831654baeebda4fbd6c953404226a"
+      }
+    ]
+  },
+  {
+    "file": "snowberry-lane-ultra-spotify.css",
+    "title": "Snowberry Lane for Spotify · Ultra",
+    "collection": "Snowberry Lane",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify on a snowy night: a watercolour village under a deep blue sky behind everything with snow drifting through it, night-blue panels and berry pink, and up in the top bar a little street lantern glowing beside a sleeping white bunny.",
+    "tags": [
+      "snowberry-lane",
+      "ultra",
+      "winter",
+      "watercolour",
+      "night",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. The lantern and the bunny sit in the top bar on wide windows only; nothing takes a click, and the snow and the flame stop when your device asks for reduced motion.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "snowberry-lane-scene-night.png",
+        "hash": "00a9281c19f8d943783735817d714506f3796c8402b30e1c2138b507992c3ab6"
+      },
+      {
+        "file": "snowberry-lane-lantern.png",
+        "hash": "949baf08c30cf016c1804e138cb410a8c6a8cd08a45623b3296e3310ec738560"
+      },
+      {
+        "file": "snowberry-lane-bunny-sleep.png",
+        "hash": "0f91498daeec79f91684ef3841f4144bde9953b039198db424afa7044401c5a3"
+      }
+    ]
+  },
+  {
+    "file": "hearthside-christmas-subtle-twitch.css",
+    "title": "Hearthside Christmas for Twitch · Subtle",
+    "collection": "Hearthside Christmas",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch dressed for Christmas: warm cream pages, holly red for what you can press, storybook headings and a little sprig of holly beside the category name.",
+    "tags": [
+      "hearthside-christmas",
+      "subtle",
+      "christmas",
+      "holiday",
+      "light"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The holly never takes a click and does not move.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "hearthside-christmas-holly.png",
+        "hash": "cdeac26e7a6e2050429e6d3c245ba4c9fa6f18701ad4edae2fe0abae0ee843d7"
+      }
+    ]
+  },
+  {
+    "file": "hearthside-christmas-themed-spotify.css",
+    "title": "Hearthside Christmas for Spotify · Themed",
+    "collection": "Hearthside Christmas",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify on Christmas Eve: deep pine-green instead of black, cream words and soft holly pink, and up in the top bar a red candle flickering beside a sleeping reindeer fawn.",
+    "tags": [
+      "hearthside-christmas",
+      "themed",
+      "christmas",
+      "holiday",
+      "reindeer",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. The candle and the fawn sit in the top bar on wide windows only; nothing takes a click, and the flame stops when your device asks for reduced motion.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "hearthside-christmas-candle.png",
+        "hash": "5bbf8695b17f034b1ca8f8862380f8c5935c199d42798c97e8d34a07c9ff4162"
+      },
+      {
+        "file": "hearthside-christmas-fawn-sleep.png",
+        "hash": "c18cf2d857958447e7050615002d147d8531f7ca5adaba3a2fb515b14061aed5"
+      }
+    ]
+  },
+  {
+    "file": "hearthside-christmas-bold-roblox.css",
+    "title": "Hearthside Christmas for Roblox · Bold",
+    "collection": "Hearthside Christmas",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox on Christmas morning: a watercolour snowy cottage behind the games, cream cards and holly red, a wreath beside the page title and above it a shelf with a little tree, a reindeer fawn, presents and a gingerbread house.",
+    "tags": [
+      "hearthside-christmas",
+      "bold",
+      "christmas",
+      "holiday",
+      "reindeer",
+      "snow"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The pictures sit in the page above its title and never take a click.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "hearthside-christmas-scene-day.png",
+        "hash": "b6860b5f31ce9cbda0aaac5d4558040a2424d6c6fb2783b02a45ec53e7a055a2"
+      },
+      {
+        "file": "hearthside-christmas-wreath.png",
+        "hash": "4c066a210814dd9b8fe80ebdff9accc855fb7f57700245b968fe6f054dac97bf"
+      },
+      {
+        "file": "hearthside-christmas-tree.png",
+        "hash": "4f43e2d2466efeec22d48c17ff8a9da01d25f415ff6f3b6066995717142b15b3"
+      },
+      {
+        "file": "hearthside-christmas-fawn-sit.png",
+        "hash": "5dbcc63fc7490821a150ca89678f7699ed6a85e6b51a971f80728745b976d0dd"
+      },
+      {
+        "file": "hearthside-christmas-gifts.png",
+        "hash": "45f263e3fba292ed052fcf857b67bdb1c89bc31e7cf2ba182a8e2507fd5e6b92"
+      },
+      {
+        "file": "hearthside-christmas-gingerbread.png",
+        "hash": "b1c2a84c4347cd6662481f85b8d326c520136397db13cb8a851fba0c491a6e13"
+      }
+    ]
+  },
+  {
+    "file": "hearthside-christmas-ultra-youtube.css",
+    "title": "Hearthside Christmas for YouTube · Ultra",
+    "collection": "Hearthside Christmas",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube moves into a snowy Christmas cottage: a watercolour winter morning behind your videos with snow drifting down, cream cards and holly red, holly beside the logo, the chosen filter on a pine-green brush stroke, and a shelf with a reindeer fawn, cookies and steaming cocoa above the results.",
+    "tags": [
+      "hearthside-christmas",
+      "ultra",
+      "christmas",
+      "holiday",
+      "reindeer",
+      "snow"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The shelf shows on search and browse pages, not on watch pages; nothing takes a click, and the snow and the steam stop when your device asks for reduced motion. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=christmas+cottage",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "hearthside-christmas-scene-day.png",
+        "hash": "b6860b5f31ce9cbda0aaac5d4558040a2424d6c6fb2783b02a45ec53e7a055a2"
+      },
+      {
+        "file": "hearthside-christmas-holly.png",
+        "hash": "cdeac26e7a6e2050429e6d3c245ba4c9fa6f18701ad4edae2fe0abae0ee843d7"
+      },
+      {
+        "file": "hearthside-christmas-brush-pine.png",
+        "hash": "d443f336ab27defe02d9f94d76be630ed249930c31b97a35ba8758bb9003a86a"
+      },
+      {
+        "file": "hearthside-christmas-fawn-sit.png",
+        "hash": "5dbcc63fc7490821a150ca89678f7699ed6a85e6b51a971f80728745b976d0dd"
+      },
+      {
+        "file": "hearthside-christmas-cookies.png",
+        "hash": "67a409dc4db51ec4c5302bd0f74de1b0570f850def06c736f6e4496ea2a104b5"
+      },
+      {
+        "file": "hearthside-christmas-cocoa.png",
+        "hash": "aba7d64e26e2e923f51ef64a9f37e17cde4d5ae72156d53bc2900bc36e0e8518"
+      }
+    ]
+  },
+  {
+    "file": "pumpkin-moon-subtle-youtube.css",
+    "title": "Pumpkin Moon for YouTube · Subtle",
+    "collection": "Pumpkin Moon",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube for Halloween, cosy rather than spooky: candle-cream pages, pumpkin orange for what you can press, plum links, storybook headings and two little bats beside the logo.",
+    "tags": [
+      "pumpkin-moon",
+      "subtle",
+      "halloween",
+      "holiday",
+      "light"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The bats never take a click and do not move.",
+    "targetUrl": "https://www.youtube.com/results?search_query=cozy+halloween",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "pumpkin-moon-bats.png",
+        "hash": "bd40efab9b0e3b16359a7a76410d34916d91c730c16bde9478abc947a871f003"
+      }
+    ]
+  },
+  {
+    "file": "pumpkin-moon-themed-roblox.css",
+    "title": "Pumpkin Moon for Roblox · Themed",
+    "collection": "Pumpkin Moon",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox on Halloween: candle-cream pages, pumpkin orange and plum, a smiling jack-o-lantern beside the page title, and above it a shelf with pumpkins, a black kitten in a witch hat, a trick-or-treat pail and plum toadstools.",
+    "tags": [
+      "pumpkin-moon",
+      "themed",
+      "halloween",
+      "holiday",
+      "cat"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The pictures sit in the page above its title and never take a click.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "pumpkin-moon-jack.png",
+        "hash": "cf063a805866e4d0f781390d0d284afa6161c78c0619298918439fc14afe86ff"
+      },
+      {
+        "file": "pumpkin-moon-pumpkins.png",
+        "hash": "ccac526142d5e32fcce1f4852f7c765fe95609da44f034dd12d364cd1b4c8140"
+      },
+      {
+        "file": "pumpkin-moon-kitten-sit.png",
+        "hash": "3a69808be3f2010a740a12c735eabd6fc7f9facc438591c5f1bd16df5559be26"
+      },
+      {
+        "file": "pumpkin-moon-candy.png",
+        "hash": "b9a1d96e53cb517ce55fe42ecc46fdcf31be8d02cc8fd052347d07ec37b7a2f0"
+      },
+      {
+        "file": "pumpkin-moon-mushrooms.png",
+        "hash": "6d902848e4b2785fbe103c9c9461a8755ccb379efe0c572a8621db58a8a26613"
+      }
+    ]
+  },
+  {
+    "file": "pumpkin-moon-bold-twitch.css",
+    "title": "Pumpkin Moon for Twitch · Bold",
+    "collection": "Pumpkin Moon",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in a pumpkin patch: a watercolour October afternoon behind the streams, candle-cream cards, a black kitten in a witch hat at the foot of your channel list, sleepy bats hanging over the category banner and its name on a pumpkin brush stroke beside a bubbling cauldron.",
+    "tags": [
+      "pumpkin-moon",
+      "bold",
+      "halloween",
+      "holiday",
+      "cat",
+      "autumn"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The pictures never take a click or cover anything; the cauldron's steam and the kitten's breathing stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "pumpkin-moon-scene-day.png",
+        "hash": "c523e174141cebbe66abfb660bceb53f1afe908a50fe1cacbe40bac73db53bdf"
+      },
+      {
+        "file": "pumpkin-moon-brush-orange.png",
+        "hash": "c047803f94853233a25cea7bd1cad5a5775ef6d7fde1b26826ddbeb1564c28fd"
+      },
+      {
+        "file": "pumpkin-moon-cauldron.png",
+        "hash": "afbf2bef5c2541764d0041dab8756d1f34a2af6bbea2854e530cef1328c09dee"
+      },
+      {
+        "file": "pumpkin-moon-kitten-sit.png",
+        "hash": "3a69808be3f2010a740a12c735eabd6fc7f9facc438591c5f1bd16df5559be26"
+      },
+      {
+        "file": "pumpkin-moon-branch.png",
+        "hash": "f491e4ee4d7853ce787c486f40d9873ffd871097dc55ca86bfe92763a4b9860f"
+      }
+    ]
+  },
+  {
+    "file": "pumpkin-moon-ultra-spotify.css",
+    "title": "Pumpkin Moon for Spotify · Ultra",
+    "collection": "Pumpkin Moon",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify on Halloween night: a watercolour pumpkin patch under a big soft moon behind everything with stars drifting, plum panels and pumpkin orange, and up in the top bar a candle flickering beside a sleeping black kitten.",
+    "tags": [
+      "pumpkin-moon",
+      "ultra",
+      "halloween",
+      "holiday",
+      "cat",
+      "night",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. The candle and the kitten sit in the top bar on wide windows only; nothing takes a click, and the stars and the flame stop when your device asks for reduced motion.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "pumpkin-moon-scene-night.png",
+        "hash": "8445382461919c9c108b62ca9629dd5253b209937c674aa0d2214c28b3a8ee6a"
+      },
+      {
+        "file": "pumpkin-moon-candle.png",
+        "hash": "9424e59a61e63a872c7a4d1eb3b22925780ec55d8397435f56ab1e8863cc5fdc"
+      },
+      {
+        "file": "pumpkin-moon-kitten-sleep.png",
+        "hash": "a60b1fee62abba16cfc04c3f7b69a4cc0457f9027591af8919ff13f791a28b7d"
+      }
+    ]
+  },
+  {
+    "file": "sweetheart-post-subtle-spotify.css",
+    "title": "Sweetheart Post for Spotify · Subtle",
+    "collection": "Sweetheart Post",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "open.spotify.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Spotify for Valentine's Day: deep plum-rose instead of black, soft cream words, rose pink for what you can press, and a little painted bouquet of roses in the top bar.",
+    "tags": [
+      "sweetheart-post",
+      "subtle",
+      "valentines",
+      "holiday",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. The roses sit in the top bar on wide windows only, never takes a click and does not move.",
+    "targetUrl": "https://open.spotify.com/",
+    "previewAlt": "Spotify",
+    "pictures": [
+      {
+        "file": "sweetheart-post-roses.png",
+        "hash": "7748fddb9137c49a672e26945e6f4e3691f855a65224076ca3521e9d79e13ac0"
+      }
+    ]
+  },
+  {
+    "file": "sweetheart-post-themed-twitch.css",
+    "title": "Sweetheart Post for Twitch · Themed",
+    "collection": "Sweetheart Post",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch for Valentine's Day: milk-cream pages and strawberry red, a little hedgehog hugging a heart at the foot of your channel list, a string of fabric hearts over the category banner, and its name on a pink brush stroke beside a cup of steaming rose tea.",
+    "tags": [
+      "sweetheart-post",
+      "themed",
+      "valentines",
+      "holiday",
+      "hedgehog"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The pictures never take a click or cover anything; the steam and the hedgehog's breathing stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.twitch.tv/directory/category/art",
+    "previewAlt": "Twitch",
+    "pictures": [
+      {
+        "file": "sweetheart-post-brush-pink.png",
+        "hash": "7d08866d2d66a53c48daea2d96b5089498a5dfccb54fdc018dc39f58b1bbe4e8"
+      },
+      {
+        "file": "sweetheart-post-teacup.png",
+        "hash": "ec9579a4e902cafb4d896c533eaa975454bb3ad0429960e6506d2f8b0f86edab"
+      },
+      {
+        "file": "sweetheart-post-hog-sit.png",
+        "hash": "f274df719c15a282ee49b53ed7c167370f139f5a034b778e295634b4c7e448a4"
+      },
+      {
+        "file": "sweetheart-post-bunting.png",
+        "hash": "d8a338dda5ce77a1f590cf42f03a0fc00abf746d2e2eba200575e9ac45d60cf9"
+      }
+    ]
+  },
+  {
+    "file": "sweetheart-post-bold-youtube.css",
+    "title": "Sweetheart Post for YouTube · Bold",
+    "collection": "Sweetheart Post",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube in a little rose garden: a watercolour spring morning behind your videos, every video on milk-cream paper, a love letter beside the logo, the chosen filter on a pink brush stroke, and a shelf of roses, a sleeping hedgehog and a cup of steaming rose tea above the results.",
+    "tags": [
+      "sweetheart-post",
+      "bold",
+      "valentines",
+      "holiday",
+      "hedgehog",
+      "roses"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The shelf shows on search and browse pages, not on watch pages; nothing takes a click, and the steam stops when your device asks for reduced motion. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/results?search_query=valentines+baking",
+    "previewAlt": "YouTube",
+    "pictures": [
+      {
+        "file": "sweetheart-post-scene-day.png",
+        "hash": "098f09de9e4214f09e250a679c353b62e3155d1a1717790852b26f87e2b4ad60"
+      },
+      {
+        "file": "sweetheart-post-letter.png",
+        "hash": "e6775a5da553d6bb0169710294b3bd45a6191315cc724e36c79566b05e080498"
+      },
+      {
+        "file": "sweetheart-post-brush-pink.png",
+        "hash": "7d08866d2d66a53c48daea2d96b5089498a5dfccb54fdc018dc39f58b1bbe4e8"
+      },
+      {
+        "file": "sweetheart-post-roses.png",
+        "hash": "7748fddb9137c49a672e26945e6f4e3691f855a65224076ca3521e9d79e13ac0"
+      },
+      {
+        "file": "sweetheart-post-hog-sleep.png",
+        "hash": "4e169499f3bdbee6d57b37efc2a342693b5aeda59b73baf7b758a4fe93becbeb"
+      },
+      {
+        "file": "sweetheart-post-teacup.png",
+        "hash": "ec9579a4e902cafb4d896c533eaa975454bb3ad0429960e6506d2f8b0f86edab"
+      }
+    ]
+  },
+  {
+    "file": "sweetheart-post-ultra-roblox.css",
+    "title": "Sweetheart Post for Roblox · Ultra",
+    "collection": "Sweetheart Post",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "www.roblox.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Roblox moves into a rose garden for Valentine's Day: a watercolour garden behind the games with little hearts drifting down, milk-cream cards and strawberry red, a heart beside the page title and above it a shelf with a heart balloon, a hedgehog, chocolates and a cupcake.",
+    "tags": [
+      "sweetheart-post",
+      "ultra",
+      "valentines",
+      "holiday",
+      "hedgehog",
+      "roses"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The pictures sit in the page and never take a click; the drifting hearts stop when your device asks for reduced motion.",
+    "targetUrl": "https://www.roblox.com/charts",
+    "previewAlt": "Roblox",
+    "pictures": [
+      {
+        "file": "sweetheart-post-scene-day.png",
+        "hash": "098f09de9e4214f09e250a679c353b62e3155d1a1717790852b26f87e2b4ad60"
+      },
+      {
+        "file": "sweetheart-post-heart.png",
+        "hash": "dac4d672eb7bd5c473991b146656e667719424ac87e2fc2ec480caeb3926e02b"
+      },
+      {
+        "file": "sweetheart-post-balloon.png",
+        "hash": "2d3cebe8881d519bd82a7aadd8520bedaf0549e617c9effa6eb68354b2784eb2"
+      },
+      {
+        "file": "sweetheart-post-hog-sit.png",
+        "hash": "f274df719c15a282ee49b53ed7c167370f139f5a034b778e295634b4c7e448a4"
+      },
+      {
+        "file": "sweetheart-post-chocolates.png",
+        "hash": "baaf59cdd88ff5e60dcdb38c563bf6dae6f8a37d667b453b2e05f37e60c0d0fd"
+      },
+      {
+        "file": "sweetheart-post-cupcake.png",
+        "hash": "ef0aacf6db5aad6972f2e01a4346de57c0018893b99f48d45b6c88c3aa0e958d"
+      }
+    ]
   }
 ]

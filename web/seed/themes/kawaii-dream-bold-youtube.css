@@ -74,10 +74,10 @@ ytd-browse ytd-item-section-renderer,ytd-browse ytd-rich-section-renderer{backgr
 ytd-tabbed-page-header yt-tab-group-shape,ytd-tabbed-page-header #tabsContent,ytd-browse #tabs-inner-container{background:rgba(255,247,248,.9);border-radius:22px;padding:0 12px}
 ytd-mini-guide-renderer,#guide-content,#guide-inner-content,tp-yt-app-drawer #contentContainer{background:rgba(255,247,248,.9)!important}
 ytd-mini-guide-renderer{backdrop-filter:blur(6px);border-right:1.5px solid rgba(239,183,200,.6)}
-ytd-rich-item-renderer,ytd-video-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer,ytd-compact-video-renderer,#related yt-lockup-view-model,ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{background:rgba(255,255,255,.93);border:1.5px solid #f6cfdb;border-radius:22px;box-shadow:0 3px 0 #efb7c8,0 10px 24px rgba(138,74,98,.13);box-sizing:border-box}
+ytd-rich-item-renderer,ytd-video-renderer,ytd-movie-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer,ytd-compact-video-renderer,#related yt-lockup-view-model,ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{background:rgba(255,255,255,.93);border:1.5px solid #f6cfdb;border-radius:22px;box-shadow:0 3px 0 #efb7c8,0 10px 24px rgba(138,74,98,.13);box-sizing:border-box}
 ytd-rich-item-renderer{padding:8px 8px 2px;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
 ytd-rich-item-renderer:hover{transform:translateY(-3px);border-color:#f285a9;box-shadow:0 5px 0 #efb7c8,0 16px 30px rgba(138,74,98,.2)}
-ytd-video-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer{padding:10px!important;margin-top:14px!important}
+ytd-video-renderer,ytd-movie-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer{padding:10px!important;margin-top:14px!important}
 ytd-compact-video-renderer,#related yt-lockup-view-model{padding:6px;margin-bottom:10px!important}
 ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{padding:10px 14px!important;margin:14px 0!important}
 ytd-rich-shelf-renderer ytd-rich-item-renderer,grid-shelf-view-model ytd-rich-item-renderer{background:transparent;border-color:transparent;box-shadow:none}

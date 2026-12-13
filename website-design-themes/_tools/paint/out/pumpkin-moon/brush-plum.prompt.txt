@@ -1,0 +1,13 @@
+Use your image generation tool to create ONE image with a transparent background, then save it in the current folder as brush-plum.png (overwrite if it exists). Attached: a style reference.
+
+The image prompt to use (pass it on as written):
+
+one horizontal watercolour brush stroke in soft soft lilac plum, slightly wider at the left, ragged dry-brush ends, a little uneven in tone.
+
+Style: soft watercolour storybook illustration, gentle pastel colours (pumpkin orange #e38a45, dusty plum #6e4a72, soft lilac #c9b6d6, moss green #7f9364, warm candle cream #faf3e6), soft hand-painted edges, delicate warm-grey line work only where it helps. Match the painting style of the attached panda reference (its softness, its level of detail, its palette), never its subject.
+
+A wide, short image (landscape, about 4:1 if possible). Fully TRANSPARENT background around the stroke. Empty: no text, no flowers, nothing else.
+
+Keep it restrained, like a skilled illustrator's work: a few clear shapes, little fine detail, nothing crowded. Not glossy, airbrushed, plastic or 3D-rendered; no glow, sparkles, lens flare or dramatic lighting. No text, letters, numbers, logos or watermarks.
+
+Do not do anything else: no checks, no other files. Reply with the file name only.

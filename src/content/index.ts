@@ -1,7 +1,7 @@
 import { appliesOn, layerOf, normalizePath } from '../shared/scope';
 import { getDesignsForHost, normalizePrefs, PREFS_KEY, siteKey } from '../shared/storage';
 import type { ContentMessage, ContentState, Design } from '../shared/types';
-import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance } from './apply';
+import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance, MEDIA_PIN } from './apply';
 import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureContrast, restoreRememberedFixes, runContrast } from './contrast';
 import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
@@ -17,7 +17,7 @@ import { editorNavigated, pageLookup, startEditor, stopEditor } from './editor';
 import { pictureWork } from './picture';
 import { groupFits, targetsFor } from './identity';
 import { endTrying, leftTrying, startTrying, tried } from './trying';
-import { MEDIA_BOUNDARY, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
+import { MEDIA_BOUNDARY, PLAYER_DEFINING_ATTRIBUTES, markMediaPlayers, playersMayHaveChanged, recogniseMediaPlayers, setMediaRepairBoundary } from './media';
 import { answerEngine } from './engineCalls';
 import { withDraft } from './drafting';
 import { initTimeTracker } from './timeTracker';
@@ -192,7 +192,11 @@ async function sync(): Promise<void> {
     appliedKey = wantKey;
   }
   await loadArt(applicable); // generated pictures the designs refer to, read before they are built
-  if (layersChanged && applicable.length) recogniseMediaPlayers();
+  // players marked before any design CSS goes on: its rules keep clear of them by those marks
+  if (layersChanged && applicable.length) {
+    recogniseMediaPlayers();
+    markMediaPlayers();
+  }
   for (const d of applicable) activate(d, layerOf(d));
   setMediaRepairBoundary(applicable.length ? MEDIA_BOUNDARY : '');
   if (layersChanged) {
@@ -373,23 +377,41 @@ document.addEventListener('load', (event) => {
   scheduleContrast();
 }, { capture: true, passive: true });
 
+/** Attributes watched only to notice an element becoming or stopping being a video player (media.ts). */
+const PLAYERS_ONLY = new Set(['allow', 'title', 'data-ww-player-controls']);
+
 const schedule = (records: MutationRecord[] = []) => {
   if (retired) return;
   checkNavigation();
   if (!hasActive() && !hasEdits()) return;
   if (document.hidden && fullPending && deferredRefresh && deferredMedia) return;
-  const changes = records.filter((record) => !ownMutation(record));
-  if (records.length && !changes.length) return;
+  const all = records.filter((record) => !ownMutation(record));
+  // allow, title and the anonymous-player mark are watched only for players: the other checks never see them
+  const changes = all.filter((record) => !PLAYERS_ONLY.has(record.attributeName ?? ''));
+  if (records.length && !all.length) return;
   if (document.hidden) {
     deferredRefresh = true;
-    deferredMedia ||= changes.some((record) => record.addedNodes.length > 0 || record.attributeName === 'controls');
+    // (a player made by an attribute change, or removed, counts too: the full pass when the tab shows again marks it)
+    deferredMedia ||= all.some((record) => record.addedNodes.length > 0 || record.removedNodes.length > 0 || record.attributeName === 'controls' || PLAYER_DEFINING_ATTRIBUTES.includes(record.attributeName ?? ''));
     queueChangedText(changes);
     return;
   }
   const added = changes.flatMap((r) => r.attributeName === 'controls'
     ? [r.target as Element]
     : [...r.addedNodes].filter((node): node is Element => node.nodeType === Node.ELEMENT_NODE));
-  if (added.length && hasActive()) refreshMediaInheritance(added);
+  if (hasActive()) {
+    // players: recognised in what was added, then the marks the CSS keeps clear of brought up to date, before the next
+    // paint (added, removed, moved, or made or unmade by an attribute: media.ts)
+    if (added.length) recogniseMediaPlayers(added);
+    if (playersMayHaveChanged(all)) markMediaPlayers();
+    // an element that became a player by an attribute has its inherited colours pinned like an added one
+    const identity = all.filter((r) => r.type === 'attributes' && PLAYER_DEFINING_ATTRIBUTES.includes(r.attributeName ?? '') && r.target instanceof Element);
+    const becamePlayers = identity.flatMap((r) => (r.target as Element).matches(MEDIA_BOUNDARY) ? [r.target as Element] : []);
+    // a player that stopped being one keeps its pinned colours (and a player inside it has none): pin everything again (rare)
+    if (identity.some((r) => (r.target as Element).hasAttribute(MEDIA_PIN) && !(r.target as Element).matches(MEDIA_BOUNDARY))) refreshMediaInheritance();
+    else if (added.length || becamePlayers.length) refreshMediaInheritance([...added, ...becamePlayers]);
+  }
+  if (records.length && !changes.length) return;
   checkPopups(changes); // before the text check: it reads what is behind the text
   // text fixed before that the site built again (a dropdown opened again): its fix now, before it is drawn
   if (added.length && contrastOn && !original && hasActive()) restoreRememberedFixes(added);
@@ -408,7 +430,8 @@ observer.observe(document.documentElement, {
   subtree: true,
   characterData: true,
   attributes: true,
-  attributeFilter: ['class', 'style', 'open', 'hidden', 'aria-expanded', 'aria-hidden', 'controls'],
+  // (allow, title and the anonymous-player mark can make an element a player: media.ts PLAYER_DEFINING_ATTRIBUTES)
+  attributeFilter: ['class', 'style', 'open', 'hidden', 'aria-expanded', 'aria-hidden', 'controls', 'allow', 'title', 'data-ww-player-controls'],
 });
 
 // A newer copy of this script arrived (see TAKEOVER above): take everything this copy drew off the page and go quiet.

@@ -41,7 +41,10 @@ html{scrollbar-color:#96a6ad #f4f3ef}
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:12px!important;overflow:hidden}
 ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer tp-yt-paper-item{border-radius:18px!important}
 ytd-mini-guide-entry-renderer:hover,ytd-guide-entry-renderer #endpoint:hover{background:#e4e6e4!important}
-ytd-guide-entry-renderer[active] #endpoint,ytd-guide-entry-renderer[active] tp-yt-paper-item,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#d8dcdc!important;box-shadow:inset 3px 0 0 #4f6b7a}
+ytd-guide-entry-renderer,ytd-guide-entry-renderer[active],ytd-guide-entry-renderer tp-yt-paper-item{background:transparent!important;box-shadow:none!important;border-radius:18px!important}
+ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#d8dcdc!important;box-shadow:inset 3px 0 0 #4f6b7a}
+/* YouTube's own hover and focus wash, square by default: the same rounding as the row */
+:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction,:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke){border-radius:18px!important}
 #description.ytd-watch-metadata{background:#ebece9!important;border-radius:18px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:#23252a!important}
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:#fbfaf9!important;border-radius:12px!important}

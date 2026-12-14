@@ -16,7 +16,7 @@
     "mode": "all"
   },
   "appearance": "light",
-  "license": "all-rights-reserved",
+  "license": "cc0",
   "description": "Twitch for colour-blind eyes: purple and red signals moved to blue and orange, which nearly everyone can tell apart, \"live\" marked in deep orange with its word kept, links in chat and panels underlined, and a thick ring around whatever your keyboard is on.",
   "tags": [
     "colour-safe",

@@ -113,7 +113,7 @@ export const cloudFace = () => svgDoc(120, 64, at(58, 38, 1, cloudFaceBody()));
 export const rainbowBody = () => `${['#ffb3c9', '#ffd3a8', '#fff1a8', '#bfe8c8', '#b8dcff', '#d3c2ff'].map((c, i) => `<path d="M${-90 + i * 10} 0A${90 - i * 10} ${90 - i * 10} 0 0 1 ${90 - i * 10} 0" fill="none" stroke="${c}" stroke-width="10.5"/>`).join('')}${at(-80, 4, 0.55, cloudFaceBody(false))}${at(80, 4, 0.55, cloudFaceBody(false))}`;
 export const rainbow = () => svgDoc(220, 112, at(110, 98, 1, rainbowBody()));
 export const softStarBody = (c = '#fff1a8') => `<path d="M0 -12L3.5 -4L12 -3.5L5.5 2.5L7.5 11L0 6.5L-7.5 11L-5.5 2.5L-12 -3.5L-3.5 -4Z" fill="${c}" stroke="${c}" stroke-width="3" stroke-linejoin="round"/>`;
-export const heartBalloonBody = (c = '#ffb3c9') => `<path d="M0 24Q-4 40 2 56" fill="none" stroke="#b9a6d6" stroke-width="1.4"/>${at(0, 6, 2.2, heartBody(c))}<path d="M-12 -6Q-8 -12 -2 -10" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>`;
+export const heartBalloonBody = (c = '#ffb3c9') => `<path d="M0 24Q-4 40 2 56" fill="none" stroke="#b9a6d6" stroke-width="1.4"/>${at(0, 6, 2.2, heartBody(c))}<path d="M-18 -1Q-18 -9 -11 -12" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>`;
 export const heartBalloon = (c) => svgDoc(56, 92, at(28, 26, 1, heartBalloonBody(c)));
 export const starfield = () => {
   const d = dice(37);
@@ -121,15 +121,17 @@ export const starfield = () => {
   for (let i = 0; i < 10; i++) out += at(d.between(10, 390), d.between(10, 390), d.between(0.3, 0.7), d.chance(0.5) ? softStarBody(d.pick(['#fff1a8', '#ffd3e6', '#d9ccff'])) : sparkleBody('#ffffff'));
   return svgDoc(400, 400, out);
 };
+// a classic cloud, no face: round puffs on top and sides, soft scallops underneath, a faint lilac edge
+export const fluffyCloud = (edge = '#d3c9ff', base = '#f9f8ff') => svgDoc(180, 76, `<path d="M30 64C12 64 6 50 18 42C10 30 24 18 38 24C44 8 70 4 82 16C92 2 122 4 128 18C142 10 164 20 158 36C174 40 174 62 156 64C152 71 134 72 128 66C122 72 102 73 96 66C90 73 70 72 64 66C58 72 36 71 30 64Z" fill="url(#fc)" stroke="${edge}" stroke-width="1.6"/>`, `<linearGradient id="fc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="${base}"/></linearGradient>`);
 export const cloudDrift = () => svgDoc(1400, 260, at(160, 90, 1.6, cloudFaceBody(false)) + at(720, 170, 1.2, cloudFaceBody(false)) + at(1200, 80, 1.9, cloudFaceBody(false)));
 
-export function cloudScene() {
+export function cloudScene({ calmTopLeft = false } = {}) {
   const W = 2400;
   const H = 1350;
   const d = dice(41);
   let out = `<rect width="${W}" height="${H}" fill="url(#sky)"/>`;
   out += `<g transform="translate(1200 900) scale(6.4)" opacity=".85">${rainbowBody()}</g>`;
-  for (const [x, y, s, face] of [[260, 300, 3.2, true], [2100, 260, 3.6, true], [900, 180, 2.2, false], [1650, 520, 2.4, false], [450, 760, 2.8, false], [1950, 820, 3, true]]) out += at(x, y, s, cloudFaceBody(face));
+  for (const [x, y, s, face] of [[260, 300, 3.2, !calmTopLeft], [2100, 260, 3.6, true], [900, 180, 2.2, false], [1650, 520, 2.4, false], [450, 760, 2.8, false], [1950, 820, 3, true]]) out += at(x, y, s, cloudFaceBody(face));
   for (let i = 0; i < 9; i++) out += at(i * 300 + d.between(-40, 40), 1240 + d.between(-30, 30), d.between(4.5, 6.5), cloudFaceBody(false));
   for (const [x, y, c] of [[640, 560, '#ffb3c9'], [1500, 320, '#d3c2ff'], [1780, 430, '#b8dcff']]) out += at(x, y, 2.6, heartBalloonBody(c));
   for (let i = 0; i < 70; i++) out += at(d.between(0, W), d.between(0, 1100), d.between(0.8, 2.2), d.chance(0.5) ? softStarBody(d.pick(['#fff1a8', '#ffd3e6', '#ffffff'])) : sparkleBody('#ffffff'));

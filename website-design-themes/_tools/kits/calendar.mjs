@@ -23,7 +23,6 @@ export function calendar(x, T, level, { pageBg } = {}) {
   const r = T.r;
   let css = `
 body{${tokens(T)}}
-html{scrollbar-color:${T.scroll ?? T.accent} ${T.page}}
 ::selection{background:${T.active};color:${T.ink}}
 body,body>div,header#gb,[role="main"]{background-color:${T.page}!important;color:${T.ink}}
 ${T.font ? `body,button,input,textarea,[role="button"],[role="gridcell"],[role="columnheader"],[data-eventchip],[role="heading"],h1,h2,h3{font-family:${T.font}!important}` : ''}
@@ -39,6 +38,8 @@ header#gb svg:not([aria-label]){fill:${T.ink}!important}
   if (level >= 2) css += `
 body{background:${pageBg ?? T.page}!important}
 body>div,header#gb{background-color:transparent!important}
+/* the side panel's tooltips (Keep, Tasks, Contacts, Maps) are also boxes on <body>: they keep a dark background */
+body>div[class*="suEOdc"]{background-color:${T.tooltip ?? T.ink}!important;color:${T.tooltipInk ?? T.page}!important;border-radius:9px!important;padding:5px 10px!important}
 header#gb{border-bottom:1.5px solid ${T.lineDeep}}
 [role="main"]{background-color:${hexa(T.paper, 0.88)}!important;border:1.5px solid ${T.lineDeep};border-radius:${r.card}px;box-shadow:0 0 0 4px ${hexa(T.paper, 0.7)},0 12px 28px ${hexa(T.shade, 0.14)}}
 [role="columnheader"]{letter-spacing:.08em;text-transform:uppercase}

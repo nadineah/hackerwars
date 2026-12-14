@@ -32,7 +32,10 @@ ${T.titleFont ? `#video-title,h1,h2,h3 a,.ytLockupMetadataViewModelTitle,yt-dyna
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:${T.r.thumb}px!important;overflow:hidden}
 ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer tp-yt-paper-item{border-radius:${T.r.btn}px!important}
 ytd-mini-guide-entry-renderer:hover,ytd-guide-entry-renderer #endpoint:hover{background:${T.hover}!important}
-ytd-guide-entry-renderer[active] #endpoint,ytd-guide-entry-renderer[active] tp-yt-paper-item,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:${T.active}!important;box-shadow:inset 3px 0 0 ${T.accent}}
+ytd-guide-entry-renderer,ytd-guide-entry-renderer[active],ytd-guide-entry-renderer tp-yt-paper-item{background:transparent!important;box-shadow:none!important;border-radius:${T.r.btn}px!important}
+ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:${T.active}!important;box-shadow:inset 3px 0 0 ${T.accent}}
+/* YouTube's own hover and focus wash, square by default: the same rounding as the row */
+:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction,:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke){border-radius:${T.r.btn}px!important}
 #description.ytd-watch-metadata{background:${T.soft}!important;border-radius:${T.r.btn}px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:${T.ink}!important}
 

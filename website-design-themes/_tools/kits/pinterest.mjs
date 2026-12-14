@@ -24,7 +24,10 @@ body,#__PWS_ROOT__,[data-test-id="header-background"],#VerticalNavContent,[data-
 `;
   if (level >= 2) css += `
 #VerticalNavContent{background-color:${T.sideBg ?? T.soft}!important;border-right:1.5px solid ${T.line}!important}
-[data-test-id="header-background"]{box-shadow:0 2px 0 ${T.line},0 8px 20px ${hexa(T.shade, 0.07)}!important}
+/* on the header's outer box: Pinterest dims the header itself with a deep inset shadow while the search is open */
+[data-test-id="header-Header"]{box-shadow:0 8px 20px ${hexa(T.shade, 0.07)}!important}
+/* its edge line drawn inside the header, where Pinterest's dimming covers it (a collection may draw its own line the same way) */
+[data-test-id="header-background"]{background-image:linear-gradient(${T.line},${T.line});background-size:100% 2px;background-position:bottom;background-repeat:no-repeat}
 ${pageBg ? `body{background:${pageBg}!important}#__PWS_ROOT__{background-color:transparent!important}` : ''}
 [data-test-id="pin"]{background:${T.paper};border:1.5px solid ${T.line};border-radius:${r.card}px;padding:5px 5px 2px;box-sizing:border-box;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
 [data-test-id="pin"]:hover{border-color:${T.accentHover};box-shadow:0 8px 20px ${hexa(T.shade, 0.14)}}

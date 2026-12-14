@@ -23,10 +23,27 @@ interface Seed {
   previewAlt: string;
   /** Artwork the CSS names as url("ww-pic:<hash>"): a PNG in seed/pictures, and the fingerprint the CSS was written with. */
   pictures?: { file: string; hash: string }[];
+  /** Not in the library any more (website-design-themes/library.json): taken offline, kept to be brought back. */
+  retired?: boolean;
 }
 
 const root = path.resolve('seed');
 const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) as Seed[];
+
+/** Themes whose screenshots were taken again: their previews are replaced (SEED_REPLACE_PREVIEWS=a,b or all). */
+const toReplace = new Set((process.env.SEED_REPLACE_PREVIEWS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+const replacing = (slugBase: string): boolean => toReplace.has('all') || toReplace.has(slugBase);
+
+/** The before and after screenshots, from seed/previews (a new one of a role replaces the old one: themes.addPreview). */
+async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: string, s: Seed, slugBase: string): Promise<void> {
+  for (const role of ['before', 'after'] as const) {
+    // (a PNG from `npm run seed:capture`, or a JPEG for themes whose screenshots are taken by hand on signed-in sites)
+    const file = ['png', 'jpg'].map((ext) => path.join(root, 'previews', `${slugBase}-${role}.${ext}`)).find((f) => existsSync(f)) ?? path.join(root, 'previews', `${slugBase}-${role}.png`);
+    if (!existsSync(file)) throw new Error(`Missing preview ${file}. Run: npm run seed:capture`);
+    const { id: mediaId } = await storeMedia(db, userId, await processImage(readFileSync(file), 'preview'));
+    await themes.addPreview(db, userId, id, mediaId, role, `${s.previewAlt}${role === 'before' ? ' without the theme' : ` with the ${s.title} theme`}`);
+  }
+}
 
 (async () => {
   const db = openDb();
@@ -39,6 +56,7 @@ const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) a
   let created = 0;
   let updated = 0;
   let unchanged = 0;
+  let retired = 0;
 
   for (const s of seeds) {
     const slugBase = s.file.replace(/\.css$/, '');
@@ -54,6 +72,15 @@ const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) a
     if (!report.ok) throw new Error(`${s.title}: CSS is invalid: ${report.errors.map((e) => e.message).join('; ')}`);
 
     const existing = (await db.find('themes', ['ownerId', '==', studio.userId])).find((t) => t.title === s.title);
+    // Retired (not in website-design-themes/library.json): taken offline the way an owner unpublishes, so it can be
+    // republished from the dashboard; never created. Its files stay in the repo and in seed/.
+    if (s.retired) {
+      if (existing?.status === 'published') {
+        await themes.unpublishByOwner(db, studio.userId, existing.id);
+        retired++;
+      }
+      continue;
+    }
     const input = { css, pathScope: s.pathScope, changeNotes: 'Initial release.' };
     let id: string;
     if (!existing) {
@@ -67,6 +94,7 @@ const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) a
       const newHash = await versionHash({ hostname: s.hostname, pathScope: s.pathScope, css: report.css });
       await themes.updateMeta(db, studio.userId, id, { title: s.title, description: s.description, tags: s.tags, appearance: s.appearance, license: s.license, compatNotes: s.compatNotes });
       if (latest?.hash === newHash && t.status === 'published') {
+        if (replacing(slugBase)) await addPreviews(db, studio.userId, id, s, slugBase);
         unchanged++;
         continue;
       }
@@ -74,20 +102,13 @@ const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) a
       updated++;
     }
 
-    // Screenshots: only added when the theme has none, so re-running never duplicates them.
+    // Screenshots: only added when the theme has none, so re-running never duplicates them, or when asked to replace
+    // them (SEED_REPLACE_PREVIEWS: the seed names of re-shot themes, comma separated, or "all").
     const have = (await themes.getThemeForOwner(db, studio.userId, id)).previews.length;
-    if (have === 0) {
-      for (const role of ['before', 'after'] as const) {
-        // (a PNG from `npm run seed:capture`, or a JPEG for themes whose screenshots are taken by hand on signed-in sites)
-        const file = ['png', 'jpg'].map((ext) => path.join(root, 'previews', `${slugBase}-${role}.${ext}`)).find((f) => existsSync(f)) ?? path.join(root, 'previews', `${slugBase}-${role}.png`);
-        if (!existsSync(file)) throw new Error(`Missing preview ${file}. Run: npm run seed:capture`);
-        const { id: mediaId } = await storeMedia(db, studio.userId, await processImage(readFileSync(file), 'preview'));
-        await themes.addPreview(db, studio.userId, id, mediaId, role, `${s.previewAlt}${role === 'before' ? ' without the theme' : ` with the ${s.title} theme`}`);
-      }
-    }
+    if (have === 0 || replacing(slugBase)) await addPreviews(db, studio.userId, id, s, slugBase);
     await themes.publish(db, studio.userId, id, { permissionConfirmed: true });
   }
-  console.log(`Seed complete: ${created} created, ${updated} updated, ${unchanged} unchanged.`);
+  console.log(`Seed complete: ${created} created, ${updated} updated, ${unchanged} unchanged, ${retired} taken offline (retired).`);
 })().catch((e) => {
   console.error(e);
   process.exit(1);

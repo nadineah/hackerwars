@@ -7,7 +7,7 @@ for (const k of ['window', 'document', 'Node', 'Element', 'HTMLElement', 'HTMLIm
 g.window = dom.window;
 
 import { activate, activeIds, appliedInDom, deactivate, refresh } from '../src/content/apply';
-import { MEDIA_BOUNDARY, recogniseMediaPlayers } from '../src/content/media';
+import { HOLDS_ATTR, MEDIA_BOUNDARY, PLAYER_ATTR, markMediaPlayers, playersMayHaveChanged, recogniseMediaPlayers } from '../src/content/media';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -125,7 +125,36 @@ reset('<main id="frame"><div id="unknown"><video></video><button id="play">Play<
 recogniseMediaPlayers();
 ok('an unknown player is recognised without relying on the site name or on native controls', $('#unknown').matches(MEDIA_BOUNDARY) && !!$('#play').closest(MEDIA_BOUNDARY) && !$('#outside').closest(MEDIA_BOUNDARY));
 activate({ ...design('custom', [{ op: 'setText', selector: '#play', text: 'Wrong' }], '#frame{opacity:.2} button{color:red}'), intensity: 5 });
-ok('player controls and effects on their ancestors are protected on other sites', $('#play').textContent === 'Play' && ($('style[data-whimsyweb="custom"]').textContent ?? '').includes(':not(:has(:is('));
+markMediaPlayers();
+ok('players are marked in script, and what holds one', $('#unknown').hasAttribute(PLAYER_ATTR) && $('#frame').hasAttribute(HOLDS_ATTR) && !$('#outside').hasAttribute(PLAYER_ATTR) && !$('#outside').hasAttribute(HOLDS_ATTR) && !$('#play').hasAttribute(PLAYER_ATTR));
+const customCss = () => $('style[data-whimsyweb="custom"]').textContent ?? '';
+ok('player controls and effects on their ancestors are protected on other sites, by the marks (no :has)', $('#play').textContent === 'Play' && customCss().includes(':not([' + HOLDS_ATTR + '])') && customCss().includes(':not([' + PLAYER_ATTR + '],[' + PLAYER_ATTR + '] *)') && !customCss().includes(':has('));
+ok('the design does not reach into the player or dim what holds it', dom.window.getComputedStyle($('#play')).color !== 'rgb(255, 0, 0)' && dom.window.getComputedStyle($('#outside')).color === 'rgb(255, 0, 0)' && dom.window.getComputedStyle($('#frame')).opacity !== '0.2');
+const later = document.createElement('div'); later.innerHTML = '<div class="video-js"><button id="late">x</button></div>'; $('#frame').append(later); recogniseMediaPlayers([later]); markMediaPlayers();
+ok('a player added later is marked', later.querySelector('.video-js')!.hasAttribute(PLAYER_ATTR) && later.hasAttribute(HOLDS_ATTR));
+// moved: its wrapper keeps no stale chain, the new parents are marked and the old ones cleared
+const elsewhere = document.createElement('section'); elsewhere.id = 'elsewhere'; document.body.append(elsewhere);
+const watch = new dom.window.MutationObserver(() => undefined); watch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'allow', 'title'] });
+elsewhere.append(later);
+ok('moving a player is noticed', playersMayHaveChanged(watch.takeRecords()));
+markMediaPlayers();
+ok('a moved player marks its new parents', elsewhere.hasAttribute(HOLDS_ATTR) && later.hasAttribute(HOLDS_ATTR));
+later.remove();
+ok('removing a player is noticed', playersMayHaveChanged(watch.takeRecords()));
+markMediaPlayers();
+ok('marks left by a removed player are cleared', !elsewhere.hasAttribute(HOLDS_ATTR) && $('#frame').hasAttribute(HOLDS_ATTR));
+const frame = document.createElement('iframe'); elsewhere.append(frame); markMediaPlayers(); watch.takeRecords();
+frame.setAttribute('title', 'Embedded video player');
+ok('an element made a player by an attribute is noticed', playersMayHaveChanged(watch.takeRecords()));
+markMediaPlayers();
+ok('an element made a player by an attribute is marked', frame.hasAttribute(PLAYER_ATTR) && elsewhere.hasAttribute(HOLDS_ATTR));
+frame.removeAttribute('title');
+ok('an element that stops being a player is noticed', playersMayHaveChanged(watch.takeRecords()));
+markMediaPlayers();
+ok('...and its marks are cleared', !frame.hasAttribute(PLAYER_ATTR) && !elsewhere.hasAttribute(HOLDS_ATTR));
+const plain = document.createElement('p'); elsewhere.append(plain); plain.className = 'note';
+ok('ordinary page changes do not trigger a re-mark', !playersMayHaveChanged(watch.takeRecords()));
+watch.disconnect(); elsewhere.remove();
 deactivate('custom');
 
 // a picture a design inserts, made to ignore the mouse: still findable by Edit Mode (no inline !important)

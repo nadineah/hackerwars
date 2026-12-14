@@ -7,6 +7,10 @@ import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Script run on a page before a theme goes on: marks its video players as the extension does (set by extension.mjs). */
+let playerMarker = '';
+export const setPlayerMarker = (js) => { playerMarker = js; };
+
 const BROWSERS = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 
 export async function launch({ port = 9400 + Math.floor(Math.random() * 500), width = 1440, height = 900, headless = true, profile } = {}) {
@@ -72,7 +76,7 @@ async function attach(url) {
     scheme: (dark) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }),
     size: (width, height, scale = 1) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false }),
     /** The theme's CSS, as the last style sheet of the page (where the extension puts it). Calling again replaces it. */
-    css: (css) => page.eval(`(() => { let s = document.getElementById('ww-theme'); if (!s) { s = document.createElement('style'); s.id = 'ww-theme'; document.documentElement.appendChild(s); } s.textContent = ${JSON.stringify(css)}; return s.sheet.cssRules.length; })()`),
+    css: (css) => page.eval(`${playerMarker};(() => { let s = document.getElementById('ww-theme'); if (!s) { s = document.createElement('style'); s.id = 'ww-theme'; document.documentElement.appendChild(s); } s.textContent = ${JSON.stringify(css)}; return s.sheet.cssRules.length; })()`),
     noCss: () => page.eval(`document.getElementById('ww-theme')?.remove()`),
     async shot(file, { scale = 1, clip } = {}) {
       const params = { format: 'png', captureBeyondViewport: false };

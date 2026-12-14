@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme review</title>
+<style>
+  :root {
+    --bg: #fbf4ee; --card: #ffffff; --ink: #2b2631; --muted: #6c6475; --line: #ddcdbd; --accent: #7a5ea8; --accent-soft: #f0eaf8;
+    --good: #2e8a55; --good-soft: #e2f3e8; --work: #b7791f; --work-soft: #fbefd9; --drop: #b3261e; --drop-soft: #f9e3e1; --shadow: rgba(60, 40, 80, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1d2029; --card: #262a35; --ink: #ece8f2; --muted: #a8a1b3; --line: #3a3f4f; --accent: #b39ddb; --accent-soft: #2e2a4c;
+      --good: #6fcf97; --good-soft: #1f3a2b; --work: #f2c46d; --work-soft: #3d3220; --drop: #f28b82; --drop-soft: #432624; --shadow: rgba(0, 0, 0, .4); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  button, input, textarea { font: inherit; color: inherit; }
+  header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1400px; margin: 0 auto; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  h1 { font-size: 1.2rem; margin: 0 8px 0 0; }
+  .counts { color: var(--muted); font-size: .9rem; }
+  .counts b { color: var(--ink); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: .88rem; font-weight: 600; }
+  .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .search { margin-left: auto; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; min-width: 220px; }
+  .live { max-width: 1400px; margin: 0 auto; padding: 0 20px 12px; display: none; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .live.on { display: flex; }
+  .live .what { font-weight: 600; }
+  .live .what small { color: var(--muted); font-weight: 500; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px; padding: 6px 14px; font-weight: 600; cursor: pointer; font-size: .88rem; }
+  .btn.ghost { background: var(--card); color: var(--accent); }
+  .btn:disabled { opacity: .55; cursor: progress; }
+  .msg { font-size: .88rem; color: var(--muted); }
+  .msg.err { color: var(--drop); white-space: pre-wrap; max-height: 120px; overflow: auto; }
+  main { max-width: 1400px; margin: 0 auto; padding: 8px 20px 60px; }
+  section { margin-top: 26px; }
+  section h2 { font-size: 1.05rem; margin: 0 0 10px; display: flex; gap: 10px; align-items: baseline; }
+  section h2 small { color: var(--muted); font-weight: 500; font-size: .85rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 2px 8px var(--shadow); }
+  .card[data-status='good'] { border-color: var(--good); }
+  .card[data-status='work'] { border-color: var(--work); }
+  .card[data-status='drop'] { border-color: var(--drop); opacity: .75; }
+  .card.current { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .thumb { display: block; width: 100%; aspect-ratio: 16 / 10; border: 0; padding: 0; background: var(--accent-soft); cursor: zoom-in; overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .name { font-weight: 700; }
+  .name small { display: block; color: var(--muted); font-weight: 500; font-size: .82rem; }
+  .marks { display: flex; gap: 6px; }
+  .mark { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 5px 4px; cursor: pointer; font-size: .8rem; font-weight: 600; color: var(--muted); }
+  .mark[data-s='good'][aria-pressed='true'] { background: var(--good-soft); border-color: var(--good); color: var(--good); }
+  .mark[data-s='work'][aria-pressed='true'] { background: var(--work-soft); border-color: var(--work); color: var(--work); }
+  .mark[data-s='drop'][aria-pressed='true'] { background: var(--drop-soft); border-color: var(--drop); color: var(--drop); }
+  textarea { width: 100%; min-height: 52px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 6px 9px; font-size: .88rem; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+  .saved { font-size: .78rem; color: var(--muted); }
+  .shot-flag { display: flex; align-items: center; gap: 7px; font-size: .82rem; color: var(--muted); cursor: pointer; user-select: none; }
+  .shot-flag input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+  .card[data-reshoot='true'] .shot-flag { color: var(--accent); font-weight: 600; }
+  .thumb { position: relative; }
+  .thumb .flag { position: absolute; top: 8px; right: 8px; background: var(--accent); color: #fff; font-size: .72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; display: none; }
+  .card[data-reshoot='true'] .thumb .flag { display: block; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  dialog { border: 0; padding: 0; background: transparent; max-width: none; width: calc(100vw - 24px); height: calc(100vh - 24px); }
+  dialog::backdrop { background: rgba(16, 11, 24, .88); }
+  .lb { height: 100%; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; color: #fff; }
+  .lb img { max-width: 100%; max-height: calc(100vh - 110px); border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+  .lb .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .lb .seg button { border: 1px solid rgba(255, 255, 255, .4); background: transparent; color: #fff; padding: 5px 14px; cursor: pointer; font-weight: 600; }
+  .lb .seg button:first-child { border-radius: 999px 0 0 999px; }
+  .lb .seg button:last-child { border-radius: 0 999px 999px 0; border-left: 0; }
+  .lb .seg button[aria-pressed='true'] { background: #fff; color: #2b2631; }
+  .lb .hint { color: rgba(255, 255, 255, .65); font-size: .85rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Theme review</h1>
+    <span class="counts" id="counts"></span>
+    <div class="chips" id="filters"></div>
+    <input class="search" id="search" type="search" placeholder="Search themes, sites, collections">
+  </div>
+  <div class="live" id="live">
+    <span class="what" id="live-what"></span>
+    <button class="btn" id="reload" title="Rebuild from the sources in collections/ and kits/ and put it on the page">↻ Reload theme</button>
+    <button class="btn ghost" id="toggle" title="Compare the site with and without the theme">Theme off</button>
+    <button class="btn ghost" id="scheme" title="Switch the website between its light and dark mode">Site: light</button>
+    <button class="btn ghost" id="reopen" title="Go back to the theme's starting page">Start page</button>
+    <span class="msg" id="msg"></span>
+  </div>
+</header>
+<main id="main"></main>
+
+<dialog id="lightbox">
+  <div class="lb">
+    <img id="lb-img" alt="">
+    <div class="row">
+      <strong id="lb-title"></strong>
+      <span class="seg"><button id="lb-before" aria-pressed="false">Before</button><button id="lb-after" aria-pressed="true">After</button></span>
+      <button class="btn" id="lb-live">Open live</button>
+      <button class="btn ghost" id="lb-close">Close</button>
+    </div>
+    <span class="hint">B / A switch before and after · ← → move between themes · Esc closes</span>
+  </div>
+</dialog>
+
+<script>
+const FILTERS = [['all', 'All'], ['todo', 'Not reviewed'], ['work', 'Needs work'], ['good', 'Looks good'], ['drop', 'Drop'], ['reshoot', 'New screenshot needed']];
+const LABEL = { good: 'Looks good', work: 'Needs work', drop: 'Drop' };
+let themes = [], review = {}, live = {}, filter = 'all', query = '';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(path, data) {
+  const r = await fetch(path, data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status})`);
+  return j;
+}
+function say(text, err = false) { const m = $('msg'); m.textContent = text; m.className = err ? 'msg err' : 'msg'; }
+
+function shown() {
+  const q = query.trim().toLowerCase();
+  return themes.filter((t) => {
+    const s = review[t.id]?.status;
+    if (filter === 'reshoot') { if (!review[t.id]?.reshoot) return false; }
+    else if (filter === 'todo' ? s : filter !== 'all' && s !== filter) return false;
+    return !q || [t.title, t.collection, t.site, t.intensity, ...(t.tags || [])].join(' ').toLowerCase().includes(q);
+  });
+}
+
+function renderCounts() {
+  const n = (s) => themes.filter((t) => review[t.id]?.status === s).length;
+  const done = n('good') + n('work') + n('drop');
+  $('counts').innerHTML = `<b>${done}</b> of ${themes.length} reviewed · ${n('good')} good · ${n('work')} need work · ${n('drop')} drop · ${themes.filter((t) => review[t.id]?.reshoot).length} need new screenshots`;
+  $('filters').innerHTML = FILTERS.map(([k, l]) => `<button class="chip" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
+}
+
+function card(t) {
+  const r = review[t.id] || {};
+  return `<article class="card${live.id === t.id ? ' current' : ''}" data-id="${t.id}" data-status="${r.status || ''}" data-reshoot="${!!r.reshoot}">
+    <button class="thumb" data-zoom="${t.id}" title="Look at the screenshots large"><img loading="lazy" src="/thumb/${t.id}/after" alt="${esc(t.title)} on ${esc(t.site)}"><span class="flag">Old screenshot</span></button>
+    <div class="body">
+      <div class="name">${esc(t.intensity)} · ${esc(t.site)}<small>${esc(t.id)}</small></div>
+      <div class="marks">${Object.entries(LABEL).map(([s, l]) => `<button class="mark" data-s="${s}" aria-pressed="${r.status === s}">${l}</button>`).join('')}</div>
+      <label class="shot-flag" title="The theme has changed since these screenshots: take new ones at the end"><input type="checkbox" data-reshoot ${r.reshoot ? 'checked' : ''}> New screenshot needed</label>
+      <textarea placeholder="What should change? (saved as you type)" data-note>${esc(r.note)}</textarea>
+      <div class="foot"><span class="saved" data-saved>${r.at ? 'Saved ' + new Date(r.at).toLocaleString() : ''}</span><button class="btn" data-live>Open live</button></div>
+    </div>
+  </article>`;
+}
+
+function render() {
+  renderCounts();
+  const list = shown();
+  const groups = new Map();
+  for (const t of list) { if (!groups.has(t.collection)) groups.set(t.collection, []); groups.get(t.collection).push(t); }
+  $('main').innerHTML = list.length ? [...groups].map(([name, ts]) => `<section><h2>${esc(name)} <small>${ts.length} ${ts.length === 1 ? 'theme' : 'themes'}</small></h2><div class="grid">${ts.map(card).join('')}</div></section>`).join('') : '<p class="empty">Nothing here.</p>';
+}
+
+function renderLive() {
+  const t = themes.find((x) => x.id === live.id);
+  $('live').classList.toggle('on', !!t);
+  if (!t) return;
+  $('live-what').innerHTML = `Live: ${esc(t.title)} <small>${live.on ? '' : '(theme off)'}</small>`;
+  $('toggle').textContent = live.on ? 'Theme off' : 'Theme on';
+  $('scheme').textContent = `Site: ${live.dark ? 'dark' : 'light'}`;
+  document.querySelectorAll('.card.current').forEach((c) => c.classList.remove('current'));
+  document.querySelector(`.card[data-id="${t.id}"]`)?.classList.add('current');
+}
+
+async function save(id, patch, el) {
+  try {
+    const { review: r } = await api('/api/review', { id, ...patch });
+    if (r) review[id] = r; else delete review[id];
+    const c = el?.closest('.card');
+    if (c) { c.dataset.status = review[id]?.status || ''; c.dataset.reshoot = !!review[id]?.reshoot; c.querySelector('[data-reshoot]').checked = !!review[id]?.reshoot; c.querySelector('[data-saved]').textContent = r ? 'Saved ' + new Date(r.at).toLocaleTimeString() : ''; }
+    renderCounts();
+  } catch (e) { say(e.message, true); }
+}
+
+async function liveAction(path, data, busyText, buttons = []) {
+  buttons.forEach((b) => { b.disabled = true; });
+  say(busyText);
+  try {
+    live = (await api(path, data)).live;
+    say(path === '/api/reload' ? 'Reloaded from the sources (marked: new screenshot needed).' : '');
+    if (path === '/api/reload') { review = (await api('/api/themes')).review; render(); }
+    renderLive();
+  } catch (e) { say(e.message, true); }
+  finally { buttons.forEach((b) => { b.disabled = false; }); }
+}
+const openLive = (id, btn) => liveAction('/api/open', { id }, 'Building the theme and opening its website…', btn ? [btn] : []);
+
+// cards: marks, notes, open live, zoom
+const timers = {};
+$('main').addEventListener('click', (e) => {
+  const c = e.target.closest('.card');
+  if (!c) return;
+  const id = c.dataset.id;
+  const mark = e.target.closest('.mark');
+  if (mark) { const s = mark.dataset.s; const next = review[id]?.status === s ? '' : s; c.querySelectorAll('.mark').forEach((m) => m.setAttribute('aria-pressed', m.dataset.s === next)); save(id, { status: next }, mark); }
+  if (e.target.closest('[data-live]')) openLive(id, e.target.closest('[data-live]'));
+  if (e.target.closest('[data-zoom]')) zoom(id);
+});
+$('main').addEventListener('change', (e) => {
+  if (e.target.matches('[data-reshoot]')) save(e.target.closest('.card').dataset.id, { reshoot: e.target.checked }, e.target);
+});
+$('main').addEventListener('input', (e) => {
+  if (!e.target.matches('[data-note]')) return;
+  const id = e.target.closest('.card').dataset.id;
+  clearTimeout(timers[id]);
+  timers[id] = setTimeout(() => save(id, { note: e.target.value }, e.target), 600);
+});
+$('filters').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; render(); } });
+$('search').addEventListener('input', (e) => { query = e.target.value; render(); });
+$('reload').onclick = (e) => liveAction('/api/reload', {}, 'Rebuilding…', [e.currentTarget]);
+$('toggle').onclick = (e) => liveAction('/api/toggle', {}, '', [e.currentTarget]);
+$('scheme').onclick = (e) => liveAction('/api/scheme', {}, '', [e.currentTarget]);
+$('reopen').onclick = (e) => openLive(live.id, e.currentTarget);
+
+// the large view: before / after, and on through the themes shown
+let lbId = null, lbWhich = 'after';
+function zoom(id, which = 'after') {
+  lbId = id; lbWhich = which;
+  const t = themes.find((x) => x.id === id);
+  $('lb-img').src = `/shot/${id}/${which}`;
+  $('lb-img').alt = `${t.title}, ${which}`;
+  $('lb-title').textContent = t.title;
+  $('lb-before').setAttribute('aria-pressed', which === 'before');
+  $('lb-after').setAttribute('aria-pressed', which === 'after');
+  if (!$('lightbox').open) $('lightbox').showModal();
+}
+$('lb-before').onclick = () => zoom(lbId, 'before');
+$('lb-after').onclick = () => zoom(lbId, 'after');
+$('lb-close').onclick = () => $('lightbox').close();
+$('lb-live').onclick = () => { $('lightbox').close(); openLive(lbId); };
+$('lightbox').addEventListener('click', (e) => { if (e.target.matches('dialog, .lb')) $('lightbox').close(); });
+$('lightbox').addEventListener('keydown', (e) => {
+  const list = shown(), i = list.findIndex((t) => t.id === lbId);
+  if (e.key === 'b' || e.key === 'B') zoom(lbId, 'before');
+  else if (e.key === 'a' || e.key === 'A') zoom(lbId, 'after');
+  else if (e.key === 'ArrowRight' && i < list.length - 1) zoom(list[i + 1].id, lbWhich);
+  else if (e.key === 'ArrowLeft' && i > 0) zoom(list[i - 1].id, lbWhich);
+});
+
+(async () => {
+  try {
+    const j = await api('/api/themes');
+    themes = j.themes; review = j.review; live = j.live;
+    render(); renderLive();
+  } catch (e) { $('main').innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+})();
+</script>
+</body>
+</html>

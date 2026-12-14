@@ -73,7 +73,25 @@ OUT=dir OTHER=--dark ./shoot-batch.sh <ids>   # shoot each theme (and in the sit
 node check-palettes.mjs                   # contrast of every palette's key colour pairs
 node paint/run.mjs <set> [name]           # paint a set's pictures with Codex, one at a time (resumable)
 node seed.mjs                             # hand the finished themes to the website library's seed (web/seed)
+node review.mjs                           # review every theme: http://localhost:4800 (below)
 ```
+
+## Reviewing themes (`_tools/review.mjs`)
+
+`node review.mjs`, then open http://localhost:4800. Every theme, grouped by collection, with its before and after
+screenshots (click one to see it large; B / A switch, ← → move on). Mark each **Looks good**, **Needs work** or
+**Drop** and write what should change: marks and notes are saved as you go to `website-design-themes/review.json`.
+
+**Open live** opens the theme's website in its own Chrome window with the theme applied exactly as the extension
+applies it, on every page of that site as you browse. **Reload theme** rebuilds it from the sources here
+(`collections/`, `kits/`) and puts it back on the page, so a change shows in a second or two; **Theme off** compares
+with the site as it is; **Site: light / dark** switches the website's own mode. The window keeps its own profile
+(`.cache/review-profile`), so a site signed in to there stays signed in. A rebuilt theme's screenshots only change
+with `node shoot.mjs <id> --final`: **New screenshot needed** on a card (set by Reload theme, or by hand; filter
+"New screenshot needed") lists the themes to re-shoot at the end, as `reshoot: true` in `review.json`.
+
+**Lessons from reviewing:** `THEME-LESSONS.md` lists the problems found on the real sites (speed, the sites' own
+overlays, layout, colours) and how they were fixed. Check new and changed themes against it.
 
 ## Rules these themes keep
 

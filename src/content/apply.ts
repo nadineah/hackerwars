@@ -7,7 +7,7 @@ import { svgFromDataUrl } from '../shared/svgEdit';
 
 /** Each inline drawing gets its own id prefix. */
 let inlineCount = 0;
-import { MEDIA_BOUNDARY, mediaExclusion, recogniseMediaPlayers } from './media';
+import { HOLDS_PLAYER_EXCLUSION, MEDIA_BOUNDARY, markMediaPlayers, mediaExclusion, recogniseMediaPlayers } from './media';
 
 /**
  * Each DOM op becomes a runner with an idempotent ensure(): it re-checks the
@@ -37,7 +37,9 @@ const UNSAFE_TEXT_TARGETS = new Set(['style', 'script', 'noscript', 'textarea', 
 
 const active = new Map<string, Applied>();
 const MEDIA_STYLE = 'ww-media-inheritance';
-const MEDIA_MARK = 'data-ww-media';
+/** On a player whose inherited colours are pinned (refreshMediaInheritance). */
+export const MEDIA_PIN = 'data-ww-media';
+const MEDIA_MARK = MEDIA_PIN;
 const INHERITED_MEDIA_STYLE = ['color', '-webkit-text-fill-color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-shadow', 'text-transform'];
 let seenMedia = new WeakSet<Element>();
 const inheritedMedia = new Map<Element, string>();
@@ -76,7 +78,11 @@ export function refreshMediaInheritance(added?: readonly Element[]): void {
   }
   const protectedLayers = [...active.values()];
   if (!protectedLayers.length) return;
-  recogniseMediaPlayers(added);
+  // (the page observer recognises and marks players for what was added; a full pass does it here)
+  if (!added) {
+    recogniseMediaPlayers();
+    markMediaPlayers();
+  }
   const boundary = MEDIA_BOUNDARY;
   const candidates = new Set<Element>();
   if (!added) {
@@ -328,7 +334,8 @@ function compileCss(design: Pick<Design, 'css' | 'scope' | 'ops'>, boundary: str
   // inside the <style> must have been through the sanitizer, not just the model's own CSS.
   // Stored-picture tokens become real images only now, after sanitizing, so the size limit never cuts a picture off.
   // its scrollbar styling would be ignored wherever the site sets scrollbar-color/width: reset those for its scrollbars
-  return withArt(sanitizeCss(`${design.css}\n${hides}\n${scrollbarReset(design.css)}`, mediaExclusion(boundary), `:where(:not(:has(:is(${boundary}))))`));
+  // Players are marked in script (media.ts, markMediaPlayers), so keeping clear of them is a plain attribute test.
+  return withArt(sanitizeCss(`${design.css}\n${hides}\n${scrollbarReset(design.css)}`, mediaExclusion(boundary), boundary ? HOLDS_PLAYER_EXCLUSION : ''));
 }
 
 function ensureStyleEl(applied: Applied): void {

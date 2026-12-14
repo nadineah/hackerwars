@@ -6,6 +6,8 @@ import { sendMail } from './lib/mail';
 import { detectors } from './lib/safety/detect';
 import { ncmecFrom, runWorker, type Deps } from './lib/safety/worker';
 import { db, siteUrl } from './lib/server';
+import { mailboxesFrom, syncInbox } from './lib/inbox/sync';
+import { zohoFrom } from './lib/inbox/zoho';
 
 /** Everything that is done in the background, every few minutes (function.cjs): child safety first. */
 const mail: NonNullable<Deps['mail']> = async (subject, text, to) => {
@@ -30,6 +32,12 @@ export async function run(): Promise<void> {
   const warn = (m: string) => console.error('[worker]', m);
   const canMail = !!process.env.RESEND_API_KEY;
   await runWorker(db(), { now: Date.now, detectors: detectors(), setSignIn, ncmec: ncmecFrom(process.env), siteUrl: siteUrl(), mail: canMail ? mail : null, warn });
+  // the business inbox, read only (lib/inbox): only once Zoho is set up (its secrets), else nothing is read
+  const zoho = zohoFrom(process.env);
+  if (zoho) {
+    const boxes = mailboxesFrom(await contact(db()), (await db().get('config', 'inbox'))?.mailboxes);
+    await syncInbox(db(), zoho, boxes, { alert: canMail ? (subject, text) => mail(subject, text, 'support') : undefined, backfillDays: Number(process.env.INBOX_BACKFILL_DAYS) || undefined }).catch((e: unknown) => warn(`inbox: ${String(e).slice(0, 300)}`));
+  }
   if (!canMail) return;
   await tellOfCosts(db(), Date.now(), (subject, text) => mail(subject, text, 'support')).catch((e: unknown) => warn(`costs: ${String(e)}`));
   await tellOfSignups(db(), siteUrl(), sendMail).catch((e: unknown) => warn(`sign-ups: ${String(e)}`));

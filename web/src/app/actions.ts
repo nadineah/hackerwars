@@ -14,6 +14,7 @@ import { createReport, moderatorUnpublish, reportCopyright, resolveReport } from
 import * as themes from '@/lib/repo/themes';
 import { enforceRateLimit, POLICY } from '@/lib/ratelimit';
 import * as copyright from '@/lib/repo/copyright';
+import * as inbox from '@/lib/repo/inbox';
 import { fromLocal } from '@/lib/business-days';
 import { db, siteUrl } from '@/lib/server';
 import { decide, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
@@ -337,4 +338,26 @@ export async function counterNoticeAction(_prev: ActionState, fd: FormData): Pro
     revalidatePath('/library');
     return { ok: 'Thank you. We’ve received your counter-notice, and will send it on to the person who complained.' };
   });
+}
+
+// ------------------------------------------------------------------------------------------ business inbox (repo/inbox.ts)
+
+/** An admin's change to a message in the business inbox (never written back to Zoho). */
+export async function inboxAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const id = str(fd, 'id');
+  const what = str(fd, 'what');
+  const r = await guard(async () => {
+    const change: inbox.InboxChange =
+      what === 'category' ? { what, category: str(fd, 'category') }
+      : what === 'link' ? { what, kind: str(fd, 'kind'), caseId: str(fd, 'caseId') }
+      : what === 'replied' ? { what, note: str(fd, 'note') }
+      : what === 'read' || what === 'unread' || what === 'archive' || what === 'unarchive' || what === 'unlink' ? { what }
+      : (() => { throw new AppError(400, 'Unknown action.'); })();
+    await inbox.changeMessage(db(), user.id, id, change);
+  });
+  revalidatePath('/moderation/inbox');
+  const back = str(fd, 'back') || '/moderation/inbox';
+  const safeBack = back.startsWith('/moderation/inbox') ? back : '/moderation/inbox';
+  redirect(r?.error ? `/moderation/inbox?problem=${encodeURIComponent(r.error)}` : safeBack);
 }

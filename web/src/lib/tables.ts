@@ -270,6 +270,8 @@ export interface Config {
   waitlist?: string;
   address?: string;
   agent?: string;
+  /** "inbox": more business addresses to sort mail by (the contact ones are always included), e.g. billing@. */
+  mailboxes?: { address: string; category: string }[];
   /** "ai": the most to spend in a day. */
   dailyCapUsd?: number;
 }
@@ -355,8 +357,9 @@ export interface Task {
 
 /**
  * A business email, copied from the mailbox provider (lib/inbox) so it can be read beside cases: VIEWING ONLY, replies
- * are written in Zoho. Only safe plain text is kept (no HTML, no images, no attachments, no links followed). The id is
- * the provider's own (account and message), so a message is never kept twice.
+ * are written in Zoho. Only safe plain text is kept: no HTML, no images, no attachments (only that there were some), and
+ * no link is ever followed or made clickable. The id comes from the provider's own (account and message), so a message
+ * is never kept twice.
  */
 export interface InboxMessage {
   id: string;
@@ -364,37 +367,67 @@ export interface InboxMessage {
   accountId: string;
   folderId: string;
   messageId: string;
-  /** The conversation, when the provider says (else the message itself). */
+  /** The Message-ID header, and the ones it answers (In-Reply-To, References): conversations are grouped by these. */
+  headerId: string;
+  references: string[];
+  /** The conversation: the first message of it we know of (by the headers above), else this one. */
   threadId: string;
-  /** The business address it came to (matched against the configured ones), and what that address is for. */
+  /**
+   * The business address it came to, matched against the configured ones (Delivered-To when the provider gives it, else
+   * To and CC; '' when none matches), and what that address is for.
+   */
   mailbox: string;
-  category: 'support' | 'copyright' | 'safety' | 'billing' | 'other';
+  category: InboxCategory;
+  /** What the addresses said; an admin may change `category`. */
+  autoCategory: InboxCategory;
   from: string;
   fromName: string;
+  replyTo: string;
   to: string[];
   cc: string[];
   subject: string;
   receivedAt: number;
-  /** The message as plain text, cut to a safe length; empty for restricted ones until opened by an admin (still text only). */
+  /** The message as plain text, cut to a safe length. For safety mail, links are removed altogether. */
   text: string;
   hasAttachments: boolean;
-  /** Safety mail: shown as written details only, never with attachments, and never sent anywhere else. */
+  /** Safety mail: written details only, behind one more click; never attachments, never sent anywhere else. */
   restricted: boolean;
   /** Local state, not written back to Zoho (the token only reads). */
   unread: boolean;
   archived: boolean;
+  /** Where it is listed: its category, or "archived:" and its category (one field, so a box is one search: repo/inbox.ts). */
+  shelf: InboxCategory | `archived:${InboxCategory}`;
+  /** Safety mail whose alert to the owner has not gone yet (sent, and tried again, by sync.ts). */
+  alertPending?: boolean;
+  /** Answered from Zoho, as an admin says (with when, or a reference): never claimed by the site itself. */
+  repliedAt: number | null;
+  repliedNote: string;
   /** A case it belongs to (a copyright case, a child safety incident, a report). */
   caseRef: { kind: 'copyright' | 'incident' | 'report'; id: string } | null;
   syncedAt: number;
 }
-/** Where reading a mailbox account got to, and how it went (lib/inbox/sync.ts). */
+export type InboxCategory = 'support' | 'copyright' | 'safety' | 'billing' | 'waitlist' | 'other';
+/** Where reading one mailbox account got to, and how it went (lib/inbox/sync.ts). */
 export interface InboxSync {
   id: string;
   provider: string;
-  /** The newest message already read, so the next pass stops there. */
+  /** The newest message already kept: the next pass reads back to a little before it (overlap: nothing is missed). */
   newestAt: number;
   lastOkAt: number | null;
   lastTryAt: number;
   failures: number;
   error: string;
+  /** When the owner was last alerted about it failing (so an alert is not repeated every few minutes). */
+  alertedAt: number | null;
+  /** A pass that had more to read than it could: where the next one carries on, and the newest it had seen. */
+  resume: { start: number; newest: number; failed?: number | null } | null;
+  /** Mail older than this was never read here (the first pass reads back so far): it is only in Zoho. */
+  since?: number;
+  /** When the last few days were read again in full (a daily check that nothing was missed). */
+  checkedAt?: number;
+  /** A pass in progress holds the account until then (two passes never read it at once), renewed as it goes. */
+  leaseUntil?: number | null;
+  leaseToken?: string;
+  /** The oldest message that could not be read: every pass reads back to it until it has been. */
+  retryFrom?: number | null;
 }

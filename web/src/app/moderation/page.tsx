@@ -9,6 +9,7 @@ import { currentUser } from '@/lib/session';
 import { REPORT_REASONS } from '@/lib/validation';
 import { listCases } from '@/lib/repo/copyright';
 import { listTasks } from '@/lib/repo/tasks';
+import { listInbox } from '@/lib/repo/inbox';
 import { CopyrightSection, TasksSection } from './sections';
 
 export const metadata: Metadata = { title: 'Moderation', robots: { index: false } };
@@ -28,12 +29,13 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const now = Date.now();
   const tasks = await listTasks(db(), user.id, now);
   const cases = await listCases(db(), user.id);
+  const unreadMail = (await listInbox(db(), user.id)).unread.all ?? 0;
   const reason = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
-      <div><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link></div>
+      <div className="row"><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/inbox">Inbox{unreadMail ? ` (${unreadMail} unread)` : ''}</Link></div>
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       <TasksSection tasks={tasks.open} now={now} />
       <CopyrightSection cases={cases} />

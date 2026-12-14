@@ -10,6 +10,7 @@ import { REPORT_REASONS } from '@/lib/validation';
 import { listCases } from '@/lib/repo/copyright';
 import { listTasks } from '@/lib/repo/tasks';
 import { listInbox } from '@/lib/repo/inbox';
+import { listIncidents } from '@/lib/safety/incidents';
 import { CopyrightSection, TasksSection } from './sections';
 
 export const metadata: Metadata = { title: 'Moderation', robots: { index: false } };
@@ -30,12 +31,32 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const tasks = await listTasks(db(), user.id, now);
   const cases = await listCases(db(), user.id);
   const unreadMail = (await listInbox(db(), user.id)).unread.all ?? 0;
+  // child safety: counts only here (the incidents page has the rest, and never any material)
+  const incidents = (await listIncidents(db(), user.id)).filter((i) => i.open);
+  const summary = [
+    { label: 'To do', n: tasks.open.length, note: tasks.overdue.length ? `${tasks.overdue.length} late` : '', href: '#tasks', urgent: tasks.open.some((x) => x.priority === 'urgent') },
+    { label: 'Child safety incidents open', n: incidents.length, note: incidents.filter((i) => i.report.state === 'failed' || i.account.state === 'failed' || i.evidence.state === 'failed').length ? 'something failed' : '', href: '/moderation/incidents', urgent: incidents.length > 0 },
+    { label: 'Copyright cases open', n: cases.length, note: '', href: '#copyright', urgent: false },
+    { label: 'Reports open', n: status === 'open' ? reports.length : 0, note: status === 'open' ? '' : '(see Open)', href: '#reports', urgent: false },
+    { label: 'Unread business mail', n: unreadMail, note: '', href: '/moderation/inbox', urgent: false },
+  ];
   const reason = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
       <div className="row"><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/inbox">Inbox{unreadMail ? ` (${unreadMail} unread)` : ''}</Link></div>
+      <ul className="row" aria-label="Summary" style={{ listStyle: 'none', padding: 0, flexWrap: 'wrap', gap: 10 }}>
+        {summary.map((c) => (
+          <li key={c.label}>
+            <Link href={c.href} className="card-surface" style={{ display: 'block', padding: '10px 14px', minWidth: 150, textDecoration: 'none', color: 'inherit', borderLeft: c.urgent && c.n ? '4px solid #d33' : undefined }}>
+              <div style={{ fontSize: 24, fontWeight: 700 }}>{c.n}</div>
+              <div className="small">{c.label}</div>
+              {c.note && <div className="muted small">{c.note}</div>}
+            </Link>
+          </li>
+        ))}
+      </ul>
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       <TasksSection tasks={tasks.open} now={now} />
       <CopyrightSection cases={cases} />
@@ -58,7 +79,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
           ))}
         </section>
       )}
-      <nav className="row" aria-label="Report status">
+      <nav className="row" aria-label="Report status" id="reports">
         {(['open', 'actioned', 'dismissed', 'all'] as const).map((s) => (
           <Link key={s} className={status === s ? 'btn small' : 'btn secondary small'} href={`/moderation?status=${s}`} aria-current={status === s ? 'page' : undefined}>
             {s[0].toUpperCase() + s.slice(1)}

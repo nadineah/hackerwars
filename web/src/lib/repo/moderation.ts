@@ -2,6 +2,8 @@ import { newId, type Db, type Reads, type Tx } from '../db';
 import type { CopyrightClaim, Report } from '../tables';
 import { AppError, cleanText, notFound, validateReportReason } from '../validation';
 import { requireModerator, requireUser } from './accounts';
+import { openFromForm } from './copyright';
+import { holdsOn } from './holds';
 import { cardPreview, hideForCopyright, hideForReview, restoreAfterReview, unpublishByModerator } from './themes';
 
 /** Open anonymous reports one theme can have; more are merged into them. */
@@ -64,7 +66,7 @@ export async function createReport(db: Db, reporterId: string | null, themeId: s
     if (open.length >= (reporterId ? 1 : ANON_OPEN_PER_THEME)) return { id: open[0].id, duplicate: true };
     const hidden = !!reporterId && (await mayHide(t, reporterId, themeId, now));
     const id = newId();
-    t.set('reports', { id, themeId, reporterId, reason, detail, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null });
+    t.set('reports', { id, themeId, reporterId, reason, detail, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, hid: hidden });
     if (hidden) {
       hideForReview(t, theme, now);
       log(t, reporterId, 'hide', themeId, reason, now);
@@ -91,10 +93,12 @@ export async function reportCopyright(db: Db, reporterId: string, themeId: strin
   return db.tx(async (t) => {
     const theme = await t.get('themes', themeId);
     if (!theme || (theme.status !== 'published' && !theme.copyrightAt)) throw notFound('That theme');
-    const cleared = theme.clearedVersionId !== null && theme.clearedVersionId === theme.currentVersionId;
-    const hidden = theme.status === 'published' && !cleared;
+    // (every new notice hides it, even a version cleared before: a notice is handled as its own case)
+    const hidden = theme.status === 'published';
     const id = newId();
     t.set('reports', { id, themeId, reporterId, reason: 'copyright', detail: '', claim, tell: true, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null });
+    // its case (repo/copyright.ts) takes it from here: takedown, counter-notice, restoration
+    await openFromForm(t, theme, id, claim, now);
     if (hidden) hideForCopyright(t, theme, now);
     t.set('modLog', { id: newId(), actorId: reporterId, action: hidden ? 'hide (copyright)' : 'copyright notice, not hidden', themeId, note: '', createdAt: now });
     return { hidden: hidden || theme.status !== 'published' };
@@ -133,13 +137,16 @@ export async function resolveReport(db: Db, moderatorId: string, reportId: strin
     const report = await t.get('reports', reportId);
     if (!report) throw notFound('That report');
     if (report.status !== 'open') throw new AppError(409, 'That report has already been handled.');
+    if (report.claim) throw new AppError(409, 'A copyright notice is handled in its case (Copyright cases).');
     const theme = await t.get('themes', report.themeId);
     if (!theme) throw notFound('That theme');
     // it answers every open report on the theme
-    const open = (await t.find('reports', ['themeId', '==', theme.id])).filter((r) => r.status === 'open' && !r.incidentId);
+    const open = (await t.find('reports', ['themeId', '==', theme.id])).filter((r) => r.status === 'open' && !r.incidentId && !r.claim);
+    // (put back only when nothing else holds it: a copyright case, a child safety hold: holds.ts)
+    const others = action === 'dismiss' ? await holdsOn(t, theme, { reportIds: open.map((r) => r.id) }) : [];
     const now = Date.now();
     if (action === 'unpublish') unpublishByModerator(t, theme, now);
-    else restoreAfterReview(t, theme);
+    else if (!others.length) restoreAfterReview(t, theme);
     for (const r of open) t.set('reports', { ...r, status: action === 'unpublish' ? 'actioned' : 'dismissed', resolvedBy: moderatorId, resolvedAt: now, resolutionNote: note });
     log(t, moderatorId, action, theme.id, note, now);
   });

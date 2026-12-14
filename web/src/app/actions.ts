@@ -13,7 +13,9 @@ import { requireModerator, setAvatar, updateProfile } from '@/lib/repo/accounts'
 import { createReport, moderatorUnpublish, reportCopyright, resolveReport } from '@/lib/repo/moderation';
 import * as themes from '@/lib/repo/themes';
 import { enforceRateLimit, POLICY } from '@/lib/ratelimit';
-import { db } from '@/lib/server';
+import * as copyright from '@/lib/repo/copyright';
+import { fromLocal } from '@/lib/business-days';
+import { db, siteUrl } from '@/lib/server';
 import { decide, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
 import { requireSharing } from '@/lib/safety/ready';
 import { note } from '@/lib/stats';
@@ -273,3 +275,66 @@ export async function moderatorUnpublishAction(fd: FormData): Promise<void> {
   revalidatePath('/moderation');
 }
 
+
+// ------------------------------------------------------------------------------------------ copyright cases (repo/copyright.ts)
+
+/** A moderator's decision on a copyright case. */
+export async function copyrightCaseAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const id = str(fd, 'caseId');
+  const r = await guard(async () => {
+    const what = str(fd, 'what');
+    if (what === 'takedown') await copyright.confirmTakedown(db(), user.id, id, siteUrl());
+    else if (what === 'ask') await copyright.askClaimant(db(), user.id, id);
+    else if (what === 'dismiss') await copyright.dismissNotice(db(), user.id, id, str(fd, 'note'));
+    else if (what === 'withdraw') await copyright.withdraw(db(), user.id, id);
+    else if (what === 'accept') await copyright.acceptCounter(db(), user.id, id);
+    else if (what === 'court') await copyright.courtNotice(db(), user.id, id, str(fd, 'note'));
+    else if (what === 'return') await copyright.returnCounter(db(), user.id, id, str(fd, 'note'));
+    else if (what === 'update') await copyright.updateNotice(db(), user.id, id, { work: str(fd, 'work'), name: str(fd, 'name'), email: str(fd, 'email'), contact: str(fd, 'contact'), location: str(fd, 'location'), goodFaith: str(fd, 'goodFaith') === 'on', perjury: str(fd, 'perjury') === 'on', signature: str(fd, 'signature'), reference: str(fd, 'reference') });
+    else if (what === 'restore' || what === 'keep_down') await copyright.decide(db(), user.id, id, what, str(fd, 'note'));
+    else throw new AppError(400, 'Unknown action.');
+  });
+  revalidatePath('/moderation');
+  if (r?.error) redirect(`/moderation?problem=${encodeURIComponent(r.error)}#copyright`);
+}
+
+/** A task done; for an email, that it was sent from Zoho (with an optional note: when, or its reference). */
+export async function taskDoneAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const r = await guard(() => copyright.markSent(db(), user.id, str(fd, 'taskId'), str(fd, 'note')));
+  revalidatePath('/moderation');
+  if (r?.error) redirect(`/moderation?problem=${encodeURIComponent(r.error)}#tasks`);
+}
+
+/** A notice that came by email, entered by a moderator (the theme is hidden at once). */
+export async function copyrightFromEmailAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const r = await guard(async () => void (await copyright.openFromEmail(db(), user.id, str(fd, 'themeId'), { work: str(fd, 'work'), name: str(fd, 'name'), email: str(fd, 'email'), contact: str(fd, 'contact'), location: str(fd, 'location'), goodFaith: str(fd, 'goodFaith') === 'on', perjury: str(fd, 'perjury') === 'on', signature: str(fd, 'signature'), reference: str(fd, 'reference') }, fromLocal(str(fd, 'receivedAt'), process.env.DMCA_TIME_ZONE || undefined))));
+  revalidatePath('/moderation');
+  if (r?.error) redirect(`/moderation?problem=${encodeURIComponent(r.error)}#copyright`);
+}
+
+/** A counter-notice that came by email, entered by a moderator with the day it was received. */
+export async function counterFromEmailAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const r = await guard(async () => void (await copyright.counterFromEmail(db(), user.id, str(fd, 'caseId'), counterFields(fd), fromLocal(str(fd, 'receivedAt'), process.env.DMCA_TIME_ZONE || undefined))));
+  revalidatePath('/moderation');
+  if (r?.error) redirect(`/moderation?problem=${encodeURIComponent(r.error)}#copyright`);
+}
+
+const counterFields = (fd: FormData): copyright.CounterInput => ({
+  name: str(fd, 'name'), address: str(fd, 'address'), phone: str(fd, 'phone'), email: str(fd, 'email'), material: str(fd, 'material'), signature: str(fd, 'signature'),
+  mistake: str(fd, 'mistake') === 'on', jurisdiction: str(fd, 'jurisdiction') === 'on', service: str(fd, 'service') === 'on',
+});
+
+/** The maker's own counter-notice, on their theme that was taken down. */
+export async function counterNoticeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const user = await requireUserOrThrow();
+    await enforceRateLimit(db(), `counter:${user.id}`, 5, 3600_000);
+    await copyright.submitCounter(db(), user.id, str(fd, 'caseId'), counterFields(fd));
+    revalidatePath('/library');
+    return { ok: 'Thank you. We’ve received your counter-notice, and will send it on to the person who complained.' };
+  });
+}

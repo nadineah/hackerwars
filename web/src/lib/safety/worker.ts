@@ -1,4 +1,5 @@
 import { contact } from '../contact';
+import { restoreDue } from '../repo/copyright';
 import type { Db } from '../db';
 import { getFile } from '../files';
 import type { EvidenceFile, Incident } from '../tables';
@@ -34,6 +35,8 @@ const DAY = 24 * 60 * MINUTE;
 
 export async function runWorker(db: Db, deps: Deps): Promise<void> {
   await tellOfNotices(db, deps).catch((e: unknown) => deps.warn(`copyright notices: ${String(e)}`));
+  // themes due back after a counter-notice (repo/copyright.ts): put back, or an urgent task says what is in the way
+  await restoreDue(db, deps.siteUrl).catch((e: unknown) => deps.warn(`copyright restorations: ${String(e)}`));
   for (const i of await db.find('incidents', ['busy', '==', true], { limit: 200 })) await work(db, i.id, deps).catch((e: unknown) => deps.warn(`incident ${i.id}: ${String(e)}`));
 }
 

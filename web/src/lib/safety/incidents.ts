@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { newId, type Db, type Reads, type Tx } from '../db';
 import { requireModerator, requireUser } from '../repo/accounts';
 import { touchGallery } from '../repo/gallery';
+import { holdsOn } from '../repo/holds';
 import { putTheme, unpublishByModerator } from '../repo/themes';
 import type { EvidenceFile, Incident, Theme } from '../tables';
 import { AppError, cleanText, notFound } from '../validation';
@@ -218,6 +219,8 @@ export async function decide(db: Db, adminId: string, incidentId: string, what: 
     if (!was) throw notFound('That incident');
     const theme = was.themeId ? await t.get('themes', was.themeId) : null;
     const found = was.themeId ? (await t.find('reports', ['themeId', '==', was.themeId])).filter((r) => r.incidentId === incidentId && r.status === 'open') : [];
+    // what else holds the theme (a copyright case, another report): lifting this hold never lifts those (repo/holds.ts)
+    const others = theme && what === 'restore' ? await holdsOn(t, theme, { incident: incidentId, reportIds: found.map((r) => r.id) }) : [];
     const i: Incident = { ...was, busy: true, report: { ...was.report }, evidence: { ...was.evidence }, account: { ...was.account } };
     const known = i.classification === 'known_match';
     const reporting = ['pending', 'finishing', 'submitted', 'failed'].includes(i.report.state);
@@ -249,8 +252,11 @@ export async function decide(db: Db, adminId: string, incidentId: string, what: 
         }
         if (theme?.heldBy === incidentId) {
           await holdPictures(t, theme, incidentId, false);
-          putTheme(t, { ...theme, status: 'published', unpublishedBy: null, hiddenAt: null, heldBy: null, clearedVersionId: theme.currentVersionId });
-          touchGallery(t);
+          if (others.length) putTheme(t, { ...theme, heldBy: null });
+          else {
+            putTheme(t, { ...theme, status: 'published', unpublishedBy: null, hiddenAt: null, heldBy: null, clearedVersionId: theme.currentVersionId });
+            touchGallery(t);
+          }
         }
         i.access = 'restored';
         settle('dismissed');

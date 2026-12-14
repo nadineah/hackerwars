@@ -139,6 +139,8 @@ export interface Report {
   asset?: string | null;
   /** A copyright notice: what it says, and whether someone has still to be told. */
   claim?: CopyrightClaim;
+  /** Whether this report hid the theme: it then holds it until it is answered (repo/holds.ts). Older ones: assumed so. */
+  hid?: boolean;
   tell?: boolean;
 }
 export interface CopyrightClaim {
@@ -270,4 +272,129 @@ export interface Config {
   agent?: string;
   /** "ai": the most to spend in a day. */
   dailyCapUsd?: number;
+}
+
+/**
+ * A copyright (DMCA) case (repo/copyright.ts): one notice, and what came of it. A notice is an allegation, never a finding;
+ * `status` is where the case is, and the theme's own state (hidden or not) is kept on the theme. Dates are the real ones
+ * (the counter-notice window runs from `counter.receivedAt`, not from when anyone looked at it).
+ */
+export interface CopyrightCase {
+  id: string;
+  themeId: string;
+  /** The version the notice was about, and its maker. */
+  versionId: string | null;
+  ownerId: string;
+  /** The notice's report (repo/moderation.ts), when it came through the form; or how it came. */
+  reportId: string | null;
+  source: 'form' | 'email';
+  claim: CopyrightClaim;
+  noticeAt: number;
+  /**
+   * kept_down: a recorded decision (with counsel) keeps the theme down, and keeps holding it. decision: the worker would
+   * not restore it (late, missed): a person decides; it holds meanwhile. settled: this case no longer holds the theme,
+   * but something else did when it was due back; whoever lifts the last hold puts it back (repo/holds.ts).
+   */
+  status: 'notice' | 'needs_info' | 'taken_down' | 'counter_received' | 'counter_valid' | 'court_hold' | 'decision' | 'kept_down' | 'restored' | 'settled' | 'withdrawn' | 'dismissed';
+  takenDownAt: number | null;
+  counter: CounterNotice | null;
+  counterValidAt: number | null;
+  /** When the owner confirmed they sent the counter-notice on to the claimant (from Zoho). */
+  forwardedAt: number | null;
+  /** The restoration window (business-days.ts), set when a counter-notice is found valid. */
+  restoreEarliest: number | null;
+  restoreLatest: number | null;
+  restoredAt: number | null;
+  courtNoticeAt: number | null;
+  closedNote: string;
+  /** For a notice by email: the parts the law asks for, as the owner found them in it, and where the original is. */
+  noticeChecks?: { location: string; goodFaith: boolean; perjury: boolean; signature: string; reference: string };
+  /** Counter-notices returned as incomplete (the maker may send a corrected one). */
+  countersReturned?: number;
+  updatedAt: number;
+}
+export interface CounterNotice {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  /** What was removed and where it was. */
+  material: string;
+  /** Sworn: removed by mistake or misidentification; consents to the court's jurisdiction; accepts service. */
+  mistake: boolean;
+  jurisdiction: boolean;
+  service: boolean;
+  signature: string;
+  receivedAt: number;
+  source: 'form' | 'email';
+}
+
+/**
+ * Something the owner has to do (repo/tasks.ts): look at a notice, send an email from Zoho, decide on a restoration.
+ * One per thing to do (the id says what for), so reminders never pile up twice.
+ */
+export interface Task {
+  id: string;
+  source: { kind: 'copyright' | 'incident' | 'report' | 'email' | 'system'; id: string };
+  kind: string;
+  title: string;
+  /** What to do, and for emails the text to send (copied into Zoho). */
+  text: string;
+  /** Who it goes to, for an email to send. */
+  to: string;
+  priority: 'urgent' | 'normal';
+  status: 'open' | 'done' | 'dismissed';
+  /** An internal target, not a legal deadline (those are on the case). */
+  dueAt: number;
+  createdAt: number;
+  doneAt: number | null;
+  doneBy: string | null;
+  /** For a sent email: the owner's note (a Zoho reference, or when). */
+  doneNote: string;
+}
+
+/**
+ * A business email, copied from the mailbox provider (lib/inbox) so it can be read beside cases: VIEWING ONLY, replies
+ * are written in Zoho. Only safe plain text is kept (no HTML, no images, no attachments, no links followed). The id is
+ * the provider's own (account and message), so a message is never kept twice.
+ */
+export interface InboxMessage {
+  id: string;
+  provider: string;
+  accountId: string;
+  folderId: string;
+  messageId: string;
+  /** The conversation, when the provider says (else the message itself). */
+  threadId: string;
+  /** The business address it came to (matched against the configured ones), and what that address is for. */
+  mailbox: string;
+  category: 'support' | 'copyright' | 'safety' | 'billing' | 'other';
+  from: string;
+  fromName: string;
+  to: string[];
+  cc: string[];
+  subject: string;
+  receivedAt: number;
+  /** The message as plain text, cut to a safe length; empty for restricted ones until opened by an admin (still text only). */
+  text: string;
+  hasAttachments: boolean;
+  /** Safety mail: shown as written details only, never with attachments, and never sent anywhere else. */
+  restricted: boolean;
+  /** Local state, not written back to Zoho (the token only reads). */
+  unread: boolean;
+  archived: boolean;
+  /** A case it belongs to (a copyright case, a child safety incident, a report). */
+  caseRef: { kind: 'copyright' | 'incident' | 'report'; id: string } | null;
+  syncedAt: number;
+}
+/** Where reading a mailbox account got to, and how it went (lib/inbox/sync.ts). */
+export interface InboxSync {
+  id: string;
+  provider: string;
+  /** The newest message already read, so the next pass stops there. */
+  newestAt: number;
+  lastOkAt: number | null;
+  lastTryAt: number;
+  failures: number;
+  error: string;
 }

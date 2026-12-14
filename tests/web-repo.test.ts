@@ -11,6 +11,7 @@ import { testDb } from './support/library-db';
 import * as accounts from '../web/src/lib/repo/accounts';
 import * as themes from '../web/src/lib/repo/themes';
 import * as moderation from '../web/src/lib/repo/moderation';
+import * as copyright from '../web/src/lib/repo/copyright';
 import { checkRateLimit, enforceRateLimit } from '../web/src/lib/ratelimit';
 import { processImage, sniffImage, storeMedia, readMedia, requireOwnMedia } from '../web/src/lib/media';
 import { AppError, compareVersions, normalizeTags, slugify, validateUsername } from '../web/src/lib/validation';
@@ -434,8 +435,9 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('...and is emailed once, at the copyright address, without their private details', told.length === 1 && told[0].startsWith('copyright ') && !told[0].includes('555') && !told[0].includes('ada@example.com'), told);
   const cpQuiet = await pubTheme(bob, { title: 'Borrowed Photo' });
   ok('a phone number or address is optional: the email is enough to reach them', (await moderation.reportCopyright(db, mod.id, cpQuiet.id, { ...notice, contact: '' })).hidden);
-  await moderation.resolveReport(db, mod.id, waiting.id, 'dismiss', 'licensed');
-  ok('found wrong: it is back, and that version is not hidden again', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await claims({})).hidden && (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await themes.getThemeForOwner(db, bob.id, cp.id)).forCopyright);
+  const cpCase = (await db.find('copyrightCases', ['themeId', '==', cp.id])).find((x) => x.status === 'notice')!;
+  await copyright.dismissNotice(db, mod.id, cpCase.id, 'licensed');
+  ok('found wrong (in its case): it is back, the report answered, and a new notice hides it again (each is its own case)', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await themes.getThemeForOwner(db, bob.id, cp.id)).forCopyright && (await db.get('reports', waiting.id))?.status === 'dismissed' && (await claims({})).hidden);
   await db.drop('reports');
 
   // =================================================================== at the same time

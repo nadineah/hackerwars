@@ -4,6 +4,8 @@ import { AppealForm, DeleteThemeForm, PreviewUpload, PublishForm, RemovePreview,
 import { contact } from '@/lib/contact';
 import { currentCheck, refusalWords } from '@/lib/share';
 import ThemeForm from '@/components/ThemeForm';
+import { CounterNoticeForm } from '@/components/CounterNotice';
+import { casesForMaker } from '@/lib/repo/copyright';
 import { scopeToForm } from '@/lib/theme-form';
 import { publishChecks, getOwnedThemeBySlug } from '@/lib/repo/themes';
 import { db, extensionIds } from '@/lib/server';
@@ -24,6 +26,8 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
   const check = await currentCheck(db(), t);
   const isUpdate = t.status !== 'draft';
   const { safety } = await contact(db());
+  const cases = t.forCopyright ? await casesForMaker(db(), user.id, t.id) : [];
+  const day = (ms: number) => new Date(ms).toUTCString().slice(0, 16);
   void extensionIds;
 
   return (
@@ -43,8 +47,23 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
       </div>
 
       {t.forCopyright && t.unpublishedBy === 'moderation' && (
-        <div className="alert error" role="alert">
-          <strong>Hidden because of a copyright notice.</strong> Someone told us this theme uses their work without permission. If that’s a mistake, <Link href="/copyright">here’s how to dispute it</Link>.
+        <div className="alert error stack" role="alert">
+          <div><strong>Hidden because of a copyright notice.</strong> Someone told us this theme uses their work without permission. If that’s a mistake, <Link href="/copyright">here’s how to dispute it</Link>.</div>
+          {cases.map((c) => (
+            <div key={c.id} className="stack">
+              {cases.length > 1 && <div className="small">Notice about: <em>{c.work}</em></div>}
+              {c.status === 'notice' || c.status === 'needs_info' ? <div>We are checking the notice. The theme is hidden in the meantime.</div> : null}
+              {c.status === 'taken_down' && <CounterNoticeForm caseId={c.id} work={c.work} again={c.countersReturned > 0} />}
+              {c.status === 'counter_received' && <div>We received your counter-notice and are checking it.</div>}
+              {c.status === 'counter_valid' && !c.forwarded && <div>Your counter-notice is complete, and we are sending it on to the person who complained.</div>}
+              {c.status === 'counter_valid' && c.forwarded && c.restoreEarliest && c.restoreLatest && (
+                <div>Your counter-notice was sent on. Unless the person who complained tells us they have gone to court, this theme is put back between {day(c.restoreEarliest)} and {day(c.restoreLatest)}{cases.length > 1 ? ' (once every notice about it is settled)' : ''}.</div>
+              )}
+              {c.status === 'court_hold' && <div>The person who complained told us they have gone to court, so the theme stays down for now.</div>}
+              {c.status === 'decision' && <div>We are reviewing what happens next, and will email you.</div>}
+              {c.status === 'kept_down' && <div>After review, the theme stays down. If you have questions, reply to our email.</div>}
+            </div>
+          ))}
         </div>
       )}
       {!t.forCopyright && t.unpublishedBy === 'moderation' && (

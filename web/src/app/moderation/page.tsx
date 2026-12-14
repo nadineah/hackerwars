@@ -7,13 +7,16 @@ import { listModerationLog, listReports } from '@/lib/repo/moderation';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
 import { REPORT_REASONS } from '@/lib/validation';
+import { listCases } from '@/lib/repo/copyright';
+import { listTasks } from '@/lib/repo/tasks';
+import { CopyrightSection, TasksSection } from './sections';
 
 export const metadata: Metadata = { title: 'Moderation', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
 const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 
-export default async function Moderation({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+export default async function Moderation({ searchParams }: { searchParams: Promise<{ status?: string; problem?: string }> }) {
   const user = await currentUser();
   // Do not reveal that this area exists to anyone else.
   if (!user || user.role !== 'moderator') notFound();
@@ -22,12 +25,18 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const reports = await listReports(db(), user.id, status);
   const appeals = await listAppeals(db(), user.id);
   const log = await listModerationLog(db(), user.id, 50);
+  const now = Date.now();
+  const tasks = await listTasks(db(), user.id, now);
+  const cases = await listCases(db(), user.id);
   const reason = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
       <div><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link></div>
+      {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
+      <TasksSection tasks={tasks.open} now={now} />
+      <CopyrightSection cases={cases} />
       {appeals.length > 0 && (
         <section className="stack" aria-labelledby="appeals">
           <h2 id="appeals">Asked for a second look</h2>
@@ -89,7 +98,9 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
                 <img src={`/media/${r.previewMediaId}`} alt={`Preview of ${r.themeTitle}`} style={{ maxWidth: 420, borderRadius: 9 }} />
               )}
               {r.status === 'open' && r.css && <details className="source"><summary>Its CSS</summary><pre>{r.css}</pre></details>}
-              {r.status === 'open' ? (
+              {r.status === 'open' && r.claim ? (
+                <p className="muted small" style={{ margin: 0 }}>Handled as a copyright case (above).</p>
+              ) : r.status === 'open' ? (
                 <form action={resolveReportAction} className="stack">
                   <input type="hidden" name="reportId" value={r.id} />
                   <div className="field">

@@ -20,7 +20,8 @@
     "license": "cc0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Not tested on editing screens, special pages, the legacy Vector skin, or with Wikipedia's own dark mode turned on.",
     "targetUrl": "https://en.wikipedia.org/wiki/Hedgehog",
-    "previewAlt": "the Hedgehog article on Wikipedia"
+    "previewAlt": "the Hedgehog article on Wikipedia",
+    "retired": true
   },
   {
     "file": "quiet-focus.css",
@@ -43,7 +44,8 @@
     "license": "cc0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Side panels fade to about half strength and return on hover. Not tested on editing screens or special pages.",
     "targetUrl": "https://en.wikipedia.org/wiki/Hedgehog",
-    "previewAlt": "the Hedgehog article on Wikipedia"
+    "previewAlt": "the Hedgehog article on Wikipedia",
+    "retired": true
   },
   {
     "file": "lavender-library.css",
@@ -66,7 +68,8 @@
     "license": "cc0",
     "compatNotes": "Checked on English Wikipedia article pages (Vector 2022 skin, light mode). Not tested on editing screens, special pages, or with Wikipedia's own dark mode turned on.",
     "targetUrl": "https://en.wikipedia.org/wiki/Hedgehog",
-    "previewAlt": "the Hedgehog article on Wikipedia"
+    "previewAlt": "the Hedgehog article on Wikipedia",
+    "retired": true
   },
   {
     "file": "terminal-green.css",
@@ -86,7 +89,8 @@
     "license": "cc0",
     "compatNotes": "Checked on the front page. Comment threads use Hacker News's own shades of grey for downvoted comments, which are remapped to muted green. Not tested on the submit or profile pages.",
     "targetUrl": "https://news.ycombinator.com/news",
-    "previewAlt": "the Hacker News front page"
+    "previewAlt": "the Hacker News front page",
+    "retired": true
   },
   {
     "file": "sunday-edition.css",
@@ -106,7 +110,8 @@
     "license": "cc0",
     "compatNotes": "Checked on the front page. Not tested on the submit or profile pages.",
     "targetUrl": "https://news.ycombinator.com/news",
-    "previewAlt": "the Hacker News front page"
+    "previewAlt": "the Hacker News front page",
+    "retired": true
   },
   {
     "file": "kawaii-dream-subtle-roblox.css",
@@ -610,7 +615,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on. Colours and shapes only: nothing is moved, hidden or animated, and your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
-    "previewAlt": "Google Calendar"
+    "previewAlt": "Google Calendar",
+    "retired": true
   },
   {
     "file": "coquette-bows-themed-spotify.css",
@@ -636,7 +642,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player’s home, search, album and playlist pages. The pearls and the bow never take a click; nothing is animated.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "coquette-bows-bold-youtube.css",
@@ -668,7 +675,8 @@
         "file": "coquette-bows-boudoir.png",
         "hash": "c5b032ef9fb12635292530656d8b026ebf0952fa20d48665ff9244069b5cbd4c"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "coquette-bows-ultra-pinterest.css",
@@ -700,7 +708,8 @@
         "file": "coquette-bows-boudoir.png",
         "hash": "c5b032ef9fb12635292530656d8b026ebf0952fa20d48665ff9244069b5cbd4c"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "mermaid-lagoon-subtle-youtube.css",
@@ -726,7 +735,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=mermaid+aesthetic",
-    "previewAlt": "YouTube"
+    "previewAlt": "YouTube",
+    "retired": true
   },
   {
     "file": "mermaid-lagoon-themed-roblox.css",
@@ -752,7 +762,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The wave, bubbles and shell never take a click; nothing is animated.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "mermaid-lagoon-bold-spotify.css",
@@ -784,7 +795,8 @@
         "file": "mermaid-lagoon-deep.png",
         "hash": "b4fc4788bc53afb45d05cfbd4173527cc7b2d4e3e29ca1482187241af7afcc1e"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "mermaid-lagoon-ultra-twitch.css",
@@ -816,7 +828,8 @@
         "file": "mermaid-lagoon-lagoon.png",
         "hash": "e2ee542c0581408b06087941e61c04a3950fef4c2d6bfa6c3990204821987269"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "strawberry-milk-subtle-twitch.css",
@@ -842,7 +855,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category pages, in Twitch’s dark and light modes. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "strawberry-milk-themed-pinterest.css",
@@ -900,7 +914,8 @@
         "file": "strawberry-milk-picnic.png",
         "hash": "eb0a912235a93950a416bf21ed7769a9f4d08bf653e18508e32b94d5fe77cbda"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "strawberry-milk-ultra-youtube.css",
@@ -932,7 +947,8 @@
         "file": "strawberry-milk-picnic.png",
         "hash": "eb0a912235a93950a416bf21ed7769a9f4d08bf653e18508e32b94d5fe77cbda"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "y2k-sparkle-subtle-pinterest.css",
@@ -958,7 +974,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s home feed and search results, in Pinterest’s light mode. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=y2k%20aesthetic",
-    "previewAlt": "Pinterest"
+    "previewAlt": "Pinterest",
+    "retired": true
   },
   {
     "file": "y2k-sparkle-themed-youtube.css",
@@ -984,7 +1001,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The heart and the glitter never take a click; nothing is animated. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=y2k+aesthetic",
-    "previewAlt": "YouTube"
+    "previewAlt": "YouTube",
+    "retired": true
   },
   {
     "file": "y2k-sparkle-bold-twitch.css",
@@ -1016,7 +1034,8 @@
         "file": "y2k-sparkle-dream.png",
         "hash": "094c7030eb977e0bcb3fa3abf7779affd7246070f470b4b565c7fcf7f6c05b22"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "y2k-sparkle-ultra-roblox.css",
@@ -1048,7 +1067,8 @@
         "file": "y2k-sparkle-dream.png",
         "hash": "094c7030eb977e0bcb3fa3abf7779affd7246070f470b4b565c7fcf7f6c05b22"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "sweet-bakery-subtle-twitch.css",
@@ -1074,7 +1094,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch category pages, in Twitch’s dark and light modes. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "sweet-bakery-themed-calendar.css",
@@ -1100,7 +1121,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The treats and hem never take a click; nothing is animated, and your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
-    "previewAlt": "Google Calendar"
+    "previewAlt": "Google Calendar",
+    "retired": true
   },
   {
     "file": "sweet-bakery-bold-roblox.css",
@@ -1132,7 +1154,8 @@
         "file": "sweet-bakery-bakery.png",
         "hash": "a68eb6615eb47fcd46d3593cf26f369ac17dab8a35377736ea3c2c1f82eb7148"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "sweet-bakery-ultra-youtube.css",
@@ -1164,7 +1187,8 @@
         "file": "sweet-bakery-bakery.png",
         "hash": "a68eb6615eb47fcd46d3593cf26f369ac17dab8a35377736ea3c2c1f82eb7148"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "cloud-nine-subtle-youtube.css",
@@ -1176,7 +1200,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "YouTube on a soft spring sky: periwinkle and cloud-white instead of grey, lilac for what you can press, cotton-candy pink for what’s chosen, a pastel rainbow line under the header and one little smiling cloud by the logo.",
+    "description": "YouTube on a soft spring sky: periwinkle and cloud-white instead of grey, lilac for what you can press, a soft see-through rainbow for what’s chosen and under the video you point at, and a pastel rainbow line fading in under the header.",
     "tags": [
       "cloud-nine",
       "subtle",
@@ -1245,8 +1269,8 @@
     "previewAlt": "Google Calendar",
     "pictures": [
       {
-        "file": "cloud-nine-sky.png",
-        "hash": "83c25e51354b31b047f2d0cceb8619cea7a57e1df1e520b2a02bc3915c202b12"
+        "file": "cloud-nine-skyCalm.png",
+        "hash": "5f86320b4b1afb7e31a29f2518eb0f64e92fff4f85dfb9bfdb27150909071be5"
       }
     ]
   },
@@ -1278,7 +1302,7 @@
     "pictures": [
       {
         "file": "cloud-nine-sky.png",
-        "hash": "83c25e51354b31b047f2d0cceb8619cea7a57e1df1e520b2a02bc3915c202b12"
+        "hash": "3aaffd49f1db74f33bf7b7cd0fd930190309d5c1241e4126968080e132e89579"
       }
     ]
   },
@@ -1306,7 +1330,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox’s Charts, in Roblox’s light and dark modes. Colours and shapes only: nothing is moved, hidden or animated.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "fairy-garden-themed-youtube.css",
@@ -1332,7 +1357,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The lights, toadstool and fairy dust never take a click; nothing is animated. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=fairycore+aesthetic",
-    "previewAlt": "YouTube"
+    "previewAlt": "YouTube",
+    "retired": true
   },
   {
     "file": "fairy-garden-bold-twitch.css",
@@ -1364,7 +1390,8 @@
         "file": "fairy-garden-garden.png",
         "hash": "0c3097425faf6ba305557f5c998f10ce9f4efcc61e7120f643a3c45495a909c3"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "fairy-garden-ultra-pinterest.css",
@@ -1396,7 +1423,8 @@
         "file": "fairy-garden-garden.png",
         "hash": "0c3097425faf6ba305557f5c998f10ce9f4efcc61e7120f643a3c45495a909c3"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "matcha-latte-subtle-calendar.css",
@@ -1422,7 +1450,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on the month view, with Calendar’s dark mode on. Colours and shapes only: nothing is moved, hidden or animated, and your own event colours are kept.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
-    "previewAlt": "Google Calendar"
+    "previewAlt": "Google Calendar",
+    "retired": true
   },
   {
     "file": "matcha-latte-themed-spotify.css",
@@ -1448,7 +1477,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player’s home, search and album pages. The glass and leaves never take a click; nothing is animated.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "matcha-latte-bold-pinterest.css",
@@ -1480,7 +1510,8 @@
         "file": "matcha-latte-cafe.png",
         "hash": "7e1bdb17ea1d9aad6710f66be8f76c87cac2f52be06c7e8968b309e4a7c06dc9"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "matcha-latte-ultra-twitch.css",
@@ -1512,7 +1543,8 @@
         "file": "matcha-latte-cafe.png",
         "hash": "7e1bdb17ea1d9aad6710f66be8f76c87cac2f52be06c7e8968b309e4a7c06dc9"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "clear-view-subtle-youtube.css",
@@ -1538,7 +1570,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on YouTube search, channel, home and watch pages, and signed in with the account menu open. Text was measured for contrast before and after: every measured piece of text reached WCAG AAA (7:1). Nothing is hidden or moved; the page is simply larger, like browser zoom, so wide pages show fewer columns, while menus keep their usual size. YouTube’s own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/results?search_query=easy+recipes",
-    "previewAlt": "YouTube"
+    "previewAlt": "YouTube",
+    "retired": true
   },
   {
     "file": "clear-view-themed-calendar.css",
@@ -1564,7 +1597,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on the month view with its view and Create menus, in Calendar’s dark mode (the theme always shows light). Text was measured for contrast before and after: every measured piece of text reached WCAG AAA (7:1), with all-day event colours deepened so white words on them stay readable. Nothing is hidden or moved; the calendar is simply larger, like browser zoom, while menus keep their usual size.",
     "targetUrl": "https://calendar.google.com/calendar/u/0/r/month",
-    "previewAlt": "Google Calendar"
+    "previewAlt": "Google Calendar",
+    "retired": true
   },
   {
     "file": "clear-view-bold-spotify.css",
@@ -1616,7 +1650,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. Text was measured for contrast before and after. Nothing is hidden or moved: only the words are larger, so the grid of pins is laid out exactly as before.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=cozy%20reading%20nook",
-    "previewAlt": "Pinterest"
+    "previewAlt": "Pinterest",
+    "retired": true
   },
   {
     "file": "easy-read-themed-twitch.css",
@@ -1668,7 +1703,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on Home with the settings menu, and signed out on Charts, a game’s page, search, Marketplace and the device filter, in Roblox’s light mode. Text was measured for contrast before and after. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "colour-safe-subtle-twitch.css",
@@ -1693,7 +1729,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). Colours and underlines only: nothing is moved, hidden or animated. Streams and pictures keep their own colours.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "colour-safe-themed-roblox.css",
@@ -1718,7 +1755,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). Game pictures keep their own colours. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "colour-safe-bold-youtube.css",
@@ -1743,7 +1781,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). YouTube's own video player is left as it is. Nothing is hidden or moved; the page is simply larger, like browser zoom, while menus keep their usual size.",
     "targetUrl": "https://www.youtube.com/results?search_query=nature+documentary",
-    "previewAlt": "YouTube"
+    "previewAlt": "YouTube",
+    "retired": true
   },
   {
     "file": "deep-focus-subtle-youtube.css",
@@ -1846,7 +1885,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours and picture brightness only: nothing is moved, hidden or animated. Covers brighten back to normal when you point at them.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "night-comfort-themed-youtube.css",
@@ -1872,7 +1912,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always warm and dark). YouTube's own video player is left as it is: only the page around it changes. Thumbnails brighten back to normal when you point at them.",
     "targetUrl": "https://www.youtube.com/results?search_query=rain+sounds+for+sleeping",
-    "previewAlt": "YouTube"
+    "previewAlt": "YouTube",
+    "retired": true
   },
   {
     "file": "night-comfort-bold-twitch.css",
@@ -1898,7 +1939,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, a category and a channel page with chat, in Twitch's light and dark modes (the theme is always warm and dark). Streams themselves play as normal; only the page around them changes. Previews brighten back to normal when you point at them.",
     "targetUrl": "https://www.twitch.tv/directory/category/just-chatting",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "forest-night-subtle-youtube.css",
@@ -1925,7 +1967,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.youtube.com/results?search_query=slow+living",
-    "previewAlt": "YouTube"
+    "previewAlt": "YouTube",
+    "retired": true
   },
   {
     "file": "forest-night-subtle-twitch.css",
@@ -1979,7 +2022,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "forest-night-subtle-spotify.css",
@@ -2006,7 +2050,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "lavender-haze-subtle-youtube.css",
@@ -2087,7 +2132,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "lavender-haze-subtle-spotify.css",
@@ -2114,7 +2160,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "midnight-black-subtle-youtube.css",
@@ -2168,7 +2215,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "midnight-black-subtle-roblox.css",
@@ -2195,7 +2243,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "midnight-black-subtle-spotify.css",
@@ -2222,7 +2271,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "rose-petal-subtle-youtube.css",
@@ -2330,7 +2380,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "sage-garden-subtle-youtube.css",
@@ -2384,7 +2435,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "sage-garden-subtle-roblox.css",
@@ -2438,7 +2490,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "sea-glass-subtle-youtube.css",
@@ -2492,7 +2545,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "sea-glass-subtle-roblox.css",
@@ -2519,7 +2573,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "sea-glass-subtle-spotify.css",
@@ -2546,7 +2601,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "warm-sand-subtle-youtube.css",
@@ -2600,7 +2656,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
-    "previewAlt": "Twitch"
+    "previewAlt": "Twitch",
+    "retired": true
   },
   {
     "file": "warm-sand-subtle-roblox.css",
@@ -2627,7 +2684,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://www.roblox.com/charts",
-    "previewAlt": "Roblox"
+    "previewAlt": "Roblox",
+    "retired": true
   },
   {
     "file": "warm-sand-subtle-spotify.css",
@@ -2654,7 +2712,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed out on the Spotify web player's home, search and an album page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
     "targetUrl": "https://open.spotify.com/",
-    "previewAlt": "Spotify"
+    "previewAlt": "Spotify",
+    "retired": true
   },
   {
     "file": "sunday-in-bloom-subtle-roblox.css",
@@ -2686,7 +2745,8 @@
         "file": "sunday-in-bloom-lily.png",
         "hash": "3b148ba44a3936d5628d1eb1184a36549d0f8c122bbf0d568ef87f0609404ce0"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "sunday-in-bloom-themed-twitch.css",
@@ -2730,7 +2790,8 @@
         "file": "sunday-in-bloom-teacup.png",
         "hash": "4573f707a5768dea47e597be412f9774aa548c8721f770b0e7c7fb48507abe01"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "sunday-in-bloom-bold-spotify.css",
@@ -2770,7 +2831,8 @@
         "file": "sunday-in-bloom-cat-sleep.png",
         "hash": "0e4d00eb0b4fdce49c119243b20686d9897731c3c6fe24af694bf26695d730e2"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "sunday-in-bloom-ultra-youtube.css",
@@ -2852,7 +2914,8 @@
         "file": "maple-hollow-leaf.png",
         "hash": "4630e9cd11801dfba242b8ad0d8daee7ff4c2ecab7c7e1df6cdd3f0256a8759d"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "maple-hollow-themed-twitch.css",
@@ -2894,7 +2957,8 @@
         "file": "maple-hollow-branch.png",
         "hash": "28d0592350a57a41eae85f01206aecc2a8b81fa0c45768737a7d8eed7b83ec3f"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "maple-hollow-bold-youtube.css",
@@ -2992,7 +3056,8 @@
         "file": "maple-hollow-mushrooms.png",
         "hash": "45204a6cc6e2d74af7ba1192abd7f94658644d754454f5724ddc58703ccdf0d8"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "salt-and-seashells-subtle-roblox.css",
@@ -3022,7 +3087,8 @@
         "file": "salt-and-seashells-shells.png",
         "hash": "1cc3956d32df18c5dc0c3309206d1d2175f32c2cae0c00ff1feb2b6fc0cda3e4"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "salt-and-seashells-themed-youtube.css",
@@ -3072,7 +3138,8 @@
         "file": "salt-and-seashells-shells.png",
         "hash": "1cc3956d32df18c5dc0c3309206d1d2175f32c2cae0c00ff1feb2b6fc0cda3e4"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "salt-and-seashells-bold-spotify.css",
@@ -3111,7 +3178,8 @@
         "file": "salt-and-seashells-seal-sleep.png",
         "hash": "060f218d65843354abade5fa70f652a5f34a3571630c79f91f33d6ae69eb5258"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "salt-and-seashells-ultra-twitch.css",
@@ -3154,7 +3222,8 @@
         "file": "salt-and-seashells-kelp.png",
         "hash": "d3836cc17323f9fd2a48d10a961be2ede560dcccebf1f3cd68c3d07d2dc0e35f"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "snowberry-lane-subtle-youtube.css",
@@ -3184,7 +3253,8 @@
         "file": "snowberry-lane-berries.png",
         "hash": "6f7736799b7fcf7e9a6faaa0978bca7fa181a91dceeb67e2180424d9e890ea98"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "snowberry-lane-themed-roblox.css",
@@ -3230,7 +3300,8 @@
         "file": "snowberry-lane-snowman.png",
         "hash": "f9318c1ce8b6c410c9f3646184a1dce108ecceaa348c05895ec885bffa2ede95"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "snowberry-lane-bold-twitch.css",
@@ -3277,7 +3348,8 @@
         "file": "snowberry-lane-garland.png",
         "hash": "997ff6c5c4f8af76d62d797dfecd151fea8831654baeebda4fbd6c953404226a"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "snowberry-lane-ultra-spotify.css",
@@ -3316,7 +3388,8 @@
         "file": "snowberry-lane-bunny-sleep.png",
         "hash": "0f91498daeec79f91684ef3841f4144bde9953b039198db424afa7044401c5a3"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "hearthside-christmas-subtle-twitch.css",
@@ -3346,7 +3419,8 @@
         "file": "hearthside-christmas-holly.png",
         "hash": "cdeac26e7a6e2050429e6d3c245ba4c9fa6f18701ad4edae2fe0abae0ee843d7"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "hearthside-christmas-themed-spotify.css",
@@ -3381,7 +3455,8 @@
         "file": "hearthside-christmas-fawn-sleep.png",
         "hash": "c18cf2d857958447e7050615002d147d8531f7ca5adaba3a2fb515b14061aed5"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "hearthside-christmas-bold-roblox.css",
@@ -3483,7 +3558,8 @@
         "file": "hearthside-christmas-cocoa.png",
         "hash": "aba7d64e26e2e923f51ef64a9f37e17cde4d5ae72156d53bc2900bc36e0e8518"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "pumpkin-moon-subtle-youtube.css",
@@ -3513,7 +3589,8 @@
         "file": "pumpkin-moon-bats.png",
         "hash": "bd40efab9b0e3b16359a7a76410d34916d91c730c16bde9478abc947a871f003"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "pumpkin-moon-themed-roblox.css",
@@ -3559,7 +3636,8 @@
         "file": "pumpkin-moon-mushrooms.png",
         "hash": "6d902848e4b2785fbe103c9c9461a8755ccb379efe0c572a8621db58a8a26613"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "pumpkin-moon-bold-twitch.css",
@@ -3606,7 +3684,8 @@
         "file": "pumpkin-moon-branch.png",
         "hash": "f491e4ee4d7853ce787c486f40d9873ffd871097dc55ca86bfe92763a4b9860f"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "pumpkin-moon-ultra-spotify.css",
@@ -3646,7 +3725,8 @@
         "file": "pumpkin-moon-kitten-sleep.png",
         "hash": "a60b1fee62abba16cfc04c3f7b69a4cc0457f9027591af8919ff13f791a28b7d"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "sweetheart-post-subtle-spotify.css",

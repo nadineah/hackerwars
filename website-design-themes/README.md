@@ -74,7 +74,19 @@ node check-palettes.mjs                   # contrast of every palette's key colo
 node paint/run.mjs <set> [name]           # paint a set's pictures with Codex, one at a time (resumable)
 node seed.mjs                             # hand the finished themes to the website library's seed (web/seed)
 node review.mjs                           # review every theme: http://localhost:4800 (below)
+node audit.mjs [id part]                  # static audit of the library's themes (speed and the lessons): AUDIT.md
+node audit-live.mjs [id part]             # each theme on its live site, theme off then on (close the review window first)
+node audit-rules.mjs <id>                 # one theme: which rules and animations cost the time
 ```
+
+**The library** (`library.json`): the 44 themes the website publishes. Every other theme is retired: its sources and
+folder stay here, `node seed.mjs` marks it retired in `web/seed`, and the seed takes it offline (unpublished by the
+owner, so it can be republished). To bring one back, add its id to `library.json`, run `node seed.mjs` and the seed.
+
+**Signed-in sites:** Pinterest and Google Calendar show little signed out, so `shoot.mjs`, `audit-live.mjs` and
+`audit-rules.mjs` use a copy of the review window's profile (sign in there once). Before every Calendar picture the
+account's event titles, places and calendar names are replaced with made-up ones (`anon-calendar.js`), and the account
+picture is hidden on both (`anon-pinterest.js`). Look at every such screenshot before it goes public.
 
 ## Reviewing themes (`_tools/review.mjs`)
 
@@ -107,5 +119,8 @@ overlays, layout, colours) and how they were fixed. Check new and changed themes
 `node seed.mjs` only fills `web/seed`. Nothing is public until the seed is run against the real database
 (`npm --prefix web run db:seed`), which is the owner's step.
 
-Screenshots of Google Calendar and Pinterest were taken in a signed-in browser. On Calendar the event and calendar
-names were replaced with made-up ones before the picture was taken.
+Screenshots of Google Calendar and Pinterest are taken signed in (see "Signed-in sites" above): on Calendar the event
+and calendar names are replaced with made-up ones, and the account picture is hidden, before each picture.
+
+Re-shot themes keep their old previews on the website until the seed is run with `SEED_REPLACE_PREVIEWS` (their seed
+names, comma separated, or `all`); retired themes are taken offline by the same run.

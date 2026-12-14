@@ -48,7 +48,7 @@
 .sceEMSuUkZnHE6_PG5jl{--chevrons-button-color:rgba(42,26,34,.17)!important;--chevrons-button-hover-color:rgba(42,26,34,.17)!important}
 .jCKFbCcm_6mnRL5_QLUf{--text-subdued:rgba(246,228,234,.7)!important}
 html{scrollbar-color:#90576b #2a1a22}
-::selection{background:#543340;color:#f6e4ea}
+:root::selection{background:#543340;color:#f6e4ea}
 body,[data-testid="root"],[data-testid="root"]>div,#global-nav-bar,[data-testid="now-playing-bar"],[data-testid="now-playing-bar"]>div,[data-testid="now-playing-bar"] footer,#Desktop_LeftSidebar_Id{background-color:#2a1a22!important}
 #main-view,#Desktop_LeftSidebar_Id>div,#Desktop_PanelContainer_Id,#Desktop_PanelContainer_Id [data-npv-root],.main-view-container__mh-footer-container,nav.footer,.YourLibraryX{background-color:#33222a!important}
 #main-view,#Desktop_LeftSidebar_Id>div,#Desktop_PanelContainer_Id,#Desktop_PanelContainer_Id [data-npv-root]{border-radius:12px!important}

@@ -90,4 +90,6 @@ ytd-watch-metadata,ytd-comments,#secondary-inner>ytd-playlist-panel-renderer,ytd
 }
 
 /** Residents that sit in the page's bottom corners step aside on watch pages, where there is no side rail for them to sit on. */
-export const youtubeHide = (watch) => (watch.length ? `${watch.map((s) => `body:has(ytd-watch-flexy[role="main"]) ${s}`).join(',')}{display:none}` : '');
+// (YouTube marks a watch page on ytd-app itself: a plain attribute test, where body:has(ytd-watch-flexy) was re-checked on
+// every page change and made each one several times dearer)
+export const youtubeHide = (watch) => (watch.length ? `${watch.map((s) => `ytd-app[is-watch-page] ${s}`).join(',')}{display:none}` : '');

@@ -24,7 +24,7 @@ ytd-pdg-color-slider-renderer[is-dark-theme] tp-yt-paper-slider.ytd-pdg-color-sl
 tp-yt-paper-spinner-lite.ytd-voice-search-dialog-renderer{--paper-spinner-color:#964818!important}
 .pause-slider.yt-unplugged-pause-membership-dialog-renderer{--paper-slider-active-color:#aa521c!important;--paper-slider-knob-color:#aa521c!important;--paper-slider-knob-start-border-color:#aa521c!important;--paper-slider-knob-start-color:#aa521c!important}
 html{scrollbar-color:#d09b7b #faf3e6}
-::selection{background:#efd9c6;color:#3a2a3e}
+:root::selection{background:#efd9c6;color:#3a2a3e}
 body,ytd-app,yt-formatted-string,.yt-core-attributed-string,h1,h2,h3,button,input,a,span.ytd-video-meta-block{font-family:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important}
 #video-title,h1,h2,h3 a,.ytLockupMetadataViewModelTitle,yt-dynamic-text-view-model h1 span{font-family:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif!important}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:600!important;letter-spacing:.005em}
@@ -43,7 +43,10 @@ body,ytd-app,yt-formatted-string,.yt-core-attributed-string,h1,h2,h3,button,inpu
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:14px!important;overflow:hidden}
 ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer tp-yt-paper-item{border-radius:16px!important}
 ytd-mini-guide-entry-renderer:hover,ytd-guide-entry-renderer #endpoint:hover{background:#f4e4d4!important}
-ytd-guide-entry-renderer[active] #endpoint,ytd-guide-entry-renderer[active] tp-yt-paper-item,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#efd9c6!important;box-shadow:inset 3px 0 0 #a9531f}
+ytd-guide-entry-renderer,ytd-guide-entry-renderer[active],ytd-guide-entry-renderer tp-yt-paper-item{background:transparent!important;box-shadow:none!important;border-radius:16px!important}
+ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#efd9c6!important;box-shadow:inset 3px 0 0 #a9531f}
+/* YouTube's own hover and focus wash, square by default: the same rounding as the row */
+:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction,:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke){border-radius:16px!important}
 #description.ytd-watch-metadata{background:#f7ebdc!important;border-radius:16px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:#3a2a3e!important}
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:#fdfaf5!important;border-radius:16px!important}

@@ -67,4 +67,57 @@ _Final numbers: see "Results" below._
 
 ### Results
 
-_(filled in from `audit/live.json` after the final run)_
+Measured in headless Chrome on each theme's own page (`audit/live-before.json`: the first run, before the fixes; `audit/live.json`: the final run). "Full restyle" is the time to restyle the whole page once; "idle work" is all of the page's main-thread work while nothing happens (painting included). Single runs on live sites are noisy (feeds, live streams, ads): read the ratios, not single milliseconds.
+
+| Theme | Site | Full restyle, theme on ÷ off: first run | final run | Final, off → on (ms) | Idle work per 3 s, off → on (ms) |
+|---|---|---|---|---|---|
+| panda-tea-house-subtle-calendar | Google Calendar | 2.27× | 1.48× | 2.1 → 3.1 | 2 → 1 |
+| panda-tea-house-themed-pinterest | Pinterest | 1.7× | 1.5× | 9.6 → 14.4 | 30 → 20 |
+| panda-tea-house-bold-twitch | Twitch | 1.55× | 1.36× | 47.1 → 63.9 | 6 → 22 |
+| panda-tea-house-ultra-youtube | YouTube | 2.18× | 1.65× | 5.4 → 8.9 | 250 → 27 |
+| enchanted-night-subtle-youtube | YouTube | 2.57× | 1.45× | 6.9 → 10 | 213 → 31 |
+| enchanted-night-themed-twitch | Twitch | 1.47× | 1.41× | 43.9 → 61.9 | 1 → 22 |
+| enchanted-night-bold-roblox | Roblox | 3.09× | 1.76× | 46.3 → 81.5 | 252 → 614 |
+| enchanted-night-ultra-spotify | Spotify | 2.68× | 1.35× | 32.7 → 44.3 | 41 → 161 |
+| kawaii-dream-subtle-roblox | Roblox | 2.33× | 1.41× | 44.1 → 62 | 241 → 233 |
+| kawaii-dream-themed-twitch | Twitch | 1.11× | 0.86× | 44.7 → 38.6 | 20 → 23 |
+| kawaii-dream-bold-youtube | YouTube | 1.76× | 1.09× | 8 → 8.7 | 26 → 29 |
+| kawaii-dream-ultra-pinterest | Pinterest | 2.62× | 1.57× | 10.7 → 16.8 | 30 → 91 |
+| storybook-sunrise-subtle-spotify | Spotify | 1.76× | 1.09× | 31.4 → 34.3 | 83 → 35 |
+| storybook-sunrise-themed-calendar | Google Calendar | 1.17× | 1.5× | 1.4 → 2.1 | 1 → 1 |
+| storybook-sunrise-bold-roblox | Roblox | 2.47× | 1.74× | 54 → 94.2 | 233 → 748 |
+| storybook-sunrise-ultra-twitch | Twitch | 1.95× | 1.59× | 34.5 → 55 | 19 → 30 |
+| deep-focus-subtle-youtube | YouTube | 1.43× | 0.93× | 12.3 → 11.5 | 71 → 88 |
+| deep-focus-themed-youtube | YouTube | 1.4× | 0.82× | 15.9 → 13.1 | 55 → 80 |
+| deep-focus-bold-youtube | YouTube | 0.37× | 0.27× | 6.2 → 1.7 | 27 → 214 |
+| clear-view-bold-spotify | Spotify | 1.81× | 0.83× | 54.5 → 45.3 | 48 → 28 |
+| easy-read-themed-twitch | Twitch | 1.86× | 1.51× | 36.6 → 55.1 | 15 → 16 |
+| cloud-nine-subtle-youtube | YouTube | 1.9× | 0.92× | 8.9 → 8.2 | 21 → 204 |
+| cloud-nine-themed-pinterest | Pinterest | 1.25× | 1.23× | 2.2 → 2.7 | 18 → 10 |
+| cloud-nine-bold-calendar | Google Calendar | 2.25× | 3.33× | 0.3 → 1 | 0 → 11 |
+| cloud-nine-ultra-roblox | Roblox | 2.14× | 1.64× | 16.6 → 27.2 | 100 → 264 |
+| sweetheart-post-subtle-spotify | Spotify | 1.67× | 1.1× | 10.6 → 11.7 | 23 → 17 |
+| sweetheart-post-themed-twitch | Twitch | 1.31× | 1.14× | 12.1 → 13.8 | 1 → 191 |
+| sweetheart-post-bold-youtube | YouTube | 3.36× | 1.32× | 9.3 → 12.3 | 316 → 131 |
+| sweetheart-post-ultra-roblox | Roblox | 2.93× | 1.62× | 17.3 → 28.1 | 77 → 233 |
+| strawberry-milk-themed-pinterest | Pinterest | 1.44× | 1.74× | 2.7 → 4.7 | 27 → 16 |
+| sunday-in-bloom-ultra-youtube | YouTube | 2.72× | 1.15× | 12.6 → 14.5 | 55 → 115 |
+| maple-hollow-bold-youtube | YouTube | 2.63× | 1.36× | 7.4 → 10.1 | 255 → 42 |
+| hearthside-christmas-bold-roblox | Roblox | 3.39× | 1.46× | 16.1 → 23.5 | 141 → 162 |
+| rose-petal-subtle-youtube | YouTube | 1.54× | 1.25× | 9.2 → 11.5 | 27 → 30 |
+| rose-petal-subtle-twitch | Twitch | 1.39× | 1.05× | 12.7 → 13.3 | 15 → 15 |
+| rose-petal-subtle-roblox | Roblox | 1.2× | 1.47× | 15.6 → 22.9 | 163 → 144 |
+| lavender-haze-subtle-youtube | YouTube | 2.07× | 1.31× | 8.8 → 11.5 | 33 → 30 |
+| lavender-haze-subtle-twitch | Twitch | 1.43× | 1.02× | 12.7 → 13 | 1 → 1 |
+| sage-garden-subtle-youtube | YouTube | 2.16× | 1.52× | 9.7 → 14.7 | 209 → 45 |
+| sage-garden-subtle-roblox | Roblox | 2.36× | 1.36× | 16 → 21.7 | 190 → 188 |
+| sea-glass-subtle-youtube | YouTube | 2.32× | 1.08× | 11.5 → 12.4 | 25 → 38 |
+| warm-sand-subtle-youtube | YouTube | 2.81× | 1.05× | 9.7 → 10.2 | 36 → 26 |
+| midnight-black-subtle-youtube | YouTube | 2.7× | 1.46× | 9.4 → 13.7 | 20 → 34 |
+| forest-night-subtle-twitch | Twitch | 1.52× | 1.12× | 12 → 13.4 | 1 → 1 |
+
+- **No theme makes the page wider than the window, and none makes a hidden scrollbar appear** (every theme, final run).
+- **Google Calendar** could not be measured headless in this run (the signed-in page did not finish loading: 179 elements). Measured instead in the review window with Cloud Nine: 40 small page changes took 5.4 s before the extension and kit fixes, 2.7 s after, 1.35 s with no theme.
+- **Moving decorations** show in idle work on Roblox and Twitch Bold/Ultra themes (see "looked at and kept").
+- **Deep Focus · Themed** (a watch page): small page changes cost about 0.7 ms each with the theme; not its `:has()` rules (measured without them: the same). Accepted.
+- **YouTube kit, decorations hidden on watch pages** (Panda Tea House · Ultra and other Bold/Ultra YouTube themes): the rule used `body:has(ytd-watch-flexy[role="main"])`, re-checked on every page change. YouTube marks watch pages on `ytd-app` itself (`is-watch-page`), so the kit now tests that. Panda Tea House · Ultra: 40 small page changes 20 ms → 1 ms (no theme: 2 ms), idle work 88 → 28 ms per 3 s; still hidden on watch pages, shown elsewhere (checked). The YouTube rows above are from the run after this fix.

@@ -5,10 +5,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 2
       },
-      "churn": 1,
-      "full": 1,
+      "churn": 4,
+      "full": 2.1,
       "elements": 178,
       "overflow": false,
       "bars": 0
@@ -16,17 +17,18 @@
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
-      "churn": 2,
-      "full": 1.3,
+      "churn": 4,
+      "full": 3.1,
       "elements": 179,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:26:59.243Z",
-    "fullRatio": 1.3,
-    "churnRatio": 2
+    "at": "2026-12-14T04:04:17.952Z",
+    "fullRatio": 1.48,
+    "churnRatio": 1
   },
   "panda-tea-house-themed-pinterest": {
     "site": "Pinterest",
@@ -34,28 +36,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 30
       },
-      "churn": 68,
-      "full": 2.2,
-      "elements": 520,
+      "churn": 237,
+      "full": 9.6,
+      "elements": 1050,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 20
       },
-      "churn": 68,
-      "full": 2,
-      "elements": 521,
+      "churn": 266,
+      "full": 14.4,
+      "elements": 1051,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:27:16.058Z",
-    "fullRatio": 0.91,
-    "churnRatio": 1
+    "at": "2026-12-14T04:04:38.620Z",
+    "fullRatio": 1.5,
+    "churnRatio": 1.12
   },
   "panda-tea-house-bold-twitch": {
     "site": "Twitch",
@@ -63,28 +67,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 6
       },
       "churn": 4,
-      "full": 11.6,
-      "elements": 2803,
+      "full": 47.1,
+      "elements": 2700,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 7,
-        "ms": 1
+        "recalcs": 5,
+        "ms": 2,
+        "busy": 22
       },
-      "churn": 1,
-      "full": 25.3,
-      "elements": 2769,
+      "churn": 3,
+      "full": 63.9,
+      "elements": 2701,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:27:31.911Z",
-    "fullRatio": 2.18,
-    "churnRatio": 0.25
+    "at": "2026-12-14T04:05:01.253Z",
+    "fullRatio": 1.36,
+    "churnRatio": 0.75
   },
   "panda-tea-house-ultra-youtube": {
     "site": "YouTube",
@@ -92,28 +98,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 250
       },
       "churn": 2,
-      "full": 7.1,
-      "elements": 5011,
+      "full": 5.4,
+      "elements": 4882,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 1,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 27
       },
-      "churn": 22,
-      "full": 9.1,
-      "elements": 5012,
+      "churn": 1,
+      "full": 8.9,
+      "elements": 4883,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:27:49.792Z",
-    "fullRatio": 1.28,
-    "churnRatio": 11
+    "at": "2026-12-14T04:25:50.768Z",
+    "fullRatio": 1.65,
+    "churnRatio": 0.5
   },
   "enchanted-night-subtle-youtube": {
     "site": "YouTube",
@@ -121,28 +129,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 213
       },
-      "churn": 2,
-      "full": 6.8,
-      "elements": 4627,
+      "churn": 1,
+      "full": 6.9,
+      "elements": 6095,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 31
       },
-      "churn": 1,
-      "full": 7.5,
-      "elements": 4628,
+      "churn": 5,
+      "full": 10,
+      "elements": 6096,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:28:06.347Z",
-    "fullRatio": 1.1,
-    "churnRatio": 0.5
+    "at": "2026-12-14T04:23:10.116Z",
+    "fullRatio": 1.45,
+    "churnRatio": 5
   },
   "enchanted-night-themed-twitch": {
     "site": "Twitch",
@@ -150,28 +160,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
-      "churn": 4,
-      "full": 11.2,
-      "elements": 2770,
+      "churn": 3,
+      "full": 43.9,
+      "elements": 2801,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 6,
-        "ms": 0
+        "recalcs": 7,
+        "ms": 1,
+        "busy": 22
       },
-      "churn": 1,
-      "full": 14,
-      "elements": 2746,
+      "churn": 4,
+      "full": 61.9,
+      "elements": 2777,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:28:23.422Z",
-    "fullRatio": 1.25,
-    "churnRatio": 0.25
+    "at": "2026-12-14T04:06:02.062Z",
+    "fullRatio": 1.41,
+    "churnRatio": 1.33
   },
   "enchanted-night-bold-roblox": {
     "site": "Roblox",
@@ -179,10 +191,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 252
       },
-      "churn": 2,
-      "full": 16.5,
+      "churn": 5,
+      "full": 46.3,
       "elements": 6267,
       "overflow": false,
       "bars": 0
@@ -190,17 +203,18 @@
     "on": {
       "idle": {
         "recalcs": 271,
-        "ms": 27
+        "ms": 49,
+        "busy": 614
       },
-      "churn": 1,
-      "full": 29.1,
+      "churn": 5,
+      "full": 81.5,
       "elements": 6268,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:28:40.188Z",
+    "at": "2026-12-14T04:06:22.999Z",
     "fullRatio": 1.76,
-    "churnRatio": 0.5
+    "churnRatio": 1
   },
   "enchanted-night-ultra-spotify": {
     "site": "Spotify",
@@ -208,28 +222,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 41
       },
-      "churn": 6,
-      "full": 10.3,
+      "churn": 13,
+      "full": 32.7,
       "elements": 2938,
       "overflow": true,
       "bars": 0
     },
     "on": {
       "idle": {
-        "recalcs": 136,
-        "ms": 2780
+        "recalcs": 91,
+        "ms": 33,
+        "busy": 161
       },
-      "churn": 33,
-      "full": 20.6,
+      "churn": 16,
+      "full": 44.3,
       "elements": 2939,
       "overflow": true,
       "bars": 0
     },
-    "at": "2026-12-14T03:28:56.775Z",
-    "fullRatio": 2,
-    "churnRatio": 5.5
+    "at": "2026-12-14T04:06:40.477Z",
+    "fullRatio": 1.35,
+    "churnRatio": 1.23
   },
   "kawaii-dream-subtle-roblox": {
     "site": "Roblox",
@@ -237,10 +253,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 241
       },
-      "churn": 1,
-      "full": 23.4,
+      "churn": 4,
+      "full": 44.1,
       "elements": 6268,
       "overflow": false,
       "bars": 0
@@ -248,17 +265,18 @@
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 233
       },
-      "churn": 2,
-      "full": 24.9,
+      "churn": 3,
+      "full": 62,
       "elements": 6269,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:29:13.762Z",
-    "fullRatio": 1.06,
-    "churnRatio": 2
+    "at": "2026-12-14T04:06:59.012Z",
+    "fullRatio": 1.41,
+    "churnRatio": 0.75
   },
   "kawaii-dream-themed-twitch": {
     "site": "Twitch",
@@ -266,28 +284,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 20
       },
-      "churn": 1,
-      "full": 15.9,
-      "elements": 2735,
+      "churn": 3,
+      "full": 44.7,
+      "elements": 2754,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 23
       },
-      "churn": 2,
-      "full": 17.5,
-      "elements": 2726,
+      "churn": 5,
+      "full": 38.6,
+      "elements": 2730,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:29:31.001Z",
-    "fullRatio": 1.1,
-    "churnRatio": 2
+    "at": "2026-12-14T04:07:17.926Z",
+    "fullRatio": 0.86,
+    "churnRatio": 1.67
   },
   "kawaii-dream-bold-youtube": {
     "site": "YouTube",
@@ -295,28 +315,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 26
       },
       "churn": 1,
-      "full": 6.5,
-      "elements": 5376,
+      "full": 8,
+      "elements": 4974,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 29
       },
-      "churn": 2,
-      "full": 8.6,
-      "elements": 5377,
+      "churn": 1,
+      "full": 8.7,
+      "elements": 4975,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:29:46.980Z",
-    "fullRatio": 1.32,
-    "churnRatio": 2
+    "at": "2026-12-14T04:24:14.447Z",
+    "fullRatio": 1.09,
+    "churnRatio": 1
   },
   "kawaii-dream-ultra-pinterest": {
     "site": "Pinterest",
@@ -324,28 +346,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 30
       },
-      "churn": 80,
-      "full": 3.7,
-      "elements": 1222,
+      "churn": 235,
+      "full": 10.7,
+      "elements": 1211,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 78,
-        "ms": 17
+        "recalcs": 64,
+        "ms": 21,
+        "busy": 91
       },
-      "churn": 84,
-      "full": 6.9,
-      "elements": 1223,
+      "churn": 238,
+      "full": 16.8,
+      "elements": 1212,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:30:02.568Z",
-    "fullRatio": 1.86,
-    "churnRatio": 1.05
+    "at": "2026-12-14T04:07:52.737Z",
+    "fullRatio": 1.57,
+    "churnRatio": 1.01
   },
   "storybook-sunrise-subtle-spotify": {
     "site": "Spotify",
@@ -353,10 +377,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 83
       },
-      "churn": 6,
-      "full": 10.1,
+      "churn": 13,
+      "full": 31.4,
       "elements": 2938,
       "overflow": true,
       "bars": 0
@@ -364,17 +389,18 @@
     "on": {
       "idle": {
         "recalcs": 30,
-        "ms": 2
+        "ms": 4,
+        "busy": 35
       },
-      "churn": 13,
-      "full": 14.2,
+      "churn": 10,
+      "full": 34.3,
       "elements": 2939,
       "overflow": true,
       "bars": 0
     },
-    "at": "2026-12-14T03:30:18.370Z",
-    "fullRatio": 1.41,
-    "churnRatio": 2.17
+    "at": "2026-12-14T04:08:09.199Z",
+    "fullRatio": 1.09,
+    "churnRatio": 0.77
   },
   "storybook-sunrise-themed-calendar": {
     "site": "Google Calendar",
@@ -382,10 +408,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
-      "churn": 4,
-      "full": 0.6,
+      "churn": 3,
+      "full": 1.4,
       "elements": 178,
       "overflow": false,
       "bars": 0
@@ -393,17 +420,18 @@
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
-      "churn": 1,
-      "full": 0.6,
+      "churn": 3,
+      "full": 2.1,
       "elements": 179,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:30:33.789Z",
-    "fullRatio": 1,
-    "churnRatio": 0.25
+    "at": "2026-12-14T04:08:25.137Z",
+    "fullRatio": 1.5,
+    "churnRatio": 1
   },
   "storybook-sunrise-bold-roblox": {
     "site": "Roblox",
@@ -411,10 +439,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 233
       },
-      "churn": 1,
-      "full": 19,
+      "churn": 4,
+      "full": 54,
       "elements": 6268,
       "overflow": false,
       "bars": 0
@@ -422,17 +451,18 @@
     "on": {
       "idle": {
         "recalcs": 271,
-        "ms": 20
+        "ms": 65,
+        "busy": 748
       },
-      "churn": 2,
-      "full": 25.8,
+      "churn": 7,
+      "full": 94.2,
       "elements": 6269,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:30:49.963Z",
-    "fullRatio": 1.36,
-    "churnRatio": 2
+    "at": "2026-12-14T04:08:43.147Z",
+    "fullRatio": 1.74,
+    "churnRatio": 1.75
   },
   "storybook-sunrise-ultra-twitch": {
     "site": "Twitch",
@@ -440,28 +470,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 19
       },
-      "churn": 6,
-      "full": 13.3,
-      "elements": 2738,
+      "churn": 3,
+      "full": 34.5,
+      "elements": 2779,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 0,
-        "ms": 0
+        "recalcs": 2,
+        "ms": 1,
+        "busy": 30
       },
-      "churn": 1,
-      "full": 16.3,
-      "elements": 2694,
+      "churn": 2,
+      "full": 55,
+      "elements": 2750,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:31:07.361Z",
-    "fullRatio": 1.23,
-    "churnRatio": 0.17
+    "at": "2026-12-14T04:09:01.983Z",
+    "fullRatio": 1.59,
+    "churnRatio": 0.67
   },
   "deep-focus-subtle-youtube": {
     "site": "YouTube",
@@ -469,28 +501,30 @@
     "off": {
       "idle": {
         "recalcs": 3,
-        "ms": 0
+        "ms": 0,
+        "busy": 71
       },
-      "churn": 3,
-      "full": 8,
-      "elements": 5670,
+      "churn": 2,
+      "full": 12.3,
+      "elements": 9777,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 3,
-        "ms": 0
+        "ms": 0,
+        "busy": 88
       },
-      "churn": 1,
-      "full": 11.2,
-      "elements": 5671,
+      "churn": 5,
+      "full": 11.5,
+      "elements": 9778,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:31:23.831Z",
-    "fullRatio": 1.4,
-    "churnRatio": 0.33
+    "at": "2026-12-14T04:22:21.124Z",
+    "fullRatio": 0.93,
+    "churnRatio": 2.5
   },
   "deep-focus-themed-youtube": {
     "site": "YouTube",
@@ -498,28 +532,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 55
       },
       "churn": 1,
-      "full": 14,
-      "elements": 9799,
+      "full": 15.9,
+      "elements": 10456,
       "overflow": false,
       "bars": 0
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 80
       },
-      "churn": 34,
-      "full": 12.1,
-      "elements": 9800,
+      "churn": 32,
+      "full": 13.1,
+      "elements": 10457,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:31:40.098Z",
-    "fullRatio": 0.86,
-    "churnRatio": 34
+    "at": "2026-12-14T04:22:37.400Z",
+    "fullRatio": 0.82,
+    "churnRatio": 32
   },
   "deep-focus-bold-youtube": {
     "site": "YouTube",
@@ -527,57 +563,61 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 27
       },
-      "churn": 2,
-      "full": 6.3,
-      "elements": 4698,
+      "churn": 6,
+      "full": 6.2,
+      "elements": 4773,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 214
       },
-      "churn": 2,
-      "full": 3.4,
-      "elements": 4699,
+      "churn": 1,
+      "full": 1.7,
+      "elements": 4774,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:31:56.617Z",
-    "fullRatio": 0.54,
-    "churnRatio": 1
+    "at": "2026-12-14T04:22:53.990Z",
+    "fullRatio": 0.27,
+    "churnRatio": 0.17
   },
   "clear-view-bold-spotify": {
     "site": "Spotify",
     "url": "https://open.spotify.com/",
     "off": {
       "idle": {
-        "recalcs": 0,
-        "ms": 0
+        "recalcs": 31,
+        "ms": 2,
+        "busy": 48
       },
       "churn": 14,
-      "full": 10.9,
+      "full": 54.5,
       "elements": 2938,
       "overflow": true,
       "bars": 0
     },
     "on": {
       "idle": {
-        "recalcs": 0,
-        "ms": 0
+        "recalcs": 32,
+        "ms": 2,
+        "busy": 28
       },
-      "churn": 4,
-      "full": 17.7,
+      "churn": 13,
+      "full": 45.3,
       "elements": 2939,
       "overflow": true,
       "bars": 0
     },
-    "at": "2026-12-14T03:32:12.462Z",
-    "fullRatio": 1.62,
-    "churnRatio": 0.29
+    "at": "2026-12-14T04:10:12.457Z",
+    "fullRatio": 0.83,
+    "churnRatio": 0.93
   },
   "easy-read-themed-twitch": {
     "site": "Twitch",
@@ -585,10 +625,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 15
       },
-      "churn": 1,
-      "full": 34.7,
+      "churn": 2,
+      "full": 36.6,
       "elements": 2743,
       "overflow": false,
       "bars": 1
@@ -596,17 +637,18 @@
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 16
       },
-      "churn": 1,
-      "full": 31.7,
-      "elements": 2724,
+      "churn": 5,
+      "full": 55.1,
+      "elements": 2689,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:32:30.134Z",
-    "fullRatio": 0.91,
-    "churnRatio": 1
+    "at": "2026-12-14T04:10:32.417Z",
+    "fullRatio": 1.51,
+    "churnRatio": 2.5
   },
   "cloud-nine-subtle-youtube": {
     "site": "YouTube",
@@ -614,27 +656,29 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 21
       },
-      "churn": 1,
+      "churn": 5,
       "full": 8.9,
-      "elements": 4048,
+      "elements": 4841,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 204
       },
-      "churn": 1,
-      "full": 11,
-      "elements": 4049,
+      "churn": 5,
+      "full": 8.2,
+      "elements": 4842,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:32:47.283Z",
-    "fullRatio": 1.24,
+    "at": "2026-12-14T04:21:32.226Z",
+    "fullRatio": 0.92,
     "churnRatio": 1
   },
   "cloud-nine-themed-pinterest": {
@@ -643,28 +687,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 18
       },
-      "churn": 69,
-      "full": 2.7,
-      "elements": 1145,
+      "churn": 68,
+      "full": 2.2,
+      "elements": 524,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 10
       },
-      "churn": 74,
-      "full": 7.3,
-      "elements": 1146,
+      "churn": 75,
+      "full": 2.7,
+      "elements": 525,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:33:03.913Z",
-    "fullRatio": 2.7,
-    "churnRatio": 1.07
+    "at": "2026-12-14T04:11:07.774Z",
+    "fullRatio": 1.23,
+    "churnRatio": 1.1
   },
   "cloud-nine-bold-calendar": {
     "site": "Google Calendar",
@@ -672,10 +718,11 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 0
       },
-      "churn": 6,
-      "full": 0.5,
+      "churn": 1,
+      "full": 0.3,
       "elements": 178,
       "overflow": false,
       "bars": 0
@@ -683,17 +730,18 @@
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 11
       },
       "churn": 1,
-      "full": 0.5,
+      "full": 1,
       "elements": 179,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:33:19.172Z",
-    "fullRatio": 1,
-    "churnRatio": 0.17
+    "at": "2026-12-14T04:11:23.104Z",
+    "fullRatio": 3.33,
+    "churnRatio": 1
   },
   "cloud-nine-ultra-roblox": {
     "site": "Roblox",
@@ -701,28 +749,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 100
       },
-      "churn": 1,
-      "full": 23.7,
-      "elements": 6268,
+      "churn": 2,
+      "full": 16.6,
+      "elements": 6280,
       "overflow": false,
       "bars": 0
     },
     "on": {
       "idle": {
-        "recalcs": 271,
-        "ms": 46
+        "recalcs": 181,
+        "ms": 31,
+        "busy": 264
       },
-      "churn": 2,
-      "full": 57,
-      "elements": 6269,
+      "churn": 1,
+      "full": 27.2,
+      "elements": 6281,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:33:35.547Z",
-    "fullRatio": 2.41,
-    "churnRatio": 2
+    "at": "2026-12-14T04:11:39.162Z",
+    "fullRatio": 1.64,
+    "churnRatio": 0.5
   },
   "sweetheart-post-subtle-spotify": {
     "site": "Spotify",
@@ -730,28 +780,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 23
       },
-      "churn": 5,
-      "full": 14.2,
+      "churn": 3,
+      "full": 10.6,
       "elements": 2938,
       "overflow": true,
       "bars": 0
     },
     "on": {
       "idle": {
-        "recalcs": 30,
-        "ms": 1
+        "recalcs": 31,
+        "ms": 2,
+        "busy": 17
       },
-      "churn": 4,
-      "full": 16.6,
+      "churn": 9,
+      "full": 11.7,
       "elements": 2939,
       "overflow": true,
       "bars": 0
     },
-    "at": "2026-12-14T03:33:51.494Z",
-    "fullRatio": 1.17,
-    "churnRatio": 0.8
+    "at": "2026-12-14T04:11:54.817Z",
+    "fullRatio": 1.1,
+    "churnRatio": 3
   },
   "sweetheart-post-themed-twitch": {
     "site": "Twitch",
@@ -759,28 +811,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
       "churn": 1,
-      "full": 12.8,
-      "elements": 2773,
+      "full": 12.1,
+      "elements": 2717,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 271,
-        "ms": 40
+        "recalcs": 181,
+        "ms": 48,
+        "busy": 191
       },
-      "churn": 0,
-      "full": 16.7,
-      "elements": 2774,
+      "churn": 1,
+      "full": 13.8,
+      "elements": 2718,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:34:09.119Z",
-    "fullRatio": 1.3,
-    "churnRatio": 0
+    "at": "2026-12-14T04:12:11.723Z",
+    "fullRatio": 1.14,
+    "churnRatio": 1
   },
   "sweetheart-post-bold-youtube": {
     "site": "YouTube",
@@ -788,28 +842,30 @@
     "off": {
       "idle": {
         "recalcs": 3,
-        "ms": 0
+        "ms": 0,
+        "busy": 316
       },
       "churn": 1,
-      "full": 11.8,
-      "elements": 5060,
+      "full": 9.3,
+      "elements": 7078,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 13,
-        "ms": 2
+        "recalcs": 16,
+        "ms": 4,
+        "busy": 131
       },
-      "churn": 2,
-      "full": 10.1,
-      "elements": 5061,
+      "churn": 1,
+      "full": 12.3,
+      "elements": 7079,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:34:25.921Z",
-    "fullRatio": 0.86,
-    "churnRatio": 2
+    "at": "2026-12-14T04:28:33.329Z",
+    "fullRatio": 1.32,
+    "churnRatio": 1
   },
   "sweetheart-post-ultra-roblox": {
     "site": "Roblox",
@@ -817,27 +873,29 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 77
       },
       "churn": 2,
-      "full": 31,
-      "elements": 6268,
+      "full": 17.3,
+      "elements": 6280,
       "overflow": false,
       "bars": 0
     },
     "on": {
       "idle": {
-        "recalcs": 271,
-        "ms": 29
+        "recalcs": 181,
+        "ms": 17,
+        "busy": 233
       },
       "churn": 1,
-      "full": 39.6,
-      "elements": 6269,
+      "full": 28.1,
+      "elements": 6281,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:34:42.072Z",
-    "fullRatio": 1.28,
+    "at": "2026-12-14T04:12:44.106Z",
+    "fullRatio": 1.62,
     "churnRatio": 0.5
   },
   "strawberry-milk-themed-pinterest": {
@@ -846,56 +904,60 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 27
       },
-      "churn": 73,
-      "full": 2.3,
-      "elements": 520,
+      "churn": 63,
+      "full": 2.7,
+      "elements": 1211,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 16
       },
-      "churn": 86,
-      "full": 2.4,
-      "elements": 521,
+      "churn": 67,
+      "full": 4.7,
+      "elements": 1212,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:34:57.795Z",
-    "fullRatio": 1.04,
-    "churnRatio": 1.18
+    "at": "2026-12-14T04:12:59.713Z",
+    "fullRatio": 1.74,
+    "churnRatio": 1.06
   },
   "sunday-in-bloom-ultra-youtube": {
     "site": "YouTube",
     "url": "https://www.youtube.com/results?search_query=cottage+garden",
     "off": {
       "idle": {
-        "recalcs": 0,
-        "ms": 0
+        "recalcs": 3,
+        "ms": 0,
+        "busy": 55
       },
-      "churn": 2,
-      "full": 7.4,
-      "elements": 5187,
+      "churn": 4,
+      "full": 12.6,
+      "elements": 8528,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 0,
-        "ms": 0
+        "recalcs": 13,
+        "ms": 3,
+        "busy": 115
       },
-      "churn": 1,
-      "full": 28.5,
-      "elements": 5188,
+      "churn": 2,
+      "full": 14.5,
+      "elements": 8529,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:35:14.807Z",
-    "fullRatio": 3.85,
+    "at": "2026-12-14T04:28:00.972Z",
+    "fullRatio": 1.15,
     "churnRatio": 0.5
   },
   "maple-hollow-bold-youtube": {
@@ -903,29 +965,31 @@
     "url": "https://www.youtube.com/results?search_query=autumn+forest+walk",
     "off": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 255
       },
-      "churn": 1,
-      "full": 9.1,
-      "elements": 5323,
+      "churn": 5,
+      "full": 7.4,
+      "elements": 6764,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 14,
-        "ms": 2
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 42
       },
-      "churn": 1,
-      "full": 11.8,
-      "elements": 5324,
+      "churn": 3,
+      "full": 10.1,
+      "elements": 6765,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:35:30.841Z",
-    "fullRatio": 1.3,
-    "churnRatio": 1
+    "at": "2026-12-14T04:24:46.521Z",
+    "fullRatio": 1.36,
+    "churnRatio": 0.6
   },
   "hearthside-christmas-bold-roblox": {
     "site": "Roblox",
@@ -933,27 +997,29 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 141
       },
       "churn": 2,
-      "full": 19.9,
-      "elements": 6268,
+      "full": 16.1,
+      "elements": 6280,
       "overflow": false,
       "bars": 0
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 162
       },
       "churn": 2,
-      "full": 25.9,
-      "elements": 6269,
+      "full": 23.5,
+      "elements": 6281,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:35:47.016Z",
-    "fullRatio": 1.3,
+    "at": "2026-12-14T04:13:48.242Z",
+    "fullRatio": 1.46,
     "churnRatio": 1
   },
   "rose-petal-subtle-youtube": {
@@ -961,29 +1027,31 @@
     "url": "https://www.youtube.com/results?search_query=slow+living",
     "off": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 27
       },
       "churn": 2,
-      "full": 8,
-      "elements": 5625,
+      "full": 9.2,
+      "elements": 7814,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 30
       },
-      "churn": 1,
-      "full": 26.7,
-      "elements": 5626,
+      "churn": 5,
+      "full": 11.5,
+      "elements": 7815,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:36:03.389Z",
-    "fullRatio": 3.34,
-    "churnRatio": 0.5
+    "at": "2026-12-14T04:26:22.857Z",
+    "fullRatio": 1.25,
+    "churnRatio": 2.5
   },
   "rose-petal-subtle-twitch": {
     "site": "Twitch",
@@ -991,27 +1059,29 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 15
       },
-      "churn": 1,
-      "full": 17.4,
-      "elements": 2792,
+      "churn": 4,
+      "full": 12.7,
+      "elements": 2779,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 15
       },
-      "churn": 1,
-      "full": 19.1,
-      "elements": 2793,
+      "churn": 4,
+      "full": 13.3,
+      "elements": 2780,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:36:20.932Z",
-    "fullRatio": 1.1,
+    "at": "2026-12-14T04:14:21.241Z",
+    "fullRatio": 1.05,
     "churnRatio": 1
   },
   "rose-petal-subtle-roblox": {
@@ -1020,57 +1090,61 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 163
       },
-      "churn": 6,
-      "full": 16.8,
-      "elements": 6268,
+      "churn": 5,
+      "full": 15.6,
+      "elements": 6280,
       "overflow": false,
       "bars": 0
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 144
       },
       "churn": 2,
-      "full": 23.2,
-      "elements": 6269,
+      "full": 22.9,
+      "elements": 6281,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:36:36.748Z",
-    "fullRatio": 1.38,
-    "churnRatio": 0.33
+    "at": "2026-12-14T04:14:37.133Z",
+    "fullRatio": 1.47,
+    "churnRatio": 0.4
   },
   "lavender-haze-subtle-youtube": {
     "site": "YouTube",
     "url": "https://www.youtube.com/results?search_query=slow+living",
     "off": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 33
       },
-      "churn": 2,
-      "full": 8.6,
-      "elements": 5637,
+      "churn": 1,
+      "full": 8.8,
+      "elements": 8165,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 30
       },
-      "churn": 1,
-      "full": 10,
-      "elements": 5638,
+      "churn": 5,
+      "full": 11.5,
+      "elements": 8166,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:36:53.821Z",
-    "fullRatio": 1.16,
-    "churnRatio": 0.5
+    "at": "2026-12-14T04:24:30.477Z",
+    "fullRatio": 1.31,
+    "churnRatio": 5
   },
   "lavender-haze-subtle-twitch": {
     "site": "Twitch",
@@ -1078,57 +1152,61 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
       "churn": 2,
-      "full": 13.1,
-      "elements": 2757,
+      "full": 12.7,
+      "elements": 2760,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
-      "churn": 2,
-      "full": 13.3,
-      "elements": 2758,
+      "churn": 4,
+      "full": 13,
+      "elements": 2761,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:37:10.771Z",
+    "at": "2026-12-14T04:15:10.125Z",
     "fullRatio": 1.02,
-    "churnRatio": 1
+    "churnRatio": 2
   },
   "sage-garden-subtle-youtube": {
     "site": "YouTube",
     "url": "https://www.youtube.com/results?search_query=slow+living",
     "off": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 209
       },
-      "churn": 1,
-      "full": 7.1,
-      "elements": 5612,
+      "churn": 5,
+      "full": 9.7,
+      "elements": 8216,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 45
       },
-      "churn": 1,
-      "full": 19.3,
-      "elements": 5613,
+      "churn": 6,
+      "full": 14.7,
+      "elements": 8217,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:37:27.170Z",
-    "fullRatio": 2.72,
-    "churnRatio": 1
+    "at": "2026-12-14T04:26:39.282Z",
+    "fullRatio": 1.52,
+    "churnRatio": 1.2
   },
   "sage-garden-subtle-roblox": {
     "site": "Roblox",
@@ -1136,27 +1214,29 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 190
       },
       "churn": 1,
-      "full": 17.8,
-      "elements": 6268,
+      "full": 16,
+      "elements": 6280,
       "overflow": false,
       "bars": 0
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 188
       },
       "churn": 2,
-      "full": 59.3,
-      "elements": 6269,
+      "full": 21.7,
+      "elements": 6281,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T03:37:43.341Z",
-    "fullRatio": 3.33,
+    "at": "2026-12-14T04:15:42.125Z",
+    "fullRatio": 1.36,
     "churnRatio": 2
   },
   "sea-glass-subtle-youtube": {
@@ -1165,28 +1245,30 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 25
       },
-      "churn": 2,
-      "full": 19.1,
-      "elements": 5206,
+      "churn": 1,
+      "full": 11.5,
+      "elements": 8290,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 38
       },
-      "churn": 1,
-      "full": 13.5,
-      "elements": 5207,
+      "churn": 6,
+      "full": 12.4,
+      "elements": 8291,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:37:59.964Z",
-    "fullRatio": 0.71,
-    "churnRatio": 0.5
+    "at": "2026-12-14T04:27:12.116Z",
+    "fullRatio": 1.08,
+    "churnRatio": 6
   },
   "warm-sand-subtle-youtube": {
     "site": "YouTube",
@@ -1194,57 +1276,61 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 36
       },
-      "churn": 1,
-      "full": 7.8,
-      "elements": 5263,
+      "churn": 5,
+      "full": 9.7,
+      "elements": 7625,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 26
       },
-      "churn": 1,
-      "full": 9.2,
-      "elements": 5264,
+      "churn": 6,
+      "full": 10.2,
+      "elements": 7626,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:38:16.219Z",
-    "fullRatio": 1.18,
-    "churnRatio": 1
+    "at": "2026-12-14T04:28:49.592Z",
+    "fullRatio": 1.05,
+    "churnRatio": 1.2
   },
   "midnight-black-subtle-youtube": {
     "site": "YouTube",
     "url": "https://www.youtube.com/results?search_query=slow+living",
     "off": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 20
       },
-      "churn": 2,
-      "full": 8.4,
-      "elements": 5579,
+      "churn": 1,
+      "full": 9.4,
+      "elements": 7954,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 3,
-        "ms": 0
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 34
       },
-      "churn": 4,
-      "full": 10.8,
-      "elements": 5580,
+      "churn": 7,
+      "full": 13.7,
+      "elements": 7955,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:38:32.536Z",
-    "fullRatio": 1.29,
-    "churnRatio": 2
+    "at": "2026-12-14T04:25:18.913Z",
+    "fullRatio": 1.46,
+    "churnRatio": 7
   },
   "forest-night-subtle-twitch": {
     "site": "Twitch",
@@ -1252,27 +1338,463 @@
     "off": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
       "churn": 2,
-      "full": 12.9,
-      "elements": 2757,
+      "full": 12,
+      "elements": 2740,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
         "recalcs": 0,
-        "ms": 0
+        "ms": 0,
+        "busy": 1
       },
-      "churn": 3,
-      "full": 15.3,
-      "elements": 2758,
+      "churn": 5,
+      "full": 13.4,
+      "elements": 2741,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T03:38:49.871Z",
+    "at": "2026-12-14T04:16:47.382Z",
+    "fullRatio": 1.12,
+    "churnRatio": 2.5
+  },
+  "clear-view-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=easy+recipes",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 22
+      },
+      "churn": 2,
+      "full": 10,
+      "elements": 8044,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 145
+      },
+      "churn": 1,
+      "full": 10.4,
+      "elements": 8045,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:21:15.474Z",
+    "fullRatio": 1.04,
+    "churnRatio": 0.5
+  },
+  "colour-safe-bold-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=nature+documentary",
+    "off": {
+      "idle": {
+        "recalcs": 2,
+        "ms": 0,
+        "busy": 313
+      },
+      "churn": 1,
+      "full": 13.3,
+      "elements": 9311,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0,
+        "busy": 152
+      },
+      "churn": 2,
+      "full": 14.8,
+      "elements": 9312,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:21:49.043Z",
+    "fullRatio": 1.11,
+    "churnRatio": 2
+  },
+  "coquette-bows-bold-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/hashtag/ballet",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 142
+      },
+      "churn": 1,
+      "full": 7.4,
+      "elements": 8155,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 18
+      },
+      "churn": 1,
+      "full": 10.5,
+      "elements": 8156,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:22:04.843Z",
+    "fullRatio": 1.42,
+    "churnRatio": 1
+  },
+  "fairy-garden-themed-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=fairycore+aesthetic",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 26
+      },
+      "churn": 8,
+      "full": 7.6,
+      "elements": 4002,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 30
+      },
+      "churn": 5,
+      "full": 11.5,
+      "elements": 4003,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:23:26.244Z",
+    "fullRatio": 1.51,
+    "churnRatio": 0.63
+  },
+  "forest-night-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=slow+living",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 26
+      },
+      "churn": 5,
+      "full": 9.3,
+      "elements": 8208,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 177
+      },
+      "churn": 1,
+      "full": 11.1,
+      "elements": 8209,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:23:42.284Z",
     "fullRatio": 1.19,
-    "churnRatio": 1.5
+    "churnRatio": 0.2
+  },
+  "hearthside-christmas-ultra-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=christmas+cottage",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 5,
+        "busy": 318
+      },
+      "churn": 3,
+      "full": 9,
+      "elements": 6341,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 12,
+        "ms": 2,
+        "busy": 82
+      },
+      "churn": 1,
+      "full": 13.2,
+      "elements": 6342,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:23:58.869Z",
+    "fullRatio": 1.47,
+    "churnRatio": 0.33
+  },
+  "mermaid-lagoon-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=mermaid+aesthetic",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 241
+      },
+      "churn": 8,
+      "full": 6.9,
+      "elements": 5888,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 36
+      },
+      "churn": 5,
+      "full": 11.2,
+      "elements": 5889,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:25:02.629Z",
+    "fullRatio": 1.62,
+    "churnRatio": 0.63
+  },
+  "night-comfort-themed-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=rain+sounds+for+sleeping",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 30
+      },
+      "churn": 2,
+      "full": 7.1,
+      "elements": 5817,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 208
+      },
+      "churn": 1,
+      "full": 14,
+      "elements": 5818,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:25:34.971Z",
+    "fullRatio": 1.97,
+    "churnRatio": 0.5
+  },
+  "pumpkin-moon-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=cozy+halloween",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0,
+        "busy": 40
+      },
+      "churn": 1,
+      "full": 9.8,
+      "elements": 6632,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0,
+        "busy": 99
+      },
+      "churn": 2,
+      "full": 12.4,
+      "elements": 6633,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:26:06.751Z",
+    "fullRatio": 1.27,
+    "churnRatio": 2
+  },
+  "salt-and-seashells-themed-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=seaside+cottage",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0,
+        "busy": 154
+      },
+      "churn": 3,
+      "full": 10.3,
+      "elements": 8511,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 12,
+        "ms": 3,
+        "busy": 149
+      },
+      "churn": 2,
+      "full": 12.9,
+      "elements": 8512,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:26:55.740Z",
+    "fullRatio": 1.25,
+    "churnRatio": 0.67
+  },
+  "snowberry-lane-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=winter+cabin",
+    "off": {
+      "idle": {
+        "recalcs": 2,
+        "ms": 0,
+        "busy": 73
+      },
+      "churn": 2,
+      "full": 9.7,
+      "elements": 7604,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0,
+        "busy": 126
+      },
+      "churn": 5,
+      "full": 12.3,
+      "elements": 7605,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:27:28.126Z",
+    "fullRatio": 1.27,
+    "churnRatio": 2.5
+  },
+  "strawberry-milk-ultra-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/hashtag/strawberry",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 30
+      },
+      "churn": 4,
+      "full": 5.6,
+      "elements": 3608,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 30
+      },
+      "churn": 2,
+      "full": 5.5,
+      "elements": 3609,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:27:44.172Z",
+    "fullRatio": 0.98,
+    "churnRatio": 0.5
+  },
+  "sweet-bakery-ultra-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=cupcake+decorating",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0,
+        "busy": 155
+      },
+      "churn": 1,
+      "full": 9.9,
+      "elements": 7553,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 15,
+        "ms": 2,
+        "busy": 242
+      },
+      "churn": 1,
+      "full": 14,
+      "elements": 7554,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:28:17.311Z",
+    "fullRatio": 1.41,
+    "churnRatio": 1
+  },
+  "y2k-sparkle-themed-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=y2k+aesthetic",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 36
+      },
+      "churn": 5,
+      "full": 7.2,
+      "elements": 5339,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 103
+      },
+      "churn": 1,
+      "full": 10.1,
+      "elements": 5340,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T04:29:05.614Z",
+    "fullRatio": 1.4,
+    "churnRatio": 0.2
   }
 }

@@ -25,7 +25,7 @@ ytd-pdg-color-slider-renderer[is-dark-theme] tp-yt-paper-slider.ytd-pdg-color-sl
 tp-yt-paper-spinner-lite.ytd-voice-search-dialog-renderer{--paper-spinner-color:#72b48d!important}
 .pause-slider.yt-unplugged-pause-membership-dialog-renderer{--paper-slider-active-color:#7bc59a!important;--paper-slider-knob-color:#7bc59a!important;--paper-slider-knob-start-border-color:#7bc59a!important;--paper-slider-knob-start-color:#7bc59a!important}
 html{scrollbar-color:#477159 #0f1914}
-::selection{background:#263d30;color:#e1ede4}
+:root::selection{background:#263d30;color:#e1ede4}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:700!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:24px 0 0 24px!important;background:#0f1914!important;border-color:#2b3530!important}
 .ytSearchboxComponentSearchButton{border-radius:0 24px 24px 0!important;background:#16241d!important;border-color:#2b3530!important;color:#e1ede4!important}
@@ -42,7 +42,10 @@ html{scrollbar-color:#477159 #0f1914}
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:12px!important;overflow:hidden}
 ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer tp-yt-paper-item{border-radius:18px!important}
 ytd-mini-guide-entry-renderer:hover,ytd-guide-entry-renderer #endpoint:hover{background:#1c2d24!important}
-ytd-guide-entry-renderer[active] #endpoint,ytd-guide-entry-renderer[active] tp-yt-paper-item,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#263d30!important;box-shadow:inset 3px 0 0 #7cc49a}
+ytd-guide-entry-renderer,ytd-guide-entry-renderer[active],ytd-guide-entry-renderer tp-yt-paper-item{background:transparent!important;box-shadow:none!important;border-radius:18px!important}
+ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#263d30!important;box-shadow:inset 3px 0 0 #7cc49a}
+/* YouTube's own hover and focus wash, square by default: the same rounding as the row */
+:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction,:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke){border-radius:18px!important}
 #description.ytd-watch-metadata{background:#16241d!important;border-radius:18px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:#e1ede4!important}
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:#17221c!important;border-radius:12px!important}

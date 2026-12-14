@@ -24,6 +24,7 @@ themes and other sites: check each theme against this list. Fixes that belong to
   element is enough. The bare form was the costliest rule in every kit (on Roblox it made a full restyle about 70%
   slower once the extension's player guard was added to it). (The extension does not rewrite a bare one for you: a
   site's own selection rules can win over a root rule, so check that the colour reaches text deep in the page.)
+- **Look for an attribute the site sets before reaching for `:has()`.** YouTube marks watch pages on `ytd-app` (`ytd-app[is-watch-page]`); `body:has(ytd-watch-flexy[role="main"])` made every page change about ten times dearer.
 - **`:has()` on many elements is the costly kind** (`article:has(img)` on every card, `div:has(.x .y)`): each is
   searched again when the page changes. On one element (`body:has(...)`) it is cheap, since Chrome re-checks only when
   what it looks for changes. Prefer `:has(> child)`.

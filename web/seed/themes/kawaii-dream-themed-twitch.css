@@ -4,7 +4,7 @@
 :root{--font-base:"Nunito","Quicksand","M PLUS Rounded 1c","Varela Round","Arial Rounded MT Bold","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;--font-display:"Nunito","Quicksand","M PLUS Rounded 1c","Varela Round","Arial Rounded MT Bold","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;--border-radius-small:9px!important;--border-radius-medium:14px!important;--border-radius-large:15px!important;--border-radius-extra-large:22px!important;--input-border-radius-default:22px!important;--input-border-radius-large:22px!important}
 html{scrollbar-color:#f3a4bd #fff7f8}
 .simplebar-scrollbar::before,.simplebar-scrollbar.simplebar-visible::before{background:#f3a4bd!important;opacity:.75!important}
-::selection{background:#fbd3de;color:#5c3f4b}
+:root::selection{background:#fbd3de;color:#5c3f4b}
 body{background:#fff7f8!important}
 .tw-tag,.tw-pill{border-radius:20px!important;font-weight:600}
 a.tw-tag:hover,button.tw-tag:hover{background:#fbd7e1!important}

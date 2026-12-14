@@ -104,4 +104,4 @@ ytd-app::after{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh 
 ytd-rich-item-renderer:hover{transform:translateY(-4px) rotate(-.3deg)}
 ytd-thumbnail a.ytd-thumbnail,yt-thumbnail-view-model{box-shadow:0 0 0 3px #fffdfb,0 0 0 4.5px #f6c9d4}
 h1,h2,#title.ytd-shelf-renderer,#title.ytd-rich-shelf-renderer{font-family:"Palatino Linotype","Book Antiqua",Palatino,"Iowan Old Style",Georgia,serif!important}
-body:has(ytd-watch-flexy[role="main"]) ytd-masthead::after{display:none}
+ytd-app[is-watch-page] ytd-masthead::after{display:none}

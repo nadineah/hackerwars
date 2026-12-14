@@ -9,7 +9,7 @@ export function youtube(x, T, level, { scene } = {}) {
   let css = `
 ${x.recolor()}
 html{scrollbar-color:${T.scroll ?? T.accent} ${T.page}}
-::selection{background:${T.active};color:${T.ink}}
+:root::selection{background:${T.active};color:${T.ink}}
 ${T.font ? `body,ytd-app,yt-formatted-string,.yt-core-attributed-string,h1,h2,h3,button,input,a,span.ytd-video-meta-block{font-family:${T.font}!important}` : ''}
 ${T.titleFont ? `#video-title,h1,h2,h3 a,.ytLockupMetadataViewModelTitle,yt-dynamic-text-view-model h1 span{font-family:${T.titleFont}!important}` : ''}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:${T.titleWeight ?? 700}!important;letter-spacing:.005em}

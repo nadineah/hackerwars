@@ -6,19 +6,34 @@ themes and other sites: check each theme against this list. Fixes that belong to
 
 ## Speed
 
-- **No full-screen animated layers.** A `position:fixed; inset:0` layer that fades or moves makes Chrome redraw the whole
-  window every frame. Put small decorations in a few fixed spots instead (each its own small pseudo-element).
+- **Animate only `transform` and `opacity`.** Those run on the graphics card. Animating `background-position`, `filter`,
+  sizes, positions or shadows repaints the element every frame, and a wide element with painted pictures in its
+  layers (a shelf of paintings with steam rising) is costly to repaint.
+- **Nothing animated inside or under a blurred bar** (`backdrop-filter`): Chrome has to redo the blur every frame. A
+  brightness pulse on Spotify's play buttons, inside its blurred bars, kept Enchanted Night · Ultra busy about 95% of
+  the time while nothing was happening; with the buttons still it is about 4%.
+- Animations on `::before`/`::after` make Chrome restyle that element every frame even with `transform`/`opacity`:
+  cheap for a small decoration, so keep animated decorations small and few.
+- **Prefer small decorations in a few spots to full-screen animated layers.** A full-screen layer that only fades or
+  moves is composited (no repaint), but it still has to be blended over the whole window every frame; one that
+  animates anything else repaints the whole window (the owner asked for small placements on Calendar).
 - **No rules that match every element** (`*`, `::selection` on everything, `:where(...)` with nothing else). Every
-  element has to be checked, again on every change the site makes.
-- **`:has()` only with a direct child** (`div:has(> [jsname="x"])`), never a search of the whole subtree
-  (`:has(.x .y)`), and never on `body` for something deep inside it unless there is no other way. Sites like Calendar
-  change their page constantly, and every change re-runs those checks.
+  element has to be checked, again on every change the site makes. Scoped ones (`.x *`, `article :not(a)`) cost in
+  proportion to what they cover.
+- **Selection colours on `:root::selection`**, never a bare `::selection`: Chrome passes selection colours down, so one
+  element is enough. The bare form was the costliest rule in every kit (on Roblox it made a full restyle about 70%
+  slower once the extension's player guard was added to it). (The extension does not rewrite a bare one for you: a
+  site's own selection rules can win over a root rule, so check that the colour reaches text deep in the page.)
+- **`:has()` on many elements is the costly kind** (`article:has(img)` on every card, `div:has(.x .y)`): each is
+  searched again when the page changes. On one element (`body:has(...)`) it is cheap, since Chrome re-checks only when
+  what it looks for changes. Prefer `:has(> child)`.
 - The extension keeps themes away from video players by **marks it puts on the page in script** (`data-ww-player`,
   `data-ww-holds-player`; `src/content/media.ts`), not by checking every element against a list of players. Never
   bring back a per-rule player check in CSS. The review and screenshot tools mark players the same way
   (`_tools/extension.mjs`, `PLAYER_MARKER`).
-- Measure, don't guess: with the review window open, count style recalculations over a few idle seconds, and time a
-  batch of small page changes with the theme on and off (it was 4 times slower before these fixes, about 2 times after).
+- Measure, don't guess: `node audit.mjs` (the static checks) and `node audit-live.mjs` (each theme on its live site:
+  the time to restyle the whole page and to make small changes, theme on and off; sideways overflow; drawn
+  scrollbars). Results are in `audit/`, and `AUDIT.md` keeps the record of what was found and fixed.
 
 ## The site's own effects fighting the theme
 

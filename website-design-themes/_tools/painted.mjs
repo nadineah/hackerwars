@@ -84,8 +84,13 @@ export function paintedCollection(c) {
           if (level >= 2 && t.shelf) {
             const layers = t.shelf.map(([pic, left, h]) => `${x.pic(pic)} ${left}px bottom/auto ${h}px no-repeat`);
             const s = t.shelfSteam; // [x, picIndex]: steam rising over one of them
-            out.push(`:is(ytd-search,ytd-browse)[role="main"] ytd-section-list-renderer:not(ytd-section-list-renderer ytd-section-list-renderer)::before,ytd-browse[role="main"] ytd-rich-grid-renderer::before{content:"";display:block;flex:none;width:100%;box-sizing:border-box;height:84px;min-height:84px;margin:4px 0 6px;background:${s ? `${x.svg('steam', steam())} ${s}px 14px/16px 22px no-repeat,` : ''}${layers.join(',')};border-bottom:2px dashed ${hexa(c.day.accent, 0.3)};${s ? `animation:ww-shelf 3.4s linear infinite;` : ''}pointer-events:none}`);
-            if (s) out.push(`@keyframes ww-shelf{from{background-position:${s}px 30px,${t.shelf.map(([, left]) => `${left}px bottom`).join(',')}}to{background-position:${s}px -22px,${t.shelf.map(([, left]) => `${left}px bottom`).join(',')}}}`);
+            const HOSTS = [':is(ytd-search,ytd-browse)[role="main"] ytd-section-list-renderer:not(ytd-section-list-renderer ytd-section-list-renderer)', 'ytd-browse[role="main"] ytd-rich-grid-renderer'];
+            const SHELF = HOSTS.join(',');
+            const on = (pseudo) => HOSTS.map((sel) => `${sel}::${pseudo}`).join(',');
+            // the shelf is still (repainting a wide strip of paintings every frame is costly); the steam is its own small
+            // element that rises and fades by transform and opacity, which the graphics card does
+            out.push(`${on('before')}{content:"";display:block;flex:none;width:100%;box-sizing:border-box;height:84px;min-height:84px;margin:4px 0 6px;background:${layers.join(',')};border-bottom:2px dashed ${hexa(c.day.accent, 0.3)};pointer-events:none}`);
+            if (s) out.push(`${SHELF}{position:relative}\n${on('after')}{content:"";position:absolute;left:${s}px;top:34px;width:16px;height:22px;background:${x.svg('steam', steam())} center/contain no-repeat;animation:ww-shelf 3.4s linear infinite;pointer-events:none}\n@keyframes ww-shelf{0%{transform:translate3d(0,0,0);opacity:0}15%{opacity:.95}75%{opacity:.7}100%{transform:translate3d(0,-34px,0);opacity:0}}`);
           }
           if (level >= 4 && t.drift) out.push(`ytd-app::after{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh + 720px);background:${x.svg(t.drift.name, t.drift.svg)} 0 0/640px 720px repeat;animation:ww-drift 46s linear infinite;z-index:-1}`);
         }
@@ -97,7 +102,7 @@ export function paintedCollection(c) {
           if (level === 1 && t.titlePic) out.push(`.directory-header-new__info h1::after{content:"";display:inline-block;width:1.1em;height:1.1em;margin-left:.3em;vertical-align:-.12em;background:${x.pic(t.titlePic)} center/contain no-repeat;pointer-events:none}`);
           if (level >= 2) {
             if (t.brush) out.push(`.directory-header-new__info h1{display:inline-block;background:${x.pic(t.brush)} center/100% 100% no-repeat;padding:2px 30px 6px 22px!important;margin-left:-12px}`);
-            if (t.cup) out.push(`.directory-header-new__info h1::after{content:"";display:inline-block;width:40px;height:46px;margin-left:12px;vertical-align:-6px;background:${steamLayer(t.cup)};animation:ww-rise 3.4s linear infinite;pointer-events:none}`);
+            if (t.cup) out.push(`.directory-header-new__info h1::after{content:"";display:inline-block;width:40px;height:46px;margin-left:12px;vertical-align:-6px;background:${steamLayer(t.cup)};animation:ww-rise 3.4s steps(14) infinite;pointer-events:none}`);
             if (t.side) out.push(`.side-nav::after{content:"";position:absolute;left:50%;bottom:4px;width:96px;height:112px;margin-left:-48px;background:${x.pic(t.side)} center bottom/contain no-repeat;transform-origin:50% 100%;filter:drop-shadow(0 3px 4px rgba(60,40,30,.18));animation:ww-breathe 4.8s ease-in-out infinite;pointer-events:none;z-index:3}\n.side-nav--collapsed::after{width:44px;height:52px;margin-left:-22px}\n.side-nav .side-bar-contents{padding-bottom:120px}\n${sideNavFade(t.sideBg ?? tok.paper)}`);
             if (t.banner) out.push(`.directory-header-new__banner-cover{position:relative;overflow:hidden}\n.directory-header-new__banner-cover::after{content:"";position:absolute;right:${t.bannerAt === 'bottom' ? '16px' : '0'};${t.bannerAt === 'bottom' ? 'bottom:0' : 'top:0'};width:170px;height:${t.bannerAt === 'bottom' ? 130 : 96}px;background:${x.pic(t.banner)} ${t.bannerAt === 'bottom' ? 'right bottom' : 'left top'}/contain no-repeat;${t.bannerFlip !== false ? 'scale:-1 1;' : ''}transform-origin:50% ${t.bannerAt === 'bottom' ? '100%' : '0'};animation:ww-sway 9s ease-in-out infinite;pointer-events:none}`);
           }

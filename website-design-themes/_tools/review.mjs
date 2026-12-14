@@ -27,6 +27,8 @@ const sharp = createRequire(path.join(REPO, 'web/package.json'))('sharp');
 // ------------------------------------------------------------------ the themes (as built into their folders)
 
 const INTENSITY = { Subtle: 1, Themed: 2, Bold: 3, Ultra: 4 };
+/** The themes in the library (../library.json); the rest are retired but can still be reviewed. */
+const inLibrary = () => { try { const l = JSON.parse(fs.readFileSync(path.join(ROOT, 'library.json'), 'utf8')); return new Set(Object.entries(l).filter(([k]) => k !== 'about').flatMap(([, ids]) => ids)); } catch { return new Set(); } };
 function loadThemes() {
   const out = [];
   for (const c of fs.readdirSync(ROOT)) {
@@ -39,7 +41,7 @@ function loadThemes() {
       out.push({
         id: j.id, title: j.title, collection: j.collection, collectionSlug: j.collectionSlug, intensity: j.intensity, site: j.site,
         hostname: j.hostname, url: j.targetUrl, appearance: j.appearance, description: j.description, tags: j.tags,
-        dir: path.join(cdir, t),
+        dir: path.join(cdir, t), inLibrary: inLibrary().has(j.id),
       });
     }
   }

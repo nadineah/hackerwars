@@ -4,7 +4,7 @@
 :root{--font-base:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important;--font-display:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif!important;--border-radius-small:6px!important;--border-radius-medium:10px!important;--border-radius-large:13px!important;--border-radius-extra-large:18px!important;--input-border-radius-default:16px!important;--input-border-radius-large:16px!important}
 html{scrollbar-color:#d38f87 #fbf5ea}
 .simplebar-scrollbar::before,.simplebar-scrollbar.simplebar-visible::before{background:#d38f87!important;opacity:.75!important}
-::selection{background:#f1d7cc;color:#2f2a26}
+:root::selection{background:#f1d7cc;color:#2f2a26}
 body{background:#fbf5ea!important}
 .tw-tag,.tw-pill{border-radius:16px!important;font-weight:600}
 a.tw-tag:hover,button.tw-tag:hover{background:#f5e2d7!important}

@@ -48,7 +48,7 @@
 .sceEMSuUkZnHE6_PG5jl{--chevrons-button-color:rgba(27,33,69,.17)!important;--chevrons-button-hover-color:rgba(27,33,69,.17)!important}
 .jCKFbCcm_6mnRL5_QLUf{--text-subdued:rgba(255,243,214,.7)!important}
 html{scrollbar-color:#8a7a4a #1b2145}
-::selection{background:#3d4780;color:#fff3d6}
+:root::selection{background:#3d4780;color:#fff3d6}
 .encore-dark-theme,.encore-layout-themes{--encore-body-font-stack:"Palatino Linotype","Book Antiqua",Palatino,"Iowan Old Style","Georgia Pro",Georgia,"Times New Roman",serif!important;--encore-title-font-stack:"Palatino Linotype","Book Antiqua",Palatino,"Iowan Old Style","Georgia Pro",Georgia,"Times New Roman",serif!important;--encore-variable-font-stack:"Palatino Linotype","Book Antiqua",Palatino,"Iowan Old Style","Georgia Pro",Georgia,"Times New Roman",serif!important}
 body,button,input{font-family:"Palatino Linotype","Book Antiqua",Palatino,"Iowan Old Style","Georgia Pro",Georgia,"Times New Roman",serif!important}
 h1,h2,[data-encore-id="text"][class*="title"],.encore-text-title-small,.encore-text-title-medium,.encore-text-title-large,.encore-text-headline-large,.encore-text-headline-medium{font-family:"Palatino Linotype","Book Antiqua",Palatino,"Iowan Old Style","Georgia Pro",Georgia,"Times New Roman",serif!important}

@@ -7,6 +7,30 @@ import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * A copy of the review window's signed-in profile (.cache/review-profile: cookies and local storage, caches left out),
+ * for sites that show nothing useful signed out (Pinterest, Google Calendar). Close the review tool's Chrome first, or
+ * its locked files are left out. Remove the folder when done.
+ */
+export function signedInProfile() {
+  const src = path.join(import.meta.dirname, '.cache/review-profile');
+  if (!fs.existsSync(src)) throw new Error('No signed-in profile: sign in once in the review tool\'s window (node review.mjs, Open live)');
+  const dst = fs.mkdtempSync(path.join(os.tmpdir(), 'ww-signed-in-'));
+  const skip = /Cache|GPUCache|Service Worker|blob_storage|ShaderCache|DawnCache|optimization_guide|Crashpad|component_crx_cache|extensions_crx_cache|Safe Browsing/i;
+  const copy = (from, to) => {
+    for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+      if (skip.test(e.name)) continue;
+      const a = path.join(from, e.name), b = path.join(to, e.name);
+      try {
+        if (e.isDirectory()) { fs.mkdirSync(b, { recursive: true }); copy(a, b); } else fs.copyFileSync(a, b);
+      } catch { /* a locked file: left out */ }
+    }
+  };
+  copy(src, dst);
+  for (const lock of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) fs.rmSync(path.join(dst, lock), { force: true });
+  return dst;
+}
+
 /** Script run on a page before a theme goes on: marks its video players as the extension does (set by extension.mjs). */
 let playerMarker = '';
 export const setPlayerMarker = (js) => { playerMarker = js; };

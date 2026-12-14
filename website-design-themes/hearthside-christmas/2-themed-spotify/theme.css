@@ -48,7 +48,7 @@
 .sceEMSuUkZnHE6_PG5jl{--chevrons-button-color:rgba(28,42,43,.17)!important;--chevrons-button-hover-color:rgba(28,42,43,.17)!important}
 .jCKFbCcm_6mnRL5_QLUf{--text-subdued:rgba(241,237,228,.7)!important}
 html{scrollbar-color:#8b6969 #1c2a2b}
-::selection{background:#4b4545;color:#f1ede4}
+:root::selection{background:#4b4545;color:#f1ede4}
 .encore-dark-theme,.encore-layout-themes{--encore-body-font-stack:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important;--encore-title-font-stack:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif!important;--encore-variable-font-stack:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important}
 body,button,input{font-family:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important}
 h1,h2,[data-encore-id="text"][class*="title"],.encore-text-title-small,.encore-text-title-medium,.encore-text-title-large,.encore-text-headline-large,.encore-text-headline-medium{font-family:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif!important}

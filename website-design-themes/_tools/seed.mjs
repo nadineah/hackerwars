@@ -40,5 +40,13 @@ for (const c of await loadCollections()) {
     handed++;
   }
 }
+// The library (../library.json) decides what is published: every other entry is retired, and the seed takes it offline
+// (unpublished, not deleted). Its files stay here and in web/seed, so adding it back to the library brings it back.
+const library = JSON.parse(fs.readFileSync(path.join(ROOT, 'library.json'), 'utf8'));
+const kept = new Set(Object.entries(library).filter(([k]) => k !== 'about').flatMap(([, ids]) => ids));
+for (const e of all) {
+  if (kept.has(e.file.replace(/\.css$/, ''))) delete e.retired;
+  else e.retired = true;
+}
 fs.writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
-console.log(`${handed} themes in web/seed (${all.length} entries in themes.json)`);
+console.log(`${handed} themes in web/seed (${all.length} entries in themes.json, ${all.filter((e) => !e.retired).length} in the library, the rest retired)`);

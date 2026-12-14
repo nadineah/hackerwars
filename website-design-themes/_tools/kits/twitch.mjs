@@ -12,7 +12,7 @@ ${x.recolor()}
 :root{${T.font ? `--font-base:${T.font}!important;--font-display:${T.titleFont ?? T.font}!important;` : ''}--border-radius-small:${Math.round(r.btn * 0.4)}px!important;--border-radius-medium:${Math.round(r.btn * 0.62)}px!important;--border-radius-large:${Math.round(r.card * 0.7)}px!important;--border-radius-extra-large:${r.card}px!important;--input-border-radius-default:${r.btn}px!important;--input-border-radius-large:${r.btn}px!important}
 html{scrollbar-color:${T.scroll ?? T.accent} ${T.page}}
 .simplebar-scrollbar::before,.simplebar-scrollbar.simplebar-visible::before{background:${T.scroll ?? T.accent}!important;opacity:.75!important}
-::selection{background:${T.active};color:${T.ink}}
+:root::selection{background:${T.active};color:${T.ink}}
 body{background:${T.page}!important}
 .tw-tag,.tw-pill{border-radius:${r.chip}px!important;font-weight:600}
 a.tw-tag:hover,button.tw-tag:hover{background:${T.softHover}!important}

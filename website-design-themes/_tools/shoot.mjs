@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildTheme, loadCollections, themeDir, themeId, withPictures } from './build.mjs';
-import { HIT_GRID, launch, sleep } from './cdp.mjs';
+import { HIT_GRID, launch, signedInProfile, sleep } from './cdp.mjs';
 import { asExtension } from './extension.mjs';
 
 const args = process.argv.slice(2);
@@ -27,12 +27,20 @@ const css = asExtension(withPictures(built));
 const url = opt('--url', t.url);
 const dark = flag('--dark') ? true : flag('--light') ? false : !!(t.palette ?? c.palette).dark;
 const [w, h] = (opt('--size', '1440x900')).split('x').map(Number);
-const b = await launch({ width: w, height: h });
+// Pinterest and Calendar show nothing useful signed out: a copy of the review window's signed-in profile (cdp.mjs)
+const signedIn = ['pinterest', 'calendar'].includes(t.site) || flag('--signed-in');
+const profile = signedIn ? signedInProfile() : undefined;
+const b = await launch({ width: w, height: h, profile });
 const { page } = b;
+// a signed-in Calendar shows the account's own events, Pinterest its picture: made up or hidden in every picture (screenshots are public)
+const anonFile = { calendar: 'anon-calendar.js', pinterest: 'anon-pinterest.js' }[t.site];
+const anon = anonFile && signedIn ? fs.readFileSync(path.join(import.meta.dirname, anonFile), 'utf8') : null;
+const anonymise = async () => { if (anon) console.log('anonymised:', JSON.stringify(await page.eval(anon))); };
 try {
   await page.scheme(dark);
   await page.goto(url, Number(opt('--wait', 6000)));
   if (t.prepare) await page.eval(t.prepare).catch((e) => console.log('prepare failed:', e.message));
+  await anonymise();
   const scroll = Number(opt('--scroll', 0));
   if (scroll) { await page.wheel(scroll); await sleep(1500); }
   const dir = path.join(themeDir(c, t), 'screenshots');
@@ -40,6 +48,7 @@ try {
   if (flag('--final')) {
     await sleep(500);
     before = await page.eval(HIT_GRID);
+    await anonymise();
     await page.shot(path.join(dir, 'before.png'), { scale: 2 });
   }
   console.log('rules applied:', await page.css(css));
@@ -49,6 +58,7 @@ try {
   await sleep(300);
   if (opt('--js')) { console.log('js:', JSON.stringify(await page.eval(opt('--js')))); await sleep(1200); }
   if (flag('--final')) {
+    await anonymise();
     await page.shot(path.join(dir, 'after.png'), { scale: 2 });
     const after = await page.eval(HIT_GRID);
     // a decoration that took clicks would show as the page itself (the element its pseudo-element belongs to) on top of what was there
@@ -57,7 +67,8 @@ try {
     console.log(`click-through: ${swallowed} of ${after.length} points are covered by something that takes the click`);
   }
   const out = opt('--out');
-  if (out) await page.shot(out);
+  if (out) { await anonymise(); await page.shot(out); }
 } finally {
   await b.close();
+  if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
 }

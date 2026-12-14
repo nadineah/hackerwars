@@ -109,9 +109,9 @@
 </dialog>
 
 <script>
-const FILTERS = [['all', 'All'], ['todo', 'Not reviewed'], ['work', 'Needs work'], ['good', 'Looks good'], ['drop', 'Drop'], ['reshoot', 'New screenshot needed']];
+const FILTERS = [['library', 'In library'], ['all', 'All'], ['todo', 'Not reviewed'], ['work', 'Needs work'], ['good', 'Looks good'], ['drop', 'Drop'], ['reshoot', 'New screenshot needed']];
 const LABEL = { good: 'Looks good', work: 'Needs work', drop: 'Drop' };
-let themes = [], review = {}, live = {}, filter = 'all', query = '';
+let themes = [], review = {}, live = {}, filter = 'library', query = '';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -127,7 +127,8 @@ function shown() {
   const q = query.trim().toLowerCase();
   return themes.filter((t) => {
     const s = review[t.id]?.status;
-    if (filter === 'reshoot') { if (!review[t.id]?.reshoot) return false; }
+    if (filter === 'library') { if (!t.inLibrary) return false; }
+    else if (filter === 'reshoot') { if (!review[t.id]?.reshoot) return false; }
     else if (filter === 'todo' ? s : filter !== 'all' && s !== filter) return false;
     return !q || [t.title, t.collection, t.site, t.intensity, ...(t.tags || [])].join(' ').toLowerCase().includes(q);
   });

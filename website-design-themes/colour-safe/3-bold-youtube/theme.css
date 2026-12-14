@@ -24,7 +24,7 @@ ytd-pdg-color-slider-renderer[is-dark-theme] tp-yt-paper-slider.ytd-pdg-color-sl
 tp-yt-paper-spinner-lite.ytd-voice-search-dialog-renderer{--paper-spinner-color:#01518f!important}
 .pause-slider.yt-unplugged-pause-membership-dialog-renderer{--paper-slider-active-color:#055fa5!important;--paper-slider-knob-color:#055fa5!important;--paper-slider-knob-start-border-color:#055fa5!important;--paper-slider-knob-start-color:#055fa5!important}
 html{scrollbar-color:#7da3cc #f7f8fa}
-::selection{background:#d3dfed;color:#14181f}
+:root::selection{background:#d3dfed;color:#14181f}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:700!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:24px 0 0 24px!important;background:#f7f8fa!important;border-color:#d5d7da!important}
 .ytSearchboxComponentSearchButton{border-radius:0 24px 24px 0!important;background:#ecf0f6!important;border-color:#d5d7da!important;color:#14181f!important}

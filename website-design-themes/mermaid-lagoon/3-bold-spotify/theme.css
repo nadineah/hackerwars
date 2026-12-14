@@ -48,7 +48,7 @@
 .sceEMSuUkZnHE6_PG5jl{--chevrons-button-color:rgba(11,34,50,.17)!important;--chevrons-button-hover-color:rgba(11,34,50,.17)!important}
 .jCKFbCcm_6mnRL5_QLUf{--text-subdued:rgba(230,251,255,.7)!important}
 html{scrollbar-color:#3f8ea0 #0b2232}
-::selection{background:#1d4b63;color:#e6fbff}
+:root::selection{background:#1d4b63;color:#e6fbff}
 .encore-dark-theme,.encore-layout-themes{--encore-body-font-stack:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;--encore-title-font-stack:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;--encore-variable-font-stack:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}
 body,button,input{font-family:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}
 h1,h2,[data-encore-id="text"][class*="title"],.encore-text-title-small,.encore-text-title-medium,.encore-text-title-large,.encore-text-headline-large,.encore-text-headline-medium{font-family:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}

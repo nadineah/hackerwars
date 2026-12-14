@@ -24,7 +24,7 @@ ytd-pdg-color-slider-renderer[is-dark-theme] tp-yt-paper-slider.ytd-pdg-color-sl
 tp-yt-paper-spinner-lite.ytd-voice-search-dialog-renderer{--paper-spinner-color:#8170d9!important}
 .pause-slider.yt-unplugged-pause-membership-dialog-renderer{--paper-slider-active-color:#8f7cf2!important;--paper-slider-knob-color:#8f7cf2!important;--paper-slider-knob-start-border-color:#8f7cf2!important;--paper-slider-knob-start-color:#8f7cf2!important}
 html{scrollbar-color:#b8c3f5 #f7f8ff}
-::selection{background:#e2e1fd;color:#33396b}
+:root::selection{background:#e2e1fd;color:#33396b}
 body,ytd-app,yt-formatted-string,.yt-core-attributed-string,h1,h2,h3,button,input,a,span.ytd-video-meta-block{font-family:"Nunito","Quicksand","Varela Round","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:700!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:28px 0 0 28px!important;background:#f7f8ff!important;border-color:#dfe2fa!important}
@@ -62,6 +62,6 @@ tp-yt-paper-tooltip #tooltip{background:#33396b!important;color:#ffffff!importan
 ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-playlist-renderer,ytd-radio-renderer,ytd-movie-renderer,ytd-channel-renderer,yt-lockup-view-model:not(ytd-rich-item-renderer *){position:relative;isolation:isolate}
 :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-playlist-renderer,ytd-radio-renderer,ytd-movie-renderer,ytd-channel-renderer,yt-lockup-view-model:not(ytd-rich-item-renderer *))::before{content:"";position:absolute;inset:-8px;z-index:-1;border-radius:24px;background:linear-gradient(90deg,rgba(255,179,201,.3),rgba(255,211,168,.28),rgba(255,241,168,.28),rgba(191,232,200,.28),rgba(184,220,255,.3),rgba(211,194,255,.32));opacity:.001;transition:opacity .25s ease;pointer-events:none}
 :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-playlist-renderer,ytd-radio-renderer,ytd-movie-renderer,ytd-channel-renderer,yt-lockup-view-model:not(ytd-rich-item-renderer *)):hover::before{opacity:1;transition-duration:.15s}
-/* YouTube plays its hover preview in a layer laid over the thumbnail, so the card loses :hover when the preview starts: while that layer is pointed at, the lit card holds (a fade to 0 that never comes); leaving it, every card goes back to .001, a new value, which ends the hold. */
-body:has(ytd-video-preview:hover) :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-playlist-renderer,ytd-radio-renderer,ytd-movie-renderer,ytd-channel-renderer,yt-lockup-view-model:not(ytd-rich-item-renderer *)):not(:hover)::before{opacity:0;transition-delay:3600s}
+/* YouTube plays its hover preview in a layer laid over the thumbnail (ytd-app > #video-preview), so the card loses :hover when the preview starts: while that layer is pointed at (a :has of a direct child, cheap), the lit card holds (a fade to 0 that never comes); leaving it, every card goes back to .001, a new value, which ends the hold. */
+ytd-app:has(> #video-preview:hover) :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-playlist-renderer,ytd-radio-renderer,ytd-movie-renderer,ytd-channel-renderer,yt-lockup-view-model:not(ytd-rich-item-renderer *)):not(:hover)::before{opacity:0;transition-delay:3600s}
 :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model) :is(.yt-spec-touch-feedback-shape__hover-effect,.ytSpecTouchFeedbackShapeHoverEffect):not(button *){opacity:0!important}

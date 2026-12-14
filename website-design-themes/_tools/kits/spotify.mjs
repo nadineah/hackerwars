@@ -8,7 +8,7 @@ export function spotify(x, T, level, { scene, panelBg } = {}) {
   let css = `
 ${x.recolor()}
 html{scrollbar-color:${T.scroll ?? T.accent} ${T.page}}
-::selection{background:${T.active};color:${T.ink}}
+:root::selection{background:${T.active};color:${T.ink}}
 ${T.font ? `.encore-dark-theme,.encore-layout-themes{--encore-body-font-stack:${T.font}!important;--encore-title-font-stack:${T.titleFont ?? T.font}!important;--encore-variable-font-stack:${T.font}!important}
 body,button,input{font-family:${T.font}!important}
 h1,h2,[data-encore-id="text"][class*="title"],.encore-text-title-small,.encore-text-title-medium,.encore-text-title-large,.encore-text-headline-large,.encore-text-headline-medium{font-family:${T.titleFont ?? T.font}!important}` : ''}

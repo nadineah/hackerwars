@@ -48,7 +48,7 @@
 .sceEMSuUkZnHE6_PG5jl{--chevrons-button-color:rgba(23,29,22,.17)!important;--chevrons-button-hover-color:rgba(23,29,22,.17)!important}
 .jCKFbCcm_6mnRL5_QLUf{--text-subdued:rgba(241,237,224,.7)!important}
 html{scrollbar-color:#6f8a58 #171d16}
-::selection{background:#334031;color:#f1ede0}
+:root::selection{background:#334031;color:#f1ede0}
 .encore-dark-theme,.encore-layout-themes{--encore-body-font-stack:"Avenir Next","Segoe UI Variable Text","Segoe UI","Helvetica Neue",system-ui,sans-serif!important;--encore-title-font-stack:"Avenir Next","Segoe UI Variable Text","Segoe UI","Helvetica Neue",system-ui,sans-serif!important;--encore-variable-font-stack:"Avenir Next","Segoe UI Variable Text","Segoe UI","Helvetica Neue",system-ui,sans-serif!important}
 body,button,input{font-family:"Avenir Next","Segoe UI Variable Text","Segoe UI","Helvetica Neue",system-ui,sans-serif!important}
 h1,h2,[data-encore-id="text"][class*="title"],.encore-text-title-small,.encore-text-title-medium,.encore-text-title-large,.encore-text-headline-large,.encore-text-headline-medium{font-family:"Avenir Next","Segoe UI Variable Text","Segoe UI","Helvetica Neue",system-ui,sans-serif!important}

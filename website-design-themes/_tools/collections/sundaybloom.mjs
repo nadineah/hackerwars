@@ -82,7 +82,7 @@ const KEYFRAMES = `
 @keyframes ww-zzz{0%{transform:translate(0,8px) scale(.7);opacity:0}25%{opacity:.95}100%{transform:translate(14px,-34px) scale(1.1);opacity:0}}
 @keyframes ww-flicker{0%,100%{background-size:12px 18px,50px 50px,30px auto,64px auto;background-position:17px 3px,-2px -12px,8px bottom,50px bottom}35%{background-size:11px 20px,54px 54px,30px auto,64px auto;background-position:17px 1px,-4px -14px,8px bottom,50px bottom}70%{background-size:13px 17px,48px 48px,30px auto,64px auto;background-position:16px 4px,-1px -11px,8px bottom,50px bottom}}
 @keyframes ww-rise{from{background-position:center 16px,center bottom}to{background-position:center -24px,center bottom}}
-@keyframes ww-rise-shelf{from{background-position:226px 30px,8px bottom,72px bottom,196px bottom}to{background-position:226px -22px,8px bottom,72px bottom,196px bottom}}
+@keyframes ww-rise-shelf{0%{transform:translate3d(0,0,0);opacity:0}15%{opacity:.95}75%{opacity:.7}100%{transform:translate3d(0,-34px,0);opacity:0}}
 @keyframes ww-fireflies{from{background-position:0 0,center bottom}to{background-position:-600px -440px,center bottom}}
 @keyframes ww-peek{0%,60%,100%{transform:translateY(62%)}68%,92%{transform:translateY(6%)}}
 @keyframes ww-drift{from{transform:translate3d(0,-720px,0)}to{transform:translate3d(-80px,0,0)}}
@@ -128,7 +128,7 @@ ${sideNavFade('#f7efe2')}
 .directory-header-new__banner-cover{position:relative;overflow:hidden}
 .directory-header-new__banner-cover::after{content:"";position:absolute;right:0;top:0;width:170px;height:96px;background:${x.pic('blossom')} left top/contain no-repeat;scale:-1 1;transform-origin:50% 0;animation:ww-sway 9s ease-in-out infinite;pointer-events:none}
 .directory-header-new__info h1{display:inline-block;background:${x.pic('brush-blush')} center/100% 100% no-repeat;padding:2px 30px 6px 22px!important;margin-left:-12px;font-family:${SERIF}!important;font-style:italic}
-.directory-header-new__info h1::after{content:"";display:inline-block;width:40px;height:46px;margin-left:12px;vertical-align:-6px;background:${x.svg('steam', steam())} center 14px/16px 22px no-repeat,${x.pic('teacup')} center bottom/36px auto no-repeat;animation:ww-rise 3.4s linear infinite;pointer-events:none}
+.directory-header-new__info h1::after{content:"";display:inline-block;width:40px;height:46px;margin-left:12px;vertical-align:-6px;background:${x.svg('steam', steam())} center 14px/16px 22px no-repeat,${x.pic('teacup')} center bottom/36px auto no-repeat;animation:ww-rise 3.4s steps(14) infinite;pointer-events:none}
 `,
 };
 
@@ -166,7 +166,10 @@ ${KEYFRAMES}
 @media (max-width:1100px){#masthead-container::before{display:none}}
 .ytChipShapeActive,.ytChipShapeActive:hover{background:${x.pic('brush-peach')} center/112% 120% no-repeat!important;border-color:transparent!important;color:${INK}!important}
 ytd-app::after{${behind(`left:0;right:0;top:0;height:calc(100vh + 720px);background:${x.svg('petals', petals())} 0 0/640px 720px repeat;animation:ww-drift 46s linear infinite;z-index:-1`)}}
-:is(ytd-search,ytd-browse)[role="main"] ytd-section-list-renderer:not(ytd-section-list-renderer ytd-section-list-renderer)::before,ytd-browse[role="main"] ytd-rich-grid-renderer::before{content:"";display:block;flex:none;width:100%;box-sizing:border-box;height:86px;min-height:86px;margin:4px 0 6px;background:${x.svg('steam', steam())} 226px 14px/16px 22px no-repeat,${x.pic('wildflowers')} 8px bottom/auto 78px no-repeat,${x.pic('cat-sleep')} 72px bottom/auto 60px no-repeat,${x.pic('teacup')} 196px bottom/auto 40px no-repeat;border-bottom:2px dashed ${hexa('#c4707e', 0.3)};animation:ww-rise-shelf 3.4s linear infinite;pointer-events:none}
+:is(ytd-search,ytd-browse)[role="main"] ytd-section-list-renderer:not(ytd-section-list-renderer ytd-section-list-renderer)::before,ytd-browse[role="main"] ytd-rich-grid-renderer::before{content:"";display:block;flex:none;width:100%;box-sizing:border-box;height:86px;min-height:86px;margin:4px 0 6px;background:${x.pic('wildflowers')} 8px bottom/auto 78px no-repeat,${x.pic('cat-sleep')} 72px bottom/auto 60px no-repeat,${x.pic('teacup')} 196px bottom/auto 40px no-repeat;border-bottom:2px dashed ${hexa('#c4707e', 0.3)};pointer-events:none}
+/* the steam over the teacup: its own small element rising and fading by transform and opacity (the shelf stays still: repainting it every frame is costly) */
+:is(ytd-search,ytd-browse)[role="main"] ytd-section-list-renderer:not(ytd-section-list-renderer ytd-section-list-renderer),ytd-browse[role="main"] ytd-rich-grid-renderer{position:relative}
+:is(ytd-search,ytd-browse)[role="main"] ytd-section-list-renderer:not(ytd-section-list-renderer ytd-section-list-renderer)::after,ytd-browse[role="main"] ytd-rich-grid-renderer::after{content:"";position:absolute;left:226px;top:34px;width:16px;height:22px;background:${x.svg('steam', steam())} center/contain no-repeat;animation:ww-rise-shelf 3.4s linear infinite;pointer-events:none}
 `,
 };
 

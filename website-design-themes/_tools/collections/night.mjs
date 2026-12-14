@@ -51,7 +51,6 @@ const KEYFRAMES = `
 @keyframes ww-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes ww-flight{0%{transform:translate(-12vw,62vh) rotate(14deg)}22%{transform:translate(24vw,38vh) rotate(-10deg)}47%{transform:translate(52vw,54vh) rotate(12deg)}72%{transform:translate(78vw,28vh) rotate(-8deg)}100%{transform:translate(112vw,46vh) rotate(10deg)}}
 @keyframes ww-flap{from{scale:1 1}to{scale:.5 1}}
-@keyframes ww-glow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
 
 // ---------------------------------------------------------------------------------------------- YouTube, Subtle
@@ -139,7 +138,8 @@ ${KEYFRAMES}
 #global-nav-bar::before{content:"";position:fixed;left:0;top:0;width:46px;height:38px;background:${x.svg('butterfly', sprite('night', 'butterfly'))} center/contain no-repeat;animation:ww-flight 52s linear infinite,ww-flap .42s ease-in-out infinite alternate;pointer-events:none;z-index:42}
 #global-nav-bar{position:relative}
 #global-nav-bar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,${VIOLET} 20%,${CYAN} 50%,${VIOLET} 80%,transparent);opacity:.8;pointer-events:none}
-[data-testid="play-button"]>span,[data-testid="control-button-playpause"]{animation:ww-glow 3.6s ease-in-out infinite}
+/* the play buttons a touch brighter, and still: a pulse on them, inside Spotify's blurred bars, made the page redraw those bars every frame */
+[data-testid="play-button"]>span,[data-testid="control-button-playpause"]{filter:brightness(1.12)}
 [data-testid="card-image"]{box-shadow:0 0 0 1px ${hexa(VIOLET, 0.35)},0 8px 22px ${hexa('#05031a', 0.6)}!important}
 #Desktop_LeftSidebar_Id section{border:1px solid ${hexa(VIOLET, 0.3)};background-image:${x.svg('stars', stars())}!important;background-size:260px 260px!important}
 h1,h2,[data-testid="component-shelf"] h2 a{text-shadow:0 0 18px ${hexa(VIOLET, 0.55)}}

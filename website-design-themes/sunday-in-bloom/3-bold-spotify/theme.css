@@ -48,7 +48,7 @@
 .sceEMSuUkZnHE6_PG5jl{--chevrons-button-color:rgba(35,29,51,.17)!important;--chevrons-button-hover-color:rgba(35,29,51,.17)!important}
 .jCKFbCcm_6mnRL5_QLUf{--text-subdued:rgba(245,235,227,.7)!important}
 html{scrollbar-color:#8c6b7c #231d33}
-::selection{background:#463b5e;color:#f5ebe3}
+:root::selection{background:#463b5e;color:#f5ebe3}
 .encore-dark-theme,.encore-layout-themes{--encore-body-font-stack:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important;--encore-title-font-stack:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif!important;--encore-variable-font-stack:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important}
 body,button,input{font-family:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif!important}
 h1,h2,[data-encore-id="text"][class*="title"],.encore-text-title-small,.encore-text-title-medium,.encore-text-title-large,.encore-text-headline-large,.encore-text-headline-medium{font-family:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif!important}
@@ -84,7 +84,7 @@ body,[data-testid="root"],[data-testid="root"]>div,#global-nav-bar,[data-testid=
 @keyframes ww-zzz{0%{transform:translate(0,8px) scale(.7);opacity:0}25%{opacity:.95}100%{transform:translate(14px,-34px) scale(1.1);opacity:0}}
 @keyframes ww-flicker{0%,100%{background-size:12px 18px,50px 50px,30px auto,64px auto;background-position:17px 3px,-2px -12px,8px bottom,50px bottom}35%{background-size:11px 20px,54px 54px,30px auto,64px auto;background-position:17px 1px,-4px -14px,8px bottom,50px bottom}70%{background-size:13px 17px,48px 48px,30px auto,64px auto;background-position:16px 4px,-1px -11px,8px bottom,50px bottom}}
 @keyframes ww-rise{from{background-position:center 16px,center bottom}to{background-position:center -24px,center bottom}}
-@keyframes ww-rise-shelf{from{background-position:226px 30px,8px bottom,72px bottom,196px bottom}to{background-position:226px -22px,8px bottom,72px bottom,196px bottom}}
+@keyframes ww-rise-shelf{0%{transform:translate3d(0,0,0);opacity:0}15%{opacity:.95}75%{opacity:.7}100%{transform:translate3d(0,-34px,0);opacity:0}}
 @keyframes ww-fireflies{from{background-position:0 0,center bottom}to{background-position:-600px -440px,center bottom}}
 @keyframes ww-peek{0%,60%,100%{transform:translateY(62%)}68%,92%{transform:translateY(6%)}}
 @keyframes ww-drift{from{transform:translate3d(0,-720px,0)}to{transform:translate3d(-80px,0,0)}}

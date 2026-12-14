@@ -1,0 +1,1278 @@
+{
+  "panda-tea-house-subtle-calendar": {
+    "site": "Google Calendar",
+    "url": "https://calendar.google.com/calendar/u/0/r/month",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 3,
+      "full": 1.1,
+      "elements": 178,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 3,
+      "full": 2.5,
+      "elements": 179,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:10:06.450Z",
+    "fullRatio": 2.27,
+    "churnRatio": 1
+  },
+  "panda-tea-house-themed-pinterest": {
+    "site": "Pinterest",
+    "url": "https://www.pinterest.com/search/pins/?q=bamboo%20forest%20aesthetic",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 69,
+      "full": 3,
+      "elements": 1048,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 63,
+      "full": 5.1,
+      "elements": 1049,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:10:43.171Z",
+    "fullRatio": 1.7,
+    "churnRatio": 0.91
+  },
+  "panda-tea-house-bold-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/animals-aquariums-and-zoos",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 13.2,
+      "elements": 2798,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 4,
+        "ms": 1
+      },
+      "churn": 2,
+      "full": 20.4,
+      "elements": 2789,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:10:59.545Z",
+    "fullRatio": 1.55,
+    "churnRatio": 2
+  },
+  "panda-tea-house-ultra-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/hashtag/panda",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 5.6,
+      "elements": 5020,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 1,
+        "ms": 0
+      },
+      "churn": 25,
+      "full": 12.2,
+      "elements": 5021,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:11:16.990Z",
+    "fullRatio": 2.18,
+    "churnRatio": 25
+  },
+  "enchanted-night-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=fireflies+forest+night+ambience",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 3,
+      "full": 5.4,
+      "elements": 4584,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 4,
+      "full": 13.9,
+      "elements": 4585,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:11:33.759Z",
+    "fullRatio": 2.57,
+    "churnRatio": 1.33
+  },
+  "enchanted-night-themed-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/music",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 11.6,
+      "elements": 2767,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 5,
+        "ms": 2
+      },
+      "churn": 4,
+      "full": 17.1,
+      "elements": 2743,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:11:50.917Z",
+    "fullRatio": 1.47,
+    "churnRatio": 4
+  },
+  "enchanted-night-bold-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 18.3,
+      "elements": 6267,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 270,
+        "ms": 26
+      },
+      "churn": 1,
+      "full": 56.6,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:12:07.832Z",
+    "fullRatio": 3.09,
+    "churnRatio": 1
+  },
+  "enchanted-night-ultra-spotify": {
+    "site": "Spotify",
+    "url": "https://open.spotify.com/",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 6,
+      "full": 9.7,
+      "elements": 2938,
+      "overflow": true,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 96,
+        "ms": 2840
+      },
+      "churn": 46,
+      "full": 26,
+      "elements": 2939,
+      "overflow": true,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:12:24.913Z",
+    "fullRatio": 2.68,
+    "churnRatio": 7.67
+  },
+  "kawaii-dream-subtle-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 16.2,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 37.7,
+      "elements": 6269,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:12:42.040Z",
+    "fullRatio": 2.33,
+    "churnRatio": 1
+  },
+  "kawaii-dream-themed-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/art",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 17.8,
+      "elements": 2730,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 6,
+      "full": 19.8,
+      "elements": 2706,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:12:59.454Z",
+    "fullRatio": 1.11,
+    "churnRatio": 6
+  },
+  "kawaii-dream-bold-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/hashtag/cherryblossom",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 8,
+      "elements": 5376,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 14.1,
+      "elements": 5377,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:13:15.532Z",
+    "fullRatio": 1.76,
+    "churnRatio": 2
+  },
+  "kawaii-dream-ultra-pinterest": {
+    "site": "Pinterest",
+    "url": "https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 82,
+      "full": 3.7,
+      "elements": 1222,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 76,
+        "ms": 10
+      },
+      "churn": 90,
+      "full": 9.7,
+      "elements": 1223,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:13:32.050Z",
+    "fullRatio": 2.62,
+    "churnRatio": 1.1
+  },
+  "storybook-sunrise-subtle-spotify": {
+    "site": "Spotify",
+    "url": "https://open.spotify.com/",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 7,
+      "full": 9.5,
+      "elements": 2938,
+      "overflow": true,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 30,
+        "ms": 2
+      },
+      "churn": 14,
+      "full": 16.7,
+      "elements": 2939,
+      "overflow": true,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:13:47.891Z",
+    "fullRatio": 1.76,
+    "churnRatio": 2
+  },
+  "storybook-sunrise-themed-calendar": {
+    "site": "Google Calendar",
+    "url": "https://calendar.google.com/calendar/u/0/r/month",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 0.6,
+      "elements": 178,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 0.7,
+      "elements": 179,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:14:03.247Z",
+    "fullRatio": 1.17,
+    "churnRatio": 0.5
+  },
+  "storybook-sunrise-bold-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 5,
+      "full": 15.9,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 271,
+        "ms": 53
+      },
+      "churn": 2,
+      "full": 39.2,
+      "elements": 6269,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:14:19.184Z",
+    "fullRatio": 2.47,
+    "churnRatio": 0.4
+  },
+  "storybook-sunrise-ultra-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/art",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 13.1,
+      "elements": 2751,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 25.6,
+      "elements": 2727,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:14:35.942Z",
+    "fullRatio": 1.95,
+    "churnRatio": 1
+  },
+  "deep-focus-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=study+with+me",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 9.8,
+      "elements": 5780,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 14,
+      "elements": 5781,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:14:52.561Z",
+    "fullRatio": 1.43,
+    "churnRatio": 2
+  },
+  "deep-focus-themed-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 14.7,
+      "elements": 10299,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 31,
+      "full": 20.6,
+      "elements": 10300,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:15:09.653Z",
+    "fullRatio": 1.4,
+    "churnRatio": 15.5
+  },
+  "deep-focus-bold-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 9,
+      "elements": 5042,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 4,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 3.3,
+      "elements": 5043,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:15:26.022Z",
+    "fullRatio": 0.37,
+    "churnRatio": 1
+  },
+  "clear-view-bold-spotify": {
+    "site": "Spotify",
+    "url": "https://open.spotify.com/",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 4,
+      "full": 10.8,
+      "elements": 2938,
+      "overflow": true,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 6,
+      "full": 19.6,
+      "elements": 2939,
+      "overflow": true,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:15:41.941Z",
+    "fullRatio": 1.81,
+    "churnRatio": 1.5
+  },
+  "easy-read-themed-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/art",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 13.8,
+      "elements": 2796,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 7,
+      "full": 25.7,
+      "elements": 2757,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:15:59.096Z",
+    "fullRatio": 1.86,
+    "churnRatio": 7
+  },
+  "cloud-nine-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=pastel+aesthetic",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 6.8,
+      "elements": 4309,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 20,
+      "full": 12.9,
+      "elements": 4310,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:16:15.378Z",
+    "fullRatio": 1.9,
+    "churnRatio": 20
+  },
+  "cloud-nine-themed-pinterest": {
+    "site": "Pinterest",
+    "url": "https://www.pinterest.com/search/pins/?q=pastel%20clouds",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 71,
+      "full": 2.4,
+      "elements": 520,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 112,
+      "full": 3,
+      "elements": 521,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:16:30.982Z",
+    "fullRatio": 1.25,
+    "churnRatio": 1.58
+  },
+  "cloud-nine-bold-calendar": {
+    "site": "Google Calendar",
+    "url": "https://calendar.google.com/calendar/u/0/r/month",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 0.4,
+      "elements": 178,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 0.9,
+      "elements": 179,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:16:46.267Z",
+    "fullRatio": 2.25,
+    "churnRatio": 1
+  },
+  "cloud-nine-ultra-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 18.5,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 271,
+        "ms": 60
+      },
+      "churn": 2,
+      "full": 39.6,
+      "elements": 6269,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:17:02.446Z",
+    "fullRatio": 2.14,
+    "churnRatio": 1
+  },
+  "sweetheart-post-subtle-spotify": {
+    "site": "Spotify",
+    "url": "https://open.spotify.com/",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 12,
+      "full": 10.4,
+      "elements": 2938,
+      "overflow": true,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 30,
+        "ms": 3
+      },
+      "churn": 8,
+      "full": 17.4,
+      "elements": 2939,
+      "overflow": true,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:17:18.372Z",
+    "fullRatio": 1.67,
+    "churnRatio": 0.67
+  },
+  "sweetheart-post-themed-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/art",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 14.4,
+      "elements": 2690,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 271,
+        "ms": 41
+      },
+      "churn": 1,
+      "full": 18.8,
+      "elements": 2691,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:17:35.384Z",
+    "fullRatio": 1.31,
+    "churnRatio": 1
+  },
+  "sweetheart-post-bold-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=valentines+baking",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 8.8,
+      "elements": 5267,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 16,
+        "ms": 2
+      },
+      "churn": 1,
+      "full": 29.6,
+      "elements": 5268,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:17:51.860Z",
+    "fullRatio": 3.36,
+    "churnRatio": 1
+  },
+  "sweetheart-post-ultra-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 22.9,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 271,
+        "ms": 15
+      },
+      "churn": 1,
+      "full": 67.2,
+      "elements": 6269,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:18:08.820Z",
+    "fullRatio": 2.93,
+    "churnRatio": 1
+  },
+  "strawberry-milk-themed-pinterest": {
+    "site": "Pinterest",
+    "url": "https://www.pinterest.com/search/pins/?q=strawberry%20aesthetic",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 99,
+      "full": 5.2,
+      "elements": 1229,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 103,
+      "full": 7.5,
+      "elements": 1230,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:18:25.739Z",
+    "fullRatio": 1.44,
+    "churnRatio": 1.04
+  },
+  "sunday-in-bloom-ultra-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=cottage+garden",
+    "off": {
+      "idle": {
+        "recalcs": 3,
+        "ms": 0
+      },
+      "churn": 3,
+      "full": 7.8,
+      "elements": 5578,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 13,
+        "ms": 2
+      },
+      "churn": 1,
+      "full": 21.2,
+      "elements": 5579,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:18:42.405Z",
+    "fullRatio": 2.72,
+    "churnRatio": 0.33
+  },
+  "maple-hollow-bold-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=autumn+forest+walk",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 6.8,
+      "elements": 4819,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 17.9,
+      "elements": 4820,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:18:58.575Z",
+    "fullRatio": 2.63,
+    "churnRatio": 2
+  },
+  "hearthside-christmas-bold-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 16.5,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 56,
+      "elements": 6269,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:19:14.704Z",
+    "fullRatio": 3.39,
+    "churnRatio": 1
+  },
+  "rose-petal-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=slow+living",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 11.5,
+      "elements": 5548,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 17.7,
+      "elements": 5549,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:19:31.165Z",
+    "fullRatio": 1.54,
+    "churnRatio": 2
+  },
+  "rose-petal-subtle-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/art",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 13.2,
+      "elements": 2781,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 4,
+      "full": 18.4,
+      "elements": 2782,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:19:48.505Z",
+    "fullRatio": 1.39,
+    "churnRatio": 4
+  },
+  "rose-petal-subtle-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 30.9,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 37,
+      "elements": 6269,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:20:04.614Z",
+    "fullRatio": 1.2,
+    "churnRatio": 2
+  },
+  "lavender-haze-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=slow+living",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 8.5,
+      "elements": 5512,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 3,
+      "full": 17.6,
+      "elements": 5513,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:20:20.973Z",
+    "fullRatio": 2.07,
+    "churnRatio": 1.5
+  },
+  "lavender-haze-subtle-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/art",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 13.3,
+      "elements": 2765,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 3,
+      "full": 19,
+      "elements": 2766,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:20:38.635Z",
+    "fullRatio": 1.43,
+    "churnRatio": 3
+  },
+  "sage-garden-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=slow+living",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 7.4,
+      "elements": 5513,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 5,
+      "full": 16,
+      "elements": 5514,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:20:54.993Z",
+    "fullRatio": 2.16,
+    "churnRatio": 2.5
+  },
+  "sage-garden-subtle-roblox": {
+    "site": "Roblox",
+    "url": "https://www.roblox.com/charts",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 6,
+      "full": 16.3,
+      "elements": 6268,
+      "overflow": false,
+      "bars": 0
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 1,
+      "full": 38.5,
+      "elements": 6269,
+      "overflow": false,
+      "bars": 0
+    },
+    "at": "2026-12-14T03:21:10.958Z",
+    "fullRatio": 2.36,
+    "churnRatio": 0.17
+  },
+  "sea-glass-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=slow+living",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 7.3,
+      "elements": 5539,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 16.9,
+      "elements": 5540,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:21:27.745Z",
+    "fullRatio": 2.32,
+    "churnRatio": 1
+  },
+  "warm-sand-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=slow+living",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 5,
+      "full": 6.7,
+      "elements": 5517,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 18.8,
+      "elements": 5518,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:21:44.503Z",
+    "fullRatio": 2.81,
+    "churnRatio": 0.4
+  },
+  "midnight-black-subtle-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/results?search_query=slow+living",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 2,
+      "full": 6.9,
+      "elements": 5539,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 4,
+      "full": 18.6,
+      "elements": 5540,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:22:00.599Z",
+    "fullRatio": 2.7,
+    "churnRatio": 2
+  },
+  "forest-night-subtle-twitch": {
+    "site": "Twitch",
+    "url": "https://www.twitch.tv/directory/category/art",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 5,
+      "full": 12.1,
+      "elements": 2745,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0
+      },
+      "churn": 4,
+      "full": 18.4,
+      "elements": 2746,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-14T03:22:17.571Z",
+    "fullRatio": 1.52,
+    "churnRatio": 0.8
+  }
+}

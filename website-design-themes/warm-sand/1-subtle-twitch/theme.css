@@ -4,7 +4,7 @@
 :root{--border-radius-small:7px!important;--border-radius-medium:11px!important;--border-radius-large:8px!important;--border-radius-extra-large:12px!important;--input-border-radius-default:18px!important;--input-border-radius-large:18px!important}
 html{scrollbar-color:#cb9c7a #f4e9d8}
 .simplebar-scrollbar::before,.simplebar-scrollbar.simplebar-visible::before{background:#cb9c7a!important;opacity:.75!important}
-::selection{background:#e8d2bc;color:#3a2f25}
+:root::selection{background:#e8d2bc;color:#3a2f25}
 body{background:#f4e9d8!important}
 .tw-tag,.tw-pill{border-radius:10px!important;font-weight:600}
 a.tw-tag:hover,button.tw-tag:hover{background:#eddbc7!important}

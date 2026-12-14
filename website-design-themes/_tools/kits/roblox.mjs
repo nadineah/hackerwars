@@ -18,7 +18,7 @@ export function roblox(x, T, level, { scene } = {}) {
   let css = `
 ${x.recolor()}
 html{scrollbar-color:${T.scroll ?? T.accent} ${T.page}}
-::selection{background:${T.active};color:${T.ink}}
+:root::selection{background:${T.active};color:${T.ink}}
 ${T.font ? `.rbx-body,.builder-font,.rbx-body button,.rbx-body input,.rbx-body h1,.rbx-body h2,.rbx-body h3,.font-header-1,.font-header-2{font-family:${T.font}!important}` : ''}
 ${T.titleFont ? `.rbx-body h1,.rbx-body h2,.rbx-body h3,.font-header-1,.container-header h2,.game-card-name{font-family:${T.titleFont}!important}` : ''}
 .rbx-body,.rbx-body #wrap,.rbx-body .content,.rbx-body #container-main{background-color:${T.page}!important;color:${T.ink}}

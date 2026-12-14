@@ -1,0 +1,1362 @@
+{
+  "panda-tea-house-subtle-calendar": {
+    "site": "Google Calendar",
+    "intensity": "Subtle",
+    "bytes": 6803,
+    "universal": [],
+    "scopedUniversal": [],
+    "deepHas": [
+      "body:has(input[aria-label=\"Title\"]) header#gb::after"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 17
+  },
+  "panda-tea-house-themed-pinterest": {
+    "site": "Pinterest",
+    "intensity": "Themed",
+    "bytes": 34025,
+    "universal": [],
+    "scopedUniversal": [
+      "[data-test-id] *"
+    ],
+    "deepHas": [],
+    "childHas": [
+      "[role=\"presentation\"]:has(>[data-test-id=\"search-box-container\"])",
+      "div[class*=\"absolute\"]:has(>div>button:is([aria-label=\"Forward\"],[aria-label=\"Back\"]))"
+    ],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [
+      "body"
+    ],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 29
+  },
+  "panda-tea-house-bold-twitch": {
+    "site": "Twitch",
+    "intensity": "Bold",
+    "bytes": 30982,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)",
+      ".root-scrollable:not(:has(.tw-tower,.channel-root))"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 1,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 3,
+    "rules": 56
+  },
+  "panda-tea-house-ultra-youtube": {
+    "site": "YouTube",
+    "intensity": "Ultra",
+    "bytes": 51398,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *",
+      ".ytSearchboxComponentSuggestionsContainer *"
+    ],
+    "deepHas": [
+      "body:has(ytd-watch-flexy[role=\"main\"]) ytd-masthead::after",
+      "body:has(ytd-watch-flexy[role=\"main\"]) #masthead-container #start::before"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 5,
+    "rules": 101
+  },
+  "enchanted-night-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 24613,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 62
+  },
+  "enchanted-night-themed-twitch": {
+    "site": "Twitch",
+    "intensity": "Themed",
+    "bytes": 28274,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)",
+      ".root-scrollable:not(:has(.tw-tower,.channel-root))"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 1,
+    "rules": 51
+  },
+  "enchanted-night-bold-roblox": {
+    "site": "Roblox",
+    "intensity": "Bold",
+    "bytes": 27167,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [
+      "#header.rbx-header::before"
+    ],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 2,
+    "rules": 59
+  },
+  "enchanted-night-ultra-spotify": {
+    "site": "Spotify",
+    "intensity": "Ultra",
+    "bytes": 52594,
+    "universal": [],
+    "scopedUniversal": [
+      ".encore-dark-theme .encore-announcement-set>*",
+      ".encore-dark-theme .encore-app-frame-set>*",
+      ".encore-dark-theme .encore-inverted-dark-set>*",
+      ".encore-dark-theme .encore-muted-accent-set>*",
+      ".encore-dark-theme .encore-negative-set>*",
+      ".encore-dark-theme .encore-over-media-set>*",
+      ".encore-dark-theme>*",
+      ".encore-dark-theme .encore-base-set>*",
+      ".encore-light-theme .encore-announcement-set>*",
+      ".encore-light-theme .encore-inverted-dark-set>*",
+      ".encore-light-theme .encore-inverted-set>*",
+      ".encore-light-theme .encore-muted-accent-set>*",
+      ".encore-light-theme .encore-negative-set>*",
+      ".encore-light-theme .encore-over-media-set>*",
+      ".encore-dark-theme .encore-bright-accent-set>*",
+      ".encore-dark-theme .encore-inverted-light-set>*",
+      ".encore-dark-theme .encore-inverted-set>*",
+      ".encore-dark-theme .encore-positive-set>*",
+      ".encore-dark-theme .encore-warning-set>*",
+      ".encore-light-theme .encore-app-frame-set>*",
+      ".encore-light-theme .encore-bright-accent-set>*",
+      ".encore-light-theme .encore-inverted-light-set>*",
+      ".encore-light-theme .encore-positive-set>*",
+      ".encore-light-theme .encore-warning-set>*",
+      ".encore-light-theme>*",
+      ".encore-light-theme .encore-base-set>*",
+      ".encore-dark-theme .encore-negative-subdued-set>*",
+      ".encore-dark-theme .encore-positive-subdued-set>*",
+      ".encore-dark-theme .encore-announcement-subdued-set>*",
+      ".encore-light-theme .encore-positive-subdued-set>*"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [
+      "ww-glow (filter) on [data-testid=\"play-button\"]>span, [data-testid=\"control-button-playpause\"]"
+    ],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 5,
+    "rules": 94
+  },
+  "kawaii-dream-subtle-roblox": {
+    "site": "Roblox",
+    "intensity": "Subtle",
+    "bytes": 18358,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 42
+  },
+  "kawaii-dream-themed-twitch": {
+    "site": "Twitch",
+    "intensity": "Themed",
+    "bytes": 31090,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)",
+      ".root-scrollable:not(:has(.tw-tower,.channel-root))"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 51
+  },
+  "kawaii-dream-bold-youtube": {
+    "site": "YouTube",
+    "intensity": "Bold",
+    "bytes": 58500,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *",
+      ".ytSearchboxComponentSuggestionsContainer *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 3,
+    "rules": 98
+  },
+  "kawaii-dream-ultra-pinterest": {
+    "site": "Pinterest",
+    "intensity": "Ultra",
+    "bytes": 37858,
+    "universal": [],
+    "scopedUniversal": [
+      "[data-test-id] *"
+    ],
+    "deepHas": [],
+    "childHas": [
+      "[role=\"presentation\"]:has(>[data-test-id=\"search-box-container\"])",
+      "div[class*=\"absolute\"]:has(>div>button:is([aria-label=\"Forward\"],[aria-label=\"Back\"]))",
+      "[role=\"presentation\"]:has(>[data-test-id=\"search-box-container\"])"
+    ],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 1,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 6,
+    "rules": 49
+  },
+  "storybook-sunrise-subtle-spotify": {
+    "site": "Spotify",
+    "intensity": "Subtle",
+    "bytes": 34953,
+    "universal": [],
+    "scopedUniversal": [
+      ".encore-dark-theme .encore-announcement-set>*",
+      ".encore-dark-theme .encore-app-frame-set>*",
+      ".encore-dark-theme .encore-inverted-dark-set>*",
+      ".encore-dark-theme .encore-muted-accent-set>*",
+      ".encore-dark-theme .encore-negative-set>*",
+      ".encore-dark-theme .encore-over-media-set>*",
+      ".encore-dark-theme>*",
+      ".encore-dark-theme .encore-base-set>*",
+      ".encore-light-theme .encore-announcement-set>*",
+      ".encore-light-theme .encore-inverted-dark-set>*",
+      ".encore-light-theme .encore-inverted-set>*",
+      ".encore-light-theme .encore-muted-accent-set>*",
+      ".encore-light-theme .encore-negative-set>*",
+      ".encore-light-theme .encore-over-media-set>*",
+      ".encore-dark-theme .encore-bright-accent-set>*",
+      ".encore-dark-theme .encore-inverted-light-set>*",
+      ".encore-dark-theme .encore-inverted-set>*",
+      ".encore-dark-theme .encore-positive-set>*",
+      ".encore-dark-theme .encore-warning-set>*",
+      ".encore-light-theme .encore-app-frame-set>*",
+      ".encore-light-theme .encore-bright-accent-set>*",
+      ".encore-light-theme .encore-inverted-light-set>*",
+      ".encore-light-theme .encore-positive-set>*",
+      ".encore-light-theme .encore-warning-set>*",
+      ".encore-light-theme>*",
+      ".encore-light-theme .encore-base-set>*",
+      ".encore-dark-theme .encore-negative-subdued-set>*",
+      ".encore-dark-theme .encore-positive-subdued-set>*",
+      ".encore-dark-theme .encore-announcement-subdued-set>*",
+      ".encore-light-theme .encore-positive-subdued-set>*"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 74
+  },
+  "storybook-sunrise-themed-calendar": {
+    "site": "Google Calendar",
+    "intensity": "Themed",
+    "bytes": 13586,
+    "universal": [],
+    "scopedUniversal": [],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [
+      "body"
+    ],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 30
+  },
+  "storybook-sunrise-bold-roblox": {
+    "site": "Roblox",
+    "intensity": "Bold",
+    "bytes": 26144,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 2,
+    "rules": 62
+  },
+  "storybook-sunrise-ultra-twitch": {
+    "site": "Twitch",
+    "intensity": "Ultra",
+    "bytes": 34591,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)",
+      ".root-scrollable:not(:has(.tw-tower,.channel-root))"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 1,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 3,
+    "rules": 70
+  },
+  "deep-focus-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 26740,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [
+      "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)",
+      "ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])",
+      "grid-shelf-view-model:has(ytm-shorts-lockup-view-model)",
+      "ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model)",
+      "ytd-video-renderer:has(a[href^=\"/shorts/\"])",
+      "yt-chip-cloud-chip-renderer:has([title=\"Shorts\"])",
+      "ytd-guide-entry-renderer:has(a[title=\"Shorts\"])",
+      "ytd-mini-guide-entry-renderer:has(a[title=\"Shorts\"])"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 63
+  },
+  "deep-focus-themed-youtube": {
+    "site": "YouTube",
+    "intensity": "Themed",
+    "bytes": 28234,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [
+      "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)",
+      "ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])",
+      "grid-shelf-view-model:has(ytm-shorts-lockup-view-model)",
+      "ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model)",
+      "ytd-video-renderer:has(a[href^=\"/shorts/\"])",
+      "yt-chip-cloud-chip-renderer:has([title=\"Shorts\"])",
+      "ytd-guide-entry-renderer:has(a[title=\"Shorts\"])",
+      "ytd-mini-guide-entry-renderer:has(a[title=\"Shorts\"])"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 69
+  },
+  "deep-focus-bold-youtube": {
+    "site": "YouTube",
+    "intensity": "Bold",
+    "bytes": 28994,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [
+      "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)",
+      "ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])",
+      "grid-shelf-view-model:has(ytm-shorts-lockup-view-model)",
+      "ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model)",
+      "ytd-video-renderer:has(a[href^=\"/shorts/\"])",
+      "yt-chip-cloud-chip-renderer:has([title=\"Shorts\"])",
+      "ytd-guide-entry-renderer:has(a[title=\"Shorts\"])",
+      "ytd-mini-guide-entry-renderer:has(a[title=\"Shorts\"])",
+      "ytd-guide-entry-renderer:has(a[href^=\"/feed/you\"])",
+      "ytd-mini-guide-entry-renderer:has(a[href^=\"/feed/you\"])"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 70
+  },
+  "clear-view-bold-spotify": {
+    "site": "Spotify",
+    "intensity": "Bold",
+    "bytes": 34028,
+    "universal": [
+      ":focus-visible",
+      "*",
+      "*::before",
+      "*::after"
+    ],
+    "scopedUniversal": [
+      ".encore-dark-theme .encore-announcement-set>*",
+      ".encore-dark-theme .encore-app-frame-set>*",
+      ".encore-dark-theme .encore-inverted-dark-set>*",
+      ".encore-dark-theme .encore-muted-accent-set>*",
+      ".encore-dark-theme .encore-negative-set>*",
+      ".encore-dark-theme .encore-over-media-set>*",
+      ".encore-dark-theme>*",
+      ".encore-dark-theme .encore-base-set>*",
+      ".encore-light-theme .encore-announcement-set>*",
+      ".encore-light-theme .encore-inverted-dark-set>*",
+      ".encore-light-theme .encore-inverted-set>*",
+      ".encore-light-theme .encore-muted-accent-set>*",
+      ".encore-light-theme .encore-negative-set>*",
+      ".encore-light-theme .encore-over-media-set>*",
+      ".encore-dark-theme .encore-bright-accent-set>*",
+      ".encore-dark-theme .encore-inverted-light-set>*",
+      ".encore-dark-theme .encore-inverted-set>*",
+      ".encore-dark-theme .encore-positive-set>*",
+      ".encore-dark-theme .encore-warning-set>*",
+      ".encore-light-theme .encore-app-frame-set>*",
+      ".encore-light-theme .encore-bright-accent-set>*",
+      ".encore-light-theme .encore-inverted-light-set>*",
+      ".encore-light-theme .encore-positive-set>*",
+      ".encore-light-theme .encore-warning-set>*",
+      ".encore-light-theme>*",
+      ".encore-light-theme .encore-base-set>*",
+      ".encore-dark-theme .encore-negative-subdued-set>*",
+      ".encore-dark-theme .encore-positive-subdued-set>*",
+      ".encore-dark-theme .encore-announcement-subdued-set>*",
+      ".encore-light-theme .encore-positive-subdued-set>*"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 76
+  },
+  "easy-read-themed-twitch": {
+    "site": "Twitch",
+    "intensity": "Themed",
+    "bytes": 14833,
+    "universal": [
+      ":focus-visible",
+      "*",
+      "*::before",
+      "*::after"
+    ],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 34
+  },
+  "cloud-nine-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 26157,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [
+      "ytd-app:has(>#video-preview:hover) :is(ytd-rich-item-renderer"
+    ],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 65
+  },
+  "cloud-nine-themed-pinterest": {
+    "site": "Pinterest",
+    "intensity": "Themed",
+    "bytes": 26660,
+    "universal": [],
+    "scopedUniversal": [
+      "[data-test-id] *"
+    ],
+    "deepHas": [
+      "[data-test-id=\"homefeed-feed\"]>div:has([class*=\"tabsIsolation\"])>div",
+      "[data-test-id=\"homefeed-feed\"]>div:has([class*=\"tabsIsolation\"])>div",
+      "[data-test-id=\"homefeed-feed\"]>div:has([class*=\"tabsIsolation\"])>div:not([style*=\"background-color: transparent\"])"
+    ],
+    "childHas": [
+      "[role=\"presentation\"]:has(>[data-test-id=\"search-box-container\"])",
+      "div[class*=\"absolute\"]:has(>div>button:is([aria-label=\"Forward\"],[aria-label=\"Back\"]))",
+      "div[class*=\"absolute\"]:has(>div>button:is([aria-label=\"Forward\"],[aria-label=\"Back\"]))"
+    ],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [
+      "body"
+    ],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 46
+  },
+  "cloud-nine-bold-calendar": {
+    "site": "Google Calendar",
+    "intensity": "Bold",
+    "bytes": 15735,
+    "universal": [],
+    "scopedUniversal": [],
+    "deepHas": [
+      "body:has(input[aria-label=\"Title\"]) header#gb::before",
+      "body:has(input[aria-label=\"Title\"]) header#gb::after"
+    ],
+    "childHas": [
+      "div:has(>[jsname=\"vTZnL\"])",
+      "div:has(>[jsname=\"vTZnL\"])::before",
+      "div:has(>[jsname=\"vTZnL\"]:hover)::before"
+    ],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 3,
+    "rules": 46
+  },
+  "cloud-nine-ultra-roblox": {
+    "site": "Roblox",
+    "intensity": "Ultra",
+    "bytes": 27875,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [
+      ".rbx-body::after"
+    ],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 5,
+    "rules": 59
+  },
+  "sweetheart-post-subtle-spotify": {
+    "site": "Spotify",
+    "intensity": "Subtle",
+    "bytes": 34097,
+    "universal": [],
+    "scopedUniversal": [
+      ".encore-dark-theme .encore-announcement-set>*",
+      ".encore-dark-theme .encore-app-frame-set>*",
+      ".encore-dark-theme .encore-inverted-dark-set>*",
+      ".encore-dark-theme .encore-muted-accent-set>*",
+      ".encore-dark-theme .encore-negative-set>*",
+      ".encore-dark-theme .encore-over-media-set>*",
+      ".encore-dark-theme>*",
+      ".encore-dark-theme .encore-base-set>*",
+      ".encore-light-theme .encore-announcement-set>*",
+      ".encore-light-theme .encore-inverted-dark-set>*",
+      ".encore-light-theme .encore-inverted-set>*",
+      ".encore-light-theme .encore-muted-accent-set>*",
+      ".encore-light-theme .encore-negative-set>*",
+      ".encore-light-theme .encore-over-media-set>*",
+      ".encore-dark-theme .encore-bright-accent-set>*",
+      ".encore-dark-theme .encore-inverted-light-set>*",
+      ".encore-dark-theme .encore-inverted-set>*",
+      ".encore-dark-theme .encore-positive-set>*",
+      ".encore-dark-theme .encore-warning-set>*",
+      ".encore-light-theme .encore-app-frame-set>*",
+      ".encore-light-theme .encore-bright-accent-set>*",
+      ".encore-light-theme .encore-inverted-light-set>*",
+      ".encore-light-theme .encore-positive-set>*",
+      ".encore-light-theme .encore-warning-set>*",
+      ".encore-light-theme>*",
+      ".encore-light-theme .encore-base-set>*",
+      ".encore-dark-theme .encore-negative-subdued-set>*",
+      ".encore-dark-theme .encore-positive-subdued-set>*",
+      ".encore-dark-theme .encore-announcement-subdued-set>*",
+      ".encore-light-theme .encore-positive-subdued-set>*"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 72
+  },
+  "sweetheart-post-themed-twitch": {
+    "site": "Twitch",
+    "intensity": "Themed",
+    "bytes": 22802,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)",
+      ".root-scrollable:not(:has(.tw-tower,.channel-root))"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [
+      "ww-rise (background-position) on .directory-header-new__info h1::after"
+    ],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 3,
+    "rules": 46
+  },
+  "sweetheart-post-bold-youtube": {
+    "site": "YouTube",
+    "intensity": "Bold",
+    "bytes": 45405,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *",
+      ".ytSearchboxComponentSuggestionsContainer *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 2,
+    "rules": 99
+  },
+  "sweetheart-post-ultra-roblox": {
+    "site": "Roblox",
+    "intensity": "Ultra",
+    "bytes": 22805,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 1,
+    "rules": 58
+  },
+  "strawberry-milk-themed-pinterest": {
+    "site": "Pinterest",
+    "intensity": "Themed",
+    "bytes": 22853,
+    "universal": [],
+    "scopedUniversal": [
+      "[data-test-id] *"
+    ],
+    "deepHas": [],
+    "childHas": [
+      "[role=\"presentation\"]:has(>[data-test-id=\"search-box-container\"])",
+      "div[class*=\"absolute\"]:has(>div>button:is([aria-label=\"Forward\"],[aria-label=\"Back\"]))"
+    ],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [
+      "body"
+    ],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 30
+  },
+  "sunday-in-bloom-ultra-youtube": {
+    "site": "YouTube",
+    "intensity": "Ultra",
+    "bytes": 47558,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *",
+      ".ytSearchboxComponentSuggestionsContainer *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 3,
+    "rules": 100
+  },
+  "maple-hollow-bold-youtube": {
+    "site": "YouTube",
+    "intensity": "Bold",
+    "bytes": 45405,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *",
+      ".ytSearchboxComponentSuggestionsContainer *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 2,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 2,
+    "rules": 99
+  },
+  "hearthside-christmas-bold-roblox": {
+    "site": "Roblox",
+    "intensity": "Bold",
+    "bytes": 21334,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 56
+  },
+  "rose-petal-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 21951,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 55
+  },
+  "rose-petal-subtle-twitch": {
+    "site": "Twitch",
+    "intensity": "Subtle",
+    "bytes": 13119,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 27
+  },
+  "rose-petal-subtle-roblox": {
+    "site": "Roblox",
+    "intensity": "Subtle",
+    "bytes": 15208,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 36
+  },
+  "lavender-haze-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 21952,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 55
+  },
+  "lavender-haze-subtle-twitch": {
+    "site": "Twitch",
+    "intensity": "Subtle",
+    "bytes": 13119,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 27
+  },
+  "sage-garden-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 21950,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 55
+  },
+  "sage-garden-subtle-roblox": {
+    "site": "Roblox",
+    "intensity": "Subtle",
+    "bytes": 15208,
+    "universal": [],
+    "scopedUniversal": [
+      ".rbx-header #sign-up-button *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 36
+  },
+  "sea-glass-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 21951,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 55
+  },
+  "warm-sand-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 21951,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 55
+  },
+  "midnight-black-subtle-youtube": {
+    "site": "YouTube",
+    "intensity": "Subtle",
+    "bytes": 22208,
+    "universal": [],
+    "scopedUniversal": [
+      ":is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke)",
+      "tp-yt-iron-dropdown>#contentWrapper>*",
+      "yt-description-preview-view-model *"
+    ],
+    "deepHas": [],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 56
+  },
+  "forest-night-subtle-twitch": {
+    "site": "Twitch",
+    "intensity": "Subtle",
+    "bytes": 13285,
+    "universal": [],
+    "scopedUniversal": [
+      ".directory-header-new__info :is(h1,p,span,strong)"
+    ],
+    "deepHas": [
+      ".twilight-main article:not(:has(img,video))",
+      ".twilight-main article:not(:has(img,video)) :not(button,button *,a,a *)"
+    ],
+    "childHas": [],
+    "fullScreenAnimated": [],
+    "pageScrollbarColor": [
+      "html"
+    ],
+    "paintAnimations": [],
+    "backdropFilters": 0,
+    "fixedBackgrounds": [],
+    "widthPlusMargin": [],
+    "bodyDivClear": [],
+    "headerShadow": [],
+    "translucentMain": [],
+    "selection": true,
+    "infiniteAnimations": 0,
+    "rules": 28
+  }
+}

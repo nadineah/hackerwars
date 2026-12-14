@@ -1,46 +1,102 @@
 import type { Metadata } from 'next';
-import { LegalNotice } from '@/components/LegalNotice';
+import Link from 'next/link';
 import { contact } from '@/lib/contact';
 import { db } from '@/lib/server';
 
-export const metadata: Metadata = { title: 'Community guidelines' };
+export const metadata: Metadata = { title: 'Community Guidelines' };
 
 export const dynamic = 'force-dynamic';
 
 export default async function Guidelines() {
-  const { safety } = await contact(db());
+  const { safety, support } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
-      <h1>Community guidelines</h1>
-      <LegalNotice />
-      <h2>What you can publish</h2>
-      <ul className="stack">
-        <li>
-          <strong>CSS only.</strong> Themes are style sheets. Scripts, HTML, remote style imports and remote images or fonts are rejected.
-        </li>
-        <li>
-          <strong>Declared websites only.</strong> A theme targets one website and optionally some of its pages. There are no all-site themes.
-        </li>
-        <li>
-          <strong>Your own work.</strong> Publish only styles, pictures and screenshots you made or have the right to share. Everything shared here is free for anyone to copy and change, no credit needed.
-        </li>
-        <li>
-          <strong>Honest previews.</strong> Screenshots must show the real result of the theme.
-        </li>
-      </ul>
-      <h2>What is not allowed</h2>
-      <ul className="stack">
-        <li>Themes that hide or fake important controls to mislead people (for example, disguising a button’s purpose or hiding warnings).</li>
-        <li>Themes meant to harass, impersonate, or phish, or that contain hateful, sexual or illegal content.</li>
-        <li>Screenshots that show personal information, yours or anyone else’s: remove usernames, emails and private messages first.</li>
-        <li>Sign-in, payment and account-security pages are never supported.</li>
-        <li><strong>Nothing that sexualizes children, ever.</strong> We remove it, suspend the account, keep what the law requires, and report it to the National Center for Missing &amp; Exploited Children.</li>
-      </ul>
-      <h2>Reports and removal</h2>
+      <h1>Community Guidelines</h1>
+      <p className="muted small">Effective December 14, 2026</p>
       <p>
-        To report a theme, press <strong>Report</strong> on its page, or email <a href={`mailto:${safety}`}>{safety}</a>. Moderators can unpublish a theme and their actions are logged. Unpublished themes can no longer be installed. Themes people already installed are not changed remotely: they can switch them off in the extension.
+        Web Whimsy is for making the web yours and sharing what you make. These guidelines cover everything shared here: themes, pictures,
+        screenshots, titles, descriptions and profiles, whether you made them by hand or with AI. You are responsible for anything you share,
+        including what the AI made for you.
       </p>
-      <p className="muted small">Validation reduces risk but cannot make arbitrary styles harmless. Review what a theme does before you apply it.</p>
+
+      <h2>What you can share</h2>
+      <ul className="stack">
+        <li>
+          <strong>Style sheets only.</strong> Themes are CSS with their own pictures. Scripts, HTML, remote style imports and remote pictures
+          or fonts are rejected.
+        </li>
+        <li>
+          <strong>One website.</strong> A theme targets one website, and optionally some of its pages. There are no all-site themes.
+        </li>
+        <li>
+          <strong>Your own work.</strong> Share only styles, pictures and screenshots you made or have the right to give away. Everything shared
+          here is free for anyone to copy and change, with no credit needed. Crediting someone doesn’t give you permission to use their work.
+        </li>
+        <li>
+          <strong>Honest previews and descriptions.</strong> Screenshots must show the real result of the theme, and its description must say
+          truthfully what it does.
+        </li>
+      </ul>
+
+      <h2>What is never allowed</h2>
+      <ul className="stack">
+        <li>
+          <strong>Anything that sexualizes children, ever,</strong> including drawn or AI-made pictures. We remove it, suspend the account,
+          keep what the law requires, and report it to the National Center for Missing &amp; Exploited Children as the law requires.
+        </li>
+        <li>Pornography or sexually explicit material, and intimate images shared without consent.</li>
+        <li>Hate, or attacks on people for who they are.</li>
+        <li>Harassment, threats, sharing someone’s private information, or encouraging violence or self-harm.</li>
+        <li>Graphic violence, terrorist or violent extremist material, or promoting serious crime.</li>
+        <li>Scams, phishing, impersonation or spam.</li>
+        <li>Work that infringes someone’s copyright or trademark (see our <Link href="/copyright">Copyright Policy</Link>).</li>
+        <li>Anything illegal.</li>
+      </ul>
+
+      <h2>Themes must be safe</h2>
+      <ul className="stack">
+        <li>Don’t hide or fake important controls or warnings to mislead people, such as disguising what a button does.</li>
+        <li>Don’t make a page look like a sign-in, payment, permission or security screen it isn’t.</li>
+        <li>Sign-in, payment and account-security pages are never supported.</li>
+        <li>Don’t hide anything that breaks these rules in pictures, hidden layers, hover effects or encoded data.</li>
+        <li>
+          Screenshots must not show personal information, yours or anyone else’s: remove usernames, emails and private messages first.
+        </li>
+        <li>Don’t try to get around moderation, for example by changing a theme to hide a problem, re-uploading it, or using another account.</li>
+      </ul>
+
+      <h2>How we check</h2>
+      <p>
+        Shared pictures are checked against known child sexual abuse material, and pictures, titles and descriptions are reviewed with the
+        help of AI. People review reports. No check catches everything, and checking reduces risk but can’t make every style harmless, so look
+        at what a theme does before you apply it.
+      </p>
+
+      <h2>Reporting</h2>
+      <p>
+        Press <strong>Report</strong> on a theme’s page (you need to be signed in), or email <a href={`mailto:${safety}`}>{safety}</a> with the
+        theme’s address and what is wrong. If you see anything that sexualizes a child, never download, copy or send it to us: tell us where it
+        is instead. Please don’t make false reports.
+      </p>
+
+      <h2>What we do</h2>
+      <p>
+        A reported theme can be hidden while we look at it. Depending on how serious it is and what happened before, we may remove a theme or
+        picture, stop an account from sharing, or suspend or close the account. Serious violations can mean removal at once, without warning.
+        Unpublished themes can no longer be installed. Themes people already installed aren’t changed remotely: they can switch them off in
+        the extension. Moderators’ actions are logged.
+      </p>
+
+      <h2>If you think we got it wrong</h2>
+      <p>
+        Write to <a href={`mailto:${support}`}>{support}</a> with the theme’s address and why. We will look again. For copyright takedowns,
+        send a counter-notice as the <Link href="/copyright">Copyright Policy</Link> explains.
+      </p>
+
+      <p>
+        These guidelines are part of our <Link href="/terms">Terms of Service</Link>. We may update them as Web Whimsy grows, and will post
+        changes here with a new date.
+      </p>
     </div>
   );
 }

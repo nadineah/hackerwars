@@ -41,7 +41,7 @@ const page = (title, body, script = '') => `<!doctype html>
 <header class="site-header"><div class="container"><a href="/" class="brand"><img src="/logo.png" alt="" width="34" height="34"><span>Web Whimsy</span></a>
 ${themePick}</div></header>
 ${body}
-<footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Copyright</a>${['help', 'abuse', 'hello'].map(mail).join('')}</nav></div></footer>
+<footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/community-guidelines">Community guidelines</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Copyright</a>${['help', 'abuse', 'hello'].map(mail).join('')}</nav></div></footer>
 ${script}
 </body>
 </html>
@@ -94,18 +94,7 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 </section>
 <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-name"><div id="lightbox-shot"></div><div class="lightbox-foot"><span id="lightbox-name"></span><button class="p-icon" id="lightbox-close" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></dialog>
 </main>`, '<script src="/home.js"></script>').replace('/home.css', '/landing.css').replace('<body>', '<body class="home">'));
-await writeFile(path.join(out, 'privacy.html'), plain('Privacy', `<div class="reading"><h1>Privacy</h1>
-<p>What Web Whimsy’s website and browser extension know about you, and what happens to it.</p>
-<h2>The waitlist</h2><p>If you join, we keep your email address, to tell you you’re on it and to invite you, and for nothing else. Resend delivers those emails for us. We don’t sell your address.</p>
-<h2>Visits</h2><p>We count how many people visit and which kind of page they open. We don’t use cookies for this, and don’t keep anything that says who you are.</p>
-<h2>Your account</h2><p>If you make an account, we keep your email address, what your account has left to spend, what each request cost, and when you first did things like previewing a theme or subscribing (so we know what’s useful). Google’s Firebase stores this for us, and Stripe handles payments: we never see your card.</p>
-<h2>The extension</h2><p>Your designs stay on your own computer. The extension runs on the pages you visit so it can put your designs on them, but it only reads a page’s content when you ask it to work on that page, and we never receive a list of the sites you visit. Your sign-in is kept on your computer too.</p>
-<h2>When you use the AI</h2><p>What you ask for, and the page you’re redesigning (its text, its layout and sometimes a screenshot), pass through our server to Anthropic, which makes the design. Descriptions of pictures go to OpenAI, which paints them. We don’t keep your requests or your pages.</p>
-<h2>Pictures</h2><p>We keep the pictures our AI makes, and versions you change, each with a short description written by the AI, not your own words. Our AI can build on them as starting points for new pictures, which keeps costs and prices down. We don’t use them to train AI models. Google’s Firebase stores them for us. We don’t keep pictures made from your uploads. Pictures we keep are never linked to you or your account.</p>
-<h2>What you share</h2><p>Themes you share, their pictures and your public profile can be seen by anyone, with the name you chose and never your email. Before they’re public, Anthropic’s AI checks them automatically. We keep them until you delete them.</p>
-<h2>Keeping children safe</h2><p>Pictures uploaded to share are checked automatically, and may be compared with fingerprints of known child abuse material. If something has to be reported, the law requires us to send it to the National Center for Missing &amp; Exploited Children with what we know about the account and upload (such as the email and internet address), and to keep it locked away for at least a year.</p>
-<h2>What we don’t do</h2><p>We don’t sell your information or use it for advertising, and people here don’t read what the extension sends except with your permission, for security, or when the law requires it. Web Whimsy’s use of information received from Google APIs and the browser follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome Web Store User Data Policy</a>, including the Limited Use requirements.</p>
-<h2>Having it removed</h2><p>Delete your account on your <a href="/account">account page</a>, or write to ${mail('help')} and we’ll delete what we have about you. Pictures we’ve kept are no longer linked to you.</p></div>`));
+// (/privacy is the library's own page, web/src/app/privacy, so there is one privacy policy)
 await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" role="status" hidden></div>
 <div class="sign-in-page" id="signed-out"><h1>Admin</h1><div class="sign-in card-surface"><button class="btn secondary block" id="sign-in" type="button">${google} Continue with Google</button></div></div>
 <div class="desk" id="desk" hidden>

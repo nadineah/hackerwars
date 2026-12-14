@@ -1,39 +1,159 @@
 import type { Metadata } from 'next';
-import { LegalNotice } from '@/components/LegalNotice';
+import Link from 'next/link';
+import { contact } from '@/lib/contact';
+import { db } from '@/lib/server';
 
-export const metadata: Metadata = { title: 'Privacy' };
+export const metadata: Metadata = { title: 'Privacy Policy' };
 
-export default function Privacy() {
+export const dynamic = 'force-dynamic';
+
+export default async function Privacy() {
+  const { support, address } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
-      <h1>Privacy</h1>
-      <LegalNotice />
-      <h2>What this website stores</h2>
+      <h1>Privacy Policy</h1>
+      <p className="muted small">Effective December 14, 2026</p>
+      <p>
+        Web Whimsy runs webwhimsy.com, the Web Whimsy browser extension and its theme gallery. This page explains what we collect, why, who
+        else handles it, and the choices you have. Questions: <a href={`mailto:${support}`}>{support}</a>
+        {address && <>, or by post to {address}</>}.
+      </p>
+
+      <h2>What we collect</h2>
       <ul className="stack">
         <li>
-          <strong>Account (only if you sign in):</strong> your email address (kept private, never shown on profiles), a display name, a unique public username, an optional bio and avatar, and which themes you saved.
+          <strong>Your account.</strong> Your email address (kept private, never shown on profiles), how you signed in (Google or an emailed
+          link), a display name, a unique public username, an optional bio and avatar, and the themes you saved.
         </li>
         <li>
-          <strong>Themes you publish:</strong> the style sheet, descriptions, screenshots and version history. Published themes and your public profile are visible to everyone. Drafts are visible only to you.
+          <strong>Themes you share.</strong> The style sheet, title, description, pictures, screenshots and version history. Published themes
+          and your public profile are visible to everyone. Drafts are visible only to you.
         </li>
         <li>
-          <strong>Reports:</strong> the reason and details you enter, and your account if you were signed in.
+          <strong>Your plan and credits.</strong> Your plan, renewal date, credits left and credits used, and the Stripe customer number that
+          links you to your payments. Stripe handles payment on its own website: we never receive your card number.
         </li>
         <li>
-          <strong>Abuse limits:</strong> counters per account or per a one-way hash of your network address, used only to rate-limit actions. The address itself is not stored.
+          <strong>Reports and notices.</strong> What you write in a report, copyright notice or counter-notice, and your account if you were
+          signed in. Copyright notices and counter-notices include the name, email, address and phone number you give.
         </li>
         <li>
-          <strong>Sign-in cookie:</strong> a session cookie so you stay signed in. There are no advertising or analytics cookies.
+          <strong>Email to us.</strong> Messages you send to our addresses, and our replies.
+        </li>
+        <li>
+          <strong>Abuse limits.</strong> Counters per account, or per a one-way hash of your network address, used only to limit how often
+          something can be done. The address itself is not stored, except when a picture uploaded with it is found to be child sexual abuse
+          material, when we keep it as evidence.
+        </li>
+        <li>
+          <strong>Visits.</strong> We count how many people visit and which kind of page they open, without cookies and without keeping
+          anything that says who you are.
+        </li>
+        <li>
+          <strong>The waitlist.</strong> Your email address, if you join it, until you are invited or unsubscribe.
+        </li>
+        <li>
+          <strong>Counts.</strong> Simple counts of what happens on the service (for example sign-ups and plans started), when your account
+          first did each of these things, and which limits it ran into, to run and price the service.
+          There are no advertising or third-party analytics cookies, and we don’t sell or rent personal information, or share it for
+          advertising.
         </li>
       </ul>
-      <h2>What it does not collect</h2>
+
+      <h2>When you design with AI</h2>
       <p>
-        The website never receives your browsing history, the pages you visit, page contents, cookies, or authentication tokens from the extension. Applying a theme only sends the theme’s id and version between your browser and the extension, and the extension downloads the theme from this site.
+        When you ask the extension to design a page, it sends what the AI needs to do that: the page’s address, its structure, text and
+        styles, your request, and any picture you attach. This goes to our server, which passes it to the AI provider and takes the cost off
+        your credits. It can include whatever personal information is visible on that page, so don’t design pages that show things you want
+        to keep private.
       </p>
+      <ul className="stack">
+        <li>
+          <strong>Screenshots are off unless you switch them on.</strong> Even then, none is ever taken in a private window, of a tab that
+          isn’t showing, of another site than the one you’re designing, or of sign-in, account, payment, mail or message pages. Typed text is
+          masked first.
+        </li>
+        <li>
+          <strong>We don’t keep your pages or chats.</strong> Our server passes them on and keeps only what the request cost. Your designs,
+          chats and earlier versions are stored in the extension, on your own computer.
+        </li>
+        <li>
+          <strong>Nothing happens in the background.</strong> Page content is read only when you ask for a design. Applying a saved design
+          or a shared theme doesn’t send the page anywhere.
+        </li>
+      </ul>
+
+      <h2>Pictures our AI makes</h2>
+      <p>
+        We may keep a copy of pictures our AI makes for you, and versions you changed, with the AI’s short description of each, so our AI can
+        start from them to make new pictures for anyone. Nothing kept says who they came from, and they stay when you delete your account,
+        linked to nobody. We don’t keep pictures made from something you uploaded, and we don’t use any of them to train AI models. The{' '}
+        <Link href="/terms">Terms</Link> say more.
+      </p>
+
+      <h2>The browser extension</h2>
+      <p>
+        The extension can work on any website because you choose which sites to redesign, and saved designs have to be applied as a page
+        loads. It keeps your designs, pictures and history on your computer. Which sites you designed stays there too: we never receive your
+        browsing history. The extension’s use of information follows the Chrome Web Store User Data Policy, including its Limited Use
+        requirements: it is used only to change how websites look for you, never sold, never used for advertising or to decide credit, and
+        not read by people except to keep the service secure, handle a report you send, or when the law requires.
+      </p>
+
+      <h2>Why we use it</h2>
+      <p>
+        To run your account and plan, make the designs you ask for, host and show the themes you share, take payments, limit abuse, check
+        shared themes and handle reports, answer you, keep the service secure, and meet legal duties.
+      </p>
+
+      <h2>Who else handles it</h2>
+      <ul className="stack">
+        <li><strong>Google Cloud and Firebase:</strong> hosting, database, file storage and sign-in.</li>
+        <li><strong>Anthropic (Claude), Google (Gemini) and OpenAI:</strong> the AI that designs pages and makes pictures. Claude also helps check pictures, titles and descriptions of themes people share.</li>
+        <li><strong>Stripe:</strong> payments.</li>
+        <li><strong>Resend:</strong> sending our emails, such as sign-in links.</li>
+        <li><strong>Zoho:</strong> our email inbox.</li>
+      </ul>
+      <p>
+        Each handles information only to provide its service to us. We also share information when the law requires it, to protect people
+        from harm or fraud, and to report child sexual exploitation as the law requires.
+      </p>
+
+      <h2>How long we keep it</h2>
+      <p>
+        Your account information is kept until you delete your account. Payment records are kept by Stripe as the law requires. Reports,
+        copyright cases and the evidence they need can be kept after an account is deleted while a case is open, and as long as the law
+        requires afterwards. Evidence of child sexual abuse material is kept for at least a year after it is reported.
+      </p>
+
       <h2>Your choices</h2>
-      <p>You can edit your profile, unpublish or delete your themes, and delete your account at any time in Settings. Deleting your account removes your profile, saved themes, themes, screenshots and uploaded files.</p>
-      <h2>Email</h2>
-      <p>Sign-in emails are sent through the email provider the site owner configures. That provider processes your address to deliver the message.</p>
+      <ul className="stack">
+        <li>You can edit your profile, unpublish or delete your themes, and delete your account at any time in Settings.</li>
+        <li>
+          Deleting your account cancels your plan and removes your account, profile, saved themes, themes, screenshots, uploaded files and
+          credit history. Pictures our AI made that we kept stay, linked to nobody.
+        </li>
+        <li>
+          To see, correct or delete what we hold about you, or for any other privacy request, write to{' '}
+          <a href={`mailto:${support}`}>{support}</a>. We may ask you to confirm it’s you. Depending on where you live, you may have more rights,
+          and we will respect them.
+        </li>
+        <li>Removing the extension, or its access to sites in your browser’s settings, stops it working there.</li>
+      </ul>
+
+      <h2>Security</h2>
+      <p>
+        Data is encrypted in transit, access to it is limited to the people and services who need it, and browsers can’t read our database
+        directly. No system is completely secure.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        Web Whimsy isn’t for children under 13. If we learn we have personal information from a child under 13, we delete it.
+      </p>
+
+      <h2>Changes</h2>
+      <p>We will post any change here with a new date, and tell you by email or in the extension when a change is important.</p>
     </div>
   );
 }

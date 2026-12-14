@@ -1,52 +1,158 @@
 import type { Metadata } from 'next';
-import { LegalNotice } from '@/components/LegalNotice';
+import Link from 'next/link';
 import { contact } from '@/lib/contact';
 import { db } from '@/lib/server';
 
-export const metadata: Metadata = { title: 'Terms' };
+export const metadata: Metadata = { title: 'Terms of Service' };
 
 export const dynamic = 'force-dynamic';
 
 export default async function Terms() {
-  const { support } = await contact(db());
+  const { support, address } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
-      <h1>Terms of use</h1>
-      <LegalNotice />
+      <h1>Terms of Service</h1>
+      <p className="muted small">Effective December 14, 2026</p>
+      <p>
+        These terms cover Web Whimsy: the browser extension, webwhimsy.com and the theme gallery. By using Web Whimsy you agree to them,
+        and to our <Link href="/community-guidelines">Community Guidelines</Link>, <Link href="/copyright">Copyright Policy</Link> and{' '}
+        <Link href="/privacy">Privacy Policy</Link>.
+      </p>
+
+      <h2>1. Who can use it</h2>
+      <p>You must be at least 13 years old. You’re responsible for your account and what is done with it: tell us at once if someone else uses it.</p>
+
+      <h2>2. What Web Whimsy does</h2>
+      <p>
+        Web Whimsy changes how websites look in your own browser. Nobody else sees your design, and nothing on the website itself changes.
+        Websites aren’t affiliated with Web Whimsy, and you must still follow their own terms. Websites change, so a design or theme may
+        stop working or look different. Compatibility notes on each theme describe what was checked. You can turn a design off at any time.
+      </p>
+
+      <h2>3. Designing with AI</h2>
       <ul className="stack">
         <li>
-          <strong>Themes are provided as is.</strong> Websites change, so a theme may stop working or look different. Compatibility notes on each theme describe what was checked.
+          AI can be wrong. A design may hide, move or change parts of a page, so check it before relying on the page, and turn it off when
+          something looks wrong.
         </li>
         <li>
-          <strong>Your designs.</strong> The designs you make are yours. They stay on your computer unless you share them. When you share one, you give it to everyone: anyone may copy, change and share it again, for any purpose, without crediting you (CC0, a public domain dedication). By sharing you confirm you have the right to do that with its style sheet, pictures and screenshots.
+          Don’t use Web Whimsy to make a website misleading, to fake or hide its controls or warnings, to collect anyone’s sign-in or payment
+          details, or to get around security.
         </li>
         <li>
-          <strong>Why we keep pictures.</strong> Making a new picture with AI from nothing costs money and takes time. When our AI can start from a good picture it made before and turn it into something new, it’s faster, cheaper and often better. Keeping the pictures our AI makes gives it that head start, which keeps Web Whimsy fast and affordable. We don’t use them to train AI models.
-        </li>
-        <li>
-          <strong>Pictures our AI makes.</strong> You may use pictures our AI makes for you in your designs, for anything you like. Web Whimsy keeps a copy of each one, and may study, change and reuse them, including in other people’s designs.
-        </li>
-        <li>
-          <strong>Pictures you change.</strong> If you change a picture our AI made, we may keep your changed version too. We won’t put it in anyone else’s design as it is, but we may change it further and reuse our changed version.
-        </li>
-        <li>
-          <strong>What we never keep.</strong> We don’t keep pictures made from something you uploaded.
-        </li>
-        <li>
-          <strong>Never linked to you.</strong> When our AI starts from a picture we kept, or a changed version of one, nothing in it or about it says who it came from.
-        </li>
-        <li>
-          <strong>Removal.</strong> We may remove any picture, everywhere it’s used, if it breaks our community guidelines or the law.
-        </li>
-        <li>
-          <strong>Moderation.</strong> We may unpublish themes or remove accounts that break the community guidelines.
-        </li>
-        <li>
-          <strong>Third-party websites</strong> are not affiliated with Web Whimsy. Themes only change how a page looks in your own browser.
+          We can’t promise that what the AI makes is unique, free of other people’s rights, or protected by copyright.
         </li>
       </ul>
-      <p>Questions? Email <a href={`mailto:${support}`}>{support}</a>.</p>
-      <p className="muted small">Governing law and liability wording must be added by the site owner.</p>
+
+      <h2>4. Your designs and shared themes</h2>
+      <ul className="stack">
+        <li>
+          <strong>Your designs are yours.</strong> They stay on your computer unless you share them. We use what you send only to provide,
+          secure and moderate the service.
+        </li>
+        <li>
+          <strong>Sharing gives a theme to everyone.</strong> When you share a theme, you dedicate it to the public domain under{' '}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener noreferrer">CC0</a>: anyone, including Web Whimsy, may
+          copy, change and share it again, for any purpose, without crediting you. This can’t be taken back for copies people already have.
+        </li>
+        <li>
+          <strong>Only share what you may.</strong> By sharing you confirm you have the right to give away its style sheet, pictures and
+          screenshots this way.
+        </li>
+        <li>
+          <strong>Unpublishing</strong> removes a theme from the gallery, so it can no longer be installed. Copies people already installed
+          aren’t changed remotely.
+        </li>
+      </ul>
+
+      <h2>5. Pictures our AI makes</h2>
+      <ul className="stack">
+        <li>
+          <strong>Yours to use.</strong> You may use pictures our AI makes for you in your designs, for anything you like.
+        </li>
+        <li>
+          <strong>Why we keep them.</strong> Making a new picture from nothing costs money and takes time. When our AI can start from a good
+          picture it made before, it’s faster, cheaper and often better, which keeps Web Whimsy fast and affordable. So Web Whimsy keeps a
+          copy of each one, and may study, change and reuse them, including in other people’s designs. We don’t use them to train AI models.
+        </li>
+        <li>
+          <strong>Pictures you change.</strong> If you change a picture our AI made, we may keep your changed version too. We won’t put it in
+          anyone else’s design as it is, but we may change it further and reuse our changed version.
+        </li>
+        <li>
+          <strong>What we never keep:</strong> pictures made from something you uploaded.
+        </li>
+        <li>
+          <strong>Never linked to you.</strong> When our AI starts from a picture we kept, nothing in it or about it says who it came from.
+        </li>
+        <li>
+          <strong>Removal.</strong> We may remove any picture, everywhere it’s used, if it breaks our Community Guidelines or the law.
+        </li>
+      </ul>
+
+      <h2>6. Plans, credits and payment</h2>
+      <ul className="stack">
+        <li>
+          Designing with AI needs the Plus plan: $7.50 a month, which includes 500 credits each month. Prices are shown before you pay.
+        </li>
+        <li>
+          Each AI request uses credits according to what it really costs to run. Monthly credits that are left at the end of the month don’t
+          carry over.
+        </li>
+        <li>
+          With a plan you can add credits: 400 for $5, or 850 for $10. Added credits don’t expire.
+        </li>
+        <li>
+          Without a plan you can take one theme from the gallery each month. With a plan you can take up to 200 a month.
+        </li>
+        <li>
+          Your plan renews every month until you cancel. Cancel any time under <strong>Manage or cancel plan</strong> in your account. You keep
+          your plan until the end of the month you paid for, and credits you added stay usable. Deleting your account also cancels your plan.
+        </li>
+        <li>
+          Payments are handled by Stripe. If you think you were charged by mistake, write to <a href={`mailto:${support}`}>{support}</a>. If a
+          payment is refunded, the credits it bought are taken back. If a payment is disputed, the account is paused until we have looked at
+          it. Nothing here limits refund or cancellation rights the law gives you.
+        </li>
+        <li>We will tell you before a price change applies to you.</li>
+      </ul>
+
+      <h2>7. Rules and moderation</h2>
+      <p>
+        Follow the <Link href="/community-guidelines">Community Guidelines</Link>. Don’t abuse limits, use someone else’s account, or try to
+        get around moderation or our security. We may unpublish themes, stop an account from sharing, suspend or close accounts that break
+        these terms, the guidelines or the law, and report illegal activity where the law requires or allows it. Copyright complaints follow
+        our <Link href="/copyright">Copyright Policy</Link>.
+      </p>
+
+      <h2>8. Changes and ending</h2>
+      <p>
+        We may change or stop features. You can stop using Web Whimsy and delete your account at any time in Settings.
+      </p>
+
+      <h2>9. Our software</h2>
+      <p>
+        Web Whimsy’s software, name and look belong to us. We give you a personal, non-exclusive permission to use them for what they’re
+        made for, as long as you follow these terms.
+      </p>
+
+      <h2>10. No promises, and limits</h2>
+      <p>
+        As far as the law allows, Web Whimsy is provided as is and as available, without warranties of any kind, including merchantability,
+        fitness for a particular purpose and non-infringement, and we are not liable for indirect, incidental or consequential losses.
+        Nothing in these terms limits liability or rights that the law doesn’t let us limit.
+      </p>
+
+      <h2>11. Law and changes to these terms</h2>
+      <p>
+        Michigan law governs these terms, without taking away protections the law where you live gives you. We will post changes here with a
+        new date, and tell you by email or in the extension before an important change applies to you.
+      </p>
+
+      <p>
+        Questions? Email <a href={`mailto:${support}`}>{support}</a>
+        {address && <> or write to {address}</>}.
+      </p>
     </div>
   );
 }

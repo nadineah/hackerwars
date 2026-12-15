@@ -58,14 +58,21 @@ const youtubeSubtle = {
   site: 'youtube',
   intensity: 'subtle',
   title: 'Enchanted Night for YouTube · Subtle',
-  description: 'YouTube after dark, kept simple: indigo instead of grey, lavender words, cyan for what you can press, softer corners, and three small stars by the logo.',
+  description: 'YouTube after dark, kept simple: indigo instead of grey, lavender words, cyan for what you can press, and softer corners.',
   url: 'https://www.youtube.com/results?search_query=fireflies+forest+night+ambience',
   compatNotes: "Checked signed out on YouTube's home, search, hashtag, watch, channel, playlists and Shorts pages, with the side menu, settings menu and search suggestions open, in light and in dark mode. Colours and shapes only: nothing is moved, hidden or animated. Also checked signed in on the home feed and a watch page with comments, in light mode. YouTube's own video player is left as it is.",
   css: (x) => `
 ${youtube(x, T, 1)}
-#masthead-container{border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent,${VIOLET} 25%,${CYAN} 75%,transparent) 1}
-ytd-topbar-logo-renderer{position:relative}
-ytd-topbar-logo-renderer::after{content:"";position:absolute;left:100%;top:6px;width:34px;height:20px;background:${x.svg('stars-three', twoStars())} center/contain no-repeat;pointer-events:none}
+/* the thin line under the top bar: it starts clear of the side menu (which covers its left end) and fades in slowly, so it never begins at a hard edge, menu open or closed */
+#masthead-container{border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent 13%,${hexa(VIOLET, 0.55)} 30%,${VIOLET} 44%,${CYAN} 74%,transparent 96%) 1}
+/* a playlist's header sits on a picture: YouTube's light words there were recoloured to the page's own dark (title and Play all could not be read) */
+ytd-playlist-header-renderer,yt-page-header-view-model :is(.dynamicTextViewModelH1,.dynamicTextViewModelH1 span){color:${INK}!important}
+.ytSpecButtonShapeNextFilled.ytSpecButtonShapeNextOverlay{background:${INK}!important;color:${PAGE}!important}
+.ytSpecButtonShapeNextTonal.ytSpecButtonShapeNextOverlay{background:${hexa(INK, 0.16)}!important;color:${INK}!important}
+/* Ask YouTube: your question in a panel of the theme (it was a white bubble), and its note at the bottom as a pill (YouTube fades the page to black behind it, a hard-edged box) */
+.ytChatUserTurnViewModelTextContainer{background:${T.soft}!important;color:${INK}!important;border:1px solid ${T.line}}
+yt-floating-footer-message{background:none!important}
+.ytFloatingFooterMessageContainer{width:fit-content;margin:0 auto 8px;padding:4px 6px 4px 18px;gap:10px;background:${PANEL};border:1px solid ${T.line};border-radius:999px;box-sizing:border-box}
 ytd-masthead [id^="youtube-paths"] path{fill:${INK}!important}
 .ytSearchboxComponentInputBox:focus-within{box-shadow:0 0 0 1px ${CYAN},0 0 14px ${hexa(CYAN, 0.25)}!important}
 `,
@@ -89,11 +96,26 @@ ${KEYFRAMES}
 ${sideNavFade(PAGE)}
 .top-nav__menu::after{content:"";position:absolute;left:306px;top:5px;width:40px;height:40px;background:${x.svg('moon', moon())} center/contain no-repeat;pointer-events:none}
 @media (max-width:1250px){.top-nav__menu::after{display:none}}
-.tw-tower article,.tw-tower .game-card{background:${hexa(PANEL, 0.88)}!important;border:1px solid ${hexa(VIOLET, 0.3)};border-radius:${T.r.card}px;padding:6px 6px 4px;box-sizing:border-box;transition:box-shadow .25s ease,border-color .25s ease}
+/* solid cards: see-through, the meadow band along the foot of the page showed through them as a lighter stripe */
+.tw-tower article,.tw-tower .game-card{background:${PANEL}!important;border:1px solid ${hexa(VIOLET, 0.3)};border-radius:${T.r.card}px;padding:6px 6px 4px;box-sizing:border-box;transition:box-shadow .25s ease,border-color .25s ease}
 .tw-hover-accent-effect>div,.tw-hover-accent-effect__children{transform:none!important}
 .tw-hover-accent-effect>div:not(:last-child){display:none!important}
 .tw-tower article:hover,.tw-tower .game-card:hover{box-shadow:0 0 0 1px ${hexa(CYAN, 0.5)},0 0 24px ${hexa(CYAN, 0.22)}}
 .tw-tag{border:1px solid ${hexa(VIOLET, 0.35)}}
+/* a category's header: a rounded panel with the cards' edge (it was a flat, square-cornered block) */
+.directory-header-new__banner-cover{background:${hexa(PANEL, 0.92)}!important;border:1px solid ${hexa(VIOLET, 0.3)};border-radius:${T.r.card}px;overflow:hidden}
+.directory-header-new__banner-cover>div{background:transparent!important}
+/* Twitch's sign-up bar along the bottom: the midnight of the top bar, not a bright teal band */
+#twilight-sticky-footer-root>div>div{background:linear-gradient(#1b1556,${DEEP})!important;border-top:1px solid #3f3989}
+/* (its words were dark, for the teal: light on the midnight) */
+#twilight-sticky-footer-root :is(p,strong){color:${INK}!important}
+#twilight-sticky-footer-root :is(button,a[class*="Button"]){box-shadow:inset 0 0 0 1.5px ${hexa(CYAN, 0.7)}}
+/* rows of cards keep one height: tags on one line, and a category card with no tags keeps the room its tag row would take */
+.tw-tower :is(.game-card,article) div:has(>div>.tw-tag){display:block;white-space:nowrap;overflow:hidden;max-width:100%}
+.tw-tower .game-card:not(:has(.tw-tag)){padding-bottom:36px!important}
+/* pop-ups (menus, the side list's hover card): one violet edge, one layer. Only Twitch's pop-up layer, never the sign-in window's backdrop */
+.tw-dialog-layer [role="dialog"]>div,[class*="Attached"][role="dialog"]>div{border:1px solid ${hexa(VIOLET, 0.45)};background-color:${PANEL}!important}
+[role="dialog"]>.tw-balloon>div,[role="dialog"]>div>[role="listbox"]{border:0!important;box-shadow:none!important}
 `,
 };
 

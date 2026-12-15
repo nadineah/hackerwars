@@ -54,6 +54,48 @@ themes and other sites: check each theme against this list. Fixes that belong to
   background: remove them.
 - **`outline` paints above everything**, including a site's fades and overlays: for a border that should be covered,
   colour the element's own (often transparent) border instead.
+- **Sites colour hover states from the content.** YouTube washes a pointed-at video in a colour from its thumbnail
+  (an inline `background` on `.ytSpecTouchFeedbackShapeHoverEffect`) and tints its title and channel line the same way
+  (inline `color` on `.ytLockupMetadataViewModelTitle` / `...Metadata`): blue, orange, maroon. Override with `!important`
+  (it beats inline styles). On carded themes hide the wash (it does not line up with the card: on a Mix, whose
+  stacked layers push it up, it showed as a second card edge) and tint the card itself.
+- **Hover previews: hold the look with YouTube's own mark.** While a preview plays, the thumbnail carries
+  `style="anchor-name: --ytd-video-preview-anchor"`: `:has([style*="video-preview-anchor"])` keeps the card lifted and
+  tinted. The preview shows its own time badge in the corner: hide the thumbnail's badge meanwhile (`opacity:0`, not
+  `visibility`, which a decoration's own `visibility:visible` overrides), and give the preview's badge the hover
+  animations the card's had.
+- **Ads hover differently** (`ytd-rich-item-renderer-highlight-border`: see-through, an outline 10px out). Make them
+  hover like every card. Never `outline:none`: it resets the colour to the text colour, and when YouTube's outline
+  fades back on leaving it flashes black. Use `outline:0 solid transparent`.
+- **YouTube's glossy button sheen** (`yt-light-shape`, a pale wash over the top half) plus a button's own dark foot
+  reads as a bevel. Hide the sheen in flat, papery themes (the hover and press glows are separate and stay).
+- **A site's recolouring reaches into light boxes inside a dark bar.** Recolouring YouTube's header for a dark bar
+  turned the search box's ✕ and its inner magnifier cream on cream, and lightened the Create button's background
+  under its cream text. Check every icon inside a light box sitting in a dark bar; set them to the box's ink.
+- **YouTube's newer search box** (`...InputBoxUnified`) holds its button inside: round the box at both ends. While
+  typing, the box's wrapper (`...InputWrapperIsFocused`) and the suggestions list are one panel, same width, rounded
+  on top and bottom: colour both, take the list's own outline off, or the edges step. The ✕ is pinned to the top
+  (`align-self: flow-start`, needs `!important` to centre) and its hover wash only shows on press: give it a hover.
+- **Things YouTube hides behind other things show when a theme opens them up.** Videos titled with blank filler
+  characters (Hangul `ㅤ`) look titleless, and selecting them shows coloured blocks: not a theme bug.
+
+## Cropping and stacking
+
+- **A scroller crops sideways and up and down** (`overflow:hidden` on YouTube's chip row `#scroll-container`). A chip
+  grown on hover was sliced off at the header's edge and at the side menu's. Give it room with padding plus the same
+  negative margin (the chips do not move), make that room let clicks through (`pointer-events:none` on the scroller,
+  `auto` on its children), and lift the bar only while pointed at (`#chips-wrapper:hover`): YouTube's chip bar is
+  2019, the header 2020, the side menu 2021, the mini menu 2028. Lifted all the time it covers the search suggestions.
+- **Room that is always there leaks**: chips scrolled out of view showed beside the back arrow. Add sideways room only
+  when it is needed (`:has(chip:first-of-type:hover)`: the first chip can only be pointed at before the row scrolls).
+- **Never change a scroller's width.** YouTube works out the end of the chip row from it: widened by 24px each side,
+  the forward arrow hid with the last chip still cut off. YouTube slides the row with an inline `translateX(...)`
+  (`translateX(0px)` at the start), which a selector can read.
+- **What is stacked over a bar cuts the bar's edge.** YouTube's side menu (2021) sits over the header (2020), so the
+  header's bottom line and shadow stopped at it: draw the same edge on the menu's top.
+- **An element's own background always paints under its `::before` and `::after`**, whatever their `z-index`. To put a
+  decoration behind a shape (ears behind a badge's face), draw the shape on `::after` (`z-index:-1`) and the
+  decoration on `::before` (`-2`) inside an element with `isolation:isolate`, and leave the element transparent.
 
 ## Layout
 
@@ -63,6 +105,24 @@ themes and other sites: check each theme against this list. Fixes that belong to
   overflows.
 - A wash or panel behind a site column must be exactly the column's width (Calendar's side column is 256px), or the
   picture behind shows a hard edge.
+- **Two panels that meet share their edge.** YouTube's channel tab bar sits right under the page header: rounded top
+  corners on it left notches where the two met (square top, rounded foot). YouTube's divider under the tabs is 12px
+  wider than the bar and poked out past its corner: hide it.
+- **Cards must fit their slot.** Padding on a card that sizes to its content (Roblox's `.game-card-container`, content-box)
+  makes it wider than its list slot, and a ring of box-shadow outside it closes the gap: neighbours overlap. Use
+  `box-sizing:border-box; width:100%` on the card and fit the picture inside (`width:100%` on the thumb and its image);
+  one border, no outer rings. Give the pictures a fixed shape (`aspect-ratio` + `object-fit:cover`) or rows go ragged.
+- **Every section on a solid block of its own** when a picture is behind the page (Storybook Sunrise · Bold Roblox). A
+  translucent header band over the section's title, with the cards below it straight on the veiled picture, left it unclear
+  where a section starts and ends. One solid panel per section (title and cards together), the picture only in the gaps.
+- **Decorations go behind the pages, not over them**: a balloon fixed in a corner sat on top of "See All". Put it on
+  `body::after` under the content's stacking layer (`#wrap{position:relative;z-index:1}`), so it floats in the gaps.
+- **One card, not three.** YouTube's Subscriptions is a section card holding a shelf card holding a card per channel:
+  keep the outer one, make the channels rows split by a line.
+- **Centre a site's small buttons against their box, not their box's content.** YouTube's search box has 3px of top
+  padding, so a centred ✕ sits 1.5px low. Measure the button's middle against the box's middle (both themes needed it).
+- **Match the site's own placement for controls you restyle** (YouTube's chip arrows are 40px at the bar's ends: made
+  34px they looked pulled inward). Measure the plain site and the themed one in the same window size.
 
 ## Colours and surfaces
 
@@ -86,9 +146,85 @@ themes and other sites: check each theme against this list. Fixes that belong to
 - Check every drawing's details at the size it is shown (a balloon's shine crossing the heart's notch).
 - A button turned into a shape (Calendar's Create as a cloud): keep the shape's own proportions, keep it inside the
   column (columns clip what pokes out), give it an edge that deepens on hover, and hide the site's hover box.
+- **Motion very small and slow.** Ears on a badge: a 2.2s sway, a fraction of a pixel, never above where they rest
+  (a half-hidden ear lifted even 1px showed its pink inside as a full circle). Ask "would it still look calm if it
+  ran all day?"
+- **Fades behind scroll arrows** (asked for after many rounds, Panda Tea House · Bold): a small solid patch of the page
+  just behind the button and a long, gentle fade before it (about 120px, in steps: 85%, 65%, 44%, 25%, 10%). Not a
+  band across the row, not a glow on the button, not a hard edge, not a fade on the chips themselves. YouTube's arrow
+  area is only about 106px: widen it for the fade (`width`, with `pointer-events:none` so chips under it stay
+  clickable and `auto` on the button).
+- Owner's chevrons: a plain pale circle in the theme's green, no outline, foot or lift.
 - **Sparkle on hover = pixie dust** (Storybook Sunrise · Subtle Spotify, many rounds): few pieces (about 4 tiny stars of 2-4px and 4 specks), scattered unevenly around the TOP of the thing pointed at (along the curve for a round picture, along the top edge for a square one), at varied distances; never an even ring or arc. Split them into 3-4 layers that each fade in and out at their own moment (opacity only: no size change, no drift), all gone within about 0.65s. Once per hover; nothing stays or keeps twinkling.
+
+## Designs made in the extension, brought into the library
+
+- **Read the design out of the extension's storage**, not by hand: it lives in Chrome's profile
+  (`Default/Local Extension Settings/<extension id>`, LevelDB; the id comes from the manifest's `key`). Copy the folder
+  first (Chrome holds a lock) and read the copy. Each site is one key, `site:<host>`, a list of designs; pictures are
+  `art:<token>`.
+- **Its element edits are not plain CSS**: the extension marks matching elements in script (`data-ww-e`) and styles
+  the marks, and the design's own CSS often names those marks too. Turn each mark into the edit's real selector
+  (`target.all` for "all like this", else `target.selectors`); a mark for a deleted edit becomes `:not(*)`.
+- **Leave out edits that belong to one visit**: hiding the 1st and 14th card, one chip by position, one video by its
+  `content-id-...`, test colours. In the library they hide random things for everyone.
+- **Several rounds of rules for one part** pile up in a design made in conversation (the search box had three outline
+  layers, the time badge four sets of ears). Rather than unpick them, add one finishing layer last with three ids'
+  weight (`:is(#ww-lift#ww-lift#ww-lift,*)`, as the extension does) that sets each part's final look.
+- No `@import` (the library refuses it): fonts from Google Fonts are dropped, keep a good fallback in the stack.
+
+## A second theme from a look (Panda Twitch, from Panda YouTube)
+
+- **Black decorations vanish on dark pictures.** Panda ears over stream thumbnails could not be seen: give them a thin
+  ring in the face colour.
+- **A box around a full-width strip gets cut** (a channel's info under its banner: the side menu covered its left edge
+  and it stopped short on the right). Use one line on top, not a box.
+- **A dot or icon added to a badge wraps it where the badge is tiny** (LIVE under an avatar became two lines):
+  `white-space:nowrap`, and leave the addition off the small version.
+- **Outlining cards shows the site's own ragged rows** (Twitch category cards with and without tags differ in height;
+  invisible until each has an outline). Not solved: the tower does not stretch its items.
+- A theme may name itself (`id` in its source: then its id and folder are that name, e.g. `panda-twitch`).
+
+- **Pop-ups: outline exactly one layer, and never by a loose rule.** Twitch builds pop-ups several ways: menus and the
+  side list's hover card are `[role="dialog"]>div` inside `.tw-dialog-layer`; tag suggestions are an `Attached` dialog
+  holding a balloon holding a listbox; the Log In window is also a dialog whose first child is its full-screen
+  backdrop. A rule on every `[role="dialog"]>div` painted that backdrop solid and outlined it; rules on two nested
+  layers gave a box in a box. Scope to `.tw-dialog-layer [role="dialog"]>div`, clear the inner layer, and after any
+  change open every pop-up again (menus, dropdowns, suggestions, hover cards, the sign-in window): fixing one broke
+  another three times here. `_tools` has no check for this yet; a scan for an outlined box within 14px inside
+  another outlined box found them.
+- **Cards in a row need one height once outlined**: give the card without the optional row (tags) the room it would take.
+
+- **On dark themes, recolouring turns YouTube's "light on a picture" text into the page's own dark.** Found three times on
+  Enchanted Night: words typed in the search box, a playlist header's title, and its Play all button (a filled
+  "overlay" button). Wherever a kit forces a box to the page colour, set its words to the ink in the same rule; check
+  every header that sits on a picture (`.dynamicTextViewModelH1`, `.ytSpecButtonShapeNext...Overlay`).
+- **A site's bars in the accent colour** (Twitch's sign-up bar) can be the loudest thing on a dark theme: give them the
+  header's colours, then check their words and buttons again (both vanished when the bar went dark).
+- **A line that fades in must start clear of whatever covers its end** (YouTube's side menu over the header's line).
+
+## Common errors, tallied
+
+How often each kind of problem came up while reviewing (count each round it had to be fixed). Add to the counts as
+reviews go on; the top of this list is what to check first on any new theme.
+
+| Kind of problem | Times | Examples |
+|---|---|---|
+| Decoration not subtle enough, or redone several times before it was right | 11 | chip-row arrow fade (7 rounds), ear wiggle (3), badge cheeks |
+| The site's own effects fighting the theme (hover washes, sheens, outlines, focus panels) | 9 | video hover colours, ad outline, button sheen, search focus panel, ✕ hover |
+| Edges and seams that do not meet (notches, steps, double edges, stray lines) | 14 | tab bar notches, tab divider, search dropdown step, Mix double edge, 3 nested cards, header edge under side menu |
+| Cropped or stacked wrong (overflow, z-index) | 8 | chips under header, chips under side menu, chips leaking, arrow hiding early, header line cut, Roblox cards overlapping, balloon over See All |
+| Unclear where a section starts (see-through panels, a header band that stops before its content) | 1 | Storybook Roblox sections |
+| Text or icons that disappear (same colour as what is behind) | 13 | search ✕ and magnifier, Create text, history chips, Ask YouTube note, dark chip text on black |
+| Off centre, or not where the site puts it | 5 | search ✕ (both themes), arrows pulled inward, lanterns, like-row spacing |
+| Look lost while a hover preview plays | 3 | card tint, Mix badge doubled, ear wiggle stopped |
 
 ## Workflow
 
 - A changed theme's screenshots are out of date: the review tool marks it "New screenshot needed" on Reload.
+- **Test tabs must close even when a test fails** (`try { ... } finally { close }`): a tab left open in the review
+  window keeps an old build and can end up in front, so the owner reviews stale CSS while every Reload goes elsewhere.
+- In the review window, a tab in the background loads no icons (YouTube's `svg`s are missing), and forcing a page
+  size wider than the window lays the page out past its edge: test in a tab brought to the front, at the window's
+  own size.
 - After a kit change, rebuild every theme on that site (`node build.mjs <site>`) and check them all.

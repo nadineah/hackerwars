@@ -15,6 +15,9 @@ ${T.titleFont ? `#video-title,h1,h2,h3 a,.ytLockupMetadataViewModelTitle,yt-dyna
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:${T.titleWeight ?? 700}!important;letter-spacing:.005em}
 
 .ytSearchboxComponentInputBox{border-radius:${T.r.btn + 6}px 0 0 ${T.r.btn + 6}px!important;background:${T.page}!important;border-color:${T.line}!important}
+/* the box is the page colour, so its words are the ink (on a dark theme YouTube's recoloured text came out the box's own colour: typed words could not be seen) */
+.ytSearchboxComponentInputBox :is(textarea,input),.ytSearchboxComponentInput{color:${T.ink}!important;-webkit-text-fill-color:${T.ink}!important;caret-color:${T.accent}}
+.ytSearchboxComponentInputBox :is(textarea,input)::placeholder{color:${muted}!important;-webkit-text-fill-color:${muted}!important}
 /* the newer search box holds its own search button inside: round at both ends */
 .ytSearchboxComponentInputBox.ytSearchboxComponentInputBoxUnified{border-radius:${T.r.btn + 6}px!important}
 .ytSearchboxComponentSearchButton{border-radius:0 ${T.r.btn + 6}px ${T.r.btn + 6}px 0!important;background:${T.soft}!important;border-color:${T.line}!important;color:${T.ink}!important}

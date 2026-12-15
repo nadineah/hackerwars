@@ -339,32 +339,45 @@ const twitchUltra = {
   site: 'twitch',
   intensity: 'ultra',
   title: 'Storybook Sunrise for Twitch · Ultra',
-  description: 'Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, flourished corners, clouds on the move, and two balloons on a slow voyage across the page.',
+  description: 'Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, clouds on the move, and hot air balloons afloat in the sky as you scroll.',
   url: 'https://www.twitch.tv/directory/category/art',
-  compatNotes: "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The balloons, clouds and flourishes never take a click, and stop moving when your device asks for reduced motion.",
+  compatNotes: "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The balloons and clouds never take a click, and stop moving when your device asks for reduced motion.",
   css: (x) => `
 ${twitch(x, T, 3, { scene: `#fbe9c8 ${x.pic('sunrise')} center bottom/cover no-repeat fixed` })}
 ${KEYFRAMES}
 body::before{content:"";position:fixed;left:0;top:60px;width:2800px;height:300px;background:${x.svg('clouds', clouds())} 0 0/1400px 300px repeat-x;animation:ww-clouds 150s linear infinite;z-index:0}
-.top-nav__menu::before{content:"";position:fixed;left:0;top:0;width:58px;height:84px;background:${x.svg('balloon', sprite('storybook', 'balloon'))} center/contain no-repeat;animation:ww-voyage 95s linear infinite;pointer-events:none;z-index:1200}
+/* balloons in the page's own sky: they scroll with the page (not pinned to the window) and more come by further down. Small, at
+   the page's edges and in front of the cards (behind them they could not be seen); they never take a click */
+.common-centered-column,.common-centered-column>section{position:relative}
+.common-centered-column>section::before{content:"";position:absolute;right:6px;top:392px;width:54px;height:78px;background:${x.svg('balloon', sprite('storybook', 'balloon'))} center/contain no-repeat;animation:ww-float 8s ease-in-out infinite;pointer-events:none;z-index:3}
+.common-centered-column>section::after{content:"";position:absolute;left:2px;top:1240px;width:42px;height:60px;background:${x.svg('balloon-blue', sprite('storybook', 'balloon2'))} center/contain no-repeat;animation:ww-float 9.5s ease-in-out infinite;pointer-events:none;z-index:3}
+.common-centered-column::before{content:"";position:absolute;right:2px;top:2150px;width:44px;height:64px;background:${x.svg('balloon', sprite('storybook', 'balloon'))} center/contain no-repeat;animation:ww-float 8.8s ease-in-out infinite;pointer-events:none;z-index:3}
+.common-centered-column::after{content:"";position:absolute;left:0;top:3250px;width:46px;height:66px;background:${x.svg('balloon-blue', sprite('storybook', 'balloon2'))} center/contain no-repeat;animation:ww-float 10s ease-in-out infinite;pointer-events:none;z-index:3}
 #root{position:relative;z-index:1}
-.top-nav::before,.top-nav::after{content:"";position:fixed;bottom:6px;width:92px;height:92px;background:${x.svg('flourish', sprite('storybook', 'flourish'))} center/contain no-repeat;pointer-events:none;z-index:1100}
-.top-nav::before{left:246px;transform:scaleY(-1)}
-.top-nav::after{right:10px;transform:scale(-1,-1)}
 .top-nav__menu{border-bottom:2px solid ${GOLD};box-shadow:0 3px 0 ${NAVY},0 5px 0 ${hexa(GOLD, 0.6)},0 10px 22px ${hexa('#2b2540', 0.3)}!important}
 .side-nav{background:linear-gradient(${hexa(PAPER, 0.95)},${hexa('#f6e7c2', 0.95)})!important;border-right:2px solid ${GOLD}!important}
-.side-nav{position:relative}
-.side-nav::after{content:"";position:absolute;left:50%;bottom:10px;width:64px;height:92px;margin-left:-32px;background:${x.svg('balloon-blue', sprite('storybook', 'balloon2'))} center/contain no-repeat;animation:ww-float 8s ease-in-out infinite;pointer-events:none;z-index:3}
-.side-nav--collapsed::after{width:34px;height:49px;margin-left:-17px}
-.side-nav .side-bar-contents{padding-bottom:110px}
-${sideNavFade('#f6e7c2')}
 .tw-tower article,.tw-tower .game-card,.preview-card-carousel__body article{${frame};border-color:transparent!important}
 .tw-tower article:hover,.tw-tower .game-card:hover{box-shadow:0 0 0 3px ${PAPER},0 0 0 4.5px ${RUST},0 16px 28px ${hexa('#2b2540', 0.26)}}
 h1,h2,.tw-title{font-weight:700!important;letter-spacing:.01em}
 h1::first-letter{color:${RUST};font-size:1.3em}
-.tw-tabs{background:${x.svg('ornament', ornament())} center bottom/120px 12px no-repeat;padding-bottom:10px}
+/* the ornament sits under the tabs themselves (centred in the bar, it floated alone in the middle of the page) */
+.tw-tabs{background:${x.svg('ornament', ornament())} left 6px bottom/120px 12px no-repeat;padding-bottom:12px}
 .tw-tag{border:1px solid ${hexa(GOLD, 0.7)};background:${PAPER}!important;font-variant:small-caps;letter-spacing:.03em}
 .directory-header__filters{border:1.5px solid ${GOLD}!important}
+/* a category's header: a plate like the rest (it was a flat, square-cornered wash) */
+.directory-header-new__banner-cover{border:1.5px solid ${GOLD};border-radius:${T.r.card}px;overflow:hidden;background:${hexa(PAPER, 0.9)}!important}
+/* category cards in a row are one height: a card with no tags keeps the room its tag row would take */
+.tw-tower .game-card:not(:has(.tw-tag)){padding-bottom:37px!important}
+/* ...and its tags stay on one line (a second line of tags made that card taller than its row) */
+.tw-tower :is(.game-card,article) div:has(>div>.tw-tag){display:block;white-space:nowrap;overflow:hidden;max-width:100%}
+/* the search suggestions sit in the header, so they took its navy cover colours with dark names on top (unreadable): paper and ink */
+.top-nav .search-tray,.top-nav .search-tray *{--color-background-base:${PAPER}!important;--color-background-alt:${PAPER}!important;--color-text-base:${INK}!important;--color-text-alt:${INK}!important;--color-text-alt-2:#4a5278!important}
+.top-nav .search-tray{background:${PAPER}!important;color:${INK}!important;border:1.5px solid ${GOLD};box-shadow:0 10px 22px ${hexa('#2b2540', 0.2)}!important}
+.top-nav .search-tray :is(p,span,strong,a,div){color:${INK}!important}
+.top-nav .search-tray a:hover,.top-nav .search-tray [role="option"]:hover{background:${T.hover}!important}
+/* pop-ups (menus, the side list's hover card): one gold edge. Only Twitch's pop-up layer, never the sign-in window's backdrop */
+.tw-dialog-layer [role="dialog"]>div,[class*="Attached"][role="dialog"]>div{border:1.5px solid ${GOLD};background-color:${PAPER}!important}
+[role="dialog"]>.tw-balloon>div,[role="dialog"]>div>[role="listbox"]{border:0!important;box-shadow:none!important}
 .tw-image-avatar,.tw-avatar{box-shadow:0 0 0 2px ${PAPER},0 0 0 3.5px ${GOLD}}
 `,
 };

@@ -46,8 +46,9 @@ export async function loadCollections() {
   for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.mjs') && !n.startsWith('_')).sort()) out.push((await import(pathToFileURL(path.join(dir, f)).href)).default);
   return out;
 }
-export const themeId = (c, t) => `${c.slug}-${t.intensity}-${t.site}`;
-export const themeDir = (c, t) => path.join(ROOT, c.slug, `${INTENSITIES.indexOf(t.intensity) + 1}-${t.intensity}-${t.site}`);
+/** (a theme may name itself: `id`, which is then its folder too) */
+export const themeId = (c, t) => t.id ?? `${c.slug}-${t.intensity}-${t.site}`;
+export const themeDir = (c, t) => t.id ? path.join(ROOT, c.slug, t.id) : path.join(ROOT, c.slug, `${INTENSITIES.indexOf(t.intensity) + 1}-${t.intensity}-${t.site}`);
 
 /** Builds one theme: its CSS (pictures named by fingerprint), the pictures, the drawings it used. */
 export async function buildTheme(c, t, rules) {

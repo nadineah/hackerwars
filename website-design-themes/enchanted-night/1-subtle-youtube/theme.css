@@ -29,6 +29,9 @@ html{scrollbar-color:#6f66d1 #17124a}
 body,ytd-app,yt-formatted-string,.yt-core-attributed-string,h1,h2,h3,button,input,a,span.ytd-video-meta-block{font-family:"Nunito","Quicksand","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif!important}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:700!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:24px 0 0 24px!important;background:#17124a!important;border-color:#3f3989!important}
+/* the box is the page colour, so its words are the ink (on a dark theme YouTube's recoloured text came out the box's own colour: typed words could not be seen) */
+.ytSearchboxComponentInputBox :is(textarea,input),.ytSearchboxComponentInput{color:#f1ecff!important;-webkit-text-fill-color:#f1ecff!important;caret-color:#6fe3ea}
+.ytSearchboxComponentInputBox :is(textarea,input)::placeholder{color:#a2a1c3!important;-webkit-text-fill-color:#a2a1c3!important}
 /* the newer search box holds its own search button inside: round at both ends */
 .ytSearchboxComponentInputBox.ytSearchboxComponentInputBoxUnified{border-radius:24px!important}
 .ytSearchboxComponentSearchButton{border-radius:0 24px 24px 0!important;background:#2a2568!important;border-color:#3f3989!important;color:#f1ecff!important}
@@ -81,8 +84,15 @@ ytd-app,ytd-shorts,ytd-mini-guide-renderer,#guide-content,ytd-page-manager{backg
 ytd-thumbnail-overlay-time-status-renderer badge-shape,yt-thumbnail-overlay-badge-view-model badge-shape,yt-thumbnail-badge-view-model badge-shape,ytd-thumbnail-overlay-bottom-panel-renderer{background:rgba(12,12,18,.78)!important;color:#fff!important}
 yt-content-metadata-view-model span,yt-content-metadata-view-model a,yt-page-header-view-model .yt-core-attributed-string--link-inherit-color,yt-description-preview-view-model *{color:#a2a1c3!important}
 tp-yt-paper-tooltip #tooltip{background:#b48cff!important;color:#150f3d!important;border-radius:10px!important}
-#masthead-container{border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent,#b48cff 25%,#6fe3ea 75%,transparent) 1}
-ytd-topbar-logo-renderer{position:relative}
-ytd-topbar-logo-renderer::after{content:"";position:absolute;left:100%;top:6px;width:34px;height:20px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='24' viewBox='0 0 40 24'%3E%3Cpath transform='translate(10 12) scale(0.9)' d='M0 -10Q1.2 -1.2 10 0Q1.2 1.2 0 10Q-1.2 1.2 -10 0Q-1.2 -1.2 0 -10Z' fill='%23ffe9a3' opacity='1'/%3E%3Cpath transform='translate(28 7) scale(0.5)' d='M0 -10Q1.2 -1.2 10 0Q1.2 1.2 0 10Q-1.2 1.2 -10 0Q-1.2 -1.2 0 -10Z' fill='%23bfeaff' opacity='1'/%3E%3Cpath transform='translate(31 18) scale(0.35)' d='M0 -10Q1.2 -1.2 10 0Q1.2 1.2 0 10Q-1.2 1.2 -10 0Q-1.2 -1.2 0 -10Z' fill='%23e3c9ff' opacity='1'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
+/* the thin line under the top bar: it starts clear of the side menu (which covers its left end) and fades in slowly, so it never begins at a hard edge, menu open or closed */
+#masthead-container{border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent 13%,rgba(180,140,255,.55) 30%,#b48cff 44%,#6fe3ea 74%,transparent 96%) 1}
+/* a playlist's header sits on a picture: YouTube's light words there were recoloured to the page's own dark (title and Play all could not be read) */
+ytd-playlist-header-renderer,yt-page-header-view-model :is(.dynamicTextViewModelH1,.dynamicTextViewModelH1 span){color:#f1ecff!important}
+.ytSpecButtonShapeNextFilled.ytSpecButtonShapeNextOverlay{background:#f1ecff!important;color:#17124a!important}
+.ytSpecButtonShapeNextTonal.ytSpecButtonShapeNextOverlay{background:rgba(241,236,255,.16)!important;color:#f1ecff!important}
+/* Ask YouTube: your question in a panel of the theme (it was a white bubble), and its note at the bottom as a pill (YouTube fades the page to black behind it, a hard-edged box) */
+.ytChatUserTurnViewModelTextContainer{background:#2a2568!important;color:#f1ecff!important;border:1px solid #3f3989}
+yt-floating-footer-message{background:none!important}
+.ytFloatingFooterMessageContainer{width:fit-content;margin:0 auto 8px;padding:4px 6px 4px 18px;gap:10px;background:#211c5c;border:1px solid #3f3989;border-radius:999px;box-sizing:border-box}
 ytd-masthead [id^="youtube-paths"] path{fill:#f1ecff!important}
 .ytSearchboxComponentInputBox:focus-within{box-shadow:0 0 0 1px #6fe3ea,0 0 14px rgba(111,227,234,.25)!important}

@@ -1,4 +1,6 @@
 // Panda Tea House: pandas first, then bamboo, sage and warm cream.
+import fs from 'node:fs';
+import path from 'node:path';
 import { scenePng, sprite, svgDoc } from '../art.mjs';
 import { hexa } from '../color.mjs';
 import { calendar } from '../kits/calendar.mjs';
@@ -95,6 +97,115 @@ ${youtubeHide(['ytd-masthead::after', '#masthead-container #start::before'])}
 `,
 };
 
+// ---------------------------------------------------------------------------------------------- YouTube, Bold
+/** Made in the extension ("Bamboo Panda Nursery 2"), not from the YouTube kit: its stylesheet, with the design's own element
+ *  edits baked in (panda-ear time badges, chip text, green buttons, Georgia text), lives beside this file. */
+const youtubeBold = {
+  id: 'panda-youtube',
+  site: 'youtube',
+  intensity: 'bold',
+  title: 'Panda YouTube',
+  description: 'A bamboo panda nursery for YouTube: warm cream pages sprinkled with tiny paw prints, a leaf-green edge under the header, every video length in a little panda-eared badge, and soft green buttons.',
+  url: 'https://www.youtube.com/',
+  compatNotes: "Made in the Web Whimsy extension on YouTube's home page, signed in, in light mode. YouTube's own video player is left as it is.",
+  css: () => fs.readFileSync(path.join(import.meta.dirname, 'panda-youtube-bold.css'), 'utf8') + NURSERY_POLISH,
+};
+
+/** The finishing layer over the extension-made stylesheet, which holds several rounds of rules for the same parts: each part's
+ *  final look, in its own colours. `L` adds three ids' weight, as the extension's element edits do, so this layer wins. */
+const L = ':is(#ww-lift#ww-lift#ww-lift,*)';
+const N = { ink: '#1a1a1a', face: '#fffdf8', page: '#fbf8f1', mint: '#acd99b', mintHover: '#c3e6b5', leaf: '#5aa85a', blush: '#f6a5b8', muted: '#5c5a55' };
+const NURSERY_POLISH = `
+/* a Short's views shading is its own square-cornered layer over the thumbnail: rounded like the thumbnail (14px here) */
+html body .shortsLockupViewModelHostInlineMetadata${L}{border-radius:14px!important}
+/* --- search: one cream pill, a black outline and the chips' little black foot; mint buttons inside, no outlines of their own */
+html body yt-searchbox div.ytSearchboxComponentInputBox${L}{margin-left:0!important;border:2px solid ${N.ink}!important;border-radius:999px!important;background:${N.face}!important;box-shadow:0 3px 0 ${N.ink}!important;outline:none!important;transition:box-shadow .2s ease!important}
+html body yt-searchbox :is(.ytSearchboxComponentInputWrapper,div.ytSearchboxComponentInputBox)${L}::after{content:none!important;display:none!important}
+html body yt-searchbox .ytSearchboxComponentInputWrapper${L},html body yt-searchbox .ytSearchboxComponentInputContainer${L}{background:transparent!important;box-shadow:none!important;border:0!important}
+html body yt-searchbox div.ytSearchboxComponentInputBox button.ytSpecButtonShapeNextHost${L}{border:0!important;background-color:${N.mint}!important;color:${N.ink}!important;box-shadow:none!important}
+html body yt-searchbox div.ytSearchboxComponentInputBox button.ytSpecButtonShapeNextHost${L}:hover{background-color:${N.mintHover}!important}
+/* the ✕: centred in the box (YouTube pins it to the top) and clear of its edge, a round mint wash on hover */
+html body yt-searchbox .ytSearchboxComponentClearButtonWrapper${L}{align-self:center!important;display:flex!important;align-items:center!important;justify-content:center!important;margin:-3px 6px 0 0!important;height:auto!important}
+html body yt-searchbox .ytSearchboxComponentClearButton${L}{width:32px!important;height:32px!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:center!important;color:${N.ink}!important;background:transparent!important;border-radius:50%!important;transition:background-color .15s!important}
+html body yt-searchbox .ytSearchboxComponentClearButton${L}:hover{background:${N.mint}80!important}
+html body yt-searchbox .ytSearchboxComponentClearButton${L} :is(yt-touch-feedback-shape,.ytSpecTouchFeedbackShapeFill,.ytSpecTouchFeedbackShapeStroke){display:none!important}
+/* while typing: the box gets a leaf-green ring; the buttons YouTube moves out beside it are mint pills with the same outline and foot */
+html body yt-searchbox .ytSearchboxComponentInputWrapperIsFocused div.ytSearchboxComponentInputBox${L}{box-shadow:0 3px 0 ${N.ink},0 0 0 4px ${N.leaf}59!important}
+html body yt-searchbox .ytSearchboxComponentActions button.ytSpecButtonShapeNextHost${L}{background-color:${N.mint}!important;color:${N.ink}!important;border:2px solid ${N.ink}!important;box-shadow:0 2px 0 ${N.ink}!important}
+html body yt-searchbox .ytSearchboxComponentActions button.ytSpecButtonShapeNextHost${L} :is(svg,path){fill:${N.ink}!important;color:${N.ink}!important}
+html body yt-searchbox .ytSearchboxComponentActions button.ytSpecButtonShapeNextHost${L}:hover{background-color:${N.mintHover}!important}
+/* the suggestions: a cream card of their own a few pixels below, outlined like the box */
+html body .ytSearchboxComponentSuggestionsContainer${L}{margin-top:8px!important;background:${N.face}!important;border:2px solid ${N.ink}!important;border-radius:18px!important;box-shadow:0 3px 0 ${N.ink},0 14px 30px rgba(26,26,26,.12)!important}
+html body .ytSearchboxComponentSuggestionsContainer .ytSuggestionComponentSuggestion${L}:is(:hover,.ytSuggestionComponentHighlighted){background:${N.mint}59!important;border-radius:12px!important}
+
+/* --- the chip row's arrows: a soft pale-green circle with a leaf-green arrow (no outline, foot or lift), and a soft glow of the page
+   around it, so the chips just next to it melt away instead of running into it */
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) ytd-button-renderer${L}{background:transparent!important;box-shadow:none!important;border:0!important}
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) yt-button-shape>button${L}{width:40px!important;height:40px!important;min-width:0!important;padding:0!important;background:#e2f1da!important;border:0!important;border-image:none!important;border-radius:50%!important;box-shadow:none!important;outline:none!important;color:#3d7a3d!important;transform:none!important;transition:background-color .15s ease!important}
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) yt-button-shape>button${L}:hover{background:#cde7c1!important}
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) yt-button-shape>button${L} :is(svg,path){fill:#3d7a3d!important;color:#3d7a3d!important}
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) yt-button-shape>button${L} :is(yt-light-shape,.contribYtLightShapeHost,.ytSpecTouchFeedbackShapeFill){display:none!important}
+/* behind each arrow the page itself (the chips ran on under it, their outlines showing above and below the button), and a long soft fade before it */
+/* behind each arrow: a small square of page just under the button, and a long, gentle fade in front of it so the chips ease into it.
+   The arrow's area is widened for the fade; clicks pass through it to the chips under the fade (the button still takes them) */
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow,#left-arrow)${L}{pointer-events:none!important;justify-content:flex-end}
+html body ytd-feed-filter-chip-bar-renderer #left-arrow${L}{justify-content:flex-start}
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button)${L}{pointer-events:auto!important}
+html body ytd-feed-filter-chip-bar-renderer #right-arrow${L}{background:linear-gradient(to left,${N.page} 50px,${N.page}d9 70px,${N.page}a6 90px,${N.page}70 110px,${N.page}40 130px,${N.page}1a 150px,${N.page}00 170px)!important;left:auto!important;width:170px!important}
+html body ytd-feed-filter-chip-bar-renderer #left-arrow${L}{background:linear-gradient(to right,${N.page} 50px,${N.page}d9 70px,${N.page}a6 90px,${N.page}70 110px,${N.page}40 130px,${N.page}1a 150px,${N.page}00 170px)!important;right:auto!important;width:170px!important}
+/* ...reaching down over the chips' little black foot too (it stuck out under the fade as a dark streak) */
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow,#left-arrow)${L}{top:-4px!important;bottom:0!important;height:auto!important}
+html body ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button)${L}{background:${N.page}!important}
+html body ytd-feed-filter-chip-bar-renderer #right-arrow${L}::before,html body ytd-feed-filter-chip-bar-renderer #left-arrow${L}::after{background:none!important}
+
+/* --- pointing at a video: none of the colour YouTube takes from the video; a soft mint wash, titles in ink */
+/* one hover look, on the card itself: YouTube's wash (shifted up on a Mix by its stacked layers) and the card's own lifted shadow
+   showed as two card edges, one under the other. A mint tint 8px around the card and one soft shadow; it stays while the preview plays */
+html body yt-lockup-view-model .ytSpecTouchFeedbackShapeHoverEffect${L}{display:none!important}
+html body ytd-rich-item-renderer:is(:hover,:has([style*="video-preview-anchor"]))>#content${L}{background:${N.mint}38!important;border-radius:14px!important;box-shadow:0 0 0 8px ${N.mint}38,0 14px 26px rgba(90,168,90,.22)!important}
+html body yt-lockup-view-model .ytLockupMetadataViewModelTitle${L}{color:${N.ink}!important}
+html body yt-lockup-view-model .ytLockupMetadataViewModelMetadata${L}{color:${N.muted}!important}
+html body ytd-rich-item-renderer${L}{outline-color:transparent!important}
+html body ytd-rich-item-renderer.ytd-rich-item-renderer-highlight-border${L}{outline:0 solid transparent!important;background:transparent!important}
+
+/* --- the time on a video: a little panda face (cream, outlined in ink), with black ears that have pink insides.
+   The face is its own layer (::after) so the ears (::before) can sit behind it: the badge's own background always paints
+   under its layers. The badge itself only holds the words. */
+html body badge-shape.ytBadgeShapeThumbnailDefault.ytBadgeShapeThumbnailBadge${L}{position:relative!important;isolation:isolate!important;overflow:visible!important;display:inline-flex!important;align-items:center!important;margin-top:8px!important;padding:1px 9px!important;min-height:18px!important;background:transparent!important;border:0!important;border-radius:10px!important;box-shadow:none!important;filter:none!important;transform:none!important}
+html body :is(yt-thumbnail-badge-view-model,yt-thumbnail-overlay-badge-view-model,.ytThumbnailBottomOverlayViewModelBadgeContainer)${L}{background:transparent!important;box-shadow:none!important;filter:none!important;border:0!important}
+/* while a video's preview plays over its thumbnail (YouTube names the thumbnail as the preview's anchor), the preview shows its own
+   time: the thumbnail's badge (a Mix's, say) steps aside instead of doubling up over it */
+html body yt-thumbnail-view-model[style*="video-preview-anchor"] :is(yt-thumbnail-overlay-badge-view-model,.ytThumbnailBottomOverlayViewModelBadgeContainer)${L}{opacity:0!important}
+/* the preview's own time keeps the ears wiggling that pointing at the card started (the card is no longer pointed at by then) */
+html body ytd-video-preview badge-shape.ytBadgeShapeThumbnailBadge${L}::before{animation:panda-ears 2.2s ease-in-out infinite!important}
+/* the ears' wiggle, gentler: a slow sway (a little drift each way and a dip behind the face, never above where they rest, so their pink insides stay half-moons) instead of a quick hop and stretch. This @keyframes
+   comes last, so it is the one the design's hover rule plays; the pace is set here for every place the ears wiggle */
+@keyframes panda-ears{0%,100%{transform:translate(0,0)}25%{transform:translate(-.6px,.6px)}50%{transform:translate(0,1px)}75%{transform:translate(.6px,.6px)}}
+html body badge-shape.ytBadgeShapeThumbnailBadge${L}::before{animation-duration:2.2s!important;animation-timing-function:ease-in-out!important}
+@media (prefers-reduced-motion:reduce){html body ytd-video-preview badge-shape.ytBadgeShapeThumbnailBadge${L}::before{animation:none!important}}
+html body badge-shape.ytBadgeShapeThumbnailDefault.ytBadgeShapeThumbnailBadge${L} *{position:relative!important;z-index:1!important;color:${N.ink}!important;-webkit-text-fill-color:${N.ink}!important;fill:${N.ink}!important;font-weight:600!important}
+html body badge-shape.ytBadgeShapeThumbnailDefault.ytBadgeShapeThumbnailBadge${L}::before{content:""!important;display:block!important;position:absolute!important;top:-6px!important;left:-3px!important;right:-3px!important;bottom:auto!important;width:auto!important;height:12px!important;background:radial-gradient(circle at 6px 6px,${N.blush} 0 1.8px,${N.ink} 2.3px 5.6px,transparent 6.1px),radial-gradient(circle at calc(100% - 6px) 6px,${N.blush} 0 1.8px,${N.ink} 2.3px 5.6px,transparent 6.1px)!important;border:0!important;border-radius:0!important;box-shadow:none!important;transform-origin:50% 100%!important;opacity:1!important;visibility:visible!important;z-index:-2!important;pointer-events:none!important}
+html body badge-shape.ytBadgeShapeThumbnailDefault.ytBadgeShapeThumbnailBadge${L}::after{content:""!important;display:block!important;position:absolute!important;inset:0!important;top:0!important;right:0!important;bottom:0!important;left:0!important;width:auto!important;height:auto!important;box-sizing:border-box!important;border-radius:10px!important;background:${N.face}!important;border:1.5px solid ${N.ink}!important;box-shadow:0 1px 3px rgba(0,0,0,.4)!important;filter:none!important;transform:none!important;animation:none!important;opacity:1!important;visibility:visible!important;z-index:-1!important;pointer-events:none!important}
+
+/* --- a chip grown on hover may reach up over the header. Its row's scroller crops what leaves it (its top is the header's edge):
+   room above the chips, inside the scroller, that clicks pass through (the header under it stays usable). And the chip bar sits
+   just under the header (2019 to 2020) and the side menu (2021): over both only while pointed at, so the search's suggestions
+   are never covered. */
+html body ytd-feed-filter-chip-bar-renderer #scroll-container${L}{padding-top:26px!important;margin-top:-26px!important;pointer-events:none!important}
+/* room on the left only while the row's first chip is pointed at (it can only be pointed at when the row is not scrolled):
+   always there, it let scrolled-away chips show to the left of the back arrow */
+html body ytd-feed-filter-chip-bar-renderer #scroll-container${L}:has(yt-chip-cloud-chip-renderer:first-of-type:hover){padding-left:60px!important;margin-left:-60px!important}
+html body ytd-feed-filter-chip-bar-renderer #scroll-container${L}>*{pointer-events:auto!important}
+html body ytd-feed-filter-chip-bar-renderer #chips-wrapper${L}:hover{z-index:2030!important}
+
+/* --- chip rows elsewhere (Watch history, a channel): the design's dark lettering on YouTube's black chosen chip could not be read.
+   Little cream pills outlined in ink with plain ink words; the chosen one mint */
+html body chip-bar-view-model .ytChipShapeChip${L}{background:${N.face}!important;border:1.5px solid ${N.ink}!important;color:${N.ink}!important;box-shadow:0 2px 0 ${N.ink}!important}
+html body chip-bar-view-model .ytChipShapeChip${L}:hover{background:${N.mintHover}!important}
+html body chip-bar-view-model .ytChipShapeChip.ytChipShapeActive${L}{background:${N.mint}!important}
+html body chip-bar-view-model .ytChipShapeChip .ytChipShapeText${L},html body chip-bar-view-model .ytChipShapeChip${L} *{background:none!important;-webkit-text-fill-color:${N.ink}!important;color:${N.ink}!important}
+`;
+
 // ---------------------------------------------------------------------------------------------- Twitch, Bold
 const twitchBold = {
   site: 'twitch',
@@ -116,6 +227,76 @@ body::after{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh + 7
 `,
 };
 
+// ---------------------------------------------------------------------------------------------- Twitch, the panda (black and white)
+/** The look of Panda YouTube on Twitch, from the Twitch kit: black and white and blocky (ink outlines with a little black foot,
+ *  small corners), paw prints on a cream page, mint and leaf green as quiet accents, pink only inside the pandas' ears. */
+const paws = () => svgDoc(120, 120, `<g fill="#1a1a1a" opacity=".045"><ellipse cx="30" cy="36" rx="8" ry="7"/><circle cx="20" cy="25" r="3.5"/><circle cx="28" cy="21" r="3.5"/><circle cx="37" cy="22" r="3.5"/><circle cx="42" cy="29" r="3.5"/><ellipse cx="88" cy="94" rx="8" ry="7"/><circle cx="78" cy="83" r="3.5"/><circle cx="86" cy="79" r="3.5"/><circle cx="95" cy="80" r="3.5"/><circle cx="100" cy="87" r="3.5"/></g>`);
+const monoPalette = { dark: false, accent: N.ink, link: '#2f6f3a', ramp: [[0, N.ink], [0.35, '#3d3d3b'], [0.5, '#6b6a66'], [0.75, '#c9c6be'], [0.87, '#e4e1d8'], [0.93, '#efece4'], [0.965, '#f6f3eb'], [1, N.page]] };
+const TW = {
+  ink: N.ink, page: N.page, paper: N.face, line: N.ink, lineDeep: N.ink, hover: '#e9f4e3', active: '#d5ebca', muted: N.muted,
+  accent: N.ink, accentHover: N.leaf, accentDeep: '#000', accentInk: N.face, soft: '#efece4', softHover: '#e2f1da', shade: N.ink,
+  scroll: N.ink, tooltip: N.ink, tooltipInk: N.face, veil: 0, paperAlpha: 1,
+  r: { card: 8, chip: 5, btn: 6, thumb: 5, menu: 8 },
+  header: { palette: monoPalette, bg: N.page, ink: N.ink, edge: N.leaf, search: N.face, searchInk: N.ink, searchLine: N.ink, searchBtn: N.mint, searchBtnHover: N.mintHover },
+};
+const EARS = `radial-gradient(circle at 7px 7px,${N.blush} 0 1.8px,${N.ink} 2.3px 5.4px,${N.face} 5.8px 6.7px,transparent 7px),radial-gradient(circle at calc(100% - 7px) 7px,${N.blush} 0 1.8px,${N.ink} 2.3px 5.4px,${N.face} 5.8px 6.7px,transparent 7px)`;
+const pandaTwitch = {
+  id: 'panda-twitch',
+  site: 'twitch',
+  intensity: 'bold',
+  palette: monoPalette,
+  title: 'Panda Twitch',
+  description: "Twitch in panda black and white: cream pages sprinkled with tiny paw prints, blocky cards and buttons outlined in ink, a leaf-green line under the top bar, mint to the touch, and little panda ears on every stream's viewer count.",
+  url: 'https://www.twitch.tv/directory/category/animals-aquariums-and-zoos',
+  compatNotes: "Checked signed out on Twitch's home, browse, category, channel and search pages, in light mode. Nothing takes a click away from the page; the ears' sway stops when your device asks for reduced motion. Twitch's own video player is left as it is.",
+  css: (x) => `
+${twitch(x, TW, 3, { scene: `${N.page} ${x.svg('paws', paws())} 0 0/120px 120px repeat` })}
+@keyframes ww-ears{0%,100%{transform:translate(0,0)}25%{transform:translate(-.6px,.6px)}50%{transform:translate(0,1px)}75%{transform:translate(.6px,.6px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+/* flat and blocky: no blur, no soft shadows; ink outlines and a little black foot */
+.side-nav{backdrop-filter:none!important;background:${N.page}!important;border-right:2px solid ${N.ink}!important}
+.top-nav__menu{box-shadow:0 3px 0 ${N.leaf}!important}
+.tw-tower article,.tw-tower .game-card,.preview-card-carousel__body article{border:2px solid ${N.ink}!important;box-shadow:0 3px 0 ${N.ink}!important}
+.tw-tower article:hover,.tw-tower .game-card:hover{transform:translateY(-2px);border-color:${N.ink}!important;background:#f1f8ec!important;box-shadow:0 5px 0 ${N.ink}!important}
+.directory-header__filters{border:2px solid ${N.ink}!important;box-shadow:0 3px 0 ${N.ink}}
+/* a channel's info runs edge to edge under its banner: one ink line on top, no box (a box was cut by the side menu and stopped short on the right) */
+.channel-info-content{border-top:2px solid ${N.ink}}
+/* pop-ups (menus, the side list's hover card): outlined in ink with the foot, like the cards */
+/* only real pop-up boxes (Twitch's balloons), never a dialog's first child: for the Log In window that is its full-screen backdrop */
+.tw-balloon>div,.tw-dialog-layer [role="dialog"]>div,[class*="Attached"][role="dialog"]>div,.search-tray{border:2px solid ${N.ink};box-shadow:0 3px 0 ${N.ink}!important;background-color:${N.face}!important}
+/* category cards in a row are one height: a card with no tags keeps the room its tag row would take (outlined, the ragged row showed) */
+.tw-tower .game-card:not(:has(.tw-tag)){padding-bottom:33px!important}
+/* ...and its tags stay on one line (a second line of tags made that card taller than its row) */
+.tw-tower :is(.game-card,article) div:has(>div>.tw-tag){display:block;white-space:nowrap;overflow:hidden;max-width:100%}
+/* a pop-up inside a pop-up (tag suggestions: a balloon in a dialog) keeps only the outer outline: no box in a box */
+[role="dialog"]>.tw-balloon>div,[role="dialog"]>div>[role="listbox"]{border:0!important;box-shadow:none!important}
+/* (the kit colours the page's scrollbar, which in Chrome brings back old scrollbars with arrows inside menus: off here) */
+html{scrollbar-color:auto!important}
+/* the page's own search boxes and menus: outlined in ink like the rest */
+.twilight-main :is(.tw-input,.tw-select,[class*="ScInputBase"],.tw-select-button){box-shadow:inset 0 0 0 1.5px ${N.ink}!important;background-color:${N.face}!important}
+.tw-image-avatar,.tw-avatar{box-shadow:0 0 0 2px ${N.ink}!important}
+/* tags: little white blocks outlined in ink, mint to the touch */
+.tw-tag{background:${N.face}!important;color:${N.ink}!important;box-shadow:inset 0 0 0 1.5px ${N.ink}!important}
+a.tw-tag:hover,button.tw-tag:hover{background:${N.mint}!important}
+/* search: a white block outlined in ink with the black foot, a mint button */
+.top-nav .tw-combo-input input,.top-nav .tw-input{box-shadow:inset 0 0 0 2px ${N.ink},0 3px 0 ${N.ink}!important}
+.top-nav .tw-input:focus{box-shadow:inset 0 0 0 2px ${N.ink},0 3px 0 ${N.ink},0 0 0 4px ${N.leaf}59!important}
+.top-nav .tw-combo-input__button-icon{box-shadow:inset 0 0 0 2px ${N.ink},0 3px 0 ${N.ink}}
+/* the viewer count on a stream: a little panda face (white, outlined in ink) with ears behind it, pink inside */
+.tw-media-card-stat{position:relative!important;isolation:isolate;overflow:visible!important;background:transparent!important;color:${N.ink}!important;font-weight:700;padding:0 7px!important;border-radius:5px!important}
+.tw-media-card-stat::before{content:"";position:absolute;top:-6px;left:-4px;right:-4px;height:14px;background:${EARS};z-index:-2;pointer-events:none}
+.tw-media-card-stat::after{content:"";position:absolute;inset:0;box-sizing:border-box;border-radius:5px;background:${N.face};border:1.5px solid ${N.ink};z-index:-1;pointer-events:none}
+article:hover .tw-media-card-stat::before{animation:ww-ears 2.2s ease-in-out infinite}
+/* LIVE: a black block with cream letters and a small pink dot, not a red flag */
+.tw-channel-status-text-indicator{background:${N.ink}!important;color:${N.face}!important;border-radius:4px!important;box-shadow:0 0 0 1.5px ${N.face};white-space:nowrap}
+:is(.tw-avatar,[class*="vatar"]) .tw-channel-status-text-indicator::before,:is(.tw-avatar,[class*="vatar"])~* .tw-channel-status-text-indicator::before{display:none}
+.tw-channel-status-text-indicator::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:${N.blush};vertical-align:1px;pointer-events:none}
+/* Log In and the other quiet buttons: outlined like everything else */
+.top-nav [data-a-target="login-button"]{box-shadow:inset 0 0 0 2px ${N.ink}!important;background:${N.face}!important}
+.top-nav [data-a-target="login-button"]:hover{background:${N.mint}!important}
+`,
+};
+
 // ---------------------------------------------------------------------------------------------- Google Calendar, Subtle
 const calendarSubtle = {
   site: 'calendar',
@@ -128,6 +309,8 @@ const calendarSubtle = {
 ${calendar(x, T, 1)}
 header#gb{border-bottom:1.5px solid ${T.line}}
 header#gb::after{content:"";position:fixed;left:630px;top:8px;width:66px;height:45px;background:${x.svg('sprig', sprig())} center/contain no-repeat;opacity:.85;pointer-events:none}
+/* Tasks (its header's menu button becomes "Tasks Sidebar"): Tasks' own list sits under the middle, so the sprig goes left, by the wordmark */
+header#gb:has([aria-label="Tasks Sidebar"])::after{left:214px}
 @media (max-width:1100px){header#gb::after{display:none}}
 body:has(input[aria-label="Title"]) header#gb::after{display:none}
 [role="columnheader"]{letter-spacing:.06em}
@@ -161,7 +344,5 @@ export default {
     grove: (sharp) => scenePng(sharp, 'panda', { width: 1920, wash: { color: CREAM, stops: [[0, 0.7], [0.45, 0.48], [1, 0.16]] } }),
   },
   drawings: { sprig, oneLeaf, stand, zzz, drift, lamp },
-  themes: [calendarSubtle, pinterestThemed, twitchBold, youtubeUltra],
+  themes: [calendarSubtle, pinterestThemed, youtubeBold, twitchBold, pandaTwitch, youtubeUltra],
 };
-/* Tasks (its header's menu button becomes "Tasks Sidebar"): Tasks' own list sits under the middle, so the sprig goes left, by the wordmark */
-header#gb:has([aria-label="Tasks Sidebar"])::after{left:214px}

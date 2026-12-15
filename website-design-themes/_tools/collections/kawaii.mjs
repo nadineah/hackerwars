@@ -72,11 +72,42 @@ const twitchThemed = {
   site: 'twitch',
   intensity: 'themed',
   title: 'Kawaii Dream for Twitch · Themed',
-  description: 'Twitch in spring pastels: a blossom-pink top bar, a sky of petals and little clouds behind the streams, round candy-coloured tags, and a lucky cat sitting with your channels.',
+  description: 'Twitch in spring pastels: a blossom-pink top bar, a sky of petals behind the streams, round candy-coloured tags, and a lucky cat sitting with your channels.',
   url: 'https://www.twitch.tv/directory/category/art',
   compatNotes: "Checked signed out on Twitch's home, browse, category, channel, videos and search pages, in Twitch's dark and light modes. The cat and the petals never take a click; nothing is animated.",
   css: (x) => `
-${twitch(x, { ...T, sideBg: '#fff0f4' }, 2, { pageBg: `${x.svg('petals', petals())} 0 0/640px 720px,${x.svg('cloudlet', cloudlet())} 8% 120px/150px auto no-repeat,${x.svg('cloudlet', cloudlet())} 86% 300px/110px auto no-repeat,linear-gradient(#ffeef3,#f4ecff 55%,#eaf5ff)` })}
+${twitch(x, { ...T, sideBg: '#fff0f4' }, 2, { pageBg: `${x.svg('petals', petals())} 0 0/640px 720px,linear-gradient(#ffeef3,#f4ecff 55%,#eaf5ff)` })}
+/* (no clouds in the page background: the cards and tiles always covered most of them, leaving a white sliver under Browse's Games tile) */
+/* readable roses: Twitch's links, brand text and button text came out of the recolouring as mid pinks (3-4:1 on the pastels);
+   a deeper rose for text, white on a deeper pink for the main buttons and the count badge, white for words over pictures */
+:root{--color-text-link:#ad3866!important;--color-text-link-visited:#ad3866!important;--color-text-link-active:#ad3866!important;--color-text-link-hover:#8f2b54!important;--color-text-link-focus:#8f2b54!important;--color-text-brand:#ad3866!important;--color-text-button-text:#ad3866!important;--color-text-button-primary:#ffffff!important;--color-background-button-primary-default:#c93d72!important;--color-background-button-primary-hover:#b13163!important;--color-background-number-badge:#c93d72!important;--color-text-number-badge:#ffffff!important;--color-text-overlay:#ffffff!important}
+/* tab names (Categories, Home...) and the side list's Live line in the same deeper rose, at rest and pointed at */
+[class*="ScTitle"],.side-nav-card [class*="CoreText"]{--color-text-link:#ad3866}
+.tw-tabs [role="tab"][aria-selected="true"],.tw-tabs [role="tab"]:hover{color:#ad3866!important}
+.side-nav p[class*="CoreText"]:not([data-a-target]){color:inherit}
+/* tooltips: light bubbles with a fine pink edge, as a light theme should have (they were dark navy) */
+[class*="ScTooltipWrapper"]{background:#ffffff!important;color:${INK}!important;border:1.5px solid ${T.line}!important;box-shadow:0 4px 12px ${hexa('#8a4a62', 0.14)}!important}
+/* the sort menu: white, its options readable (the chosen one was white on white), the chosen one in soft pink */
+ul[id$="sort-drop-down-list"]{background:#ffffff!important;border:1.5px solid ${T.line}!important;border-radius:16px!important}
+ul[id$="sort-drop-down-list"] *{color:${INK}!important}
+ul[id$="sort-drop-down-list"] [aria-selected="true"],ul[id$="sort-drop-down-list"] [aria-selected="true"] *{background:${T.soft}!important}
+/* search suggestions: the matched word in ink (it was Twitch's lavender on pink) */
+[role="listbox"] strong,[role="option"] strong,[data-a-target^="search-result"] strong{color:${INK}!important}
+/* a category's header: rounded like the cards, with a little room before the tab bar (it was a square block butting onto the rounded tabs) */
+.directory-header-new__banner-cover{border-radius:${T.r.card}px!important;overflow:hidden;margin-bottom:12px}
+/* Twitch's sign-up bar along the bottom: the top bar's blossom pink with plum words, not a heavy mauve band */
+#twilight-sticky-footer-root>div>div{background:${T.header.bg}!important;box-shadow:0 -2px 0 ${T.header.edge},0 -6px 18px ${hexa('#8a4a62', 0.16)}!important}
+#twilight-sticky-footer-root :is(p,strong){color:#5c3046!important}
+/* the top bar is recoloured on its own (blossom), past the page's settings above: its Sign Up and count badge need the same white-on-deeper-pink there */
+.top-nav,.top-nav [class*="ScLayoutCssVars"]{--color-text-button-primary:#ffffff!important;--color-background-button-primary-default:#c93d72!important;--color-background-button-primary-hover:#b13163!important;--color-background-number-badge:#c93d72!important;--color-text-number-badge:#ffffff!important}
+/* a new category's pink NEW pill: a deeper ink (3.9:1 with the theme's) */
+.game-card__new-pill .tw-pill{color:#3a2330!important}
+/* the side list's Hype Train icon is a little purple picture: turned toward the blossom pink */
+.hype-train-icon{filter:hue-rotate(78deg) saturate(.85)}
+/* the search box's recent searches: Twitch sets its own purple on each row (.search-item, past the recolouring): the top bar's plum ink */
+[data-a-target="nav-search-item"],[data-a-target="nav-search-item"] *{color:#5c3046!important;fill:currentColor}
+/* the sort menu's keyboard-focus ring: the theme's rose, not Twitch's hard black (kept for the keyboard, just recoloured) */
+ul[id$="sort-drop-down-list"] [class*="ScOptionLayout"]{outline-color:#c93d72!important;outline-width:2px!important;outline-offset:-2px}
 .side-nav{position:relative;border-right:2px dashed ${BLUSH}!important}
 .side-nav::after{content:"";position:absolute;left:50%;bottom:4px;width:92px;height:106px;margin-left:-46px;background:${x.svg('neko', sprite('kawaii', 'neko'))} center bottom/contain no-repeat;pointer-events:none;z-index:3}
 .side-nav--collapsed::after{width:42px;height:48px;margin-left:-21px}
@@ -84,7 +115,8 @@ ${twitch(x, { ...T, sideBg: '#fff0f4' }, 2, { pageBg: `${x.svg('petals', petals(
 ${sideNavFade('#fff0f4')}
 .top-nav__menu::after{content:"";position:absolute;left:310px;top:10px;width:26px;height:26px;background:${x.svg('sakura', sakura('#fff', '#f9b9cb'))} center/contain no-repeat;pointer-events:none}
 .tw-tower article,.tw-tower .game-card{background:${hexa(PAPER, 0.9)};border:2px solid ${T.line};border-radius:${T.r.card}px;padding:6px 6px 4px;box-sizing:border-box;transition:border-color .2s ease,box-shadow .2s ease}
-.tw-tower article:hover,.tw-tower .game-card:hover{border-color:${PINK};box-shadow:0 4px 0 ${BLUSH}}
+/* pointed at: a pink edge and a soft pink glow (a hard 4px strip under the card read as a second bottom edge) */
+.tw-tower article:hover,.tw-tower .game-card:hover{border-color:${PINK};box-shadow:0 8px 20px ${hexa(PINK, 0.22)}}
 .tw-hover-accent-effect>div,.tw-hover-accent-effect__children{transform:none!important}
 .tw-hover-accent-effect>div:not(:last-child){display:none!important}
 .tw-tag{background:#fff!important;border:1.5px solid ${T.line}}

@@ -223,11 +223,11 @@ reviews go on; the top of this list is what to check first on any new theme.
 | Kind of problem | Times | Examples |
 |---|---|---|
 | Decoration not subtle enough, or redone several times before it was right | 11 | chip-row arrow fade (7 rounds), ear wiggle (3), badge cheeks |
-| The site's own effects fighting the theme (hover washes, sheens, outlines, focus panels) | 9 | video hover colours, ad outline, button sheen, search focus panel, ✕ hover |
-| Edges and seams that do not meet (notches, steps, double edges, stray lines) | 14 | tab bar notches, tab divider, search dropdown step, Mix double edge, 3 nested cards, header edge under side menu |
-| Cropped or stacked wrong (overflow, z-index) | 8 | chips under header, chips under side menu, chips leaking, arrow hiding early, header line cut, Roblox cards overlapping, balloon over See All |
+| The site's own effects fighting the theme (hover washes, sheens, outlines, focus panels) | 10 | video hover colours, ad outline, button sheen, search focus panel, ✕ hover, Twitch dark tooltips / black sort focus ring / purple search rows |
+| Edges and seams that do not meet (notches, steps, double edges, stray lines) | 15 | tab bar notches, tab divider, search dropdown step, Mix double edge, 3 nested cards, header edge under side menu, Twitch card hover strip and square category header |
+| Cropped or stacked wrong (overflow, z-index) | 9 | chips under header, chips under side menu, chips leaking, arrow hiding early, header line cut, Roblox cards overlapping, balloon over See All, background cloud sliver under Twitch's Games tile |
 | Unclear where a section starts (see-through panels, a header band that stops before its content) | 1 | Storybook Roblox sections |
-| Text or icons that disappear (same colour as what is behind) | 13 | search ✕ and magnifier, Create text, history chips, Ask YouTube note, dark chip text on black |
+| Text or icons that disappear (same colour as what is behind) | 14 | search ✕ and magnifier, Create text, history chips, Ask YouTube note, dark chip text on black, Kawaii Twitch links / Sign Up / sort options (the theme's mid pink used as text) |
 | Off centre, or not where the site puts it | 5 | search ✕ (both themes), arrows pulled inward, lanterns, like-row spacing |
 | Look lost while a hover preview plays | 3 | card tint, Mix badge doubled, ear wiggle stopped |
 

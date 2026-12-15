@@ -20,9 +20,24 @@ a.tw-tag:hover,button.tw-tag:hover{background:#ffe0e5!important}
 .twilight-main article:not(:has(img,video)){--color-text-base:#5a2533!important;--color-text-alt:#8f5d69!important;color:#5a2533!important;background-color:#ffffff!important;border:1px solid #f7d2d8}
 .twilight-main article:not(:has(img,video)) :not(button,button *,a,a *){color:inherit!important}
 .tw-channel-status-text-indicator{background:#e91916!important;color:#fff!important}
-.directory-header-new__banner-cover{background:linear-gradient(90deg,#fff0f1,#fff6f4)!important}
+.directory-header-new__banner-cover{background:linear-gradient(90deg,#fff0f1,#fff6f4)!important;border-radius:22px!important;overflow:hidden;margin-bottom:12px}
+/* (rounded, with room below: as a square block it ended in a hard edge and butted onto the rounded panels below it) */
 .directory-header-new__banner-cover>div{background:transparent!important}
 .directory-header-new__info :is(h1,p,span,strong){color:#5a2533!important}
+/* Twitch parts that keep their own colours past the recolouring (found on three themes; THEME-LESSONS.md, per website: Twitch) */
+/* the newer tooltips are ScTooltipWrapper, not .tw-tooltip */
+[class*="ScTooltipWrapper"]{background:#5a2533!important;color:#ffffff!important}
+/* the sort menu: a dark box with the chosen option white on white, and a hard black focus ring (an outline on ScOptionLayout) */
+ul[id$="sort-drop-down-list"]{background:#ffffff!important;border:1.5px solid #f7d2d8!important;border-radius:18px!important}
+ul[id$="sort-drop-down-list"] *{color:#5a2533!important}
+ul[id$="sort-drop-down-list"] [aria-selected="true"],ul[id$="sort-drop-down-list"] [aria-selected="true"] *{background:#fff0f1!important}
+ul[id$="sort-drop-down-list"] [class*="ScOptionLayout"]{outline-color:#e8506a!important;outline-width:2px!important;outline-offset:-2px}
+/* search: recent searches set Twitch purple on each row, and matched words keep it: the ink of the bar they open from */
+[data-a-target="nav-search-item"],[data-a-target="nav-search-item"] *,[role="listbox"] strong,[role="option"] strong{color:#5a2533!important;fill:currentColor}
+/* the top bar count badge (signed out: offers) came out the same colour as the page in some themes: the theme accent with its ink */
+[class*="ScNumberBadge"]{background:#c23651!important;color:#ffffff!important}
+/* a new category NEW pill: black on its pink, as on plain Twitch (the recolouring made it light) */
+.game-card__new-pill .tw-pill{color:#1b1b1b!important}
 .top-nav__menu{position:relative}
 .top-nav__menu::after{content:"";position:absolute;left:310px;top:11px;width:22px;height:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='72' viewBox='0 0 56 72'%3E%3Cdefs%3E%3ClinearGradient id='sb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff7d8f'/%3E%3Cstop offset='1' stop-color='%23df3c58'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(28 37) rotate(0) scale(1)'%3E%3Cpath d='M0 -24C17 -26 27 -14 23 2C19 19 7 30 0 32C-7 30 -19 19 -23 2C-27 -14 -17 -26 0 -24Z' fill='url(%23sb)'/%3E%3Cellipse cx='-12' cy='-10' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='0' cy='-14' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='12' cy='-10' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='-16' cy='4' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='16' cy='4' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='-8' cy='16' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='8' cy='16' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='0' cy='24' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='-4' cy='2' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='6' cy='-2' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cpath d='M0 -22L-10 -30L-2 -27L0 -35L3 -27L11 -31L5 -23L14 -22L0 -18L-14 -22L-5 -23Z' fill='%235aa867'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
 .tw-tower article,.tw-tower .game-card{border-radius:22px}

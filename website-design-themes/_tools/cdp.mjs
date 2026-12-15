@@ -37,7 +37,8 @@ export const setPlayerMarker = (js) => { playerMarker = js; };
 
 const BROWSERS = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 
-export async function launch({ port = 9400 + Math.floor(Math.random() * 500), width = 1440, height = 900, headless = true, profile } = {}) {
+// (CDP_PORT: a fixed port, for a check run beside another: two random ports can meet, and then one drives the other's Chrome)
+export async function launch({ port = Number(process.env.CDP_PORT) || 9400 + Math.floor(Math.random() * 500), width = 1440, height = 900, headless = true, profile } = {}) {
   const exe = process.env.BROWSER || BROWSERS.find((p) => fs.existsSync(p));
   if (!exe) throw new Error('No browser found (set BROWSER)');
   const dir = profile ?? fs.mkdtempSync(path.join(os.tmpdir(), 'ww-themes-'));

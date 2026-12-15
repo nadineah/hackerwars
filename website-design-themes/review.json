@@ -1,7 +1,7 @@
 {
   "cloud-nine-bold-calendar": {
     "reshoot": true,
-    "at": "2026-12-14T02:46:12.076Z"
+    "at": "2026-12-15T01:30:59.381Z"
   },
   "cloud-nine-subtle-youtube": {
     "reshoot": true,
@@ -13,5 +13,87 @@
     "at": "2026-12-14T02:05:21.413Z",
     "status": "good",
     "note": "considering dropping pinterest themes bc pinterest itself is slow and clunky and i dotn want people to think it's my extension"
+  },
+  "enchanted-night-bold-roblox": {
+    "reshoot": true,
+    "at": "2026-12-15T05:52:11.328Z"
+  },
+  "enchanted-night-subtle-youtube": {
+    "reshoot": true,
+    "at": "2026-12-15T05:49:06.035Z"
+  },
+  "enchanted-night-themed-twitch": {
+    "reshoot": true,
+    "at": "2026-12-15T03:04:25.610Z"
+  },
+  "enchanted-night-themed-wikipedia": {
+    "reshoot": true,
+    "at": "2026-12-15T03:33:52.556Z",
+    "status": "good"
+  },
+  "enchanted-night-ultra-spotify": {
+    "reshoot": true,
+    "at": "2026-12-15T05:55:01.954Z"
+  },
+  "kawaii-dream-bold-youtube": {
+    "reshoot": true,
+    "at": "2026-12-15T06:02:01.872Z"
+  },
+  "kawaii-dream-subtle-roblox": {
+    "reshoot": true,
+    "at": "2026-12-15T05:57:00.804Z"
+  },
+  "kawaii-dream-themed-twitch": {
+    "reshoot": true,
+    "at": "2026-12-15T04:52:05.315Z"
+  },
+  "kawaii-dream-ultra-pinterest": {
+    "reshoot": true,
+    "at": "2026-12-15T04:54:41.246Z"
+  },
+  "panda-tea-house-bold-twitch": {
+    "reshoot": true,
+    "at": "2026-12-15T06:00:27.759Z",
+    "status": "good"
+  },
+  "panda-tea-house-subtle-calendar": {
+    "reshoot": true,
+    "at": "2026-12-15T05:35:55.686Z",
+    "status": "good"
+  },
+  "panda-tea-house-ultra-youtube": {
+    "at": "2026-12-15T05:47:42.602Z",
+    "status": "good",
+    "reshoot": true
+  },
+  "panda-twitch": {
+    "reshoot": true,
+    "at": "2026-12-15T06:00:28.693Z",
+    "status": "good"
+  },
+  "panda-youtube": {
+    "reshoot": true,
+    "at": "2026-12-15T05:46:11.997Z",
+    "status": "good"
+  },
+  "storybook-sunrise-bold-roblox": {
+    "reshoot": true,
+    "at": "2026-12-15T06:03:59.332Z",
+    "status": "good"
+  },
+  "storybook-sunrise-subtle-spotify": {
+    "reshoot": true,
+    "at": "2026-12-15T02:25:33.766Z",
+    "status": "good"
+  },
+  "storybook-sunrise-themed-calendar": {
+    "reshoot": true,
+    "at": "2026-12-15T02:36:06.703Z",
+    "status": "good"
+  },
+  "storybook-sunrise-ultra-twitch": {
+    "reshoot": true,
+    "at": "2026-12-15T02:25:53.937Z",
+    "status": "good"
   }
 }

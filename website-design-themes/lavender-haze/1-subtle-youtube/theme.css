@@ -27,6 +27,9 @@ html{scrollbar-color:#a297d5 #eee8f8}
 :root::selection{background:#d7d0ee;color:#2c2740}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:700!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:24px 0 0 24px!important;background:#eee8f8!important;border-color:#d2ccde!important}
+/* the box is the page colour, so its words are the ink (on a dark theme YouTube's recoloured text came out the box's own colour: typed words could not be seen) */
+.ytSearchboxComponentInputBox :is(textarea,input),.ytSearchboxComponentInput{color:#2c2740!important;-webkit-text-fill-color:#2c2740!important;caret-color:#6a55b5}
+.ytSearchboxComponentInputBox :is(textarea,input)::placeholder{color:#605b73!important;-webkit-text-fill-color:#605b73!important}
 /* the newer search box holds its own search button inside: round at both ends */
 .ytSearchboxComponentInputBox.ytSearchboxComponentInputBoxUnified{border-radius:24px!important}
 .ytSearchboxComponentSearchButton{border-radius:0 24px 24px 0!important;background:#e7e1f5!important;border-color:#d2ccde!important;color:#2c2740!important}
@@ -73,6 +76,18 @@ ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-se
 #description.ytd-watch-metadata{background:#e7e1f5!important;border-radius:18px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:#2c2740!important}
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:#f8f6fc!important;border-radius:12px!important}
+/* the Notifications panel header is painted white on its own, a strip across the top of the themed panel */
+ytd-simple-menu-header-renderer{background:transparent!important}
+/* the notifications bell (signed in) takes a colour of its own that the recolouring maps to the page colour: navy on navy on
+   dark themes. Its badge host already has the header ink: let the icon take it */
+.ytSpecIconBadgeShapeIcon{color:inherit!important}
+/* the chapters strip under a search result stayed a light box with pale text on dark themes: the theme surface and ink */
+ytd-expandable-metadata-renderer{background:#e7e1f5!important;color:#2c2740!important}
+ytd-expandable-metadata-renderer :is(span,yt-formatted-string){color:#605b73!important}
+/* links in descriptions keep YouTube blue (dark blue on a dark page): the theme accent */
+a.ytAttributedStringLink{color:#4b3d86!important}
+/* the LIVE badge on an avatar: white on its red, as on YouTube (the recolouring gave it the page colour) */
+.ytSpecAvatarShapeLiveBadgeText{color:#fff!important}
 tp-yt-iron-dropdown>#contentWrapper>*{border:1.5px solid #d2ccde;border-radius:12px!important;box-shadow:0 14px 34px rgba(17,14,27,.24)!important}
 ytd-menu-service-item-renderer:hover,tp-yt-paper-item:hover,yt-list-item-view-model:hover{background:#e1dbf3!important}
 ytd-app,ytd-shorts,ytd-mini-guide-renderer,#guide-content,ytd-page-manager{background-color:#eee8f8!important}

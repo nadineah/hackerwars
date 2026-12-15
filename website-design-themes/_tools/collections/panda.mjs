@@ -92,6 +92,8 @@ ytd-masthead::before{left:240px;top:0;width:21px;height:37px;animation-duration:
 ytd-masthead::after{${resident(`left:-8px;top:calc(100vh - 69px);width:116px;height:69px;background:${x.svg('panda-sleep', sprite('panda', 'sleep'))} center bottom/contain no-repeat;transform-origin:50% 100%;animation:ww-breathe 4.2s ease-in-out infinite;z-index:2030`)}}
 #masthead-container #start::before{${resident(`left:82px;top:calc(100vh - 85px);width:28px;height:33px;background:${x.svg('zzz', zzz())} center/contain no-repeat;animation:ww-zzz 4.2s ease-out infinite;z-index:2030`)}}
 #masthead-container #end::before{${resident(`right:34px;top:calc(100vh - 79px);width:132px;height:79px;background:${x.svg('panda-peek', sprite('panda', 'peek'))} center bottom/contain no-repeat;animation:ww-peek 16s ease-in-out infinite;z-index:2030`)}}
+/* on a watch page the corner is the related-videos column (titles to read): the peeking panda stays away there */
+ytd-app[is-watch-page] #masthead-container #end::before{display:none}
 ytd-app::after{${behind(`left:0;right:0;top:0;height:calc(100vh + 700px);background:${x.svg('leaves', drift())} 0 0/600px 700px repeat;animation:ww-drift 38s linear infinite;z-index:-1`)}}
 ${youtubeHide(['ytd-masthead::after', '#masthead-container #start::before'])}
 `,
@@ -198,12 +200,14 @@ html body ytd-feed-filter-chip-bar-renderer #scroll-container${L}:has(yt-chip-cl
 html body ytd-feed-filter-chip-bar-renderer #scroll-container${L}>*{pointer-events:auto!important}
 html body ytd-feed-filter-chip-bar-renderer #chips-wrapper${L}:hover{z-index:2030!important}
 
-/* --- chip rows elsewhere (Watch history, a channel): the design's dark lettering on YouTube's black chosen chip could not be read.
+/* --- chip rows elsewhere (Watch history, a channel, the related-videos row on a watch page: yt-chip-cloud-renderer): the design's dark lettering on YouTube's black chosen chip could not be read.
    Little cream pills outlined in ink with plain ink words; the chosen one mint */
-html body chip-bar-view-model .ytChipShapeChip${L}{background:${N.face}!important;border:1.5px solid ${N.ink}!important;color:${N.ink}!important;box-shadow:0 2px 0 ${N.ink}!important}
-html body chip-bar-view-model .ytChipShapeChip${L}:hover{background:${N.mintHover}!important}
-html body chip-bar-view-model .ytChipShapeChip.ytChipShapeActive${L}{background:${N.mint}!important}
-html body chip-bar-view-model .ytChipShapeChip .ytChipShapeText${L},html body chip-bar-view-model .ytChipShapeChip${L} *{background:none!important;-webkit-text-fill-color:${N.ink}!important;color:${N.ink}!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip${L}{background:${N.face}!important;border:1.5px solid ${N.ink}!important;color:${N.ink}!important;box-shadow:0 2px 0 ${N.ink}!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip${L}:hover{background:${N.mintHover}!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip.ytChipShapeActive${L}{background:${N.mint}!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip .ytChipShapeText${L},html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip${L} *{background:none!important;-webkit-text-fill-color:${N.ink}!important;color:${N.ink}!important}
+/* the Notifications panel header: YouTube paints it white, a strip across the top of the cream panel */
+html body ytd-simple-menu-header-renderer${L}{background:transparent!important}
 `;
 
 // ---------------------------------------------------------------------------------------------- Twitch, Bold
@@ -224,6 +228,12 @@ ${sideNavFade(CREAM)}
 body::after{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh + 700px);background:${x.svg('leaves', drift())} 0 0/600px 700px repeat;animation:ww-drift 38s linear infinite;z-index:0}
 #root{position:relative;z-index:1}
 .top-nav__menu::after{content:"";position:absolute;left:312px;top:-2px;width:26px;height:46px;background:${x.svg('lantern', lamp())} center top/contain no-repeat;transform-origin:50% 0;animation:ww-sway 5.5s ease-in-out infinite;pointer-events:none;z-index:2}
+/* from the sweep (Twitch, per website: text in the accent too pale): links, the side list's Live lines and Follow in a deeper green */
+:root{--color-text-link:#2f6b3d!important;--color-text-link-visited:#2f6b3d!important;--color-text-link-hover:#24552f!important;--color-text-brand:#2f6b3d!important;--color-text-button-text:#2f6b3d!important;--color-background-button-primary-default:#3b7a49!important;--color-background-button-primary-hover:#2f6b3d!important;--color-text-button-primary:#fdf9ee!important}
+/* the green top bar, signed out: Log In was cream on a pale box (1.2:1), Sign Up mid green on the lantern gold (3.7:1) */
+.top-nav,.top-nav [class*="ScLayoutCssVars"]{--color-background-button-secondary-default:rgba(255,255,255,.16)!important;--color-background-button-secondary-hover:rgba(255,255,255,.26)!important;--color-text-button-secondary:#fdf9ee!important;--color-background-button-primary-default:#ffc163!important;--color-background-button-primary-hover:#f3b04f!important;--color-text-button-primary:#24442c!important}
+/* the side list Hype Train icon is a little purple picture: turned toward the leaf green */
+.hype-train-icon{filter:hue-rotate(-135deg) saturate(.7)}
 `,
 };
 
@@ -256,7 +266,9 @@ ${twitch(x, TW, 3, { scene: `${N.page} ${x.svg('paws', paws())} 0 0/120px 120px 
 /* flat and blocky: no blur, no soft shadows; ink outlines and a little black foot */
 .side-nav{backdrop-filter:none!important;background:${N.page}!important;border-right:2px solid ${N.ink}!important}
 .top-nav__menu{box-shadow:0 3px 0 ${N.leaf}!important}
-.tw-tower article,.tw-tower .game-card,.preview-card-carousel__body article{border:2px solid ${N.ink}!important;box-shadow:0 3px 0 ${N.ink}!important}
+.tw-tower article,.tw-tower .game-card,.preview-card-carousel__body article,#directory-rectangle{border:2px solid ${N.ink}!important;box-shadow:0 3px 0 ${N.ink}!important}
+/* the side list Hype Train icon is a little purple picture: plain ink, in panda black and white */
+.hype-train-icon{filter:grayscale(1) brightness(.35)}
 .tw-tower article:hover,.tw-tower .game-card:hover{transform:translateY(-2px);border-color:${N.ink}!important;background:#f1f8ec!important;box-shadow:0 5px 0 ${N.ink}!important}
 .directory-header__filters{border:2px solid ${N.ink}!important;box-shadow:0 3px 0 ${N.ink}}
 /* a channel's info runs edge to edge under its banner: one ink line on top, no box (a box was cut by the side menu and stopped short on the right) */
@@ -311,6 +323,10 @@ header#gb{border-bottom:1.5px solid ${T.line}}
 header#gb::after{content:"";position:fixed;left:630px;top:8px;width:66px;height:45px;background:${x.svg('sprig', sprig())} center/contain no-repeat;opacity:.85;pointer-events:none}
 /* Tasks (its header's menu button becomes "Tasks Sidebar"): Tasks' own list sits under the middle, so the sprig goes left, by the wordmark */
 header#gb:has([aria-label="Tasks Sidebar"])::after{left:214px}
+/* while searching, the open search box runs right under the sprig: it steps out (Google's input gains aria-autocomplete only when open) */
+header#gb:has(input[aria-label="Search"][aria-autocomplete])::after{display:none}
+/* Search for people: softly rounded like the rest (it was a flat, nearly square block) */
+[jsname="TZVvfc"] [role="search"] :is([jsname="KBzNL"],[jsname="vhZMvf"]){border-radius:10px!important}
 @media (max-width:1100px){header#gb::after{display:none}}
 body:has(input[aria-label="Title"]) header#gb::after{display:none}
 [role="columnheader"]{letter-spacing:.06em}

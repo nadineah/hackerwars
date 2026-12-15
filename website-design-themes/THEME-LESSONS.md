@@ -215,6 +215,146 @@ themes and other sites: check each theme against this list. Fixes that belong to
   dark mode (it turns them itself there: twice is black again).
 - No HTML-like text in a theme, even in a comment (`<html>`): the library refuses the build.
 
+## Kawaii Dream on Roblox and Pinterest (2026-12-14)
+
+- **A blurred bar over a moving background costs frames all day.** Kawaii Pinterest drew about 50 frames a second with
+  nothing happening (Pinterest alone: 60): petals fell behind a header with `backdrop-filter`, and five characters
+  moved. Without the blur, and with only the petals and one lantern moving, it is 60 again. Measure this by counting
+  `requestAnimationFrame` frames over 3 idle seconds, theme sheet on and off: main-thread numbers do not show it.
+- **Characters go where the page is empty, never over content.** A cat, a dango and a rice ball fixed to the bottom of
+  the window covered pin captions. Pinterest's side column has a long empty stretch above Settings: all three sit
+  there now, small, in one `::after` with three backgrounds (hidden when the window is under 720px tall).
+- **Rings drawn outside a picture poke out of whatever covers the row.** Roblox hides the ends of a game row with
+  page-coloured covers exactly as tall as the row: a `box-shadow` ring around each picture stuck out above them and
+  read as a thin line across every row. One border inside the picture's own box (`box-sizing:border-box`).
+- **A decoration on two nested boxes shows twice** (Roblox's logo sits in `.rbx-navbar-header` and `.navbar-header`):
+  check how many elements a selector list matches before hanging a picture on it.
+- **A site's main buttons take the accent through its own variables** (Roblox's Sign Up, Play, Buy; Pinterest's Save):
+  with a candy pink that is white words at 2.7-2.9:1, and on Roblox square corners beside round ones. Give them the
+  theme's button colour by name, and check their hover (Roblox dims the words) and their disabled state (Apply was
+  white on pale pink, 1.07:1).
+- **Roblox's row arrows:** the arrow box is 30px wide and clips; `overflow:visible`, the circle moved 5px inward (the
+  cover beside it cuts it flat), and the fade drawn on the box's `::before`.
+- **Things on a picture need a solid box of their own** (Pinterest's "Search image": plum words in a half-clear box
+  over a dark photo, 1.6:1).
+
+## Known issues per website (check every theme for that site against its list)
+
+The same problems come back on every theme for a site, because they come from the site, not the look. Before a theme
+is reviewed, go down its site's list; when a review finds something new on a site, add it here (what, where, the fix,
+which themes). Fixes that hold for every theme on a site belong in the kit.
+
+### Twitch (`kits/twitch.mjs`)
+- **Text in the accent colour too pale to read**: the recolouring turns Twitch's link, brand and button-text variables
+  (`--color-text-link`, `--color-text-brand`, `--color-text-button-text`, `--color-text-button-primary`,
+  `--color-background-button-primary-default`) into the theme's accent, often 3-4:1 on a pastel. Set them on `:root`
+  to a deeper tone. The top bar is recoloured on its own (`.top-nav [class*="ScLayoutCssVars"]`): set them there too.
+  Found: Kawaii Themed.
+- **Tooltips**: the newer ones are `[class*="ScTooltipWrapper"]` (bright white or dark navy), not `.tw-tooltip`.
+  Found: Enchanted Night Themed, Kawaii Themed.
+- **Count badge** on the top bar's offers icon (`[class*="ScNumberBadge"]`, signed out): text and background can
+  come out the same colour. The sweep reports it even when fixed (it reads the page behind the pill). Found: Enchanted, Kawaii.
+- **Sort menu** (`ul[id$="sort-drop-down-list"]`): pale box, options white on white, a hard black focus ring on
+  `[class*="ScOptionLayout"]` (an outline). Found: Enchanted, Kawaii.
+- **Search**: matched words (`[role="option"] strong`) and recent-search rows (`[data-a-target="nav-search-item"]`,
+  Twitch's own `#5c16c5` set on the row) keep Twitch's purple. Found: Enchanted, Kawaii.
+- **NEW pill** on new categories (`.game-card__new-pill .tw-pill`): black on pink on Twitch; recolouring makes it
+  light. Found: Enchanted, Kawaii.
+- **Stream Recaps captions** on a channel (`.home-video p`) sit on a near-black strip: recolouring made them navy.
+  Found: Enchanted.
+- **Sign-up bar** (`#twilight-sticky-footer-root>div>div`): the loudest thing on the page; give it the header's
+  colours and recheck its words and buttons. Found: Enchanted, Kawaii.
+- **Hype Train icon** (`.hype-train-icon`) is a purple picture: `filter:hue-rotate()` toward the theme.
+- **Category header** (`.directory-header-new__banner-cover`): a square block butting onto the rounded tab bar.
+- **Card hover**: a hard offset `box-shadow` strip under a card reads as a second edge; use a soft glow.
+- Not a theme bug: the channel info band ends 15px short of the window (the scrollbar), on plain Twitch too.
+
+### Spotify (`kits/spotify.mjs`)
+- **Tooltips share the context-menu frame** (`#context-menu[data-placement]`): a border on it put every tooltip off
+  centre. Draw menu edges as an inset `box-shadow`. Fixed in the kit.
+- **Artist pictures are round** on Spotify (`[aria-labelledby*=":artist:"]`): the kit's thumbnail radius squared
+  them. Fixed in the kit.
+- **The black box round the player bar** (`div:has(>[data-testid="now-playing-bar"])`) shows as a black seam.
+- **The home page's top band** (`.main-view-container__scroll-node-child>main>div:first-child>div[style*="background-color"]`)
+  is tinted from what's featured and darkened with 60% black: replace it with the theme's own sky.
+- **A chosen track row** is Spotify's 30% white wash (`[role="row"][aria-selected="true"]>[data-testid="tracklist-row"]`):
+  a flat grey-blue on dark themes.
+- **Small text**: keep Spotify's own font; a serif or rounded font only for headings (Palatino on every label looked
+  cramped).
+- **The side panel is its own layer (z 4)**: anything drawn from `#Desktop_LeftSidebar_Id` floats over the main
+  panel; draw page-wide decorations from `[data-testid="root"]::before`.
+- **Play buttons**: `[class*="button-primary__inner"]` inside `[data-testid="play-button"]` /
+  `[data-testid="control-button-playpause"]`; the kit's ring round them read as a halo.
+- **Progress and volume bars**: the fill is a full-width strip slid sideways; size a gradient with
+  `var(--progress-bar-transform)` to fit the filled part.
+- Found on: Storybook Subtle, Enchanted Ultra.
+
+### Google Calendar (`kits/calendar.mjs`)
+- **The month card**: flush to the header, its second ring clipped at the top and sides only; hold it off with
+  `top`/`bottom`/`left`/`right` (Google keeps 16px of its own below). Found: Storybook Themed.
+- **Event chips**: a `box-shadow` line under each, plus rounding, reads as a box round every event. Found: Storybook.
+- **The header is its own layer (z 986)**: anything drawn from `header#gb` sits over the side panel; draw from `body`.
+- **The month title**: the visible one is `.UyW9db` (`.XuJrye` is a hidden copy).
+- **Grey outlines** on Today, Month and the view toggle come from `--gm3-sys-color-outline`.
+- **The Calendar / Tasks toggle** marks the chosen one only by class (`aOXrUc` chosen, `rzhZMe` not).
+- **Search for people** (`[jsname="TZVvfc"] [role="search"] :is([jsname="KBzNL"],[jsname="vhZMvf"])`): a flat, nearly
+  square block.
+- **Create** (`div:has(>[jsname="vTZnL"])`) is placed by Google: never change its `position`.
+- **The side column's scrollbar** (`[jsname="TZVvfc"]::-webkit-scrollbar...`).
+- A Subtle theme keeps Google's open grid (open right side, rounded top-left): not a seam.
+- **Icons are fonts, and some icons are buttons themselves** (`i.google-material-icons[role="button"]`, the time-zone
+  clear in Settings): a theme font on `[role="button"]` turned the icon into the word "close". The kit now gives
+  `.google-material-icons`, `.material-icons-extended` and `.google-symbols` their icon fonts back. Found: Panda Subtle.
+- **Decorations in the header must step aside while searching**: the open search box runs across the middle of the
+  header. The search input gains `aria-autocomplete` only while open:
+  `header#gb:has(input[aria-label="Search"][aria-autocomplete])`. Found: Panda Subtle (its bamboo sprig).
+- **No apostrophes in CSS comments**: the library's markup check strips quoted strings by pairing quotes, so a lone
+  `'` in a comment makes it read the rest of the sheet as HTML ("The CSS contains HTML-like markup"). Applies to every site.
+
+### YouTube (`kits/youtube.mjs`)
+See "The site's own effects fighting the theme", "Cropping and stacking" and the dark-theme note above: hover previews,
+colour washes from thumbnails, ad outlines, the glossy button sheen, the search box and its ✕, chip-row cropping and
+arrows, the channel tab bar, Subscriptions' nested cards, the side menu over the header's line.
+
+### Roblox (`kits/roblox.mjs`)
+- **Signed in, Roblox uses different game tiles**: `[data-testid="sdui-game-tile"]` in sideways-scrolling carousels, and
+  no `.game-card-container` at all, so every card rule written for the signed-out pages missed them (titles sat straight on
+  the scene). The kit now cards them too: border-box inside the carousel's fixed width, and only an edge on hover (the
+  carousel clips lifts and outer glows). Check every Roblox theme signed in as well as out. Found: Enchanted Bold.
+- **Decorations behind the page** (`.rbx-body::after` with `z-index:0`, `#wrap` lifted to 1): the owl in front sat on
+  the last tile of the bottom row. Found: Enchanted Bold (and Storybook's balloon before it).
+- See also "Kawaii Dream on Roblox and Pinterest" above: main buttons through the site's variables, row arrows, rings
+  poking out of rows, decorations on nested boxes.
+
+### YouTube, more (`kits/youtube.mjs`)
+- **The notifications bell** (signed in): `.ytSpecIconBadgeShapeIcon` takes a colour the recolouring maps to the page
+  colour, navy on navy on dark themes. Kit: `color:inherit`. Found: Enchanted Subtle.
+- **The Notifications panel header** (`ytd-simple-menu-header-renderer`) is painted white across the themed panel. Kit.
+- **Chip rows come in three containers**: the home feed's `ytd-feed-filter-chip-bar-renderer`, `chip-bar-view-model`
+  (Watch history, a channel) and `yt-chip-cloud-renderer` (related videos on a watch page). A rule for one misses the
+  others: YouTube's black chosen chip with the theme's dark words. Found: Panda Bold.
+- **Decorations in the bottom-right corner** sit on the related-videos column on watch pages: hide them there
+  (`ytd-app[is-watch-page]`). Found: Panda Ultra (the peeking panda).
+- **The chapters strip under a search result** (`ytd-expandable-metadata-renderer`) stays a light box with pale words on
+  dark themes. Kit: theme surface and muted ink. Found: Enchanted Subtle.
+- **Links in descriptions** (`a.ytAttributedStringLink`) keep YouTube blue, dark blue on a dark page. Kit: the accent on
+  dark themes; on light ones the link colour taken toward the ink (a pastel accent alone was 3.8:1).
+- **The LIVE badge on an avatar** (`.ytSpecAvatarShapeLiveBadgeText`): recolouring gave it the page colour. Kit: white.
+- **Filled buttons (Subscribe) on pastel accents**: white on a light pink was 2.9:1. The kit now checks the contrast of
+  accent and accentInk and uses accentDeep below 3.4 (changed seven pastel themes). Found: Kawaii Bold.
+
+### Pinterest
+See "Kawaii Dream on Roblox and Pinterest" above: blurred bars over moving backgrounds, characters over pin captions, the
+Save button through the site's variables, "Search image" over a photo.
+- **Pinterest sometimes refuses the hidden checks** (the sweep and speed test find a signed-out page, while a probe of the
+  same profile minutes before was signed in). Check it by hand in the review window then; never click Save or a board
+  there (it is the owner's account). Found: Kawaii Ultra, 2026-12-15.
+
+### Twitch, more
+- **The top bar count badge** (`[class*="ScNumberBadge"]`, signed out) came out page colour on page colour. Kit: the
+  deep accent with its ink. Found: Panda (Bold), Kawaii, Enchanted.
+- Sweep "text" flags in a coloured top bar (Log In, Browse) are measured against the page under the bar: look first.
+
 ## Common errors, tallied
 
 How often each kind of problem came up while reviewing (count each round it had to be fixed). Add to the counts as
@@ -240,3 +380,11 @@ reviews go on; the top of this list is what to check first on any new theme.
   size wider than the window lays the page out past its edge: test in a tab brought to the front, at the window's
   own size.
 - After a kit change, rebuild every theme on that site (`node build.mjs <site>`) and check them all.
+- Hidden checks (sweep, perf-compare, audit-rules, shoot) each start their own Chrome on a random port in 9400-9900 unless
+  given one: two at once can land on the same port, and then one drives the other's Chrome (a sweep of one theme came back
+  showing another's pages). Run them one after another, or give the side run `CDP_PORT=99xx` (shoot.mjs: `--port`).
+- perf-compare's "idle busy" line is noisy on YouTube (the site loads and plays things in the background): when it jumps,
+  run `audit-rules.mjs <id>`, whose idle line counts the restyles the theme itself causes (0 = the theme is not the cause).
+- Final screenshots: `shoot.mjs <id> --url <best page> --hide-ads --final`. `--hide-ads` takes out each site's ads and
+  Twitch's "May Contain Labeled Content" notice in both pictures. Signed-in sites use the hidden checks' own profile.
+  Then `node showcase.mjs` makes the waitlist page's card pictures (site/public/showcase) from them.

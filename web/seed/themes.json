@@ -149,7 +149,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "Twitch in spring pastels: a blossom-pink top bar, a sky of petals and little clouds behind the streams, round candy-coloured tags, and a lucky cat sitting with your channels.",
+    "description": "Twitch in spring pastels: a blossom-pink top bar, a sky of petals behind the streams, round candy-coloured tags, and a lucky cat sitting with your channels.",
     "tags": [
       "kawaii-dream",
       "themed",
@@ -207,7 +207,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals tumbling down, a paper lantern swaying, and a lucky cat, a rice ball and a dango who hop, peek and bob along the bottom of the page.",
+    "description": "Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals drifting down, a paper lantern swaying by your profile, and a lucky cat, a rice ball and a dango keeping you company in the side bar.",
     "tags": [
       "kawaii-dream",
       "ultra",
@@ -219,7 +219,7 @@
     ],
     "appearance": "light",
     "license": "cc0",
-    "compatNotes": "Checked signed in on Pinterest's home feed, Explore, search results, a pin's own page, your boards, and the notifications and Create panels, in Pinterest's light mode. The characters, lantern and petals never take a click, and stop moving when your device asks for reduced motion.",
+    "compatNotes": "Checked signed in on Pinterest's home feed, Explore, search results, a pin's own page, your boards, and the notifications and Create panels, in Pinterest's light mode. The characters, lantern and petals never take a click; only the petals and the lantern move, and they stop when your device asks for reduced motion.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic",
     "previewAlt": "Pinterest",
     "pictures": [
@@ -239,7 +239,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "YouTube after dark, kept simple: indigo instead of grey, lavender words, cyan for what you can press, softer corners, and three small stars by the logo.",
+    "description": "YouTube after dark, kept simple: indigo instead of grey, lavender words, cyan for what you can press, and softer corners.",
     "tags": [
       "enchanted-night",
       "subtle",
@@ -285,7 +285,8 @@
         "file": "enchanted-night-meadow.png",
         "hash": "cfb02e04f21e6ec44c3695bd596e7c1b6254b0dc036f3aad1ddad0cbb482d672"
       }
-    ]
+    ],
+    "retired": true
   },
   {
     "file": "enchanted-night-bold-roblox.css",
@@ -409,7 +410,8 @@
     "license": "cc0",
     "compatNotes": "Checked signed in on Pinterest's home feed, search results and a pin's own page, in Pinterest's light mode. The panda and the bamboo never take a click; nothing is animated.",
     "targetUrl": "https://www.pinterest.com/search/pins/?q=bamboo%20forest%20aesthetic",
-    "previewAlt": "Pinterest"
+    "previewAlt": "Pinterest",
+    "retired": true
   },
   {
     "file": "panda-tea-house-bold-twitch.css",
@@ -485,7 +487,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "Spotify in the hour before sunrise: dusky navy instead of black, parchment-cream words in a storybook serif, gold for what you can press, and a thin gilded line under the top bar.",
+    "description": "Spotify in the hour before sunrise: deep midnight navy instead of black, panels with a faint gilded edge and a dawn glow at the top, parchment-cream words, storybook serif headings, and gold for what you can press. The search bar takes a gilded ring when you type in it.",
     "tags": [
       "storybook-sunrise",
       "subtle",
@@ -497,7 +499,7 @@
     ],
     "appearance": "dark",
     "license": "cc0",
-    "compatNotes": "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. Colours, type and corners only: nothing is moved, hidden or animated.",
+    "compatNotes": "Checked signed in on the Spotify web player's home and a section page. Colours, type and corners, plus a pinch of gold pixie dust that glints and fades when you point at a card or Home (left out when your device asks for reduced motion): nothing is moved or hidden. Small text keeps Spotify's own font; headings use Sitka (part of Windows), or a close serif elsewhere.",
     "targetUrl": "https://open.spotify.com/",
     "previewAlt": "Spotify"
   },
@@ -511,7 +513,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "Your month as a page from a storybook: the calendar set like a gilt-edged plate on parchment, days headed in a book serif, a sunrise glow and a cloud-strewn sky behind it, flourished corners, and a hot air balloon resting by your calendars.",
+    "description": "Your month as a page from a storybook: the calendar set on a gilt-edged card on parchment, days headed in a book serif, a sunrise glow and a cloud-strewn sky behind it, flourished corners, and a hot air balloon resting by your calendars.",
     "tags": [
       "storybook-sunrise",
       "themed",
@@ -569,7 +571,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, flourished corners, clouds on the move, and two balloons on a slow voyage across the page.",
+    "description": "Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, clouds on the move, and hot air balloons afloat in the sky as you scroll.",
     "tags": [
       "storybook-sunrise",
       "ultra",
@@ -581,7 +583,7 @@
     ],
     "appearance": "light",
     "license": "cc0",
-    "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The balloons, clouds and flourishes never take a click, and stop moving when your device asks for reduced motion.",
+    "compatNotes": "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The balloons and clouds never take a click, and stop moving when your device asks for reduced motion.",
     "targetUrl": "https://www.twitch.tv/directory/category/art",
     "previewAlt": "Twitch",
     "pictures": [
@@ -1252,7 +1254,7 @@
     "pathScope": {
       "mode": "all"
     },
-    "description": "Plan your days on cloud nine: a pastel sky with a rainbow, smiling clouds and heart balloons behind your calendar, a sky-gradient header, your month on a cloud-white card with clouds tucked in its corners, a heart balloon bobbing by your calendars and stars twinkling by the month.",
+    "description": "Plan your days on cloud nine: a pastel sky with a rainbow, fluffy clouds and heart balloons behind your calendar, a sky-gradient header, your month on a cloud-white card with clouds tucked in its corners, a heart balloon bobbing by your calendars and stars twinkling by the month.",
     "tags": [
       "cloud-nine",
       "bold",
@@ -1270,7 +1272,7 @@
     "pictures": [
       {
         "file": "cloud-nine-skyCalm.png",
-        "hash": "5f86320b4b1afb7e31a29f2518eb0f64e92fff4f85dfb9bfdb27150909071be5"
+        "hash": "6628b24d0e821464e5182e074ff6f849d2e68b892d9922ca72dae2ae935407c4"
       }
     ]
   },
@@ -3901,5 +3903,57 @@
         "hash": "ef0aacf6db5aad6972f2e01a4346de57c0018893b99f48d45b6c88c3aa0e958d"
       }
     ]
+  },
+  {
+    "file": "panda-youtube.css",
+    "title": "Panda YouTube",
+    "collection": "Panda Tea House",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "A bamboo panda nursery for YouTube: warm cream pages sprinkled with tiny paw prints, a leaf-green edge under the header, every video length in a little panda-eared badge, and soft green buttons.",
+    "tags": [
+      "panda-tea-house",
+      "bold",
+      "panda",
+      "bamboo",
+      "cozy",
+      "green",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Made in the Web Whimsy extension on YouTube's home page, signed in, in light mode. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/",
+    "previewAlt": "YouTube"
+  },
+  {
+    "file": "panda-twitch.css",
+    "title": "Panda Twitch",
+    "collection": "Panda Tea House",
+    "intensity": "Bold",
+    "official": true,
+    "hostname": "www.twitch.tv",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Twitch in panda black and white: cream pages sprinkled with tiny paw prints, blocky cards and buttons outlined in ink, a leaf-green line under the top bar, mint to the touch, and little panda ears on every stream's viewer count.",
+    "tags": [
+      "panda-tea-house",
+      "bold",
+      "panda",
+      "bamboo",
+      "cozy",
+      "green",
+      "cute"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on Twitch's home, browse, category, channel and search pages, in light mode. Nothing takes a click away from the page; the ears' sway stops when your device asks for reduced motion. Twitch's own video player is left as it is.",
+    "targetUrl": "https://www.twitch.tv/directory/category/animals-aquariums-and-zoos",
+    "previewAlt": "Twitch"
   }
 ]

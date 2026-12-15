@@ -50,6 +50,11 @@ html{scrollbar-color:#d9a441 #fcf6e6}
 .rbx-body .content{background-color:rgba(252,246,230,.5)!important}
 .rbx-body .game-card-container{background:rgba(255,250,240,.93);border:1.5px solid #e3cf9c;border-radius:10px;box-shadow:0 3px 0 #d9b96a,0 8px 18px rgba(43,37,64,.12);padding:6px 6px 2px;box-sizing:content-box;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
 .rbx-body .game-card-container:hover{transform:translateY(-3px);border-color:#c7654d;box-shadow:0 5px 0 #d9b96a,0 14px 26px rgba(43,37,64,.2)}
+/* signed in, Roblox shows new tiles (SDUI: [data-testid="sdui-game-tile"]) in sideways-scrolling carousels, with no
+   .game-card-container at all: the same card for them. The carousel clips anything outside the tile, so: border-box inside
+   the fixed width, no lift or outer glow on hover, only the edge */
+.rbx-body [data-testid="sdui-game-tile"]{background:rgba(255,250,240,.93);border:1.5px solid #e3cf9c;border-radius:10px;padding:5px 5px 3px;box-sizing:border-box;transition:border-color .25s ease}
+.rbx-body [data-testid="sdui-game-tile"]:hover{border-color:#c7654d}
 .rbx-body .game-sort-header-container,.rbx-body .games-filter-changer,.rbx-body .games-list-header,.rbx-body .charts-header{background:rgba(252,246,230,.86);border-radius:10px;padding:4px 12px}
 .rbx-body .container-footer,.rbx-body footer.container-footer{background:rgba(245,233,204,.92)!important}
 @keyframes ww-voyage{0%{transform:translate(-8vw,26vh) rotate(-2deg)}25%{transform:translate(22vw,13vh) rotate(2deg)}50%{transform:translate(52vw,21vh) rotate(-2deg)}75%{transform:translate(80vw,9vh) rotate(2deg)}100%{transform:translate(108vw,17vh) rotate(-2deg)}}
@@ -65,8 +70,14 @@ html{scrollbar-color:#d9a441 #fcf6e6}
 .rbx-body .content{background-color:rgba(252,246,230,.3)!important}
 /* chunky storybook blocks: solid paper, one gold edge and a thick gold foot, like a toy block. Every page area is one of these, so
    where a section starts and ends is always clear; the sunrise shows only in the gaps between them. */
-.rbx-body .games-list-container,.rbx-body .content:has(>#game-detail-page),.rbx-body .content:has(>#item-details-container),.rbx-body .catalog-revamp,.rbx-body .game-search-feed-container{background:#fffaf0!important;border:2px solid #e3cf9c;border-radius:16px;box-shadow:0 5px 0 #d9b96a,0 12px 24px rgba(43,37,64,.12)}
+.rbx-body .games-list-container,.rbx-body [data-sdui-feed-index]>div>div,.rbx-body .content:has(>#game-detail-page),.rbx-body .content:has(>#item-details-container),.rbx-body .catalog-revamp,.rbx-body .game-search-feed-container{background:#fffaf0!important;border:2px solid #e3cf9c;border-radius:16px;box-shadow:0 5px 0 #d9b96a,0 12px 24px rgba(43,37,64,.12)}
 .rbx-body .games-list-container{margin-bottom:22px;padding-bottom:10px}
+/* (signed in, a section is [data-sdui-feed-index]>div>div, its title and its carousel: the same block, with room inside) */
+.rbx-body [data-sdui-feed-index]>div>div{margin-bottom:22px;padding:10px 12px 10px;box-sizing:border-box}
+/* the Charts filters (Computer, United States): the near-black menu buttons of Roblox, harsh on the cream: storybook navy */
+.rbx-body button.foundation-web-button[aria-haspopup]{background:#2b3560!important;color:#fff3d6!important}
+.rbx-body button.foundation-web-button[aria-haspopup] *{color:#fff3d6!important}
+.rbx-body button.foundation-web-button[aria-haspopup]:hover{background:#3a467a!important}
 .rbx-body .game-search-feed-container{padding-top:6px;padding-bottom:10px}
 .rbx-body .content:has(>:is(#game-detail-page,#item-details-container)){margin-top:16px;margin-bottom:24px}
 .rbx-body .game-sort-header-container,.rbx-body .games-filter-changer{background-color:transparent!important}

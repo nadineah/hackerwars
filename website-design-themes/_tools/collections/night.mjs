@@ -315,11 +315,14 @@ ${KEYFRAMES}
 /* (the fireflies only glow and dim now, in 24 small steps over six seconds: drifting as well, on a layer the size of the window, kept
    Chrome busy every frame) */
 .rbx-body #wrap{position:relative;z-index:1}
-.rbx-body::after{content:"";position:fixed;right:22px;bottom:8px;width:74px;height:79px;background:${x.svg('owl', sprite('night', 'owl'))} center bottom/contain no-repeat;animation:ww-bob 5s ease-in-out infinite;pointer-events:none;z-index:901}
-/* (the owl is back in front in its corner, bobbing: one small moving thing costs little, and it never takes a click) */
+.rbx-body::after{content:"";position:fixed;right:22px;bottom:8px;width:74px;height:79px;background:${x.svg('owl', sprite('night', 'owl'))} center bottom/contain no-repeat;animation:ww-bob 5s ease-in-out infinite;pointer-events:none;z-index:0}
+/* (the owl bobs in its corner BEHIND the page, under #wrap: in front it sat on the last game tile of the bottom row; it shows in the gaps) */
 /* cards are solid midnight (see-through with a blur, the scene tinted them unevenly and every firefly's move made Chrome redo each blur) */
 .rbx-body .game-card-container{box-shadow:0 0 0 1px ${hexa(VIOLET, 0.25)},0 10px 24px ${hexa('#05031a', 0.5)}}
 .rbx-body .game-card-container:hover{border-color:${CYAN};box-shadow:0 0 0 1px ${CYAN},0 0 26px ${hexa(CYAN, 0.35)}}
+/* the signed-in tiles (sdui): solid midnight, lit cyan at the edge when reached for (their carousel clips an outer glow) */
+.rbx-body [data-testid="sdui-game-tile"]{background:${hexa(PANEL, 0.95)}!important;border-color:${hexa(VIOLET, 0.3)}!important}
+.rbx-body [data-testid="sdui-game-tile"]:hover{border-color:${CYAN}!important;background:${hexa('#2a2470', 0.97)}!important}
 /* a game's page, an item's page, the Marketplace and search results: one solid midnight panel each, so words never sit on the waterfall or the flowers */
 .rbx-body .content:has(>:is(#game-detail-page,#item-details-container)),.rbx-body .catalog-revamp,.rbx-body .game-search-feed-container{background:${hexa(PANEL, 0.97)}!important;border:1px solid ${hexa(VIOLET, 0.3)};border-radius:${T.r.card}px;box-shadow:0 14px 34px ${hexa('#05031a', 0.5)}}
 .rbx-body .content:has(>:is(#game-detail-page,#item-details-container)){margin-top:16px;margin-bottom:24px;padding-bottom:12px}
@@ -363,6 +366,12 @@ ${KEYFRAMES}
 [data-testid="now-playing-bar"]{border-top:0!important}
 /* the black box Spotify keeps round the player bar (a black seam above it): the night's deep blue like the rest */
 div:has(>[data-testid="now-playing-bar"]){background-color:${DEEP}!important}
+/* the band at the top of the home page: Spotify tints it from what's featured and darkens it with black (a muddy grey here);
+   a night sky instead: deep indigo, a violet glow on the left and a cyan one on the right, faint stars, into the panel */
+.main-view-container__scroll-node-child>main>div:first-child>div[style*="background-color"]:first-child{background:${x.svg('stars', stars())} 0 0/400px 400px,radial-gradient(55% 130% at 12% 0%,${hexa(VIOLET, 0.3)},transparent 70%),radial-gradient(50% 120% at 88% 0%,${hexa(CYAN, 0.16)},transparent 70%),linear-gradient(#241d66,transparent)!important;background-color:transparent!important}
+/* track rows: a faint violet wash when pointed at; when chosen, a lifted indigo with a fine violet edge (Spotify's 30% white made it a flat grey-lavender) */
+[data-testid="tracklist-row"]:hover{background-color:${hexa(VIOLET, 0.1)}!important}
+[role="row"][aria-selected="true"]>[data-testid="tracklist-row"],[role="row"][aria-selected="true"]>[data-testid="tracklist-row"]:hover{background-color:#2c2575!important;box-shadow:inset 0 0 0 1px ${hexa(VIOLET, 0.5)}!important}
 /* one accent: a soft moonlight gradient (violet to cyan) for play and pause and Explore Premium, deep ink, no rings */
 :is([data-testid="play-button"],[data-testid="control-button-playpause"])>[class*="button-primary__inner"],[data-testid="upgrade-button"]>span{background:linear-gradient(135deg,#cdb4ff,#9fd8f0)!important;color:#140f3d!important;box-shadow:none!important}
 :is([data-testid="play-button"],[data-testid="control-button-playpause"]):hover>[class*="button-primary__inner"],[data-testid="upgrade-button"]:hover>span{background:linear-gradient(135deg,#dac8ff,#b4e4f6)!important}

@@ -1,11 +1,16 @@
 // YouTube, dressed in a collection's colours and shapes. `level` 1..4 = Subtle, Themed, Bold, Ultra: each adds a layer.
 // T (tokens): ink, page, paper, line, lineDeep, hover, active, accent, accentHover, accentDeep, accentInk, soft, softHover, shade,
 //   font, r: { card, chip, btn, thumb, menu }, header: { palette, bg, ink, edge, search, searchInk, searchBtn, searchBtnHover, mode }, progress, tooltip, tooltipInk
-import { hexa, mix, print } from '../color.mjs';
+import { contrast, hexa, mix, print } from '../color.mjs';
 
 export function youtube(x, T, level, { scene } = {}) {
   const H = T.header;
   const muted = T.muted ?? print(mix(T.ink, T.page, 0.32));
+  // filled buttons (Subscribe): the accent, unless its ink is too faint on it (a pastel pink under white): then the deeper accent
+  const fill = contrast(T.accent, T.accentInk) >= 3.4 || !T.accentDeep ? T.accent : T.accentDeep;
+  const fillHover = fill === T.accent ? T.accentHover : T.accent;
+  // links in descriptions: on dark themes the accent; on light ones the link colour (or deep accent) a little toward the ink
+  const link = x.palette.dark ? T.accent : print(mix(T.link ?? T.accentDeep ?? T.accent, T.ink, 0.3));
   let css = `
 ${x.recolor()}
 html{scrollbar-color:${T.scroll ?? T.accent} ${T.page}}
@@ -35,8 +40,8 @@ ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) bu
 /* YouTube's glossy sheen on its buttons (a pale wash over the top half and a rim light): with a button's own foot below it,
    it read as a bevel; the collection's buttons are flat paper. (Its hover and press glows stay.) */
 .ytSpecButtonShapeNextHost yt-light-shape,.ytSpecButtonShapeNextHost .contribYtLightShapeHost{display:none!important}
-.yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled{background:${T.accent}!important;color:${T.accentInk}!important;box-shadow:0 2px 0 ${T.accentDeep}}
-.yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled:hover,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled:hover{background:${T.accentHover}!important}
+.yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled{background:${fill}!important;color:${T.accentInk}!important;box-shadow:0 2px 0 ${T.accentDeep}}
+.yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled:hover,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled:hover{background:${fillHover}!important}
 .yt-spec-button-shape-next--tonal,.ytSpecButtonShapeNextTonal{background:${T.soft}!important}
 .yt-spec-button-shape-next--tonal:hover,.ytSpecButtonShapeNextTonal:hover{background:${T.softHover}!important}
 
@@ -68,6 +73,18 @@ ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-se
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:${T.ink}!important}
 
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:${T.paper}!important;border-radius:${T.r.menu}px!important}
+/* the Notifications panel header is painted white on its own, a strip across the top of the themed panel */
+ytd-simple-menu-header-renderer{background:transparent!important}
+/* the notifications bell (signed in) takes a colour of its own that the recolouring maps to the page colour: navy on navy on
+   dark themes. Its badge host already has the header ink: let the icon take it */
+.ytSpecIconBadgeShapeIcon{color:inherit!important}
+/* the chapters strip under a search result stayed a light box with pale text on dark themes: the theme surface and ink */
+ytd-expandable-metadata-renderer{background:${T.soft}!important;color:${T.ink}!important}
+ytd-expandable-metadata-renderer :is(span,yt-formatted-string){color:${muted}!important}
+/* links in descriptions keep YouTube blue (dark blue on a dark page): the theme accent */
+a.ytAttributedStringLink{color:${link}!important}
+/* the LIVE badge on an avatar: white on its red, as on YouTube (the recolouring gave it the page colour) */
+.ytSpecAvatarShapeLiveBadgeText{color:#fff!important}
 tp-yt-iron-dropdown>#contentWrapper>*{border:1.5px solid ${T.line};border-radius:${T.r.menu}px!important;box-shadow:0 14px 34px ${hexa(T.shade, 0.24)}!important}
 ytd-menu-service-item-renderer:hover,tp-yt-paper-item:hover,yt-list-item-view-model:hover{background:${T.hover}!important}
 ytd-app,ytd-shorts,ytd-mini-guide-renderer,#guide-content,ytd-page-manager{background-color:${T.page}!important}

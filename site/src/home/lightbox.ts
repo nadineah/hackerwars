@@ -1,6 +1,6 @@
 import { $, all } from './dom';
 import { wearing } from './mock';
-import { labels, SITES } from './showcase';
+import { labels } from './showcase';
 
 /** A card's picture, larger. */
 export function enlarge(i: number): void {
@@ -13,7 +13,7 @@ export function enlarge(i: number): void {
   frame.style.cssText = $('mock').style.cssText;
   frame.dataset.look = theme?.id ?? 'plain';
   frame.toggleAttribute('data-pictures', $('mock').hasAttribute('data-pictures'));
-  const [name, about] = labels(theme, SITES[i]);
+  const [name, about] = labels(theme, i);
   $('lightbox-name').textContent = theme ? `${name}, in ${about}` : name;
   box.showModal();
 }

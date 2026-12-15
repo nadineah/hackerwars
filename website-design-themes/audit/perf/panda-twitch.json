@@ -1,0 +1,375 @@
+{
+  "id": "panda-twitch",
+  "site": "Twitch",
+  "at": "2026-12-15T06:09:13.172Z",
+  "runs": {
+    "off": [
+      {
+        "load": {
+          "settle": 2052,
+          "lcp": 852,
+          "elements": 2755,
+          "themed": false,
+          "style": 68,
+          "layout": 37,
+          "script": 977,
+          "busy": 1409
+        }
+      },
+      {
+        "load": {
+          "settle": 1758,
+          "lcp": 940,
+          "elements": 2761,
+          "themed": false,
+          "style": -6,
+          "layout": 7,
+          "script": 265,
+          "busy": 205
+        }
+      },
+      {
+        "load": {
+          "settle": 2289,
+          "lcp": 936,
+          "elements": 2750,
+          "themed": false,
+          "style": 69,
+          "layout": 43,
+          "script": 1227,
+          "busy": 1740
+        }
+      },
+      {
+        "load": {
+          "settle": 2356,
+          "lcp": 920,
+          "elements": 2745,
+          "themed": false,
+          "style": 59,
+          "layout": 32,
+          "script": 1170,
+          "busy": 1560
+        }
+      },
+      {
+        "load": {
+          "settle": 2242,
+          "lcp": 940,
+          "elements": 2750,
+          "themed": false,
+          "style": 63,
+          "layout": 36,
+          "script": 1250,
+          "busy": 1661
+        }
+      }
+    ],
+    "on": [
+      {
+        "load": {
+          "settle": 2644,
+          "lcp": 1196,
+          "elements": 2742,
+          "themed": true,
+          "style": 251,
+          "layout": 51,
+          "script": 1599,
+          "busy": 2265
+        }
+      },
+      {
+        "load": {
+          "settle": 1823,
+          "lcp": 1072,
+          "elements": 2732,
+          "themed": true,
+          "style": 146,
+          "layout": 35,
+          "script": 1160,
+          "busy": 1613
+        }
+      },
+      {
+        "load": {
+          "settle": 2361,
+          "lcp": 1048,
+          "elements": 2731,
+          "themed": true,
+          "style": 37,
+          "layout": -1,
+          "script": 151,
+          "busy": 266
+        }
+      },
+      {
+        "load": {
+          "settle": 1691,
+          "lcp": 888,
+          "elements": 2742,
+          "themed": true,
+          "style": 133,
+          "layout": 34,
+          "script": 1098,
+          "busy": 1504
+        }
+      },
+      {
+        "load": {
+          "settle": 2458,
+          "lcp": 996,
+          "elements": 2736,
+          "themed": true,
+          "style": 53,
+          "layout": 10,
+          "script": 176,
+          "busy": 356
+        }
+      }
+    ]
+  },
+  "same": {
+    "off": [
+      {
+        "full": 15,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 2,
+          "busy": 9
+        }
+      },
+      {
+        "full": 14.3,
+        "churn": 2,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 1
+        }
+      },
+      {
+        "full": 6.4,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 2
+        }
+      },
+      {
+        "full": 13,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 2
+        }
+      },
+      {
+        "full": 6.3,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 42
+        }
+      },
+      {
+        "full": 19.8,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 11
+        }
+      },
+      {
+        "full": 13.8,
+        "churn": 1
+      },
+      {
+        "full": 17,
+        "churn": 1
+      },
+      {
+        "full": 8.4,
+        "churn": 3
+      },
+      {
+        "full": 19.3,
+        "churn": 3
+      },
+      {
+        "full": 6.7,
+        "churn": 2
+      },
+      {
+        "full": 17.9,
+        "churn": 1
+      },
+      {
+        "full": 5.9,
+        "churn": 1
+      },
+      {
+        "full": 17.2,
+        "churn": 1
+      },
+      {
+        "full": 5.8,
+        "churn": 1
+      },
+      {
+        "full": 15.4,
+        "churn": 1
+      }
+    ],
+    "on": [
+      {
+        "full": 17.5,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 1,
+          "busy": 4
+        }
+      },
+      {
+        "full": 9.7,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 1
+        }
+      },
+      {
+        "full": 18.4,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 1
+        }
+      },
+      {
+        "full": 8.5,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 4
+        }
+      },
+      {
+        "full": 19.3,
+        "churn": 1,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 7
+        }
+      },
+      {
+        "full": 16.7,
+        "churn": 3,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 0,
+          "busy": 2
+        }
+      },
+      {
+        "full": 22.6,
+        "churn": 1
+      },
+      {
+        "full": 11,
+        "churn": 1
+      },
+      {
+        "full": 28.2,
+        "churn": 2
+      },
+      {
+        "full": 12.9,
+        "churn": 2
+      },
+      {
+        "full": 30.2,
+        "churn": 1
+      },
+      {
+        "full": 12.6,
+        "churn": 1
+      },
+      {
+        "full": 27.1,
+        "churn": 2
+      },
+      {
+        "full": 12,
+        "churn": 1
+      },
+      {
+        "full": 23.6,
+        "churn": 2
+      },
+      {
+        "full": 10.4,
+        "churn": 1
+      }
+    ]
+  },
+  "summary": {
+    "reload: settled (ms)": {
+      "off": 2242,
+      "on": 2361
+    },
+    "reload: largest paint (ms)": {
+      "off": 936,
+      "on": 1048
+    },
+    "reload: style work (ms)": {
+      "off": 63,
+      "on": 133
+    },
+    "reload: layout work (ms)": {
+      "off": 36,
+      "on": 34
+    },
+    "reload: script work (ms)": {
+      "off": 1170,
+      "on": 1098
+    },
+    "reload: main thread busy (ms)": {
+      "off": 1560,
+      "on": 1504
+    },
+    "full restyle (ms)": {
+      "off": 14.3,
+      "on": 17.5
+    },
+    "40 small changes (ms)": {
+      "off": 1,
+      "on": 1
+    },
+    "idle busy per 3 s (ms)": {
+      "off": 9,
+      "on": 4
+    }
+  }
+}

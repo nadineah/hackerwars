@@ -28,27 +28,67 @@ html{scrollbar-color:#f29aaa #fff6f4}
 body,ytd-app,yt-formatted-string,.yt-core-attributed-string,h1,h2,h3,button,input,a,span.ytd-video-meta-block{font-family:"Nunito","Quicksand","Varela Round","Arial Rounded MT Bold","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:700!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:28px 0 0 28px!important;background:#fff6f4!important;border-color:#f7d2d8!important}
+/* the box is the page colour, so its words are the ink (on a dark theme YouTube's recoloured text came out the box's own colour: typed words could not be seen) */
+.ytSearchboxComponentInputBox :is(textarea,input),.ytSearchboxComponentInput{color:#5a2533!important;-webkit-text-fill-color:#5a2533!important;caret-color:#e8506a}
+.ytSearchboxComponentInputBox :is(textarea,input)::placeholder{color:#8f5d69!important;-webkit-text-fill-color:#8f5d69!important}
+/* the newer search box holds its own search button inside: round at both ends */
+.ytSearchboxComponentInputBox.ytSearchboxComponentInputBoxUnified{border-radius:28px!important}
 .ytSearchboxComponentSearchButton{border-radius:0 28px 28px 0!important;background:#fff0f1!important;border-color:#f7d2d8!important;color:#5a2533!important}
 .ytSearchboxComponentSearchButton:hover{background:#ffe0e5!important}
 .ytSearchboxComponentSuggestionsContainer{border-radius:18px!important;border:1.5px solid #f7d2d8!important}
 .ytChipShapeChip{border-radius:20px!important;border:1.5px solid #f7d2d8!important;background:#ffffff!important;color:#5a2533!important;font-weight:600!important;transition:background .2s,transform .2s}
 .ytChipShapeChip:hover{background:#ffe9ec!important;transform:translateY(-1px)}
+/* the chip row's scroll arrows: outlined like the chips beside them */
+ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) button{background:#ffffff!important;box-shadow:inset 0 0 0 1.5px #f7d2d8!important;border-radius:50%!important;color:#5a2533!important}
+ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) button:hover{background:#ffe9ec!important}
 .ytChipShapeActive,.ytChipShapeActive:hover{background:#e8506a!important;border-color:#e8506a!important;color:#ffffff!important}
 .yt-spec-button-shape-next,.ytSpecButtonShapeNextHost{border-radius:22px!important;font-weight:700!important}
+/* YouTube's glossy sheen on its buttons (a pale wash over the top half and a rim light): with a button's own foot below it,
+   it read as a bevel; the collection's buttons are flat paper. (Its hover and press glows stay.) */
+.ytSpecButtonShapeNextHost yt-light-shape,.ytSpecButtonShapeNextHost .contribYtLightShapeHost{display:none!important}
 .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled{background:#e8506a!important;color:#ffffff!important;box-shadow:0 2px 0 #c23651}
 .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled:hover,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled:hover{background:#f06b82!important}
 .yt-spec-button-shape-next--tonal,.ytSpecButtonShapeNextTonal{background:#fff0f1!important}
 .yt-spec-button-shape-next--tonal:hover,.ytSpecButtonShapeNextTonal:hover{background:#ffe0e5!important}
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:16px!important;overflow:hidden}
+/* a Short's views shading is its own layer over the thumbnail, square-cornered: rounded like the thumbnail, or it squares its foot */
+.shortsLockupViewModelHostInlineMetadata{border-radius:16px!important}
+/* pointing at a video: YouTube washes it in a colour taken from the video (blue, orange...); the collection's own accent, faintly */
+yt-lockup-view-model .ytSpecTouchFeedbackShapeHoverEffect{background-color:rgba(232,80,106,.1)!important}
+/* ...and tints its title and channel line the same way: they keep the collection's ink */
+yt-lockup-view-model .ytLockupMetadataViewModelTitle{color:#5a2533!important}
+yt-lockup-view-model .ytLockupMetadataViewModelMetadata{color:#8f5d69!important}
 ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer tp-yt-paper-item{border-radius:22px!important}
 ytd-mini-guide-entry-renderer:hover,ytd-guide-entry-renderer #endpoint:hover{background:#ffe9ec!important}
 ytd-guide-entry-renderer,ytd-guide-entry-renderer[active],ytd-guide-entry-renderer tp-yt-paper-item{background:transparent!important;box-shadow:none!important;border-radius:22px!important}
 ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#ffd8de!important;box-shadow:inset 3px 0 0 #e8506a}
 /* YouTube's own hover and focus wash, square by default: the same rounding as the row */
 :is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction,:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke){border-radius:22px!important}
+/* the side menu's scrollbar: YouTube's grey Windows bar with arrows ran right up into the header; a slim rounded pill instead, shown while the menu is pointed at */
+#guide-inner-content,#guide-inner-content:hover{scrollbar-color:auto!important;scrollbar-width:auto!important}
+#guide-inner-content::-webkit-scrollbar{width:6px;background:transparent}
+#guide-inner-content::-webkit-scrollbar-button{display:none}
+#guide-inner-content::-webkit-scrollbar-track{background:transparent;margin:10px 0}
+#guide-inner-content::-webkit-scrollbar-thumb{background:transparent;border-radius:6px}
+/* Shorts' up/down buttons: an outline and a little lift, so they stand out from what is behind them */
+:is(#navigation-button-up,#navigation-button-down) button{background:#ffffff!important;box-shadow:inset 0 0 0 1.5px #efb5c0,0 2px 0 #efb5c0,0 6px 14px rgba(122,47,64,.14)!important}
+:is(#navigation-button-up,#navigation-button-down) button:hover{background:#ffe9ec!important}
+#guide-inner-content:hover::-webkit-scrollbar-thumb{background-color:#f29aaa}
 #description.ytd-watch-metadata{background:#fff0f1!important;border-radius:22px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:#5a2533!important}
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:#ffffff!important;border-radius:18px!important}
+/* the Notifications panel header is painted white on its own, a strip across the top of the themed panel */
+ytd-simple-menu-header-renderer{background:transparent!important}
+/* the notifications bell (signed in) takes a colour of its own that the recolouring maps to the page colour: navy on navy on
+   dark themes. Its badge host already has the header ink: let the icon take it */
+.ytSpecIconBadgeShapeIcon{color:inherit!important}
+/* the chapters strip under a search result stayed a light box with pale text on dark themes: the theme surface and ink */
+ytd-expandable-metadata-renderer{background:#fff0f1!important;color:#5a2533!important}
+ytd-expandable-metadata-renderer :is(span,yt-formatted-string){color:#8f5d69!important}
+/* links in descriptions keep YouTube blue (dark blue on a dark page): the theme accent */
+a.ytAttributedStringLink{color:#a13248!important}
+/* the LIVE badge on an avatar: white on its red, as on YouTube (the recolouring gave it the page colour) */
+.ytSpecAvatarShapeLiveBadgeText{color:#fff!important}
 tp-yt-iron-dropdown>#contentWrapper>*{border:1.5px solid #f7d2d8;border-radius:18px!important;box-shadow:0 14px 34px rgba(122,47,64,.24)!important}
 ytd-menu-service-item-renderer:hover,tp-yt-paper-item:hover,yt-list-item-view-model:hover{background:#ffe9ec!important}
 ytd-app,ytd-shorts,ytd-mini-guide-renderer,#guide-content,ytd-page-manager{background-color:#fff6f4!important}
@@ -58,12 +98,27 @@ tp-yt-paper-tooltip #tooltip{background:#5a2533!important;color:#ffffff!importan
 #masthead-container{--tf3fc855af2285f5f:rgba(90,37,51,.2)!important;--t02c0a2c868c14ce8:#f8bbc6!important;--t6216186c28b3834b:#fbc2cd!important;--t0f59291ce5504543:#5d2735!important;--t4726c68ef6d7b08f:#fcc6d0!important;--tf0a0d1154827847f:#fabfca!important;--tef70ca245445b52b:rgba(197,79,96,.2)!important;--tad8443faed66c111:#6f3846!important;--t5208fd177a788cfa:#761d2e!important;--t3f3bdb4140d3ead7:#61262e!important;--t2986df03ecf88759:#deaaae!important;--tf630d2cff7da8057:#6a2731!important;--t7f4f2c6d54836ce0:rgba(90,37,51,.05)!important;--t7d8b8e5ee291aec0:rgba(255,208,216,.1)!important;--t3e41d7b17b187f69:#ffd0d8!important;--t264e2c9cb87891f9:#a50033!important;--t206f3fa2e01af22d:#6e0824!important;--t854c79338d8ca8a7:#96263c!important;--t20480717de80f555:rgba(90,37,51,.1)!important;--t2d807bb79e75606d:#922b3e!important;--t617db776af0de196:#842737!important;--tb628117fc164ad87:#bf6670!important;--td545df04e2c659d7:#96263c!important;--ta889dfda9605a358:rgba(255,208,216,.9)!important;--t1405e70a39276293:#5d2735!important;--t08a7c6c176cbc5c2:#ffd0d8!important;--t8cdc9846a76caf1f:#66303e!important;--te1b64e6971040396:#f4aebc!important;--t416e5931fc464589:rgba(90,37,51,.1)!important;--tb7d74bb3291c951d:rgba(255,208,216,.2)!important;--t0a1249f7c9e82b5e:rgba(255,208,216,.2)!important;--td8562cdc203bc683:#f7b8c3!important;--t53dda9125e8d1324:rgba(255,208,216,.3)!important;--t544e31714f63d53c:rgba(255,208,216,.15)!important;--t518e925f61bdcb91:#ffd0d8!important;--tb927f5c0149004c6:#c75665!important;--t6931aa1826b373b2:rgba(255,208,216,.15)!important;--ted4236536899e4b3:rgba(255,208,216,.3)!important;--ta057e2d872f2a0d4:rgba(255,208,216,.05)!important;--t2c3e55cb638348df:rgba(255,208,216,.1)!important;--t1aab759cd9ddbe39:rgba(90,37,51,.05)!important;--tf5f050c65aebead5:rgba(90,37,51,.1)!important;--tfa3475c508f5dfef:#fabfca!important;--t9bc0b740242da017:#f5b2bf!important;--t441a0e44e495381a:#482024!important;--t7e34d5baa4ea6277:#9b6371!important;--tc4b26042d4cb141f:#864e5c!important;--tffc2fd3a644f6275:#5d2735!important;--t4a6da19e16bf221a:#7a4250!important;--td9c19f4f8cecd56e:#c17f8e!important;--t0ccd1ace000d5e93:rgba(255,208,216,.7)!important;--tc87f6a7f05e65fc4:rgba(90,37,51,.1)!important;--t7c4965c11f8537c0:rgba(90,37,51,.05)!important;--t432fbdbd7f2f3f71:rgba(255,208,216,.15)!important;--taf1bdd961423c15f:rgba(255,208,216,.2)!important;--t9d7bdcaefc975d44:rgba(255,208,216,.05)!important;--t4fb0f67b251e1a42:#5a2533!important;--ta08e036410c14538:#ffd0d8!important;--t7f9b7e1603e20b94:#5a2533!important;--t5884672004d56120:#c54f60!important;--taf7bd2f2e5a02772:#bf6670!important;--t374de7a0f7f6b6a4:#c47a81!important;--tf4689f158df519fa:#f8b8c4!important;--taa47847c79d99d2c:rgba(255,208,216,.15)!important;--td009ac6ce5c83138:rgba(255,208,216,.2)!important;--td4ea17e4c4a20281:#ffd0d8!important;--t581a941c058c725b:rgba(255,208,216,.3)!important;--t285d1cbb17921f77:#ffd0d8!important;--ta342ea0f35bf4c3e:rgba(255,208,216,.7)!important;--t91591a7ba22e08d8:rgba(255,208,216,.15)!important;--tc48eb5c6edf0ed47:rgba(255,208,216,.2)!important;--tdb76da5c4d1d803c:rgba(255,208,216,.15)!important;--t4a98c17ec97d8ef6:rgba(255,208,216,.15)!important;--t6eabc52017589ee0:#ffd0d8!important;--td1cb54b6818912d6:#5a2533!important;--te0d9048420b3be81:rgba(255,208,216,.2)!important;--t47d3098c82ccc96f:rgba(255,208,216,.2)!important;--tdc8af6750f0dad0d:#5d2735!important;--t3410c91649e5eb8a:#6a3442!important;--t4aeaa857de8a786b:#7a4250!important;--yt-sys-color-baseline--base-background:#ffd0d8!important;--yt-sys-color-baseline--suggested-action:#fabfca!important;--yt-sys-color-baseline--red-indicator:#ad2d46!important;--yt-sys-color-baseline--error-indicator:#96263c!important;--yt-sys-color-baseline--static-brand-red:#c43450!important;--yt-sys-color-baseline--static-brand-white:#ffd0d8!important;--yt-sys-color-baseline--static-brand-black:#5a2533!important;--yt-sys-color-baseline--overlay-background-solid:#5a2533!important;--yt-sys-color-baseline--overlay-background-medium:rgba(90,37,51,.6)!important;--yt-sys-color-baseline--overlay-background-medium-light:rgba(90,37,51,.3)!important;--yt-sys-color-baseline--overlay-text-primary:#ffd0d8!important;--yt-sys-color-baseline--overlay-text-secondary:rgba(255,208,216,.7)!important;--yt-sys-color-baseline--overlay-button-secondary:rgba(255,208,216,.1)!important;--yt-sys-color-baseline--overlay-button-primary:rgba(255,208,216,.3)!important;--yt-sys-color-baseline--overlay-background-brand:rgba(173,45,70,.9)!important;--yt-sys-color-baseline--overlay-tonal-hover:rgba(255,208,216,.2)!important;--yt-sys-color-baseline--text-primary:#5c2634!important;--yt-deprecated-paper-tab-ink:rgba(90,37,51,.3)!important;--ytd-guide-brand-fill:rgba(90,37,51,.05)!important;--ytd-guide-brand-tonal-rim:rgba(92,39,53,.05)!important;--yt-deprecated-white-1:#ffd0d8!important;--yt-deprecated-white-2:#fdccd4!important;--yt-deprecated-white-4:#f8bbc6!important;--yt-deprecated-grey-1:#f0a4b3!important;--yt-deprecated-grey-2:#c17f8e!important;--yt-deprecated-grey-5:#7a4250!important;--yt-deprecated-brand-medium-red:#9c273e!important;--yt-deprecated-dark-blue:#922b3e!important;--yt-deprecated-black-pure-alpha-15:rgba(90,37,51,.15)!important;--yt-deprecated-black-pure-alpha-30:rgba(90,37,51,.3)!important;--yt-deprecated-white-1-alpha-25:rgba(255,208,216,.25)!important;--yt-deprecated-white-1-alpha-30:rgba(255,208,216,.3)!important;--yt-deprecated-luna-black:#5d2836!important;--yt-deprecated-opalescence-soft-grey:#fac0ca!important;--yt-deprecated-blue:#ab5861!important;--yt-deprecated-luna-black-opacity-lighten-1:rgba(93,40,54,.8)!important;--yt-deprecated-luna-black-opacity-lighten-2:rgba(93,40,54,.6)!important;--yt-deprecated-luna-black-opacity-lighten-3:rgba(93,40,54,.4)!important;--yt-deprecated-white-opacity-lighten-1:rgba(255,208,216,.8)!important;--yt-deprecated-white-opacity-lighten-2:rgba(255,208,216,.6)!important;--yt-deprecated-dark-surface-100:#5e2836!important;--yt-deprecated-blue-light:#924750!important;--yt-deprecated-luna-black-opacity-lighten-4:rgba(93,40,54,.2)!important;--yt-opalescence-dark-grey:#6a3442!important;--yt-deprecated-white-opacity-lighten-4:rgba(255,208,216,.2)!important;--yt-deprecated-opalescence-soft-grey-opacity-lighten-1:rgba(250,192,202,.8)!important;--yt-live-chat-author-chip-owner-text-color:rgba(90,37,51,.87)!important;--yt-live-chat-additional-inline-action-button-background-color:rgba(112,57,71,.8)!important;--yt-live-chat-text-input-field-suggestion-text-color:#7e4654!important;--yt-live-chat-text-input-field-suggestion-text-color-hover:#6a3442!important;--yt-live-chat-creator-thumbnail-border-color:rgba(255,208,216,.12)!important;--yt-live-chat-membership-item-sponsor-text-color:#ffd0d8!important;--yt-live-chat-membership-item-footer-button-background-color:#ffd0d8!important;--yt-live-chat-verified-color:#a86d7b!important;--error-color:#aa364a!important;--primary-color:#7f2e3a!important;--light-theme-background-color:#ffd0d8!important;--light-theme-text-color:#642e3c!important;--light-theme-secondary-color:#874f5d!important;--light-theme-disabled-color:#ab6f7d!important;--light-theme-divider-color:#f5b0bd!important;--dark-theme-text-color:#ffd0d8!important;--yt-live-chat-poll-choice-vote-bar-color:#f8b8c4!important;--yt-live-chat-action-panel-background-color-transparent:rgba(253,201,211,.8)!important;--yt-live-chat-text-input-field-inactive-underline-color:#d58f9d!important;--yt-live-chat-enabled-send-button-color:#af4e5b!important;--yt-live-chat-deleted-message-color:rgba(90,37,51,.5)!important;--yt-live-chat-deleted-message-bar-color:rgba(92,39,53,.2)!important;--yt-live-chat-moderator-color:#ae535e!important;--yt-live-chat-overlay-color:rgba(90,37,51,.6)!important;--yt-live-chat-dialog-background-color:#ffd0d8!important;--yt-live-chat-text-input-field-suggestion-background-color:#ffd0d8!important;--yt-live-chat-text-input-field-suggestion-background-color-hover:#fac0ca!important;--yt-emoji-picker-variant-selector-bg-color:#f6b4c0!important;--yt-live-chat-product-picker-icon-color:rgba(93,40,54,.6)!important;--yt-live-chat-product-picker-hover-color:rgba(93,40,54,.1)!important;--yt-live-chat-product-picker-disabled-icon-color:rgba(93,40,54,.4)!important;--yt-live-chat-secondary-text-color:rgba(255,208,216,.7)!important;--yt-live-chat-donation-chip-background-color:#f6b4c0!important;--yt-live-chat-donation-chip-text-color:#66303d!important;--yt-button-color:#5e2937!important;--yt-live-chat-sponsor-color:rgba(255,208,216,.7)!important;--yt-live-chat-new-moderator-color:rgba(255,208,216,.7)!important;--paper-tooltip-background:rgba(90,37,51,.8)!important;--paper-button-flat-keyboard-focus-background-color:#c43450!important;--contenteditable-root-style-placeholder-with-aria-content:#5a2533!important;--primary-surface:#f4afbc!important;--primary-text:#690019!important;--secondary-text:#48000a!important;--safe-area-inset-bottom:#5a2533!important;--paper-slider-container-color:#713a48!important;--paper-spinner-color:#ad2d46!important;--paper-slider-active-color:#c43450!important;--paper-slider-knob-color:#c43450!important;--paper-slider-knob-start-border-color:#c43450!important;--paper-slider-knob-start-color:#c43450!important}
 #masthead-container{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23ffe3e8'/%3E%3Crect width='12' height='24' fill='%23ff8fa3' opacity='0.34'/%3E%3Crect width='24' height='12' fill='%23ff8fa3' opacity='0.34'/%3E%3C/svg%3E") 0 0/26px 26px,#ffd2da!important;box-shadow:0 2px 0 #f3a9b8,0 6px 18px rgba(122,47,64,.22)}
 #background.ytd-masthead,#frosted-glass,ytd-masthead{background:transparent!important;backdrop-filter:none!important}
+/* the side menu sits in front of the header, so it cut off the header's edge and shadow: it draws them on itself */
+tp-yt-app-drawer[persistent] #guide-inner-content{box-shadow:inset 0 2px 0 #f3a9b8,inset 0 8px 14px -6px rgba(122,47,64,.22)}
 yt-searchbox .ytSpecButtonShapeNextHost,yt-searchbox .yt-spec-button-shape-next{background:#ffe5e9!important;color:#5a2533!important;box-shadow:none!important}
 ytd-masthead [id^="youtube-paths"] path{fill:#5a2533!important}
 .ytSearchboxComponentInputBox{background:#ffffff!important;border-color:#f9c3cd!important;box-shadow:inset 0 1px 2px rgba(122,47,64,.14)!important}
 .ytSearchboxComponentInputBox input,.ytSearchboxComponentInput{color:#5a2533!important;caret-color:#e8506a}
 .ytSearchboxComponentInputBox input::placeholder{color:rgba(90,37,51,.55)!important}
-.ytSearchboxComponentInputBox .ytSearchboxComponentClearButton{color:#5a2533!important}
+.ytSearchboxComponentInputBox .ytSearchboxComponentClearButton,.ytSearchboxComponentClearButtonWrapper,.ytSearchboxComponentClearButtonIcon,.ytSearchboxComponentInnerSearchIcon{color:#5a2533!important}
+/* while typing, YouTube makes the search box and its suggestions one panel (rounded on top, the list hanging under it): the
+   header's recolouring turned the top of that panel header-green, leaving the list adrift; both in the search box's colour */
+.ytSearchboxComponentInputWrapperIsFocused{background:#ffffff!important}
+/* inside that cream panel the box you type in gets a clear focus ring, not the header's faint outline and inner shadow */
+.ytSearchboxComponentInputWrapperIsFocused .ytSearchboxComponentInputBox{border-color:transparent!important;box-shadow:0 0 0 1.5px #e8506a!important}
+/* the ✕: centred in the box and clear of its right edge, with YouTube's own hover wash back (recoloured cream, it vanished on the cream box) */
+.ytSearchboxComponentClearButtonWrapper{align-self:center!important;display:flex;align-items:center;justify-content:center;margin:-3px 6px 0 0!important}
+.ytSearchboxComponentClearButton{width:34px!important;height:34px!important;padding:0!important;display:flex!important;align-items:center;justify-content:center;border-radius:50%!important;transition:background-color .15s}
+.ytSearchboxComponentClearButton:hover{background-color:rgba(90,37,51,.1)!important}
+.ytSearchboxComponentClearButton:active{background-color:rgba(90,37,51,.18)!important}
+.ytSearchboxComponentClearButton .ytSpecTouchFeedbackShapeFill{background-color:#5a2533!important}
+/* the list: no outline of its own (it made the list's edges step out from the panel's), square on top, flush with the panel */
+.ytSearchboxComponentSuggestionsContainerUnified{border:0!important;border-radius:0 0 18px 18px!important}
 .ytSearchboxComponentSearchButton{background:#ffe5e9!important;border-color:#ffe5e9!important;color:#5a2533!important}
 .ytSearchboxComponentSearchButton:hover{background:#ffffff!important}
 .ytSearchboxComponentSuggestionsContainer{background:#ffffff!important;box-shadow:0 12px 30px rgba(122,47,64,.22)!important}
@@ -74,19 +129,42 @@ ytd-masthead [id^="youtube-paths"] path{fill:#5a2533!important}
 html{background:#fff6f4 url("ww-pic:eb0a912235a93950a416bf21ed7769a9f4d08bf653e18508e32b94d5fe77cbda") center bottom/cover no-repeat fixed!important}
 body,ytd-app,ytd-page-manager,ytd-browse,ytd-search,ytd-watch-flexy,ytd-two-column-browse-results-renderer,ytd-shorts{background:transparent!important}
 ytd-browse ytd-item-section-renderer,ytd-browse ytd-rich-section-renderer{background:rgba(255,255,255,.93);border:1.5px solid #f7d2d8;border-radius:22px;padding:12px 16px!important;margin:14px 0!important;box-sizing:border-box}
-ytd-tabbed-page-header yt-tab-group-shape,ytd-tabbed-page-header #tabsContent,ytd-browse #tabs-inner-container{background:rgba(255,246,244,.9);border-radius:22px;padding:0 12px}
+/* the tab bar continues the page header above it (square on top, so no notches where they meet), and is one layer, not three */
+ytd-tabbed-page-header yt-tab-group-shape,ytd-tabbed-page-header #tabsContent,ytd-browse #tabs-inner-container{background:rgba(255,246,244,.88);border-radius:0 0 22px 22px;padding:0 12px}
+ytd-browse #tabs-inner-container :is(yt-tab-group-shape,#tabsContent){background:transparent}
+/* YouTube's line under the tabs runs wider than the bar and pokes out past its rounded corner: the bar's own edge is enough */
+ytd-tabbed-page-header #tabs-divider{display:none}
+ytd-watch-metadata #description{margin-top:20px!important}
 ytd-mini-guide-renderer,#guide-content,#guide-inner-content,tp-yt-app-drawer #contentContainer{background:rgba(255,246,244,.9)!important}
 ytd-mini-guide-renderer{backdrop-filter:blur(6px);border-right:1.5px solid rgba(239,181,192,.6)}
 ytd-rich-item-renderer,ytd-video-renderer,ytd-movie-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer,ytd-compact-video-renderer,#related yt-lockup-view-model,ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{background:rgba(255,255,255,.93);border:1.5px solid #f7d2d8;border-radius:22px;box-shadow:0 3px 0 #efb5c0,0 10px 24px rgba(122,47,64,.13);box-sizing:border-box}
 ytd-rich-item-renderer{padding:8px 8px 2px;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
-ytd-rich-item-renderer:hover{transform:translateY(-3px);border-color:#f06b82;box-shadow:0 5px 0 #efb5c0,0 16px 30px rgba(122,47,64,.2)}
+/* on a card, the wash would not line up with it (it ran past the card's top and stopped short of its foot): the card itself takes the tint */
+:is(ytd-rich-item-renderer,ytd-video-renderer,#related yt-lockup-view-model) .ytSpecTouchFeedbackShapeHoverEffect{display:none!important}
+/* once a video starts its preview, YouTube lays a separate player over the thumbnail and the pointer is on that, not the card:
+   the card would drop its hover look mid-preview. While the preview is there, YouTube names the thumbnail as its anchor; that keeps it */
+:is(ytd-rich-item-renderer,ytd-video-renderer,#related yt-lockup-view-model):is(:hover,:has([style*="video-preview-anchor"])){background:rgba(255,242,242,.93)}
+/* the cards' own outline (only YouTube's ad hover uses it) stays invisible: lifting the ad hover, it faded out from black */
+ytd-rich-item-renderer{outline-color:transparent!important}
+/* ads: YouTube's own hover for them (see-through, an outline floating 10px out) left the card's green foot hanging on its own; they hover like every other card */
+ytd-rich-item-renderer.ytd-rich-item-renderer-highlight-border{background:rgba(255,242,242,.93)!important;outline:0 solid transparent!important;border-radius:22px!important}
+ytd-rich-item-renderer:is(:hover,:has([style*="video-preview-anchor"])){transform:translateY(-3px);border-color:#f06b82;box-shadow:0 5px 0 #efb5c0,0 16px 30px rgba(122,47,64,.2)}
 ytd-video-renderer,ytd-movie-renderer,ytd-playlist-renderer,ytd-channel-renderer,ytd-radio-renderer{padding:10px!important;margin-top:14px!important}
 ytd-compact-video-renderer,#related yt-lockup-view-model{padding:6px;margin-bottom:10px!important}
 ytd-reel-shelf-renderer,ytd-shelf-renderer,grid-shelf-view-model,ytd-rich-shelf-renderer,ytd-horizontal-card-list-renderer{padding:10px 14px!important;margin:14px 0!important}
+/* a shelf inside a section card (Subscriptions' channel list): one card, not three; its channels are rows split by a line */
+ytd-browse ytd-item-section-renderer ytd-shelf-renderer{background:transparent;border:0;box-shadow:none;padding:0!important;margin:0!important}
+ytd-expanded-shelf-contents-renderer ytd-channel-renderer{background:transparent;border:0;border-radius:0;box-shadow:none;margin-top:0!important}
+ytd-expanded-shelf-contents-renderer ytd-channel-renderer+ytd-channel-renderer{border-top:1.5px solid #f7d2d8}
 ytd-rich-shelf-renderer ytd-rich-item-renderer,grid-shelf-view-model ytd-rich-item-renderer{background:transparent;border-color:transparent;box-shadow:none}
 #header.ytd-browse,ytd-tabbed-page-header,tp-yt-app-header,#tabs-container,#header.ytd-search,yt-page-header-renderer{background:transparent!important}
 tp-yt-app-header #page-header-container,ytd-search-header-renderer{background:rgba(255,246,244,.88)!important;backdrop-filter:blur(8px)}
 #chips-wrapper.ytd-feed-filter-chip-bar-renderer{background:rgba(255,246,244,.92)!important}
+/* Ask YouTube's answer page: the answer on a card like every other page's, not straight on the scene */
+ytd-two-column-search-results-renderer yt-section-list-renderer{background:rgba(255,255,255,.93);border:1.5px solid #f7d2d8;border-radius:22px;box-shadow:0 3px 0 #efb5c0,0 10px 24px rgba(122,47,64,.13);padding:8px 24px 24px!important;margin-top:14px!important;box-sizing:border-box}
+/* its note at the bottom: YouTube fades the page to white behind it, a hard-edged box on the scene; a pill instead */
+yt-floating-footer-message{background:none!important}
+.ytFloatingFooterMessageContainer{width:fit-content;margin:0 auto 8px;padding:4px 6px 4px 18px;gap:10px;background:rgba(255,255,255,.97);border:1.5px solid #f7d2d8;border-radius:999px;box-shadow:0 8px 22px rgba(122,47,64,.18);box-sizing:border-box}
 ytd-watch-flexy #player,ytd-watch-flexy #ytd-player,ytd-watch-flexy .html5-video-player:not(.ytp-fullscreen){border-radius:22px!important}
 ytd-watch-flexy:not([fullscreen]):not([theater]) #player{box-shadow:0 0 0 5px #ffffff,0 0 0 6.5px #efb5c0,0 16px 36px rgba(122,47,64,.3)}
 ytd-watch-metadata,ytd-comments,#secondary-inner>ytd-playlist-panel-renderer,ytd-live-chat-frame{background:rgba(255,255,255,.93);border:1.5px solid #f7d2d8;border-radius:22px;padding:12px 16px!important;box-sizing:border-box;margin-top:14px!important}

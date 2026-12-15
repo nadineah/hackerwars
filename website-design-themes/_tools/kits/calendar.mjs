@@ -30,7 +30,11 @@ body{${tokens(T)}}
 /* the app's own box only (the one that holds the header): a bare body>div also caught Google's tooltips, pop-ups and the
    dimming layer behind dialogs, which turned solid cream (THEME-LESSONS.md) */
 body,body>div:has(>div>div>header#gb),header#gb,[role="main"]{background-color:${T.page}!important;color:${T.ink}}
-${T.font ? `body,button,input,textarea,[role="button"],[role="gridcell"],[role="columnheader"],[data-eventchip],[role="heading"],h1,h2,h3{font-family:${T.font}!important}` : ''}
+${T.font ? `body,button,input,textarea,[role="button"],[role="gridcell"],[role="columnheader"],[data-eventchip],[role="heading"],h1,h2,h3{font-family:${T.font}!important}
+/* Google draws icons as fonts, and some icons are themselves [role="button"] (the time-zone clear button in Settings): give them their icon fonts back, or their names show as words ("close"). No apostrophes in comments: the markup check of the library pairs quotes. */
+.google-material-icons{font-family:"Google Material Icons"!important}
+.material-icons-extended{font-family:"Material Icons Extended"!important}
+.google-symbols{font-family:"Google Symbols"!important}` : ''}
 [data-eventchip]{border-radius:${Math.max(4, Math.round(r.chip * 0.5))}px!important}
 [role="gridcell"],[role="columnheader"],[role="row"],[role="main"] [role="presentation"]{border-color:${T.line}!important}
 header#gb [role="search"],header#gb form{border-radius:${r.btn + 6}px!important}

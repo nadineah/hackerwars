@@ -50,6 +50,10 @@ const KEYFRAMES = `
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
 
 // ---------------------------------------------------------------------------------------------- Roblox, Subtle
+/** A cherry that white words can be read on (4.6:1): the collection's own pink gives 2.9:1 on a button. */
+const CHERRY = '#c7457a';
+/** Roblox's small grey print sits on the blush page and footer: the muted ink and the link pink a shade deeper for it. */
+const RB = { ...T, muted: '#806170', link: '#b8436f', accent: CHERRY, accentHover: '#bd3f71', accentDeep: '#a8376a' };
 const robloxSubtle = {
   site: 'roblox',
   intensity: 'subtle',
@@ -58,12 +62,74 @@ const robloxSubtle = {
   url: 'https://www.roblox.com/charts',
   compatNotes: "Checked signed out on Roblox's Charts, a full chart list, a game's page, Marketplace and search results, with the search suggestions and filter menu open, in Roblox's light and dark modes. Colours and shapes only: nothing is moved, hidden or animated.",
   css: (x) => `
-${roblox(x, T, 1)}
+${roblox(x, RB, 1)}
 #header.rbx-header{border-bottom:2px solid transparent!important;border-image:linear-gradient(90deg,${BLUSH},${LAVENDER},${SKY},${MINT}) 1!important}
-.rbx-header .navbar-header,.rbx-header .rbx-navbar-header{position:relative}
-.rbx-header .navbar-header::after,.rbx-header .rbx-navbar-header::after{content:"";position:absolute;right:-6px;top:3px;width:16px;height:16px;background:${x.svg('sakura', sakura())} center/contain no-repeat;pointer-events:none}
-.rbx-body .game-card-thumb-container{box-shadow:0 0 0 2px #fff,0 0 0 3.5px ${T.line}}
-.rbx-body .game-card-container:hover .game-card-thumb-container{box-shadow:0 0 0 2px #fff,0 0 0 3.5px ${PINK}}
+/* one blossom, tucked over the logo's last letter (the logo sits in two nested boxes: only the inner one carries it) */
+.rbx-header .navbar-header{position:relative}
+.rbx-header .navbar-header::after{content:"";position:absolute;right:-6px;top:3px;width:16px;height:16px;background:${x.svg('sakura', sakura())} center/contain no-repeat;pointer-events:none}
+/* one edge per picture, inside its own box (rings drawn outside it poked out above the covers at the ends of a row,
+   and showed as a thin line across the top of every row) */
+.rbx-body .game-card-thumb-container{border:2px solid ${T.line};box-sizing:border-box;transition:border-color .2s ease}
+.rbx-body .game-card-container:hover .game-card-thumb-container{border-color:${PINK}}
+.rbx-body .game-card-thumb-container .game-card-thumb,.rbx-body .game-card-thumb-container .thumbnail-2d-container,.rbx-body .game-card-thumb-container img{border-radius:${T.r.thumb - 2}px!important}
+/* buttons Roblox colours through its own variables (Sign Up, Play, Buy, Join Event) came out a paler pink than white words
+   can be read on, and square: the same cherry and the same round ends as every other button */
+.rbx-header #sign-up-button,.rbx-body [class*="btn-growth-"]:not(.event-follow-button),.rbx-body #game-details-play-button-container button{background:${CHERRY}!important;border-color:${CHERRY}!important;color:#fff!important;border-radius:${T.r.btn}px!important;box-shadow:0 2px 0 ${RB.accentDeep};transition:background-color .15s ease}
+.rbx-header #sign-up-button:hover,.rbx-body [class*="btn-growth-"]:not(.event-follow-button):hover,.rbx-body #game-details-play-button-container button:hover,.rbx-body [class*="btn-primary-"]:hover{background:${RB.accentHover}!important;border-color:${RB.accentHover}!important}
+.rbx-header #sign-up-button:hover,.rbx-header #sign-up-button:hover *,.rbx-body [class*="btn-growth-"]:not(.event-follow-button) span{color:#fff!important;opacity:1!important}
+/* the quiet twin of an event's button (Notify Me) was a dark slab */
+.rbx-body .event-follow-button{background:${PAPER}!important;border:1.5px solid ${T.lineDeep}!important;border-radius:${T.r.btn}px!important;color:${INK}!important}
+.rbx-body .event-follow-button span{color:${INK}!important}
+.rbx-body .event-follow-button:hover{background:${T.hover}!important}
+/* a button that cannot be pressed yet (Apply, before a choice): pale, with words that still read */
+.rbx-body [class*="btn-primary-"]:disabled,.rbx-body [class*="btn-primary-"].disabled{background:${T.soft}!important;border-color:${T.line}!important;color:${RB.muted}!important;box-shadow:none!important;opacity:1!important}
+/* See All: room around the words */
+.rbx-body .container-header .btn-more,.rbx-body .container-header a.see-all-link-icon{padding:2px 30px 2px 12px!important;transition:background-color .15s ease}
+.rbx-body .container-header .see-all-link-icon::after{right:9px!important}
+/* the arrows at the ends of a row of games: Roblox's tall pale band covered the last game; now a small blush circle, and
+   the game under it fades out gently (stepped, solid right behind the button) */
+.rbx-body .scroller,.rbx-body .scroller.prev,.rbx-body .scroller.next{background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible!important}
+.rbx-body .scroller::before{content:"";position:absolute;top:0;bottom:0;width:110px;pointer-events:none}
+${[['next', 'right', 90], ['prev', 'left', 270]].map(([side, edge, deg]) => `.rbx-body .scroller.${side}::before{${edge}:0;background:linear-gradient(${deg}deg,${hexa(PAGE, 0)},${hexa(PAGE, 0.1)} 25%,${hexa(PAGE, 0.25)} 45%,${hexa(PAGE, 0.44)} 62%,${hexa(PAGE, 0.65)} 76%,${hexa(PAGE, 0.85)} 86%,${PAGE} 92%)}`).join('\n')}
+.rbx-body .scroller.disabled::before{display:none}
+.rbx-body .scroller [class*="icon-games-carousel-"]{position:relative;background-color:${T.active}!important;border-radius:50%!important;box-shadow:0 0 0 4px ${T.active}!important;transition:background-color .2s ease,box-shadow .2s ease}
+.rbx-body .scroller:hover [class*="icon-games-carousel-"]{background-color:#f8c3d2!important;box-shadow:0 0 0 4px #f8c3d2!important}
+.rbx-body .scroller.disabled [class*="icon-games-carousel-"]{opacity:.45}
+/* (the circle clear of the cover beside it, which cut its outer edge flat) */
+.rbx-body .scroller.next [class*="icon-games-carousel-"]{left:-5px}
+.rbx-body .scroller.prev [class*="icon-games-carousel-"]{left:5px}
+/* Marketplace's category box had a dark edge */
+.rbx-body .input-dropdown-btn{border:1.5px solid ${T.lineDeep}!important;border-radius:${T.r.btn}px!important;background:${PAPER}!important;color:${INK}!important}
+/* search suggestions: the chosen row was grey, the rows square inside a round box, the page behind dimmed with black */
+.navbar-search .dropdown-menu{overflow:hidden}
+.rbx-body .navbar-search-option.new-selected,.rbx-body .navbar-search-option:hover{background:${T.hover}!important}
+.rbx-body .navbar-search-option,.rbx-body .navbar-search-option a{border-color:${T.line}!important}
+.rbx-body .navbar-list-option-suffix{color:${RB.muted}!important;opacity:1!important}
+.rbx-body .search-overlay{background:${INK}!important}
+/* filter panels (Device, Country, Price): grey edge, grey rule, grey fields */
+.rbx-body .filters-modal-container{background:${PAPER}!important;border:1.5px solid ${T.line}!important;border-radius:${T.r.menu}px!important;box-shadow:0 12px 30px ${hexa(T.shade, 0.14)}!important;overflow:hidden}
+.rbx-body .filters-modal-container .filter-option,.rbx-body .filters-modal-container .filter-options-container{background:transparent!important}
+.rbx-body .filters-modal-container .filter-option:hover{background:${T.hover}!important}
+.rbx-body .filters-modal-container .filter-option-name{color:${INK}!important}
+.rbx-body .filter-option-divider{border-color:${T.line}!important}
+.rbx-body .filter-option:not(.selected-option) .icon-radio-check-circle{background:${PAPER}!important;border-color:${T.lineDeep}!important}
+.rbx-body .filters-modal-container .MuiInputBase-root{background:${PAGE}!important;border-radius:${T.r.btn}px!important;box-shadow:inset 0 0 0 1.5px ${T.line}}
+.rbx-body .filters-modal-container .MuiInputBase-root.Mui-focused{box-shadow:inset 0 0 0 2px ${PINK}}
+.rbx-body .filters-modal-container .MuiOutlinedInput-notchedOutline{border-color:transparent!important}
+.rbx-body .filters-modal-container .MuiFormLabel-root{color:${RB.muted}!important}
+.rbx-body .filters-modal-container .MuiInputLabel-shrink{background:${PAPER};padding:0 6px;border-radius:8px}
+/* a game's page: its three tabs are squares inside a round bar */
+.rbx-body .rbx-tabs-horizontal .nav-tabs{overflow:hidden}
+/* Marketplace: item pictures square beside round everything else; the price chart's key too pale to read */
+.rbx-body .item-card-thumb-container{border-radius:${T.r.thumb}px!important;overflow:hidden}
+.rbx-body .thumbnail-holder{border-radius:${T.r.card}px;overflow:hidden}
+.rbx-body .price-chart-legend .legend-text{color:${RB.muted}!important}
+/* the Charts filters (Computer, United States) are Roblox's dark menu buttons: near-black pills on the pastel page; soft pink here */
+.rbx-body button.foundation-web-button[aria-haspopup]{background:#fde3ea!important;color:${INK}!important;box-shadow:inset 0 0 0 1.5px ${T.line}!important}
+.rbx-body button.foundation-web-button[aria-haspopup] *{color:${INK}!important}
+.rbx-body button.foundation-web-button[aria-haspopup]:hover{background:#fbd3de!important}
+/* (their down-arrow is a little white picture: darkened to sit with the plum words) */
+.rbx-body button.foundation-web-button[aria-haspopup] [class*="icon-expand-arrow"]{filter:brightness(0) opacity(.62)}
 `,
 };
 
@@ -138,6 +204,12 @@ const youtubeBold = {
 ${youtube(x, T, 3, { scene: `#ffeef2 ${x.pic('spring')} center bottom/cover no-repeat fixed` })}
 ${KEYFRAMES}
 ytd-masthead::after{content:"";position:fixed;right:40px;top:calc(100vh - 79px);width:128px;height:79px;background:${x.svg('neko-peek', sprite('kawaii', 'peek'))} center bottom/contain no-repeat;animation:ww-peek 18s ease-in-out infinite;pointer-events:none;z-index:2030}
+/* on a watch page that corner is the related-videos column (titles to read): the cat peeks elsewhere, not there */
+ytd-app[is-watch-page] ytd-masthead::after{display:none}
+/* the blossom branch too: on a watch page it hung over the first related video (the sponsored one) */
+ytd-app[is-watch-page] #masthead-container::before{display:none}
+/* the sponsored item among the related videos had no card: its words sat on the blossom scene. A white card like the rest */
+ytd-watch-next-secondary-results-renderer ytd-ad-slot-renderer{display:block;background:${hexa(PAPER, 0.95)};border-radius:${T.r.card}px;padding:6px;box-sizing:border-box}
 ytd-app::after{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh + 720px);background:${x.svg('petals', petals())} 0 0/640px 720px repeat;animation:ww-fall 30s linear infinite;z-index:-1}
 #masthead-container::before{content:"";position:absolute;right:-8px;top:48px;width:230px;height:108px;background:${x.svg('branch', sprite('kawaii', 'branch'))} right top/contain no-repeat;transform-origin:100% 0;animation:ww-sway 7s ease-in-out infinite;pointer-events:none;z-index:1;opacity:.96}
 @media (max-width:900px){#masthead-container::before{display:none}}
@@ -151,9 +223,9 @@ const pinterestUltra = {
   site: 'pinterest',
   intensity: 'ultra',
   title: 'Kawaii Dream for Pinterest · Ultra',
-  description: 'Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals tumbling down, a paper lantern swaying, and a lucky cat, a rice ball and a dango who hop, peek and bob along the bottom of the page.',
+  description: 'Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals drifting down, a paper lantern swaying by your profile, and a lucky cat, a rice ball and a dango keeping you company in the side bar.',
   url: 'https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic',
-  compatNotes: "Checked signed in on Pinterest's home feed, Explore, search results, a pin's own page, your boards, and the notifications and Create panels, in Pinterest's light mode. The characters, lantern and petals never take a click, and stop moving when your device asks for reduced motion.",
+  compatNotes: "Checked signed in on Pinterest's home feed, Explore, search results, a pin's own page, your boards, and the notifications and Create panels, in Pinterest's light mode. The characters, lantern and petals never take a click; only the petals and the lantern move, and they stop when your device asks for reduced motion.",
   css: (x) => `
 ${pinterest(x, { ...T, sideBg: '#fdeaf0' }, 4, { scene: `#ffeef2 ${x.pic('spring')} center bottom/cover no-repeat fixed` })}
 ${KEYFRAMES}
@@ -167,13 +239,33 @@ ${KEYFRAMES}
 [data-test-id="one-bar-pill"]>div{box-shadow:0 3px 0 ${hexa(INK, 0.1)};transition:transform .2s ease}
 [data-test-id="one-bar-pill"]>div:hover{transform:translateY(-2px)}
 #VerticalNavContent{border-right:2px dashed ${BLUSH}!important}
-body::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh + 720px);background:${x.svg('petals', petals())} 0 0/640px 720px repeat;animation:ww-fall 28s linear infinite;z-index:0}
+/* speed: no blur on the header. Petals fall behind it, and a blurred bar is blurred again on every frame of anything
+   that moves under it: with the blur and five moving characters the page drew about 50 frames a second while nothing
+   was happening, against Pinterest's own 60. Now the only things that move are the petals and the lantern. */
+[data-test-id="header-background"]{backdrop-filter:none;background-color:${hexa(PAGE, 0.94)}!important}
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh + 720px);background:${x.svg('petals', petals())} 0 0/640px 720px repeat;animation:ww-fall 36s linear infinite;z-index:0}
 #__PWS_ROOT__{position:relative;z-index:1}
-#VerticalNavContent::after{content:"";position:fixed;left:calc(100vw - 146px);top:calc(100vh - 120px);width:104px;height:120px;background:${x.svg('neko', sprite('kawaii', 'neko'))} center bottom/contain no-repeat;transform-origin:50% 100%;animation:ww-hop 9s ease-in-out infinite;pointer-events:none;z-index:700}
-#VerticalNavContent::before{content:"";position:fixed;left:84px;top:calc(100vh - 78px);width:78px;height:78px;background:${x.svg('onigiri', sprite('kawaii', 'onigiri'))} center bottom/contain no-repeat;animation:ww-peek 20s ease-in-out -6s infinite;pointer-events:none;z-index:700}
-[data-test-id="header-background"]::before{content:"";position:fixed;right:150px;top:calc(100vh - 82px);width:40px;height:88px;background:${x.svg('dango', sprite('kawaii', 'dango'))} center bottom/contain no-repeat;transform-origin:50% 100%;animation:ww-sway 5s ease-in-out infinite;pointer-events:none;z-index:700}
-[data-test-id="header"]::before{content:"";position:fixed;right:140px;top:0;width:34px;height:60px;z-index:5;background:${x.svg('lantern', lampion())} center top/contain no-repeat;transform-origin:50% 0;animation:ww-sway 6s ease-in-out infinite;pointer-events:none}
-[data-test-id="header"]::after{content:"";position:fixed;right:184px;top:26px;width:24px;height:24px;z-index:5;background:${x.svg('star', sprite('kawaii', 'star'))} center/contain no-repeat;animation:ww-float 4s ease-in-out infinite;pointer-events:none}
+/* boards and other panels that sit among the pins: solid, like the pins (see-through, the blossom showed behind their words) */
+[role="listitem"] [class*="borderColorDecorative"]{background:${PAPER}!important;border-color:${BLUSH}!important;border-radius:26px!important;box-shadow:0 4px 0 ${BLUSH},0 12px 22px ${hexa('#8a4a62', 0.12)}}
+/* the cat, the rice ball and the dango sit together in the empty stretch of the side column, above Settings: they stood
+   over the pins before, covering their captions */
+#VerticalNavContent::after{content:"";position:absolute;left:0;right:0;bottom:74px;height:112px;background:${x.svg('neko', sprite('kawaii', 'neko'))} 50% 100%/50px auto no-repeat,${x.svg('onigiri', sprite('kawaii', 'onigiri'))} 9px 14px/27px auto no-repeat,${x.svg('dango', sprite('kawaii', 'dango'))} 44px 4px/17px auto no-repeat;pointer-events:none}
+@media (max-height:720px){#VerticalNavContent::after{display:none}}
+[data-test-id="header"]::before{content:"";position:fixed;right:140px;top:0;width:34px;height:60px;z-index:5;background:${x.svg('lantern', lampion())} center top/contain no-repeat;transform-origin:50% 0;animation:ww-sway-soft 8s ease-in-out infinite;pointer-events:none}
+@keyframes ww-sway-soft{0%,100%{transform:rotate(-1.2deg)}50%{transform:rotate(1.4deg)}}
+/* Save and Pinterest's other main buttons took the collection's candy pink, which white words cannot be read on (2.7:1):
+   the cherry of the Roblox theme's buttons (4.6:1) */
+:root{--base-color-pinterest:${CHERRY}!important}
+button [class*="primary_"]{background-color:${CHERRY}!important;transition:background-color .15s ease}
+button:hover [class*="primary_"]{background-color:${RB.accentHover}!important}
+/* a pin's picture stood on a heavy mauve block with square corners: a blush one, rounded */
+[data-test-id="closeup-body-image-container"]{background-color:#fbe3ea!important;border-radius:${T.r.card}px;overflow:hidden}
+/* tooltips: a white bubble with ink words and a fine pink edge (they were dark plum on a pastel page) */
+[role="tooltip"]>div{background:${PAPER}!important;box-shadow:0 0 0 1.5px ${T.line},0 4px 12px ${hexa('#8a4a62', 0.14)}!important}
+[role="tooltip"],[role="tooltip"] *{color:${INK}!important}
+/* a pin's own page: "Search image" sat in a half-clear box over the picture, plum on dark; the comment box's hint was pale grey */
+[data-test-id="shop-button"]{background-color:${hexa(PAGE, 0.94)}!important}
+.public-DraftEditorPlaceholder-inner{color:${RB.muted}!important}
 `,
 };
 

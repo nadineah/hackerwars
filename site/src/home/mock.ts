@@ -23,10 +23,10 @@ export function buildCards(open: (index: number) => void): void {
 
 function label(): void {
   all('.card').forEach((card, i) => {
-    const [name, about] = labels(worn.theme, SITES[i]);
+    const [name, about] = labels(worn.theme, i);
     card.setAttribute('aria-label', `${name}, ${about}. See it larger`);
     // a real picture of it fades in over the drawing
-    const src = shot(worn.theme, SITES[i]);
+    const src = shot(worn.theme, i);
     const frame = card.querySelector<HTMLElement>('.shot')!;
     for (const old of all('img', frame)) {
       old.classList.remove('on');
@@ -43,7 +43,7 @@ function label(): void {
 export async function prepare(t: Theme, pictures: boolean): Promise<void> {
   await paintAll(t);
   const { thumb, scene, mockSprites } = fit(t);
-  return ready([thumb, ...(pictures ? [scene, ...mockSprites.map((s) => s.src)] : []), ...SITES.map((s) => shot(t, s)).filter(Boolean)]);
+  return ready([thumb, ...(pictures ? [scene, ...mockSprites.map((s) => s.src)] : []), ...SITES.map((_, i) => shot(t, i)).filter(Boolean)]);
 }
 
 /** The little pictures on the cards: a new one fades in over the old, which is never gone before it comes. */

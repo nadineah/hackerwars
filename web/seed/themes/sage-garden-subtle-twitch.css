@@ -20,8 +20,23 @@ a.tw-tag:hover,button.tw-tag:hover{background:#d9e4d1!important}
 .twilight-main article:not(:has(img,video)){--color-text-base:#25302a!important;--color-text-alt:#5a645b!important;color:#25302a!important;background-color:#f6f9f3!important;border:1px solid #cdd4c7}
 .twilight-main article:not(:has(img,video)) :not(button,button *,a,a *){color:inherit!important}
 .tw-channel-status-text-indicator{background:#e91916!important;color:#fff!important}
-.directory-header-new__banner-cover{background:linear-gradient(90deg,#e1ead9,#e9f0e1)!important}
+.directory-header-new__banner-cover{background:linear-gradient(90deg,#e1ead9,#e9f0e1)!important;border-radius:12px!important;overflow:hidden;margin-bottom:12px}
+/* (rounded, with room below: as a square block it ended in a hard edge and butted onto the rounded panels below it) */
 .directory-header-new__banner-cover>div{background:transparent!important}
 .directory-header-new__info :is(h1,p,span,strong){color:#25302a!important}
+/* Twitch parts that keep their own colours past the recolouring (found on three themes; THEME-LESSONS.md, per website: Twitch) */
+/* the newer tooltips are ScTooltipWrapper, not .tw-tooltip */
+[class*="ScTooltipWrapper"]{background:#25302a!important;color:#e9f0e1!important}
+/* the sort menu: a dark box with the chosen option white on white, and a hard black focus ring (an outline on ScOptionLayout) */
+ul[id$="sort-drop-down-list"]{background:#f6f9f3!important;border:1.5px solid #cdd4c7!important;border-radius:12px!important}
+ul[id$="sort-drop-down-list"] *{color:#25302a!important}
+ul[id$="sort-drop-down-list"] [aria-selected="true"],ul[id$="sort-drop-down-list"] [aria-selected="true"] *{background:#e1ead9!important}
+ul[id$="sort-drop-down-list"] [class*="ScOptionLayout"]{outline-color:#4f7d4c!important;outline-width:2px!important;outline-offset:-2px}
+/* search: recent searches set Twitch purple on each row, and matched words keep it: the ink of the bar they open from */
+[data-a-target="nav-search-item"],[data-a-target="nav-search-item"] *,[role="listbox"] strong,[role="option"] strong{color:#25302a!important;fill:currentColor}
+/* the top bar count badge (signed out: offers) came out the same colour as the page in some themes: the theme accent with its ink */
+[class*="ScNumberBadge"]{background:#436643!important;color:#ffffff!important}
+/* a new category NEW pill: black on its pink, as on plain Twitch (the recolouring made it light) */
+.game-card__new-pill .tw-pill{color:#1b1b1b!important}
 .top-nav a.navigation-link,.top-nav a.navigation-link p,.top-nav [data-a-target="browse-link"] p{color:#4f7d4c!important}
 .top-nav .navigation-link__active-indicator{background:#4f7d4c!important}

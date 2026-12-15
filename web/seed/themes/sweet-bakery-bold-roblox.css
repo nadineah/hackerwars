@@ -47,6 +47,11 @@ html{scrollbar-color:#f3a9c0 #fff7f4}
 .rbx-body .content{background-color:rgba(255,247,244,.4)!important}
 .rbx-body .game-card-container{background:rgba(255,255,255,.93);border:1.5px solid #f6d6de;border-radius:22px;box-shadow:0 3px 0 #eebfcc,0 8px 18px rgba(107,58,58,.12);padding:6px 6px 2px;box-sizing:content-box;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
 .rbx-body .game-card-container:hover{transform:translateY(-3px);border-color:#f497b4;box-shadow:0 5px 0 #eebfcc,0 14px 26px rgba(107,58,58,.2)}
+/* signed in, Roblox shows new tiles (SDUI: [data-testid="sdui-game-tile"]) in sideways-scrolling carousels, with no
+   .game-card-container at all: the same card for them. The carousel clips anything outside the tile, so: border-box inside
+   the fixed width, no lift or outer glow on hover, only the edge */
+.rbx-body [data-testid="sdui-game-tile"]{background:rgba(255,255,255,.93);border:1.5px solid #f6d6de;border-radius:22px;padding:5px 5px 3px;box-sizing:border-box;transition:border-color .25s ease}
+.rbx-body [data-testid="sdui-game-tile"]:hover{border-color:#f497b4}
 .rbx-body .game-sort-header-container,.rbx-body .games-filter-changer,.rbx-body .games-list-header,.rbx-body .charts-header{background:rgba(255,247,244,.86);border-radius:22px;padding:4px 12px}
 .rbx-body .container-footer,.rbx-body footer.container-footer{background:rgba(255,240,243,.92)!important}
 @keyframes ww-fall{from{transform:translate3d(0,-760px,0)}to{transform:translate3d(-60px,0,0)}}

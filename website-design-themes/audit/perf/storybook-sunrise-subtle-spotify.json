@@ -1,0 +1,375 @@
+{
+  "id": "storybook-sunrise-subtle-spotify",
+  "site": "Spotify",
+  "at": "2026-12-15T07:06:10.330Z",
+  "runs": {
+    "off": [
+      {
+        "load": {
+          "settle": 2172,
+          "lcp": 824,
+          "elements": 2491,
+          "themed": false,
+          "style": 135,
+          "layout": 44,
+          "script": 616,
+          "busy": 1153
+        }
+      },
+      {
+        "load": {
+          "settle": 1921,
+          "lcp": 536,
+          "elements": 2491,
+          "themed": false,
+          "style": 103,
+          "layout": 21,
+          "script": 475,
+          "busy": 954
+        }
+      },
+      {
+        "load": {
+          "settle": 1902,
+          "lcp": 1104,
+          "elements": 2491,
+          "themed": false,
+          "style": 91,
+          "layout": 18,
+          "script": 454,
+          "busy": 808
+        }
+      },
+      {
+        "load": {
+          "settle": 1853,
+          "lcp": 552,
+          "elements": 2491,
+          "themed": false,
+          "style": 0,
+          "layout": 4,
+          "script": -17,
+          "busy": 70
+        }
+      },
+      {
+        "load": {
+          "settle": 1829,
+          "lcp": 1144,
+          "elements": 2491,
+          "themed": false,
+          "style": 83,
+          "layout": 18,
+          "script": 494,
+          "busy": 824
+        }
+      }
+    ],
+    "on": [
+      {
+        "load": {
+          "settle": 2029,
+          "lcp": 1088,
+          "elements": 2492,
+          "themed": true,
+          "style": -3,
+          "layout": -8,
+          "script": 54,
+          "busy": 31
+        }
+      },
+      {
+        "load": {
+          "settle": 1870,
+          "lcp": 736,
+          "elements": 2492,
+          "themed": true,
+          "style": 122,
+          "layout": 18,
+          "script": 456,
+          "busy": 862
+        }
+      },
+      {
+        "load": {
+          "settle": 1836,
+          "lcp": 588,
+          "elements": 2492,
+          "themed": true,
+          "style": 111,
+          "layout": 17,
+          "script": 421,
+          "busy": 823
+        }
+      },
+      {
+        "load": {
+          "settle": 1876,
+          "lcp": 632,
+          "elements": 2492,
+          "themed": true,
+          "style": 110,
+          "layout": 16,
+          "script": 441,
+          "busy": 820
+        }
+      },
+      {
+        "load": {
+          "settle": 1859,
+          "lcp": 776,
+          "elements": 2492,
+          "themed": true,
+          "style": -1,
+          "layout": 1,
+          "script": 40,
+          "busy": 53
+        }
+      }
+    ]
+  },
+  "same": {
+    "off": [
+      {
+        "full": 9.1,
+        "churn": 6,
+        "idle": {
+          "style": 19,
+          "layout": 2,
+          "script": 35,
+          "busy": 97
+        }
+      },
+      {
+        "full": 11.9,
+        "churn": 4,
+        "idle": {
+          "style": 12,
+          "layout": 0,
+          "script": 12,
+          "busy": 60
+        }
+      },
+      {
+        "full": 9.2,
+        "churn": 5,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 9,
+          "busy": 17
+        }
+      },
+      {
+        "full": 11.1,
+        "churn": 5,
+        "idle": {
+          "style": 10,
+          "layout": 0,
+          "script": 10,
+          "busy": 56
+        }
+      },
+      {
+        "full": 8.8,
+        "churn": 5,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 9,
+          "busy": 93
+        }
+      },
+      {
+        "full": 10.8,
+        "churn": 6,
+        "idle": {
+          "style": 8,
+          "layout": 0,
+          "script": 10,
+          "busy": 52
+        }
+      },
+      {
+        "full": 8.8,
+        "churn": 6
+      },
+      {
+        "full": 10.8,
+        "churn": 6
+      },
+      {
+        "full": 8.5,
+        "churn": 5
+      },
+      {
+        "full": 11.5,
+        "churn": 8
+      },
+      {
+        "full": 10.6,
+        "churn": 4
+      },
+      {
+        "full": 10.9,
+        "churn": 5
+      },
+      {
+        "full": 8.7,
+        "churn": 5
+      },
+      {
+        "full": 11.9,
+        "churn": 4
+      },
+      {
+        "full": 8.8,
+        "churn": 5
+      },
+      {
+        "full": 12.5,
+        "churn": 6
+      }
+    ],
+    "on": [
+      {
+        "full": 19,
+        "churn": 5,
+        "idle": {
+          "style": 7,
+          "layout": 0,
+          "script": 13,
+          "busy": 75
+        }
+      },
+      {
+        "full": 21.6,
+        "churn": 7,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 8,
+          "busy": 16
+        }
+      },
+      {
+        "full": 18.8,
+        "churn": 5,
+        "idle": {
+          "style": 10,
+          "layout": 0,
+          "script": 12,
+          "busy": 191
+        }
+      },
+      {
+        "full": 17.8,
+        "churn": 7,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 14,
+          "busy": 36
+        }
+      },
+      {
+        "full": 18.9,
+        "churn": 5,
+        "idle": {
+          "style": 8,
+          "layout": 0,
+          "script": 9,
+          "busy": 78
+        }
+      },
+      {
+        "full": 17,
+        "churn": 5,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 8,
+          "busy": 23
+        }
+      },
+      {
+        "full": 18.2,
+        "churn": 5
+      },
+      {
+        "full": 15.1,
+        "churn": 5
+      },
+      {
+        "full": 18.7,
+        "churn": 5
+      },
+      {
+        "full": 14.7,
+        "churn": 4
+      },
+      {
+        "full": 18.9,
+        "churn": 5
+      },
+      {
+        "full": 14.6,
+        "churn": 5
+      },
+      {
+        "full": 18,
+        "churn": 5
+      },
+      {
+        "full": 14.8,
+        "churn": 5
+      },
+      {
+        "full": 18.2,
+        "churn": 5
+      },
+      {
+        "full": 15.2,
+        "churn": 5
+      }
+    ]
+  },
+  "summary": {
+    "reload: settled (ms)": {
+      "off": 1902,
+      "on": 1870
+    },
+    "reload: largest paint (ms)": {
+      "off": 824,
+      "on": 736
+    },
+    "reload: style work (ms)": {
+      "off": 91,
+      "on": 110
+    },
+    "reload: layout work (ms)": {
+      "off": 18,
+      "on": 16
+    },
+    "reload: script work (ms)": {
+      "off": 475,
+      "on": 421
+    },
+    "reload: main thread busy (ms)": {
+      "off": 824,
+      "on": 820
+    },
+    "full restyle (ms)": {
+      "off": 10.8,
+      "on": 18.2
+    },
+    "40 small changes (ms)": {
+      "off": 5,
+      "on": 5
+    },
+    "idle busy per 3 s (ms)": {
+      "off": 60,
+      "on": 75
+    }
+  }
+}

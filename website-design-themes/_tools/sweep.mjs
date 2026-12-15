@@ -82,6 +82,17 @@ const VIEWS = {
     { name: 'search', url: 'https://www.roblox.com/discover/?Keyword=castle' },
     { name: 'search-open', url: 'https://www.roblox.com/charts', open: '#navbar-search-input' },
   ],
+  // signed in (the hidden checks' own profile): pins are only hovered, and panels opened and closed; nothing is saved
+  pinterest: [
+    { name: 'home', url: 'https://www.pinterest.com/' },
+    { name: 'search', url: 'https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic' },
+    { name: 'explore', url: 'https://www.pinterest.com/ideas/' },
+    { name: 'pin', url: 'https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic', open: '[data-test-id="pin"] a[href*="/pin/"]' },
+    { name: 'search-open', url: 'https://www.pinterest.com/', open: 'input[name="searchBoxInput"]' },
+    { name: 'notifications', url: 'https://www.pinterest.com/', open: '[aria-label="Notifications"], [aria-label="Updates"]' },
+    { name: 'create', url: 'https://www.pinterest.com/', open: '#VerticalNavContent [aria-label="Create"], [aria-label="Create"]' },
+    { name: 'account-menu', url: 'https://www.pinterest.com/', open: '[data-test-id="header-accounts-options-button"], [aria-label="Accounts and more options"], [aria-label="More options"]' },
+  ],
   // signed out (Browse, a category, a channel and its videos, search; the side nav shows on all of them)
   twitch: [
     { name: 'browse', url: 'https://www.twitch.tv/directory' },

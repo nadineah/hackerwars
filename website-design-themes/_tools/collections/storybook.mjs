@@ -332,8 +332,14 @@ ${KEYFRAMES}
 .rbx-body .content{background-color:${hexa(PAGE, 0.3)}!important}
 /* chunky storybook blocks: solid paper, one gold edge and a thick gold foot, like a toy block. Every page area is one of these, so
    where a section starts and ends is always clear; the sunrise shows only in the gaps between them. */
-.rbx-body .games-list-container,.rbx-body .content:has(>#game-detail-page),.rbx-body .content:has(>#item-details-container),.rbx-body .catalog-revamp,.rbx-body .game-search-feed-container{background:${PAPER}!important;border:2px solid ${T.line};border-radius:16px;box-shadow:0 5px 0 ${T.lineDeep},0 12px 24px ${hexa('#2b2540', 0.12)}}
+.rbx-body .games-list-container,.rbx-body [data-sdui-feed-index]>div>div,.rbx-body .content:has(>#game-detail-page),.rbx-body .content:has(>#item-details-container),.rbx-body .catalog-revamp,.rbx-body .game-search-feed-container{background:${PAPER}!important;border:2px solid ${T.line};border-radius:16px;box-shadow:0 5px 0 ${T.lineDeep},0 12px 24px ${hexa('#2b2540', 0.12)}}
 .rbx-body .games-list-container{margin-bottom:22px;padding-bottom:10px}
+/* (signed in, a section is [data-sdui-feed-index]>div>div, its title and its carousel: the same block, with room inside) */
+.rbx-body [data-sdui-feed-index]>div>div{margin-bottom:22px;padding:10px 12px 10px;box-sizing:border-box}
+/* the Charts filters (Computer, United States): the near-black menu buttons of Roblox, harsh on the cream: storybook navy */
+.rbx-body button.foundation-web-button[aria-haspopup]{background:${NAVY}!important;color:#fff3d6!important}
+.rbx-body button.foundation-web-button[aria-haspopup] *{color:#fff3d6!important}
+.rbx-body button.foundation-web-button[aria-haspopup]:hover{background:#3a467a!important}
 .rbx-body .game-search-feed-container{padding-top:6px;padding-bottom:10px}
 .rbx-body .content:has(>:is(#game-detail-page,#item-details-container)){margin-top:16px;margin-bottom:24px}
 .rbx-body .game-sort-header-container,.rbx-body .games-filter-changer{background-color:transparent!important}

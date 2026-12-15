@@ -50,9 +50,27 @@ export const SIMPLE = [
   svg(bar + row(3, (i) => r(14 + i * 100, 34, 92, 134, ['v-a', 'v-b', 'v-c'][i], 10) + (i % 2 ? pic(14 + i * 100, 34, 92, 134, 8, 5) : ''))),
 ];
 
-export const shot = (theme: Theme | null, site: Site): string => {
-  const file = `${theme?.id ?? 'plain'}/${site.id}.webp`;
+/**
+ * What each card really shows, per look: the collection's own themes on their own websites (a look's themes are made for
+ * different sites, so the cards differ between looks). site/public/showcase/<look>/<card>.webp, made from the themes'
+ * screenshots by website-design-themes/_tools/showcase.mjs (which keeps the same list). `plain`: the websites as they
+ * usually are (the themes' before pictures). The drawings above show only until a picture has loaded, or where there is none.
+ */
+export const CARDS: Record<string, { site: string; level?: string }[]> = {
+  plain: [{ site: 'YouTube' }, { site: 'Twitch' }, { site: 'Roblox' }, { site: 'Spotify' }],
+  panda: [{ site: 'YouTube', level: 'Ultra' }, { site: 'Twitch', level: 'Bold' }, { site: 'Google Calendar', level: 'Subtle' }, { site: 'YouTube', level: 'Bold' }],
+  night: [{ site: 'YouTube', level: 'Subtle' }, { site: 'Twitch', level: 'Themed' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Ultra' }],
+  kawaii: [{ site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Themed' }, { site: 'Pinterest', level: 'Ultra' }, { site: 'Roblox', level: 'Subtle' }],
+  storybook: [{ site: 'Google Calendar', level: 'Themed' }, { site: 'Twitch', level: 'Ultra' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Subtle' }],
+};
+
+export const shot = (theme: Theme | null, card: number): string => {
+  const file = `${theme?.id ?? 'plain'}/${card}.webp`;
   return __SHOWCASE__.includes(file) ? `/showcase/${file}` : '';
 };
-/** A website is only called by its name when it is really it that is shown. */
-export const labels = (theme: Theme | null, site: Site): [string, string] => [shot(theme, site) ? site.name : site.kind, theme ? theme.name : site.about];
+/** A website is only called by its name when it is really it that is shown (with the theme's intensity). */
+export const labels = (theme: Theme | null, card: number): [string, string] => {
+  const real = shot(theme, card) ? CARDS[theme?.id ?? 'plain']?.[card] : undefined;
+  const site = SITES[card];
+  return [real ? real.site : site.kind, theme ? (real?.level ? `${theme.name} · ${real.level}` : theme.name) : site.about];
+};

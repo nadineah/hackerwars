@@ -29,9 +29,24 @@ a.tw-tag:hover,button.tw-tag:hover{background:${T.softHover}!important}
 .twilight-main article:not(:has(img,video)) :not(button,button *,a,a *){color:inherit!important}
 ${x.palette.dark ? '.chat-author__display-name{background:#fbf8ff;border-radius:6px;padding:0 4px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}' : ''}
 .tw-channel-status-text-indicator{background:#e91916!important;color:#fff!important}
-.directory-header-new__banner-cover{background:linear-gradient(90deg,${T.soft},${T.page})!important}
+.directory-header-new__banner-cover{background:linear-gradient(90deg,${T.soft},${T.page})!important;border-radius:${r.card}px!important;overflow:hidden;margin-bottom:12px}
+/* (rounded, with room below: as a square block it ended in a hard edge and butted onto the rounded panels below it) */
 .directory-header-new__banner-cover>div{background:transparent!important}
 .directory-header-new__info :is(h1,p,span,strong){color:${T.ink}!important}
+/* Twitch parts that keep their own colours past the recolouring (found on three themes; THEME-LESSONS.md, per website: Twitch) */
+/* the newer tooltips are ScTooltipWrapper, not .tw-tooltip */
+[class*="ScTooltipWrapper"]{background:${T.tooltip ?? T.accentDeep}!important;color:${T.tooltipInk ?? T.accentInk}!important}
+/* the sort menu: a dark box with the chosen option white on white, and a hard black focus ring (an outline on ScOptionLayout) */
+ul[id$="sort-drop-down-list"]{background:${T.menu ?? T.paper}!important;border:1.5px solid ${T.line}!important;border-radius:${r.menu}px!important}
+ul[id$="sort-drop-down-list"] *{color:${T.ink}!important}
+ul[id$="sort-drop-down-list"] [aria-selected="true"],ul[id$="sort-drop-down-list"] [aria-selected="true"] *{background:${T.soft}!important}
+ul[id$="sort-drop-down-list"] [class*="ScOptionLayout"]{outline-color:${T.accent}!important;outline-width:2px!important;outline-offset:-2px}
+/* search: recent searches set Twitch purple on each row, and matched words keep it: the ink of the bar they open from */
+[data-a-target="nav-search-item"],[data-a-target="nav-search-item"] *,[role="listbox"] strong,[role="option"] strong{color:${H?.ink ?? T.ink}!important;fill:currentColor}
+/* the top bar count badge (signed out: offers) came out the same colour as the page in some themes: the theme accent with its ink */
+[class*="ScNumberBadge"]{background:${T.accentDeep}!important;color:${T.accentInk}!important}
+/* a new category NEW pill: black on its pink, as on plain Twitch (the recolouring made it light) */
+.game-card__new-pill .tw-pill{color:#1b1b1b!important}
 `;
   if (level >= 2 && H) css += `
 ${x.recolorIn('.top-nav [class*="ScLayoutCssVars"],.top-nav', H.palette)}
@@ -53,8 +68,11 @@ body{background:${scene}!important}
 .root-scrollable{background:${hexa(T.page, T.veil ?? 0.42)}!important}
 .channel-info-content,.home-header-sticky{background:${hexa(T.page, 0.93)}!important}
 .side-nav{background:${hexa(T.page, 0.9)}!important;backdrop-filter:blur(6px)}
-.tw-tower article,.tw-tower .game-card,.preview-card-carousel__body article{background:${hexa(T.paper, T.paperAlpha ?? 0.93)}!important;border:1.5px solid ${T.line};border-radius:${r.card}px;box-shadow:0 3px 0 ${T.lineDeep},0 10px 22px ${hexa(T.shade, 0.13)};padding:7px 7px 5px;box-sizing:border-box;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+/* (#directory-rectangle: the ad that sits among the stream cards when signed in; carded like them, not a bare black video) */
+.tw-tower article,.tw-tower .game-card,.preview-card-carousel__body article,#directory-rectangle{background:${hexa(T.paper, T.paperAlpha ?? 0.93)}!important;border:1.5px solid ${T.line};border-radius:${r.card}px;box-shadow:0 3px 0 ${T.lineDeep},0 10px 22px ${hexa(T.shade, 0.13)};padding:7px 7px 5px;box-sizing:border-box;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
 .tw-tower article:hover,.tw-tower .game-card:hover{transform:translateY(-3px);border-color:${T.accentHover};box-shadow:0 5px 0 ${T.lineDeep},0 16px 28px ${hexa(T.shade, 0.2)}}
+/* the ad card: its content has a fixed width, so no padding (it poked out past the edge), clipped to the card shape */
+#directory-rectangle{padding:0!important;overflow:hidden!important}
 .tw-hover-accent-effect>div,.tw-hover-accent-effect__children{transform:none!important}
 .tw-hover-accent-effect>div:not(:last-child){display:none!important}
 .directory-header-new__info,.directory-header__filters,.channel-root__info .channel-info-content>div,[data-a-target="browse-type-tab-list"],.home-carousel-info,.chat-shell,.stream-chat{background:${hexa(T.page, 0.9)}!important;border-radius:${r.card}px}

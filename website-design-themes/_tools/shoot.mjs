@@ -1,12 +1,44 @@
 // Looks at a theme on its real website, in a clean Chrome with nobody signed in.
 //   node shoot.mjs <theme id part> [--url <url>] [--dark|--light] [--scroll <px>] [--out <png>] [--final] [--js "<run before the picture>"] [--wait ms]
+//                  [--port <n>] [--hide-ads] [--signed-in]
 // --final saves before.png and after.png (2x) into the theme's screenshots folder and runs the click-through check.
+// --port: a fixed debugging port (the sweep and speed tests pick random ones in 9400-9900: use one outside that range when
+//   they may be running). --hide-ads: takes the site's ads out of both pictures (they spoil a preview; HIDE_ADS below).
+// Signed-in sites (Pinterest, Calendar) use the hidden checks' own signed-in profile (inject.mjs SWEEP_PROFILE), never a copy
+// of the review window's (Google cancelled that session once): only one Chrome can use it at a time.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildTheme, loadCollections, themeDir, themeId, withPictures } from './build.mjs';
-import { HIT_GRID, launch, signedInProfile, sleep } from './cdp.mjs';
+import { HIT_GRID, launch, sleep } from './cdp.mjs';
 import { asExtension } from './extension.mjs';
+import { SWEEP_PROFILE } from './inject.mjs';
+
+/** Ads, by site: hidden (not removed, so the page lays out as if they were not there). */
+const HIDE_ADS = {
+  youtube: 'ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,ytd-statement-banner-renderer,ytd-promoted-sparkles-web-renderer,#masthead-ad,ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytd-rich-section-renderer:has(ytd-statement-banner-renderer),ytd-player-legacy-desktop-watch-ads-renderer,#player-ads,.ytp-ad-module',
+  twitch: '#directory-rectangle,.tw-tower>div:has(#directory-rectangle),[data-test-selector="sda-wrapper"],[data-a-target="video-ad-label"],[aria-label="Advertisement"],[class*="stream-display-ad"],div:has(>[data-a-target="sda-frame"])',
+  pinterest: '[data-grid-item]:has([data-test-id*="promoted"],[aria-label*="Promoted"],[title="Promoted"])',
+  spotify: '[data-testid="signup-bar"],[data-testid="embedded-ad"],[data-testid="sponsored-ad"]',
+  roblox: '#Skyscraper-Abp-Left,#Skyscraper-Abp-Right,.abp,.ad-container',
+  calendar: '',
+};
+/** Pinterest marks promoted pins only in their text ("Sponsored", "Promoted"): hide those grid items too. */
+const HIDE_ADS_JS = (site) => `(() => {
+  const sel = ${JSON.stringify(HIDE_ADS[site] || '')};
+  const st = document.getElementById('ww-shoot-ads') || Object.assign(document.createElement('style'), { id: 'ww-shoot-ads' });
+  st.textContent = sel ? sel + '{display:none!important}' : '';
+  document.head.append(st);
+  let n = 0;
+  if (${JSON.stringify(site)} === 'pinterest') for (const g of document.querySelectorAll('[data-grid-item]')) if (/\\b(Sponsored|Promoted)\\b/.test(g.innerText)) { g.style.setProperty('display', 'none', 'important'); n++; }
+  // (Twitch notices over a category, "May Contain Labeled Content": the box around the title with its close button)
+  if (${JSON.stringify(site)} === 'twitch') for (const h of document.querySelectorAll('p,strong,h2,h3,span')) if (/^May Contain Labeled Content$/.test(h.textContent.trim())) {
+    let box = h; while (box.parentElement && !box.querySelector('button')) box = box.parentElement;
+    if (box !== document.body) { box.style.setProperty('display', 'none', 'important'); n++; }
+  }
+  if (${JSON.stringify(site)} === 'youtube') for (const r of document.querySelectorAll('ytd-rich-item-renderer,ytd-compact-video-renderer,yt-lockup-view-model')) if (/\\bSponsored\\b/.test(r.innerText)) { r.style.setProperty('display', 'none', 'important'); n++; }
+  return (sel ? document.querySelectorAll(sel).length : 0) + n;
+})()`;
 
 const args = process.argv.slice(2);
 const opt = (name, fallback = null) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -27,15 +59,19 @@ const css = asExtension(withPictures(built));
 const url = opt('--url', t.url);
 const dark = flag('--dark') ? true : flag('--light') ? false : !!(t.palette ?? c.palette).dark;
 const [w, h] = (opt('--size', '1440x900')).split('x').map(Number);
-// Pinterest and Calendar show nothing useful signed out: a copy of the review window's signed-in profile (cdp.mjs)
+// Pinterest and Calendar show nothing useful signed out: the hidden checks' own signed-in profile (inject.mjs)
 const signedIn = ['pinterest', 'calendar'].includes(t.site) || flag('--signed-in');
-const profile = signedIn ? signedInProfile() : undefined;
-const b = await launch({ width: w, height: h, profile });
+const profile = signedIn ? SWEEP_PROFILE : undefined;
+const b = await launch({ width: w, height: h, profile, ...(opt('--port') ? { port: Number(opt('--port')) } : {}) });
 const { page } = b;
-// a signed-in Calendar shows the account's own events, Pinterest its picture: made up or hidden in every picture (screenshots are public)
-const anonFile = { calendar: 'anon-calendar.js', pinterest: 'anon-pinterest.js' }[t.site];
+// Pinterest shows the account's own picture: hidden in every picture (screenshots are public). Calendar is left as it is
+// (the owner, 2026-12-15: the events on it are fine to show); --anon makes it up as before.
+const anonFile = { pinterest: 'anon-pinterest.js', ...(flag('--anon') ? { calendar: 'anon-calendar.js' } : {}) }[t.site];
 const anon = anonFile && signedIn ? fs.readFileSync(path.join(import.meta.dirname, anonFile), 'utf8') : null;
-const anonymise = async () => { if (anon) console.log('anonymised:', JSON.stringify(await page.eval(anon))); };
+const anonymise = async () => {
+  if (anon) console.log('anonymised:', JSON.stringify(await page.eval(anon)));
+  if (flag('--hide-ads')) console.log('ads hidden:', await page.eval(HIDE_ADS_JS(t.site)));
+};
 try {
   await page.scheme(dark);
   await page.goto(url, Number(opt('--wait', 6000)));
@@ -70,5 +106,5 @@ try {
   if (out) { await anonymise(); await page.shot(out); }
 } finally {
   await b.close();
-  if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+  // (the profile is the hidden checks' own, kept: never removed here)
 }

@@ -90,9 +90,11 @@ html body ytd-feed-filter-chip-bar-renderer #scroll-container:is(#ww-lift#ww-lif
 html body ytd-feed-filter-chip-bar-renderer #scroll-container:is(#ww-lift#ww-lift#ww-lift,*):has(yt-chip-cloud-chip-renderer:first-of-type:hover){padding-left:60px!important;margin-left:-60px!important}
 html body ytd-feed-filter-chip-bar-renderer #scroll-container:is(#ww-lift#ww-lift#ww-lift,*)>*{pointer-events:auto!important}
 html body ytd-feed-filter-chip-bar-renderer #chips-wrapper:is(#ww-lift#ww-lift#ww-lift,*):hover{z-index:2030!important}
-/* --- chip rows elsewhere (Watch history, a channel): the design's dark lettering on YouTube's black chosen chip could not be read.
+/* --- chip rows elsewhere (Watch history, a channel, the related-videos row on a watch page: yt-chip-cloud-renderer): the design's dark lettering on YouTube's black chosen chip could not be read.
    Little cream pills outlined in ink with plain ink words; the chosen one mint */
-html body chip-bar-view-model .ytChipShapeChip:is(#ww-lift#ww-lift#ww-lift,*){background:#fffdf8!important;border:1.5px solid #1a1a1a!important;color:#1a1a1a!important;box-shadow:0 2px 0 #1a1a1a!important}
-html body chip-bar-view-model .ytChipShapeChip:is(#ww-lift#ww-lift#ww-lift,*):hover{background:#c3e6b5!important}
-html body chip-bar-view-model .ytChipShapeChip.ytChipShapeActive:is(#ww-lift#ww-lift#ww-lift,*){background:#acd99b!important}
-html body chip-bar-view-model .ytChipShapeChip .ytChipShapeText:is(#ww-lift#ww-lift#ww-lift,*),html body chip-bar-view-model .ytChipShapeChip:is(#ww-lift#ww-lift#ww-lift,*) *{background:none!important;-webkit-text-fill-color:#1a1a1a!important;color:#1a1a1a!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip:is(#ww-lift#ww-lift#ww-lift,*){background:#fffdf8!important;border:1.5px solid #1a1a1a!important;color:#1a1a1a!important;box-shadow:0 2px 0 #1a1a1a!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip:is(#ww-lift#ww-lift#ww-lift,*):hover{background:#c3e6b5!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip.ytChipShapeActive:is(#ww-lift#ww-lift#ww-lift,*){background:#acd99b!important}
+html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip .ytChipShapeText:is(#ww-lift#ww-lift#ww-lift,*),html body :is(chip-bar-view-model,yt-chip-cloud-renderer) .ytChipShapeChip:is(#ww-lift#ww-lift#ww-lift,*) *{background:none!important;-webkit-text-fill-color:#1a1a1a!important;color:#1a1a1a!important}
+/* the Notifications panel header: YouTube paints it white, a strip across the top of the cream panel */
+html body ytd-simple-menu-header-renderer:is(#ww-lift#ww-lift#ww-lift,*){background:transparent!important}

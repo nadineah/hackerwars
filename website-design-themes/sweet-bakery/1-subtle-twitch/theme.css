@@ -20,9 +20,24 @@ a.tw-tag:hover,button.tw-tag:hover{background:#ffe2ea!important}
 .twilight-main article:not(:has(img,video)){--color-text-base:#5b3a2e!important;--color-text-alt:#8a6a5e!important;color:#5b3a2e!important;background-color:#ffffff!important;border:1px solid #f6d6de}
 .twilight-main article:not(:has(img,video)) :not(button,button *,a,a *){color:inherit!important}
 .tw-channel-status-text-indicator{background:#e91916!important;color:#fff!important}
-.directory-header-new__banner-cover{background:linear-gradient(90deg,#fff0f3,#fff7f4)!important}
+.directory-header-new__banner-cover{background:linear-gradient(90deg,#fff0f3,#fff7f4)!important;border-radius:22px!important;overflow:hidden;margin-bottom:12px}
+/* (rounded, with room below: as a square block it ended in a hard edge and butted onto the rounded panels below it) */
 .directory-header-new__banner-cover>div{background:transparent!important}
 .directory-header-new__info :is(h1,p,span,strong){color:#5b3a2e!important}
+/* Twitch parts that keep their own colours past the recolouring (found on three themes; THEME-LESSONS.md, per website: Twitch) */
+/* the newer tooltips are ScTooltipWrapper, not .tw-tooltip */
+[class*="ScTooltipWrapper"]{background:#5b3a2e!important;color:#ffffff!important}
+/* the sort menu: a dark box with the chosen option white on white, and a hard black focus ring (an outline on ScOptionLayout) */
+ul[id$="sort-drop-down-list"]{background:#ffffff!important;border:1.5px solid #f6d6de!important;border-radius:18px!important}
+ul[id$="sort-drop-down-list"] *{color:#5b3a2e!important}
+ul[id$="sort-drop-down-list"] [aria-selected="true"],ul[id$="sort-drop-down-list"] [aria-selected="true"] *{background:#fff0f3!important}
+ul[id$="sort-drop-down-list"] [class*="ScOptionLayout"]{outline-color:#ef7fa2!important;outline-width:2px!important;outline-offset:-2px}
+/* search: recent searches set Twitch purple on each row, and matched words keep it: the ink of the bar they open from */
+[data-a-target="nav-search-item"],[data-a-target="nav-search-item"] *,[role="listbox"] strong,[role="option"] strong{color:#5b3a2e!important;fill:currentColor}
+/* the top bar count badge (signed out: offers) came out the same colour as the page in some themes: the theme accent with its ink */
+[class*="ScNumberBadge"]{background:#c9567d!important;color:#ffffff!important}
+/* a new category NEW pill: black on its pink, as on plain Twitch (the recolouring made it light) */
+.game-card__new-pill .tw-pill{color:#1b1b1b!important}
 .top-nav__menu{position:relative}
 .top-nav__menu::after{content:"";position:absolute;left:310px;top:9px;width:22px;height:32px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='84' viewBox='0 0 56 84'%3E%3Cg transform='translate(28 46) rotate(0) scale(1)'%3E%3Cpath d='M-20 4L-14 34H14L20 4Z' fill='%23fff0c8'/%3E%3Cpath d='M-12 4L-8.4 34' stroke='%23f3cf87' stroke-width='3'/%3E%3Cpath d='M-4 4L-2.8 34' stroke='%23f3cf87' stroke-width='3'/%3E%3Cpath d='M4 4L2.8 34' stroke='%23f3cf87' stroke-width='3'/%3E%3Cpath d='M12 4L8.4 34' stroke='%23f3cf87' stroke-width='3'/%3E%3Cellipse cx='0' cy='2' rx='24' ry='9' fill='%23f9c6d6'/%3E%3Cellipse cx='0' cy='-8' rx='19' ry='9' fill='%23f9c6d6'/%3E%3Cellipse cx='0' cy='-17' rx='13' ry='8' fill='%23f9c6d6'/%3E%3Cellipse cx='-7' cy='-11' rx='6' ry='2.4' fill='%23fff' opacity='.5'/%3E%3Ccircle cx='2' cy='-28' r='6' fill='%23e33f5a'/%3E%3Ccircle cx='0' cy='-30' r='1.8' fill='%23fff' opacity='.7'/%3E%3Cpath d='M2 -33Q6 -40 10 -40' fill='none' stroke='%236f8a3e' stroke-width='1.8' stroke-linecap='round'/%3E%3Crect x='-12' y='-2' width='5' height='1.8' rx='.9' fill='%238fd3ff' transform='rotate(-36 -12 -2)'/%3E%3Crect x='10' y='-6' width='5' height='1.8' rx='.9' fill='%23ffd95a' transform='rotate(30 10 -6)'/%3E%3Crect x='-4' y='-18' width='5' height='1.8' rx='.9' fill='%239fe0bf' transform='rotate(-12 -4 -18)'/%3E%3Crect x='14' y='2' width='5' height='1.8' rx='.9' fill='%23c9a6f2' transform='rotate(42 14 2)'/%3E%3Crect x='-16' y='4' width='5' height='1.8' rx='.9' fill='%23ffd95a' transform='rotate(-48 -16 4)'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
 .tw-tower article,.tw-tower .game-card{border-radius:22px}

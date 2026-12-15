@@ -61,8 +61,8 @@ export const CARDS: Record<string, { site: string; level?: string; note?: string
   plain: [
     { site: 'YouTube', note: "Black and white, and I don't just mean the pandas" },
     { site: 'Twitch', note: 'Functional, but not fun' },
-    { site: 'Roblox', note: 'A world of imagination on a plain white page' },
-    { site: 'Spotify', note: 'Sleek, dark, and the same as everyone else’s' },
+    { site: 'Roblox', note: 'Builds anything except a cozy homepage' },
+    { site: 'Spotify', note: 'Always dark' },
   ],
   panda: [{ site: 'Google Calendar', level: 'Subtle' }, { site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Bold' }, { site: 'YouTube', level: 'Ultra' }],
   night: [{ site: 'YouTube', level: 'Subtle' }, { site: 'Twitch', level: 'Themed' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Ultra' }],

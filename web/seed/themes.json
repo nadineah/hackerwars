@@ -4007,5 +4007,31 @@
     "compatNotes": "Made in the Web Whimsy extension on YouTube's home page and finished on its other pages (watch, search, Shorts, channels, history, menus), signed in. YouTube's dark mode shows the same bright bricks. YouTube's own video player is left as it is.",
     "targetUrl": "https://www.youtube.com/",
     "previewAlt": "YouTube"
+  },
+  {
+    "file": "enchanted-night-themed-wikipedia.css",
+    "title": "Enchanted Night for Wikipedia · Themed",
+    "collection": "Enchanted Night",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "en.wikipedia.org",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Wikipedia read by moonlight: indigo pages under a twinkling starry sky, lavender words, cyan links, each article on a soft midnight panel in a book serif, and a small moon by the wordmark.",
+    "tags": [
+      "enchanted-night",
+      "themed",
+      "night",
+      "forest",
+      "magical",
+      "purple",
+      "dark"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "Checked signed out on English Wikipedia's Main Page, articles with infoboxes, tables and maths, a talk page, a page's history, search results and the editor, with the menus open, in Wikipedia's light mode. Nothing is moved or hidden; the stars behind the page twinkle, and keep still when your device asks for reduced motion.",
+    "targetUrl": "https://en.wikipedia.org/wiki/The_Starry_Night",
+    "previewAlt": "Wikipedia"
   }
 ]

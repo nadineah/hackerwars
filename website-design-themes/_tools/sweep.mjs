@@ -70,6 +70,17 @@ const VIEWS = {
     { name: 'search-open', url: 'https://open.spotify.com/', open: '[data-testid="search-input"]' },
     { name: 'track-menu', url: 'https://open.spotify.com/album/1NAmidJlEaVgA3MpcPFYGq', open: '[data-testid="tracklist-row"] button[aria-haspopup="menu"], [data-testid="more-button"]' },
   ],
+  // signed out (Browse, a category, a channel and its videos, search; the side nav shows on all of them)
+  twitch: [
+    { name: 'browse', url: 'https://www.twitch.tv/directory' },
+    { name: 'category', url: 'https://www.twitch.tv/directory/category/just-chatting' },
+    { name: 'channel', url: 'https://www.twitch.tv/twitch' },
+    { name: 'videos', url: 'https://www.twitch.tv/twitch/videos' },
+    { name: 'search', url: 'https://www.twitch.tv/search?term=cozy' },
+    { name: 'search-open', url: 'https://www.twitch.tv/directory', open: 'input[type="search"], [data-a-target="tw-input"]' },
+    { name: 'user-menu', url: 'https://www.twitch.tv/directory', open: '[data-a-target="user-menu-toggle"]' },
+    { name: 'sort-menu', url: 'https://www.twitch.tv/directory/category/just-chatting', open: '[data-a-target="browse-sort-menu"], button[aria-haspopup="listbox"]' },
+  ],
 };
 const siteKey = Object.keys(VIEWS).find((k) => new RegExp(k, 'i').test(meta.site));
 if (!siteKey) throw new Error(`No sweep views for ${meta.site} yet`);

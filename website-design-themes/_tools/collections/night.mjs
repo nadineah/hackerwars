@@ -31,6 +31,8 @@ const fireflies = (seed = 0) => {
   const at = seed ? [[70, 60], [300, 150], [180, 300], [430, 330], [520, 70]] : [[120, 220], [260, 60], [400, 240], [40, 380], [540, 380]];
   return svgDoc(600, 440, at.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${9 + (i % 2) * 3}" fill="url(#g)"/><circle cx="${x}" cy="${y}" r="1.8" fill="#fffbe0"/>`).join(''), `<radialGradient id="g"><stop offset="0" stop-color="#fff6b0" stop-opacity=".9"/><stop offset=".4" stop-color="#ffe58a" stop-opacity=".3"/><stop offset="1" stop-color="#ffe58a" stop-opacity="0"/></radialGradient>`);
 };
+/** Fireflies, fewer and softer: a wide tile with four small glows (for drifting behind glass, not over it). */
+const firefliesSoft = () => svgDoc(720, 520, [[110, 140], [430, 70], [600, 330], [250, 420]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${6 + (i % 2) * 2}" fill="url(#g)"/><circle cx="${x}" cy="${y}" r="1.3" fill="#fffbe0"/>`).join(''), `<radialGradient id="g"><stop offset="0" stop-color="#fff6b0" stop-opacity=".8"/><stop offset=".45" stop-color="#ffe58a" stop-opacity=".22"/><stop offset="1" stop-color="#ffe58a" stop-opacity="0"/></radialGradient>`);
 const twoStars = () => svgDoc(40, 24, spark(10, 12, 0.9, '#ffe9a3') + spark(28, 7, 0.5, '#bfeaff') + spark(31, 18, 0.35, '#e3c9ff'));
 const moon = () => svgDoc(60, 60, `<circle cx="30" cy="30" r="29" fill="url(#h)"/><path d="M38 12A19 19 0 1 0 48 40A15.5 15.5 0 0 1 38 12Z" fill="#fff6d8"/>`, `<radialGradient id="h"><stop offset=".35" stop-color="#d9ccff" stop-opacity=".55"/><stop offset="1" stop-color="#9a86ff" stop-opacity="0"/></radialGradient>`);
 
@@ -116,6 +118,19 @@ ${sideNavFade(PAGE)}
 /* pop-ups (menus, the side list's hover card): one violet edge, one layer. Only Twitch's pop-up layer, never the sign-in window's backdrop */
 .tw-dialog-layer [role="dialog"]>div,[class*="Attached"][role="dialog"]>div{border:1px solid ${hexa(VIOLET, 0.45)};background-color:${PANEL}!important}
 [role="dialog"]>.tw-balloon>div,[role="dialog"]>div>[role="listbox"]{border:0!important;box-shadow:none!important}
+/* from the sweep: Twitch's newer tooltips (ScTooltipWrapper, not .tw-tooltip) stayed a bright white box: soft moonlit lavender with deep ink */
+[class*="ScTooltipWrapper"]{background:#d9ccff!important;color:#150f3d!important}
+/* the top bar's count badge (signed out: Luna offers) was navy on navy: a pink pill with deep ink */
+[class*="ScNumberBadge"]{background:#ff9fd6!important;color:#150f3d!important}
+/* a new category's pink NEW pill: deep ink, as Twitch has it (the recolouring had made it light, 2:1 on the pink) */
+.game-card__new-pill .tw-pill{color:#150f3d!important}
+/* a channel's Stream Recaps carousel: its captions sit on a near-black strip, and the recolouring had made them navy */
+.home-video p{color:${INK}!important}
+/* search suggestions: the matched word in the night's pale blue, not Twitch's dark purple */
+[role="listbox"] strong,[role="option"] strong,[data-a-target^="search-result"] strong{color:#a9d4ff!important}
+/* the sort menu: the night's panel, not a pale lavender box */
+ul[id$="sort-drop-down-list"]{background-color:${PANEL}!important}
+ul[id$="sort-drop-down-list"] *{color:${INK}}
 `,
 };
 
@@ -149,22 +164,30 @@ const spotifyUltra = {
   url: 'https://open.spotify.com/',
   compatNotes: "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. The owl, butterfly, fireflies and flowers never take a click, and stop moving when your device asks for reduced motion.",
   css: (x) => `
-${spotify(x, { ...T, paperAlpha: 0.42 }, 4, { scene: `${x.pic('meadow')} center bottom 64px/520px auto repeat-x,${DEEP} ${x.pic('falls')} center/cover no-repeat fixed` })}
+${spotify(x, { ...T, font: undefined, paperAlpha: 0.42 }, 4, { scene: `${x.pic('meadow')} center bottom 64px/520px auto repeat-x,${DEEP} ${x.pic('falls')} center/cover no-repeat fixed` })}
 ${KEYFRAMES}
-#Desktop_LeftSidebar_Id::before,#Desktop_LeftSidebar_Id::after{content:"";position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:40;will-change:opacity,transform}
-#Desktop_LeftSidebar_Id::before{background:${x.svg('fireflies', fireflies(0))} 0 0/600px 440px;animation:ww-twinkle 5.5s ease-in-out infinite,ww-wander 31s ease-in-out infinite alternate}
-#Desktop_LeftSidebar_Id::after{background:${x.svg('fireflies-2', fireflies(1))} 0 0/600px 440px;animation:ww-twinkle 7s ease-in-out -3s infinite,ww-wander 43s ease-in-out -9s infinite alternate-reverse}
+/* fireflies: one layer, few, small and dim, drifting BEHIND the glass panels (over them, two layers of dots crossed the words and pictures).
+   Drawn from the page root, first in its layer: the side panel is its own layer (z 4), so anything drawn from it floated over the main panel. */
+[data-testid="root"]::before{content:"";position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:0;will-change:opacity,transform;background:${x.svg('fireflies-soft', firefliesSoft())} 0 0/720px 520px;opacity:.7;animation:ww-twinkle 7s ease-in-out infinite,ww-wander 40s ease-in-out infinite alternate}
+/* no edges: the kit's panel borders and rings, the card borders, the pictures' violet rings and the library box's edge all go; soft shadows hold the panels off the scene instead */
+#main-view,#Desktop_LeftSidebar_Id>div,#Desktop_PanelContainer_Id{border:0!important;box-shadow:0 14px 40px ${hexa('#05031a', 0.55)}!important}
+[data-testid="component-shelf"] [data-encore-id="card"]{border:0!important;background:${hexa('#ffffff', 0.03)}!important}
+[data-testid="component-shelf"] [data-encore-id="card"]:hover{transform:translateY(-2px)!important;background:${hexa(VIOLET, 0.1)}!important;box-shadow:0 10px 26px ${hexa('#05031a', 0.5)}!important}
+[data-testid="now-playing-bar"]{border-top:0!important}
+/* the black box Spotify keeps round the player bar (a black seam above it): the night's deep blue like the rest */
+div:has(>[data-testid="now-playing-bar"]){background-color:${DEEP}!important}
+/* one accent: a soft moonlight gradient (violet to cyan) for play and pause and Explore Premium, deep ink, no rings */
+:is([data-testid="play-button"],[data-testid="control-button-playpause"])>[class*="button-primary__inner"],[data-testid="upgrade-button"]>span{background:linear-gradient(135deg,#cdb4ff,#9fd8f0)!important;color:#140f3d!important;box-shadow:none!important}
+:is([data-testid="play-button"],[data-testid="control-button-playpause"]):hover>[class*="button-primary__inner"],[data-testid="upgrade-button"]:hover>span{background:linear-gradient(135deg,#dac8ff,#b4e4f6)!important}
+[data-testid="play-button"]>span,[data-testid="control-button-playpause"]{box-shadow:none!important}
 #main-view{background-image:linear-gradient(to top,${hexa(DEEP, 0.78)},${hexa(DEEP, 0.4)} 240px,${hexa(DEEP, 0)} 430px)!important}
 [data-testid="now-playing-bar"]{position:relative}
 [data-testid="now-playing-bar"]::before{content:"";position:absolute;right:34px;top:-60px;width:60px;height:64px;background:${x.svg('owl', sprite('night', 'owl'))} center bottom/contain no-repeat;animation:ww-bob 5s ease-in-out infinite;pointer-events:none;z-index:41}
 #global-nav-bar::before{content:"";position:fixed;left:0;top:0;width:46px;height:38px;background:${x.svg('butterfly', sprite('night', 'butterfly'))} center/contain no-repeat;animation:ww-flight 52s linear infinite,ww-flap .42s ease-in-out infinite alternate;pointer-events:none;z-index:42}
-#global-nav-bar{position:relative}
-#global-nav-bar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,${VIOLET} 20%,${CYAN} 50%,${VIOLET} 80%,transparent);opacity:.8;pointer-events:none}
-/* the play buttons a touch brighter, and still: a pulse on them, inside Spotify's blurred bars, made the page redraw those bars every frame */
-[data-testid="play-button"]>span,[data-testid="control-button-playpause"]{filter:brightness(1.12)}
-[data-testid="card-image"]{box-shadow:0 0 0 1px ${hexa(VIOLET, 0.35)},0 8px 22px ${hexa('#05031a', 0.6)}!important}
-#Desktop_LeftSidebar_Id section{border:1px solid ${hexa(VIOLET, 0.3)};background-image:${x.svg('stars', stars())}!important;background-size:260px 260px!important}
-h1,h2,[data-testid="component-shelf"] h2 a{text-shadow:0 0 18px ${hexa(VIOLET, 0.55)}}
+#global-nav-bar{position:relative;border-bottom:0!important}
+/* (play buttons stay still: a pulse on them, inside Spotify's blurred bars, made the page redraw those bars every frame) */
+[data-testid="card-image"]{box-shadow:0 8px 22px ${hexa('#05031a', 0.6)}!important}
+#Desktop_LeftSidebar_Id section{border:0!important;background-image:${x.svg('stars', stars())}!important;background-size:260px 260px!important}
 `,
 };
 

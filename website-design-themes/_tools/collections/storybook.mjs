@@ -325,10 +325,58 @@ const robloxBold = {
 ${roblox(x, T, 3, { scene: `#fbe9c8 ${x.pic('sunrise')} center bottom/cover no-repeat fixed` })}
 ${KEYFRAMES}
 .rbx-body::before{content:"";position:fixed;left:0;top:70px;width:2800px;height:300px;background:${x.svg('clouds', clouds())} 0 0/1400px 300px repeat-x;animation:ww-clouds 140s linear infinite;z-index:0}
-#header.rbx-header::after{content:"";position:fixed;right:14px;top:calc(100vh - 100px);width:60px;height:86px;background:${x.svg('balloon', sprite('storybook', 'balloon'))} center/contain no-repeat;animation:ww-float 7s ease-in-out infinite;pointer-events:none;z-index:900}
+/* the balloon rests in the sky behind the pages (never over a button or a "See All"); still, by the owner's choice: bobbing kept
+   Chrome redrawing every frame while idle (about 220 ms of work per 3 s on its own) */
+.rbx-body::after{content:"";position:fixed;right:22px;bottom:18px;width:60px;height:86px;background:${x.svg('balloon', sprite('storybook', 'balloon'))} center/contain no-repeat;pointer-events:none;z-index:0}
 .rbx-body #wrap{position:relative;z-index:1}
-.rbx-body .game-card-container{${frame};border-color:transparent}
-.rbx-body .game-card-container:hover{border-color:transparent;box-shadow:0 0 0 3px ${PAPER},0 0 0 4.5px ${RUST},0 14px 26px ${hexa('#2b2540', 0.24)}}
+.rbx-body .content{background-color:${hexa(PAGE, 0.3)}!important}
+/* chunky storybook blocks: solid paper, one gold edge and a thick gold foot, like a toy block. Every page area is one of these, so
+   where a section starts and ends is always clear; the sunrise shows only in the gaps between them. */
+.rbx-body .games-list-container,.rbx-body .content:has(>#game-detail-page),.rbx-body .content:has(>#item-details-container),.rbx-body .catalog-revamp,.rbx-body .game-search-feed-container{background:${PAPER}!important;border:2px solid ${T.line};border-radius:16px;box-shadow:0 5px 0 ${T.lineDeep},0 12px 24px ${hexa('#2b2540', 0.12)}}
+.rbx-body .games-list-container{margin-bottom:22px;padding-bottom:10px}
+.rbx-body .game-search-feed-container{padding-top:6px;padding-bottom:10px}
+.rbx-body .content:has(>:is(#game-detail-page,#item-details-container)){margin-top:16px;margin-bottom:24px}
+.rbx-body .game-sort-header-container,.rbx-body .games-filter-changer{background-color:transparent!important}
+.rbx-body .catalog-header{background:${PAPER}!important;border-radius:16px 16px 0 0;border-bottom:2px solid ${T.line}}
+.rbx-body .catalog-header .search-bars{background:transparent!important}
+/* the page's title (Charts) on a plaque of its own */
+.rbx-body .games-list-header{background:${PAPER}!important;border:2px solid ${T.line};border-radius:14px;box-shadow:0 4px 0 ${T.lineDeep};width:fit-content;padding:4px 24px 6px;margin-bottom:14px}
+/* game cards as blocks: sized inside their slot (the kit's padding made them wider than the slot, so neighbours overlapped), the picture fitted inside */
+.rbx-body .game-card-container{box-sizing:border-box!important;width:100%!important;background:${PAPER}!important;border:2px solid ${hexa(GOLD, 0.75)}!important;border-radius:12px!important;box-shadow:0 4px 0 ${T.lineDeep}!important;position:relative;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.rbx-body .game-card-container :is(.featured-game-icon-container,.game-card-thumb-container,.game-card-link,.thumbnail-2d-container,.game-card-thumb){width:100%!important;max-width:100%!important;box-sizing:border-box;height:auto!important}
+/* pictures keep one shape per kind (wide on search and events, square on Charts) so every row of cards is even */
+.rbx-body .game-card-container .featured-game-icon-container{aspect-ratio:16/9}
+.rbx-body .game-card-container .game-card-thumb-container{aspect-ratio:1}
+.rbx-body .game-card-container :is(.featured-game-icon-container,.game-card-thumb-container) :is(.thumbnail-2d-container,img){width:100%!important;height:100%!important;object-fit:cover}
+.rbx-body .game-card-container .info-container{width:auto!important;max-width:100%;box-sizing:border-box;background:transparent!important}
+.rbx-body .game-card-container:hover{transform:translateY(-4px);z-index:3;border-color:${RUST}!important;box-shadow:0 8px 0 ${hexa(RUST, 0.55)},0 14px 22px ${hexa('#2b2540', 0.18)}!important}
+/* Marketplace items: the picture as a small block of its own */
+.rbx-body .item-card-thumb-container{background:${T.soft}!important;border:2px solid ${T.line}!important;border-radius:12px!important;box-shadow:0 4px 0 ${T.lineDeep};overflow:hidden;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.rbx-body .item-card-container:hover .item-card-thumb-container{transform:translateY(-4px);border-color:${RUST}!important;box-shadow:0 8px 0 ${hexa(RUST, 0.55)}}
+/* See All as a little block button */
+.rbx-body .container-header .btn-more,.rbx-body .container-header a.see-all-link-icon{background:${PAPER}!important;border:2px solid ${T.line}!important;border-radius:10px!important;box-shadow:0 3px 0 ${T.lineDeep};padding:2px 30px 2px 10px!important;transition:transform .15s ease,box-shadow .15s ease}
+.rbx-body .container-header .btn-more:hover,.rbx-body .container-header a.see-all-link-icon:hover{transform:translateY(-2px);box-shadow:0 5px 0 ${T.lineDeep};text-decoration:none!important}
+.rbx-body .container-header .see-all-link-icon::after{right:8px!important}
+/* carousel arrows: a plain pale gold circle, no strip, outline, foot or lift; behind it a long, gentle fade of the panel's paper
+   (stepped 10/25/44/65/85%, solid right behind the button) so the cut-off card softens out. Roblox's spacer beside the arrow
+   poked past the panel's edge as a pale sliver: cleared. */
+.rbx-body .scroller,.rbx-body .scroller.prev,.rbx-body .scroller.next,.rbx-body .scroller .spacer{background:transparent!important;border:0!important;box-shadow:none!important}
+.rbx-body .scroller::before{content:"";position:absolute;top:0;bottom:0;width:120px;pointer-events:none}
+${[['next', 'right', 90], ['prev', 'left', 270]].map(([side, edge, deg]) => `.rbx-body .scroller.${side}::before{${edge}:0;background:linear-gradient(${deg}deg,${hexa(PAPER, 0)},${hexa(PAPER, 0.1)} 25%,${hexa(PAPER, 0.25)} 45%,${hexa(PAPER, 0.44)} 62%,${hexa(PAPER, 0.65)} 76%,${hexa(PAPER, 0.85)} 86%,${PAPER} 92%)}`).join('\n')}
+.rbx-body .scroller.disabled::before{display:none}
+.rbx-body .scroller [class*="icon-games-carousel-"]{background-color:#f3e2b3!important;border-radius:50%!important;box-shadow:0 0 0 5px #f3e2b3!important;transition:background-color .2s ease,box-shadow .2s ease}
+.rbx-body .scroller:hover [class*="icon-games-carousel-"]{background-color:#ecd28f!important;box-shadow:0 0 0 5px #ecd28f!important}
+/* buttons you press (Join Event, Buy, Buy Robux, Sign Up, the filters): a deeper rust so the cream words stay clear, deepening (never paling) on hover */
+.rbx-body [class*="btn-growth"],.rbx-header #sign-up-button{background:#a8462f!important;border-color:#a8462f!important;color:${T.accentInk}!important}
+.rbx-body [class*="btn-growth"]:hover,.rbx-header #sign-up-button:hover,.rbx-body .btn-primary-md:hover{background:#923b27!important;border-color:#923b27!important;opacity:1!important}
+/* a button that can't be pressed yet (the price menu's Apply): plainly greyed, its word still readable */
+.rbx-body .apply-button:disabled,.rbx-body .apply-button[disabled]{background:${T.soft}!important;border-color:${T.line}!important;color:${T.muted}!important;box-shadow:none!important;opacity:1!important}
+/* small grey labels Roblox writes in a pale grey: the theme's muted ink */
+.rbx-body .text-pastname,.rbx-body .navbar-list-option-suffix{color:${T.muted}!important;opacity:1!important}
+/* "Notify Me" (follow an event) stays the cover's navy, so it reads as the quieter choice beside Join Event */
+.rbx-body .event-follow-button{background:${NAVY}!important;border-color:${NAVY}!important;color:#fff3d6!important}
+.rbx-body .event-follow-button:hover{background:#1f2748!important;border-color:#1f2748!important}
+@media (prefers-reduced-motion:reduce){.rbx-body .game-card-container:hover,.rbx-body .item-card-container:hover .item-card-thumb-container{transform:none}}
 .rbx-body h1,.rbx-body .container-header h2,.rbx-body .font-header-1{letter-spacing:.01em;font-weight:700!important}
 .rbx-body .container-header{background:${x.svg('ornament', ornament())} left bottom/120px 12px no-repeat;padding-bottom:12px}
 `,

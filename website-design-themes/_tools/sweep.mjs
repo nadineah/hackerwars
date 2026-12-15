@@ -70,6 +70,18 @@ const VIEWS = {
     { name: 'search-open', url: 'https://open.spotify.com/', open: '[data-testid="search-input"]' },
     { name: 'track-menu', url: 'https://open.spotify.com/album/1NAmidJlEaVgA3MpcPFYGq', open: '[data-testid="tracklist-row"] button[aria-haspopup="menu"], [data-testid="more-button"]' },
   ],
+  // signed out (Roblox's pages for visitors: charts, a game, the Marketplace, an item, search)
+  roblox: [
+    { name: 'charts', url: 'https://www.roblox.com/charts' },
+    { name: 'game', url: 'https://www.roblox.com/games/115862955981341/Road-to-Area-51' },
+    { name: 'game-store', url: 'https://www.roblox.com/games/115862955981341/Road-to-Area-51', open: '.rbx-tab, [role="tab"], #horizontal-tabs li', text: 'Store' },
+    { name: 'game-servers', url: 'https://www.roblox.com/games/115862955981341/Road-to-Area-51', open: '.rbx-tab, [role="tab"], #horizontal-tabs li', text: 'Servers' },
+    { name: 'marketplace', url: 'https://www.roblox.com/catalog' },
+    { name: 'price-menu', url: 'https://www.roblox.com/catalog', open: 'button', text: 'Any Price' },
+    { name: 'item', url: 'https://www.roblox.com/catalog/1365767/Valkyrie-Helm' },
+    { name: 'search', url: 'https://www.roblox.com/discover/?Keyword=castle' },
+    { name: 'search-open', url: 'https://www.roblox.com/charts', open: '#navbar-search-input' },
+  ],
   // signed out (Browse, a category, a channel and its videos, search; the side nav shows on all of them)
   twitch: [
     { name: 'browse', url: 'https://www.twitch.tv/directory' },

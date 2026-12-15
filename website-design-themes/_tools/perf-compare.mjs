@@ -106,7 +106,12 @@ try {
   // the same page, theme sheet switched on and off in turn: what the theme adds to the site's own work, with the page's
   // state, Google's background work and the debugging connection the same for both (comparing separate loads is too noisy)
   await setTheme(true);
-  await reload();
+  // a site can now and then hand the hidden browser a near-empty page (Roblox did: 6 elements); measuring that is
+  // measuring nothing, so load again until the page is really there
+  let sameLoad = await reload();
+  for (let tries = 1; sameLoad.elements < 500 && tries < 4; tries++) { await sleep(3000); sameLoad = await reload(); }
+  if (sameLoad.elements < 500) throw new Error(`The page for the same-page test has only ${sameLoad.elements} elements: the site did not load`);
+  console.log(`same-page test on a page of ${sameLoad.elements} elements`);
   for (let i = 0; i < SAME; i++) {
     for (const on of i % 2 ? [true, false] : [false, true]) {
       await page.eval(`document.getElementById('ww-theme').sheet.disabled = ${!on}; document.body.offsetHeight`);

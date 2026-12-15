@@ -55,12 +55,14 @@ body,[data-testid="root"],[data-testid="root"]>div,#global-nav-bar,[data-testid=
 #main-view .main-view-container__scroll-node-child>div:first-child>div:first-child,#main-view [data-testid="home-page"]>div:first-child{background-color:transparent!important;background-image:linear-gradient(rgba(147,196,139,.18),transparent)!important}
 #Desktop_LeftSidebar_Id section{background-color:#202f23!important;border-radius:12px!important}
 [data-testid="card-image"],[data-testid="card-image"]+div img,[data-testid="cover-art-image"]{border-radius:12px!important}
+[aria-labelledby*=":artist:"] [data-testid="card-image"],[aria-labelledby*=":artist:"] [data-testid="card-image"]+div img{border-radius:50%!important}
 [data-testid="component-shelf"] [data-encore-id="card"]{border-radius:12px!important;transition:background .2s ease,transform .25s ease}
 [data-testid="component-shelf"] [data-encore-id="card"]:hover{background:#273829!important}
 [data-testid="play-button"]>span,[data-testid="control-button-playpause"]{box-shadow:0 0 0 2px rgba(147,196,139,.25),0 6px 16px rgba(0,0,0,.5)}
 [data-testid="search-input"],form[role="search"] input{border-radius:26px!important;background-color:#202f23!important}
 [data-testid="progress-bar"]>div>div>div>div,[data-testid="progress-bar"] [style*="--progress-bar-transform"]>div>div{background:#93c48b!important}
 .os-scrollbar-handle{background:#587755!important;opacity:.6;border-radius:8px!important}
-[data-testid="context-menu"],#context-menu ul,[role="menu"],[data-tippy-root] [role="dialog"],[data-testid="language-selection-modal"]{background:#263128!important;border-radius:12px!important;border:1px solid #344036;box-shadow:0 16px 40px rgba(0,0,0,.6)!important}
+[data-testid="context-menu"],#context-menu ul,[role="menu"],[data-tippy-root] [role="dialog"],[data-testid="language-selection-modal"]{background:#263128!important;border-radius:12px!important;box-shadow:inset 0 0 0 1px #344036,0 16px 40px rgba(0,0,0,.6)!important}
+/* (the edge is an inset shadow, not a border: Spotify's tooltips use this same frame and are placed while still empty, so a 2px border made it measure 2px wide and every tooltip sat half its width to the right) */
 [role="menuitem"]:hover,[role="menuitem"]:focus{background:#273829!important}
 [data-testid="top-result-card"]{background-color:#202f23!important;border-radius:12px!important}

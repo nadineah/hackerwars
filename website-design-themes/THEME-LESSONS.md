@@ -290,6 +290,9 @@ which themes). Fixes that hold for every theme on a site belong in the kit.
 - Found on: Storybook Subtle, Enchanted Ultra.
 
 ### Google Calendar (`kits/calendar.mjs`)
+- **Side panel closed**: Google floats the Create tile (28px in, 56px wide) over the first day of the month, over its
+  first event once the month is a card. Kit: the card starts at 96px while `[aria-label="Main drawer"]` is not expanded.
+  Found: Storybook (owner, 2026-12-15). Closing the panel in a check is remembered by the signed-in profile: open it again.
 - **The month card**: flush to the header, its second ring clipped at the top and sides only; hold it off with
   `top`/`bottom`/`left`/`right` (Google keeps 16px of its own below). Found: Storybook Themed.
 - **Event chips**: a `box-shadow` line under each, plus rounding, reads as a box round every event. Found: Storybook.
@@ -351,6 +354,8 @@ Save button through the site's variables, "Search image" over a photo.
   there (it is the owner's account). Found: Kawaii Ultra, 2026-12-15.
 
 ### Twitch, more
+- **Nothing under the category tabs**: the chosen tab has its own underline; an ornament or line under the tab row reads
+  as a double border (owner, 2026-12-15; Storybook Ultra). A drawn mark there also stays put when another tab is chosen.
 - **The top bar count badge** (`[class*="ScNumberBadge"]`, signed out) came out page colour on page colour. Kit: the
   deep accent with its ink. Found: Panda (Bold), Kawaii, Enchanted.
 - Sweep "text" flags in a coloured top bar (Log In, Browse) are measured against the page under the bar: look first.
@@ -372,6 +377,11 @@ reviews go on; the top of this list is what to check first on any new theme.
 | Look lost while a hover preview plays | 3 | card tint, Mix badge doubled, ear wiggle stopped |
 
 ## Workflow
+
+- **No apostrophes in a stylesheet comment** ("month's"): the checker blanks quoted text before looking for markup, so a
+  lone `'` pairs with a later quote and the theme fails as "HTML-like markup". Write it another way.
+- Signed-in YouTube home (the only page with the feed chips): `shoot.mjs --signed-in --hide '<subscriptions, avatar>'`
+  keeps the account's own channels and picture out of the picture. A chip chosen (`--js`) gives a full grid, no Shorts shelf.
 
 - A changed theme's screenshots are out of date: the review tool marks it "New screenshot needed" on Reload.
 - **Test tabs must close even when a test fails** (`try { ... } finally { close }`): a tab left open in the review

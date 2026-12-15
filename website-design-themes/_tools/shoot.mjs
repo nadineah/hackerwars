@@ -71,6 +71,8 @@ const anon = anonFile && signedIn ? fs.readFileSync(path.join(import.meta.dirnam
 const anonymise = async () => {
   if (anon) console.log('anonymised:', JSON.stringify(await page.eval(anon)));
   if (flag('--hide-ads')) console.log('ads hidden:', await page.eval(HIDE_ADS_JS(t.site)));
+  // --hide "<selectors>": parts of a signed-in page that are nobody else's business (a YouTube home's subscriptions, the account picture)
+  if (opt('--hide')) console.log('hidden:', await page.eval(`(() => { const st = document.getElementById('ww-shoot-hide') || Object.assign(document.createElement('style'), { id: 'ww-shoot-hide' }); st.textContent = ${JSON.stringify(opt('--hide') + '{display:none!important}')}; document.head.append(st); return document.querySelectorAll(${JSON.stringify(opt('--hide'))}).length; })()`));
 };
 try {
   await page.scheme(dark);

@@ -1,5 +1,5 @@
 import { $, all, dress, el, picture, ready, wait } from './dom';
-import { labels, shot, SIMPLE, SITES } from './showcase';
+import { labels, note, shot, SIMPLE, SITES } from './showcase';
 import { fit, onPhone, plain, type Theme } from './themes';
 import { paintAll, pic, tintCss, tintProps } from './tint';
 import { colorTop, pop, repaint, sprite } from './world';
@@ -13,7 +13,7 @@ export function buildCards(open: (index: number) => void): void {
     ...SITES.slice(0, onPhone.matches ? 2 : undefined).map((s, i) => {
       const frame = el('span', { cls: 'shot' });
       frame.innerHTML = onPhone.matches ? SIMPLE[i] : s.draw; // (our own drawing: showcase.ts)
-      return el('button', { cls: 'card', attrs: { type: 'button', 'data-edit': 'Card' }, on: () => open(i) }, frame);
+      return el('button', { cls: 'card', attrs: { type: 'button', 'data-edit': 'Card' }, on: () => open(i) }, frame, el('span', { cls: 'cap' }));
     }),
   );
   // (on a phone they are only to be looked at)
@@ -25,6 +25,7 @@ function label(): void {
   all('.card').forEach((card, i) => {
     const [name, about] = labels(worn.theme, i);
     card.setAttribute('aria-label', `${name}, ${about}. See it larger`);
+    card.querySelector('.cap')!.textContent = note(worn.theme, i);
     // a real picture of it fades in over the drawing
     const src = shot(worn.theme, i);
     const frame = card.querySelector<HTMLElement>('.shot')!;

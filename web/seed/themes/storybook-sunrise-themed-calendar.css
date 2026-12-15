@@ -24,6 +24,9 @@ header#gb{border-bottom:1.5px solid #d9b96a}
    its inner surfaces (time column, sticky headers) in the card's colour, and the grid without a rounded edge of its own */
 [role="main"]{background-color:#fffaf0!important;border:1.5px solid #d9b96a;border-radius:10px;box-shadow:0 4px 14px rgba(43,37,64,.06);--gm3-sys-color-surface:#fffaf0!important;--gm3-sys-color-background:#fffaf0!important}
 [role="main"] [role="grid"]{background-color:transparent!important;border-left:0!important;border-radius:0!important}
+/* with the side panel closed Google floats the Create tile over the first day of the month (over its first event, once the month is a
+   card): the card starts right of the tile instead (28px in, 56px wide) */
+body:has([aria-label="Main drawer"][aria-expanded="false"]) [role="main"]{left:96px!important}
 [role="columnheader"]{letter-spacing:.08em;text-transform:uppercase}
 /* the month on one gilt-edged card: a single gold border all round and a soft shadow, held 10px off the header and the window foot (Google keeps 16px of its own below, hence bottom -6px), off the
    panel's edges (flush, the header's line fused with its top and the panel clipped a second ring at the top and sides only) */

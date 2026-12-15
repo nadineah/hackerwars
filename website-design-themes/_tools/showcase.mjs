@@ -15,7 +15,7 @@ const OUT = path.join(REPO, 'site/public/showcase');
 /** [theme id, before|after] per card, in the order of CARDS in site/src/home/showcase.ts. */
 const CARDS = {
   plain: [['panda-tea-house-ultra-youtube', 'before'], ['panda-tea-house-bold-twitch', 'before'], ['kawaii-dream-subtle-roblox', 'before'], ['storybook-sunrise-subtle-spotify', 'before']],
-  panda: ['panda-tea-house-ultra-youtube', 'panda-tea-house-bold-twitch', 'panda-tea-house-subtle-calendar', 'panda-youtube'],
+  panda: ['panda-tea-house-subtle-calendar', 'panda-youtube', 'panda-twitch', 'panda-tea-house-ultra-youtube'],
   night: ['enchanted-night-subtle-youtube', 'enchanted-night-themed-twitch', 'enchanted-night-bold-roblox', 'enchanted-night-ultra-spotify'],
   kawaii: ['kawaii-dream-bold-youtube', 'kawaii-dream-themed-twitch', 'kawaii-dream-ultra-pinterest', 'kawaii-dream-subtle-roblox'],
   storybook: ['storybook-sunrise-themed-calendar', 'storybook-sunrise-ultra-twitch', 'storybook-sunrise-bold-roblox', 'storybook-sunrise-subtle-spotify'],

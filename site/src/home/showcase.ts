@@ -56,13 +56,22 @@ export const SIMPLE = [
  * screenshots by website-design-themes/_tools/showcase.mjs (which keeps the same list). `plain`: the websites as they
  * usually are (the themes' before pictures). The drawings above show only until a picture has loaded, or where there is none.
  */
-export const CARDS: Record<string, { site: string; level?: string }[]> = {
-  plain: [{ site: 'YouTube' }, { site: 'Twitch' }, { site: 'Roblox' }, { site: 'Spotify' }],
-  panda: [{ site: 'YouTube', level: 'Ultra' }, { site: 'Twitch', level: 'Bold' }, { site: 'Google Calendar', level: 'Subtle' }, { site: 'YouTube', level: 'Bold' }],
+export const CARDS: Record<string, { site: string; level?: string; note?: string }[]> = {
+  // (`note`: a word on each, under its picture: what a look could do for it)
+  plain: [
+    { site: 'YouTube', note: "Black and white, and I don't just mean the pandas" },
+    { site: 'Twitch', note: 'Functional, but not fun' },
+    { site: 'Roblox', note: 'A world of imagination on a plain white page' },
+    { site: 'Spotify', note: 'Sleek, dark, and the same as everyone else’s' },
+  ],
+  panda: [{ site: 'Google Calendar', level: 'Subtle' }, { site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Bold' }, { site: 'YouTube', level: 'Ultra' }],
   night: [{ site: 'YouTube', level: 'Subtle' }, { site: 'Twitch', level: 'Themed' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Ultra' }],
   kawaii: [{ site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Themed' }, { site: 'Pinterest', level: 'Ultra' }, { site: 'Roblox', level: 'Subtle' }],
   storybook: [{ site: 'Google Calendar', level: 'Themed' }, { site: 'Twitch', level: 'Ultra' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Subtle' }],
 };
+
+/** The word under a card's picture: only the websites as they usually are have one. */
+export const note = (theme: Theme | null, card: number): string => (theme ? '' : (CARDS.plain[card]?.note ?? ''));
 
 export const shot = (theme: Theme | null, card: number): string => {
   const file = `${theme?.id ?? 'plain'}/${card}.webp`;

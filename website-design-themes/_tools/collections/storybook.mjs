@@ -414,8 +414,7 @@ body::before{content:"";position:fixed;left:0;top:60px;width:2800px;height:300px
 .tw-tower article:hover,.tw-tower .game-card:hover{box-shadow:0 0 0 3px ${PAPER},0 0 0 4.5px ${RUST},0 16px 28px ${hexa('#2b2540', 0.26)}}
 h1,h2,.tw-title{font-weight:700!important;letter-spacing:.01em}
 h1::first-letter{color:${RUST};font-size:1.3em}
-/* the ornament sits under the tabs themselves (centred in the bar, it floated alone in the middle of the page) */
-.tw-tabs{background:${x.svg('ornament', ornament())} left 6px bottom/120px 12px no-repeat;padding-bottom:12px}
+/* (no ornament under the tabs: with the chosen tab's own underline it read as a double border, owner 2026-12-15) */
 .tw-tag{border:1px solid ${hexa(GOLD, 0.7)};background:${PAPER}!important;font-variant:small-caps;letter-spacing:.03em}
 .directory-header__filters{border:1.5px solid ${GOLD}!important}
 /* a category's header: a plate like the rest (it was a flat, square-cornered wash) */

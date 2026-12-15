@@ -156,7 +156,11 @@
 .mock-face { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--m-a), var(--m-c)); border: 2px solid var(--m-card); flex: none; }
 /* (the whole of it fits in the window, if that is not too small) */
 /* (as big as two rows of two can be, in the room under its menu) */
-.cards { --w: min(36cqw, (100cqh - 54px) * .64); position: absolute; inset: 54px 0 0; z-index: 1; display: grid; grid-template-columns: repeat(2, var(--w)); place-content: center; gap: 8cqh min(14cqw, 180px); padding-bottom: 5cqh; }
+/* (two rows of 16:9 pictures and three even gaps fill the height: w × 9/16 × 2 + 3 gaps, plus the captions on the plain look) */
+.cards { --g: max(14px, 4cqh); --cap: 0px; --w: min(44cqw, (100cqh - 54px - 3 * var(--g) - 2 * var(--cap)) * .888); position: absolute; inset: 54px 0 0; z-index: 1; display: grid; grid-template-columns: repeat(2, var(--w)); place-content: center; gap: var(--g) calc(var(--g) * 1.5); }
+[data-look='plain'] .cards { --cap: 30px; }
+.cap { display: none; }
+[data-look='plain'] .cap:not(:empty) { display: block; padding: 7px 12px 8px; font: 500 .8rem/1.2 var(--font); color: var(--m-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container mock (max-height: 500px) { .mock-decor { zoom: .8; } }
 @container mock (max-height: 380px) { .mock-decor { zoom: .6; } }
 .card { position: relative; display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: var(--m-ink); background: var(--m-card); border: var(--m-border) solid var(--m-edge); border-radius: var(--m-round); box-shadow: var(--m-shadow); overflow: hidden; cursor: pointer; }
@@ -387,7 +391,7 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
   .mock-bar { padding: 5px 14px; }
   .mock-search { height: 28px; }
   .mock-home, .mock-face { zoom: .8; }
-  .cards { --w: min(38cqw, (100cqh - 40px) * .68); inset: 40px 0 0; gap: 7cqh 9cqw; padding-bottom: 3cqh; }
+  .cards { --w: min(44cqw, (100cqh - 40px - 3 * var(--g) - 2 * var(--cap)) * .888); inset: 40px 0 0; }
   .mock-decor { zoom: .5; }
   .features { grid-template-columns: 1fr; gap: 34px; padding-block: 72px 86px; }
   [data-world] .features { padding-bottom: 230px; }
@@ -416,6 +420,7 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
   .cards { --w: min(42cqw, 56cqh); inset: 0 0 auto; gap: 5cqw; padding: 5cqh 0; transition: translate .8s var(--ease); }
   [data-look='plain'] .cards { translate: 0 calc(50cqh - 50%); }
   .mock .card { --m-border: 2px; border-radius: min(var(--m-round), 12px); }
+  [data-look='plain'] .cap:not(:empty) { display: none; }
   .mock-decor, .world .sprite, .perch .sprite { zoom: 1; }
   .sparks { display: none; }
   /* (lighter work than a computer's: a fade, rather than a mask as big as the page) */

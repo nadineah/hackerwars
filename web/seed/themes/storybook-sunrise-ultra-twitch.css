@@ -84,8 +84,7 @@ body::before{content:"";position:fixed;left:0;top:60px;width:2800px;height:300px
 .tw-tower article:hover,.tw-tower .game-card:hover{box-shadow:0 0 0 3px #fffaf0,0 0 0 4.5px #b5533c,0 16px 28px rgba(43,37,64,.26)}
 h1,h2,.tw-title{font-weight:700!important;letter-spacing:.01em}
 h1::first-letter{color:#b5533c;font-size:1.3em}
-/* the ornament sits under the tabs themselves (centred in the bar, it floated alone in the middle of the page) */
-.tw-tabs{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16' viewBox='0 0 120 16'%3E%3Cpath d='M0 8H44M76 8H120' stroke='%23d9a441' stroke-width='1.5'/%3E%3Cpath d='M60 1L67 8L60 15L53 8Z' fill='%23d9a441'/%3E%3Ccircle cx='47' cy='8' r='2' fill='%23d9a441'/%3E%3Ccircle cx='73' cy='8' r='2' fill='%23d9a441'/%3E%3C/svg%3E") left 6px bottom/120px 12px no-repeat;padding-bottom:12px}
+/* (no ornament under the tabs: with the chosen tab's own underline it read as a double border, owner 2026-12-15) */
 .tw-tag{border:1px solid rgba(217,164,65,.7);background:#fffaf0!important;font-variant:small-caps;letter-spacing:.03em}
 .directory-header__filters{border:1.5px solid #d9a441!important}
 /* a category's header: a plate like the rest (it was a flat, square-cornered wash) */

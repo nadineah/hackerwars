@@ -37,7 +37,7 @@ export async function launch({ pages, port = 9348, start = '/' }) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const SITE = `http://127.0.0.1:${server.address().port}`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ww-engine-e2e-'));
-  const browser = spawn(BROWSER, [`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, `--load-extension=${EXT}`, '--no-first-run', '--no-default-browser-check', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--window-size=1320,900', '--mute-audio', `${SITE}${start}`], { stdio: 'ignore' });
+  const browser = spawn(BROWSER, [`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, `--load-extension=${EXT}`, '--no-first-run', '--no-default-browser-check', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--window-size=1320,900', '--mute-audio', ...(process.env.E2E_HEADLESS === '1' ? ['--headless=new'] : []), `${SITE}${start}`], { stdio: 'ignore' });
   const done = async (code) => {
     browser.kill();
     server.close();

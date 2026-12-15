@@ -1,7 +1,7 @@
 import { appliesOn, layerOf, normalizePath } from '../shared/scope';
-import { getDesignsForHost, normalizePrefs, PREFS_KEY, siteKey } from '../shared/storage';
+import { getDesignsForHost, needsTidying, normalizePrefs, PREFS_KEY, siteKey } from '../shared/storage';
 import type { ContentMessage, ContentState, Design } from '../shared/types';
-import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance, MEDIA_PIN } from './apply';
+import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance, clearMediaInheritance, MEDIA_PIN } from './apply';
 import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureContrast, restoreRememberedFixes, runContrast } from './contrast';
 import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
@@ -40,9 +40,23 @@ let appliedKey = ''; // which designs (and versions) are currently applied
 // ---- readable text: after a design is applied, nudge unreadable text colours (no AI). Needs the preference on.
 let contrastOn = true;
 let bordersOn = true;
-/** What changes on the page is looked at again for either of them. */
-const repairsOn = (): boolean => contrastOn || bordersOn;
+let playerColoursOn = true;
+let siteThemesToo = false;
 let shownDesigns: Design[] = [];
+/**
+ * Whether the page tidying that costs time everywhere (doubled borders, players' own colours) is wanted: only for designs
+ * the AI made or changed, not for themes installed from the website, which were drawn and checked by hand
+ * (needsTidying), unless the setting says to tidy those too.
+ */
+const tidyOn = (): boolean => shownDesigns.some((d) => needsTidying(d, { siteThemesToo }));
+const bordersWanted = (): boolean => bordersOn && tidyOn();
+/** What changes on the page is looked at again for either of them. */
+const repairsOn = (): boolean => contrastOn || bordersWanted();
+/** Players kept in their own colours where a design's inherited colours would reach them, when that is wanted. */
+const pinPlayers = (added?: readonly Element[]): void => {
+  if (playerColoursOn && tidyOn()) refreshMediaInheritance(added);
+  else if (!added) clearMediaInheritance();
+};
 let readabilityKey = '';
 let contrastTimer: number | undefined;
 let changedTimer: number | undefined;
@@ -82,7 +96,7 @@ async function polish(): Promise<void> {
     const epoch = visibilityEpoch;
     const canRun = () => canWork(epoch) && measuredKey === readabilityKey && !fullPending;
     const on = !original && hasActive() && shownDesigns.length > 0;
-    if (on && bordersOn) await dedupeBorders(canRun);
+    if (on && bordersWanted()) await dedupeBorders(canRun);
     else clearBorders();
     if (!canRun()) return;
     if (on && contrastOn) await runContrast({ apply: true, canRun });
@@ -131,7 +145,7 @@ function scheduleChangedContrast(): void {
     const epoch = visibilityEpoch;
     const canRun = () => canWork(epoch) && !fullPending;
     const check = async () => {
-      if (bordersOn) await dedupeBorders(canRun, roots);
+      if (bordersWanted()) await dedupeBorders(canRun, roots);
       if (contrastOn) await runContrast({ apply: true, roots, removed, canRun });
     };
     void check().finally(() => {
@@ -146,9 +160,13 @@ function scheduleChangedContrast(): void {
 }
 chrome.storage.local.get(PREFS_KEY).then((r) => {
   const p = normalizePrefs(r[PREFS_KEY]);
-  const changed = contrastOn !== p.contrastFix || bordersOn !== p.borderFix;
+  const changed = contrastOn !== p.contrastFix || bordersOn !== p.borderFix || siteThemesToo !== p.siteThemesToo;
+  const players = playerColoursOn !== p.playerColours || siteThemesToo !== p.siteThemesToo;
   contrastOn = p.contrastFix;
   bordersOn = p.borderFix;
+  playerColoursOn = p.playerColours;
+  siteThemesToo = p.siteThemesToo;
+  if (players && hasActive()) pinPlayers();
   if (changed && hasActive()) scheduleContrast();
 }).catch(() => undefined);
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -156,10 +174,13 @@ chrome.storage.onChanged.addListener((changes, area) => {
     const p = normalizePrefs(changes[PREFS_KEY].newValue);
     contrastOn = p.contrastFix;
     bordersOn = p.borderFix;
+    playerColoursOn = p.playerColours;
+    siteThemesToo = p.siteThemesToo;
     if (original || !hasActive()) return;
     if (!contrastOn) clearContrast();
     else remeasureContrast();
-    if (!bordersOn) clearBorders();
+    if (!bordersWanted()) clearBorders();
+    pinPlayers();
     scheduleContrast();
   }
 });
@@ -198,17 +219,18 @@ async function sync(): Promise<void> {
     markMediaPlayers();
   }
   for (const d of applicable) activate(d, layerOf(d));
+  // (before the players' colours: whether they are pinned depends on which designs are shown)
+  shownDesigns = applicable;
   setMediaRepairBoundary(applicable.length ? MEDIA_BOUNDARY : '');
   if (layersChanged) {
     if (document.hidden && applicable.length) deferredMedia = true;
     else {
       deferredMedia = false;
-      refreshMediaInheritance();
+      pinPlayers();
     }
   }
   // the visual editor's edits sit on top of the designs
   setAppliedEdits(applicable);
-  shownDesigns = applicable;
   if (layersChanged) {
     if (applicable.length) syncPopups();
     else clearPopups();
@@ -355,7 +377,7 @@ document.addEventListener('visibilitychange', () => {
   checkNavigation();
   if (deferredMedia) {
     deferredMedia = false;
-    refreshMediaInheritance();
+    pinPlayers();
   }
   if (deferredRefresh) {
     deferredRefresh = false;
@@ -408,8 +430,8 @@ const schedule = (records: MutationRecord[] = []) => {
     const identity = all.filter((r) => r.type === 'attributes' && PLAYER_DEFINING_ATTRIBUTES.includes(r.attributeName ?? '') && r.target instanceof Element);
     const becamePlayers = identity.flatMap((r) => (r.target as Element).matches(MEDIA_BOUNDARY) ? [r.target as Element] : []);
     // a player that stopped being one keeps its pinned colours (and a player inside it has none): pin everything again (rare)
-    if (identity.some((r) => (r.target as Element).hasAttribute(MEDIA_PIN) && !(r.target as Element).matches(MEDIA_BOUNDARY))) refreshMediaInheritance();
-    else if (added.length || becamePlayers.length) refreshMediaInheritance([...added, ...becamePlayers]);
+    if (identity.some((r) => (r.target as Element).hasAttribute(MEDIA_PIN) && !(r.target as Element).matches(MEDIA_BOUNDARY))) pinPlayers();
+    else if (added.length || becamePlayers.length) pinPlayers([...added, ...becamePlayers]);
   }
   if (records.length && !changes.length) return;
   checkPopups(changes); // before the text check: it reads what is behind the text

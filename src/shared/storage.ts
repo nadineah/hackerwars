@@ -480,9 +480,29 @@ export const isUsageKey = (k: string) => k === USAGE_KEY;
 // ---- Preferences (no secrets: page scripts read these) ----------------------
 
 export const PREFS_KEY = 'prefs';
+
+/** When a website theme (installed, or a plain copy of one: Design.fromWebsite) came in, or null for any other design. */
+const websiteSince = (d: Pick<Design, 'community' | 'fromWebsite'>): number | null =>
+  d.community ? d.community.installedAt : d.fromWebsite !== undefined ? d.fromWebsite : null;
+
+/**
+ * Whether a design gets the page tidying that costs time on every page (doubled borders drawn once, video players kept
+ * in their own colours): designs the AI made or changed do; themes from the website (installed, or copied unchanged),
+ * drawn and checked by hand, do not, unless the AI has changed them since (an engine turn: aiTouched; the element AI:
+ * an edit by Claude made after the theme came in) or Prefs.siteThemesToo is on.
+ */
+export const needsTidying = (d: Pick<Design, 'community' | 'fromWebsite' | 'aiTouched' | 'edits'>, prefs?: Pick<Prefs, 'siteThemesToo'>): boolean => {
+  const since = websiteSince(d);
+  if (since === null || d.aiTouched || prefs?.siteThemesToo) return true;
+  return !!d.edits?.some((e) => e.by === 'claude' && (e.updatedAt ?? 0) > since);
+};
+/** A website theme the AI has not changed: what a plain copy of it stays (when it came in), or undefined. */
+export const websiteOrigin = (d: Pick<Design, 'community' | 'fromWebsite' | 'aiTouched' | 'edits'>): number | undefined =>
+  needsTidying(d) ? undefined : (websiteSince(d) ?? undefined);
+
 export function normalizePrefs(v: unknown): Prefs {
   const p = (v ?? {}) as Partial<Prefs>;
-  return { contrastFix: p.contrastFix !== false, borderFix: p.borderFix !== false };
+  return { contrastFix: p.contrastFix !== false, borderFix: p.borderFix !== false, playerColours: p.playerColours !== false, siteThemesToo: p.siteThemesToo === true };
 }
 export async function getPrefs(): Promise<Prefs> {
   const res = await chrome.storage.local.get(PREFS_KEY);

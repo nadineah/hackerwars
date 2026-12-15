@@ -431,12 +431,16 @@ export function App() {
   const [newScope, setNewScope] = useState<DesignScope>('site');
   const [contrastFix, setContrastFix] = useState(true);
   const [borderFix, setBorderFix] = useState(true);
+  const [playerColours, setPlayerColours] = useState(true);
+  const [siteThemesToo, setSiteThemesToo] = useState(false);
   /** Clicking and typing on the page to test a design: on or off, and the sites always allowed. */
   const [act, setAct] = useState<ActPrefs>({});
   useEffect(() => {
     void getPrefs().then((p) => {
       setContrastFix(p.contrastFix);
       setBorderFix(p.borderFix);
+      setPlayerColours(p.playerColours);
+      setSiteThemesToo(p.siteThemesToo);
     });
     const readAct = () => void chrome.storage.local.get(ACT_KEY).then((r) => setAct((r[ACT_KEY] as ActPrefs | undefined) ?? {}));
     readAct();
@@ -1990,6 +1994,16 @@ export function App() {
     await savePrefs({ contrastFix: on });
     flash(on ? 'Readability fixes on' : 'Readability fixes off');
   };
+  const setPlayerColoursPref = async (on: boolean) => {
+    setPlayerColours(on);
+    await savePrefs({ playerColours: on });
+    flash(on ? 'Video players keep their colours' : 'Video player colours off');
+  };
+  const setSiteThemesTooPref = async (on: boolean) => {
+    setSiteThemesToo(on);
+    await savePrefs({ siteThemesToo: on });
+    flash(on ? 'Website themes tidied too' : 'Website themes left as drawn');
+  };
   const setPreviews = async (on: boolean) => {
     setSettings((cur) => ({ ...cur, previews: on }));
     await savePreviewsSetting(on);
@@ -2129,6 +2143,16 @@ export function App() {
           <span>Remove doubled borders</span>
         </label>
         <p className="hint">A border drawn twice around the same thing is drawn once.</p>
+        <label className="check-row">
+          <input type="checkbox" checked={playerColours} onChange={(e) => void setPlayerColoursPref(e.target.checked)} />
+          <span>Keep video players in their own colours</span>
+        </label>
+        <p className="hint">A design's colours and fonts stop at the edge of a video player, so its controls stay as the site made them.</p>
+        <label className="check-row">
+          <input type="checkbox" checked={siteThemesToo} onChange={(e) => void setSiteThemesTooPref(e.target.checked)} />
+          <span>Also tidy themes from the website</span>
+        </label>
+        <p className="hint">Borders and video players are tidied on designs Web Whimsy's AI made or changed. Themes installed from the website were drawn and checked by hand, so they are left as they are unless this is on. Skipping it keeps pages quicker.</p>
       </section>
 
       <section className="set-card" aria-labelledby="set-act">

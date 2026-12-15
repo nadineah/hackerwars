@@ -68,14 +68,17 @@ function mediaProperties(sheets: readonly CSSStyleSheet[]): string[] {
   return [...properties];
 }
 
+/** Takes every pinned player colour off the page (the setting was switched off, or no design needs it). */
+export function clearMediaInheritance(): void {
+  for (const el of inheritedMedia.keys()) el.removeAttribute(MEDIA_MARK);
+  inheritedMedia.clear();
+  seenMedia = new WeakSet<Element>();
+  document.getElementById(MEDIA_STYLE)?.remove();
+}
+
 /** Pin inherited text and palette values changed by the theme. New players are handled on insertion. */
 export function refreshMediaInheritance(added?: readonly Element[]): void {
-  if (!added) {
-    for (const el of inheritedMedia.keys()) el.removeAttribute(MEDIA_MARK);
-    inheritedMedia.clear();
-    seenMedia = new WeakSet<Element>();
-    document.getElementById(MEDIA_STYLE)?.remove();
-  }
+  if (!added) clearMediaInheritance();
   const protectedLayers = [...active.values()];
   if (!protectedLayers.length) return;
   // (the page observer recognises and marks players for what was added; a full pass does it here)

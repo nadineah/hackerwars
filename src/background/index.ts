@@ -29,6 +29,7 @@ import {
   markArtFresh,
   gcArt,
   loadArtRecords,
+  websiteOrigin,
 } from '../shared/storage';
 import type {
   ClaudeMessage,
@@ -567,6 +568,8 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
         copiedFrom: { host: src.host, path: src.path, name: src.name },
         // the manual layer comes along (elements that do not exist on the new page are simply not matched)
         ...(src.edits?.length ? { edits: validateEdits(src.edits), editsUpdatedAt: now } : {}),
+        // a plain copy of a website theme the AI has not changed stays one: left as drawn (shared/storage.ts needsTidying)
+        ...(websiteOrigin(src) !== undefined ? { fromWebsite: websiteOrigin(src) } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -1286,7 +1289,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     const design: Design = latestBase && answerOnly
       ? latestBase
       : latestBase
-      ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...withEngine, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}) }
+      ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...withEngine, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}),
+          // an installed theme the AI has now changed is tidied like the AI's own designs (shared/storage.ts needsTidying)
+          ...(latestBase.community || latestBase.fromWebsite !== undefined ? { aiTouched: true } : {}) }
       : {
           // (the id the engine's preview already went by)
           id: engineOut ? engineDesignId : newId(),

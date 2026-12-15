@@ -69,6 +69,10 @@ export interface Design {
   copiedFrom?: { host: string; path?: string; name: string };
   /** Present when installed from the community website. */
   community?: CommunityMeta;
+  /** An installed theme the AI has since changed: it is tidied like the AI's own designs again (needsTidying). */
+  aiTouched?: boolean;
+  /** A plain copy of a website theme the AI had not changed: when that theme came in (it stays untidied: needsTidying). */
+  fromWebsite?: number;
   /** A short, human descriptor shown under the name in the library ("Paper textures · Soft colors"). */
   descriptor?: string;
   /** A tiny, blurred preview (data URL) with all text and detail removed before it was stored. */
@@ -270,8 +274,12 @@ export interface ContentState {
 export interface Prefs {
   /** Nudge unreadable text darker or lighter after a design is applied. */
   contrastFix: boolean;
-  /** Draw doubled borders once. */
+  /** Draw doubled borders once (on designs that need tidying: needsTidying, siteThemesToo). */
   borderFix: boolean;
+  /** Keep video players in their own colours where a design's inherited colours would reach them (same designs). */
+  playerColours: boolean;
+  /** Also tidy themes installed from the website (borders, player colours). Off: they were drawn and checked by hand. */
+  siteThemesToo: boolean;
 }
 
 export type BackgroundMessage = {

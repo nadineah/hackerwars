@@ -1,21 +1,29 @@
 {
-  "about": "The themes in the Web Whimsy library. Every other theme here is retired: its sources and built folder stay, and `node seed.mjs` marks it retired in web/seed, so the seed takes it offline (unpublished by the owner, not deleted) and it can be brought back by adding it here. Chosen 2026-12-13 with the owner: the 16 homepage themes, then at most 28 more.",
+  "about": "The themes in the Web Whimsy library. Every other theme here is retired: its sources and built folder stay, and `node seed.mjs` marks it retired in web/seed, so the seed takes it offline (unpublished by the owner, not deleted) and it can be brought back by adding it here. Trimmed 2026-12-15 with the owner to the 17 homepage themes, the 5 productivity/accessible themes and Brick by Brick (23); the others stay in the database, offline. Trimmed 2026-12-15 with the owner to the 17 homepage themes, the 2 accessible themes and Brick by Brick (20); the others stay in the database, offline.",
   "homepage": [
-    "panda-tea-house-subtle-calendar", "panda-youtube", "panda-tea-house-bold-twitch", "panda-twitch", "panda-tea-house-ultra-youtube",
-    "enchanted-night-subtle-youtube", "enchanted-night-themed-wikipedia", "enchanted-night-bold-roblox", "enchanted-night-ultra-spotify",
-    "kawaii-dream-subtle-roblox", "kawaii-dream-themed-twitch", "kawaii-dream-bold-youtube", "kawaii-dream-ultra-pinterest",
-    "storybook-sunrise-subtle-spotify", "storybook-sunrise-themed-calendar", "storybook-sunrise-bold-roblox", "storybook-sunrise-ultra-twitch"
+    "panda-tea-house-subtle-calendar",
+    "panda-youtube",
+    "panda-tea-house-bold-twitch",
+    "panda-twitch",
+    "panda-tea-house-ultra-youtube",
+    "enchanted-night-subtle-youtube",
+    "enchanted-night-themed-wikipedia",
+    "enchanted-night-bold-roblox",
+    "enchanted-night-ultra-spotify",
+    "kawaii-dream-subtle-roblox",
+    "kawaii-dream-themed-twitch",
+    "kawaii-dream-bold-youtube",
+    "kawaii-dream-ultra-pinterest",
+    "storybook-sunrise-subtle-spotify",
+    "storybook-sunrise-themed-calendar",
+    "storybook-sunrise-bold-roblox",
+    "storybook-sunrise-ultra-twitch"
   ],
-  "productivity": ["deep-focus-subtle-youtube", "deep-focus-themed-youtube", "deep-focus-bold-youtube"],
-  "accessible": ["clear-view-bold-spotify", "easy-read-themed-twitch"],
-  "cloudNine": ["cloud-nine-subtle-youtube", "cloud-nine-themed-pinterest", "cloud-nine-bold-calendar", "cloud-nine-ultra-roblox"],
-  "valentines": ["sweetheart-post-subtle-spotify", "sweetheart-post-themed-twitch", "sweetheart-post-bold-youtube", "sweetheart-post-ultra-roblox"],
-  "strongestOthers": ["strawberry-milk-themed-pinterest", "sunday-in-bloom-ultra-youtube", "maple-hollow-bold-youtube", "hearthside-christmas-bold-roblox"],
-  "extensionMade": ["brick-by-brick-themed-youtube"],
-  "colourOnly": [
-    "rose-petal-subtle-youtube", "rose-petal-subtle-twitch", "rose-petal-subtle-roblox",
-    "lavender-haze-subtle-youtube", "lavender-haze-subtle-twitch",
-    "sage-garden-subtle-youtube", "sage-garden-subtle-roblox",
-    "sea-glass-subtle-youtube", "warm-sand-subtle-youtube", "midnight-black-subtle-youtube", "forest-night-subtle-twitch"
+  "accessible": [
+    "clear-view-bold-spotify",
+    "easy-read-themed-twitch"
+  ],
+  "extensionMade": [
+    "brick-by-brick-themed-youtube"
   ]
 }

@@ -1,0 +1,303 @@
+{
+  "id": "enchanted-night-bold-roblox",
+  "site": "Roblox",
+  "at": "2026-12-15T03:22:39.188Z",
+  "runs": {
+    "off": [
+      {
+        "load": {
+          "settle": 2387,
+          "lcp": 2032,
+          "elements": 6268,
+          "themed": false,
+          "style": 25,
+          "layout": 6,
+          "script": 1400,
+          "busy": 1684
+        }
+      },
+      {
+        "load": {
+          "settle": 23104,
+          "lcp": 23016,
+          "elements": 6268,
+          "themed": false,
+          "style": 230,
+          "layout": 117,
+          "script": 1259,
+          "busy": 3828
+        }
+      }
+    ],
+    "on": [
+      {
+        "load": {
+          "settle": 7713,
+          "lcp": 6640,
+          "elements": 6269,
+          "themed": true,
+          "style": 413,
+          "layout": 616,
+          "script": 2635,
+          "busy": 6569
+        }
+      },
+      {
+        "load": {
+          "settle": 4091,
+          "lcp": 3732,
+          "elements": 6269,
+          "themed": true,
+          "style": 91,
+          "layout": 51,
+          "script": -24,
+          "busy": 25
+        }
+      }
+    ]
+  },
+  "same": {
+    "off": [
+      {
+        "full": 68.4,
+        "churn": 6,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 70,
+          "busy": 207
+        }
+      },
+      {
+        "full": 81.1,
+        "churn": 4,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 46,
+          "busy": 140
+        }
+      },
+      {
+        "full": 54.2,
+        "churn": 5,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 19,
+          "busy": 227
+        }
+      },
+      {
+        "full": 76.1,
+        "churn": 3,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 20,
+          "busy": 132
+        }
+      },
+      {
+        "full": 55.2,
+        "churn": 6,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 17,
+          "busy": 105
+        }
+      },
+      {
+        "full": 70.3,
+        "churn": 7,
+        "idle": {
+          "style": 0,
+          "layout": 0,
+          "script": 23,
+          "busy": 175
+        }
+      },
+      {
+        "full": 60.4,
+        "churn": 7
+      },
+      {
+        "full": 99,
+        "churn": 5
+      },
+      {
+        "full": 98,
+        "churn": 8
+      },
+      {
+        "full": 74.6,
+        "churn": 5
+      },
+      {
+        "full": 75.4,
+        "churn": 6
+      },
+      {
+        "full": 74.4,
+        "churn": 3
+      },
+      {
+        "full": 70.5,
+        "churn": 3
+      },
+      {
+        "full": 61,
+        "churn": 6
+      },
+      {
+        "full": 56.3,
+        "churn": 8
+      },
+      {
+        "full": 62.3,
+        "churn": 3
+      }
+    ],
+    "on": [
+      {
+        "full": 149.3,
+        "churn": 7,
+        "idle": {
+          "style": 13,
+          "layout": 0,
+          "script": 62,
+          "busy": 225
+        }
+      },
+      {
+        "full": 80.6,
+        "churn": 7,
+        "idle": {
+          "style": 15,
+          "layout": 0,
+          "script": 65,
+          "busy": 234
+        }
+      },
+      {
+        "full": 112.9,
+        "churn": 9,
+        "idle": {
+          "style": 18,
+          "layout": 0,
+          "script": 34,
+          "busy": 216
+        }
+      },
+      {
+        "full": 108.4,
+        "churn": 8,
+        "idle": {
+          "style": 14,
+          "layout": 0,
+          "script": 16,
+          "busy": 169
+        }
+      },
+      {
+        "full": 131.1,
+        "churn": 8,
+        "idle": {
+          "style": 16,
+          "layout": 0,
+          "script": 35,
+          "busy": 211
+        }
+      },
+      {
+        "full": 99.1,
+        "churn": 3,
+        "idle": {
+          "style": 13,
+          "layout": 0,
+          "script": 17,
+          "busy": 161
+        }
+      },
+      {
+        "full": 177.7,
+        "churn": 10
+      },
+      {
+        "full": 131.2,
+        "churn": 6
+      },
+      {
+        "full": 134.6,
+        "churn": 8
+      },
+      {
+        "full": 91.3,
+        "churn": 6
+      },
+      {
+        "full": 138.9,
+        "churn": 8
+      },
+      {
+        "full": 104.5,
+        "churn": 3
+      },
+      {
+        "full": 118.7,
+        "churn": 6
+      },
+      {
+        "full": 96.3,
+        "churn": 4
+      },
+      {
+        "full": 143,
+        "churn": 5
+      },
+      {
+        "full": 107.8,
+        "churn": 4
+      }
+    ]
+  },
+  "summary": {
+    "reload: settled (ms)": {
+      "off": 23104,
+      "on": 7713
+    },
+    "reload: largest paint (ms)": {
+      "off": 23016,
+      "on": 6640
+    },
+    "reload: style work (ms)": {
+      "off": 230,
+      "on": 413
+    },
+    "reload: layout work (ms)": {
+      "off": 117,
+      "on": 616
+    },
+    "reload: script work (ms)": {
+      "off": 1400,
+      "on": 2635
+    },
+    "reload: main thread busy (ms)": {
+      "off": 3828,
+      "on": 6569
+    },
+    "full restyle (ms)": {
+      "off": 70.5,
+      "on": 118.7
+    },
+    "40 small changes (ms)": {
+      "off": 6,
+      "on": 7
+    },
+    "idle busy per 3 s (ms)": {
+      "off": 175,
+      "on": 216
+    }
+  }
+}

@@ -203,6 +203,18 @@ themes and other sites: check each theme against this list. Fixes that belong to
   header's colours, then check their words and buttons again (both vanished when the bar went dark).
 - **A line that fades in must start clear of whatever covers its end** (YouTube's side menu over the header's line).
 
+## A site with no kit (Wikipedia)
+
+- **Colour it through its own design tokens** (Wikipedia's Codex variables, `--background-color-base`, `--color-base`...), set
+  with `!important` on the root and on the parts that set them again. That holds in its light and dark modes alike.
+- **Check the page past the first screen.** Wikipedia's body is one screen tall, so a sky painted on it ended where the
+  scroll began: paint page backgrounds on the html element, fixed to the window.
+- **Templates write pale boxes into the page** (infoboxes, tables, talk-page banners, inline `style="background"`): a
+  dark theme has to answer them, or pale words sit on pale boxes.
+- **Black drawings** (wordmark, icons, formulas) need turning light, but only when the site is not already in its own
+  dark mode (it turns them itself there: twice is black again).
+- No HTML-like text in a theme, even in a comment (`<html>`): the library refuses the build.
+
 ## Common errors, tallied
 
 How often each kind of problem came up while reviewing (count each round it had to be fixed). Add to the counts as

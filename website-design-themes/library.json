@@ -2,7 +2,7 @@
   "about": "The themes in the Web Whimsy library. Every other theme here is retired: its sources and built folder stay, and `node seed.mjs` marks it retired in web/seed, so the seed takes it offline (unpublished by the owner, not deleted) and it can be brought back by adding it here. Chosen 2026-12-13 with the owner: the 16 homepage themes, then at most 28 more.",
   "homepage": [
     "panda-tea-house-subtle-calendar", "panda-youtube", "panda-tea-house-bold-twitch", "panda-twitch", "panda-tea-house-ultra-youtube",
-    "enchanted-night-subtle-youtube", "enchanted-night-themed-twitch", "enchanted-night-bold-roblox", "enchanted-night-ultra-spotify",
+    "enchanted-night-subtle-youtube", "enchanted-night-themed-wikipedia", "enchanted-night-bold-roblox", "enchanted-night-ultra-spotify",
     "kawaii-dream-subtle-roblox", "kawaii-dream-themed-twitch", "kawaii-dream-bold-youtube", "kawaii-dream-ultra-pinterest",
     "storybook-sunrise-subtle-spotify", "storybook-sunrise-themed-calendar", "storybook-sunrise-bold-roblox", "storybook-sunrise-ultra-twitch"
   ],

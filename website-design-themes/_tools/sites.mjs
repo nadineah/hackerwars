@@ -44,5 +44,7 @@ export const SITES = {
   },
   pinterest: { hostname: 'www.pinterest.com', name: 'Pinterest', default: 'light', names: /^--(sema|base)-color/, brand: [15, 35], brandL: 0.58, brandC: 0.22 },
   discord: { hostname: 'discord.com', name: 'Discord', default: 'dark', brand: [265, 285], brandL: 0.58, brandC: 0.2 },
+  // (coloured through its own design tokens, set by the theme: no colour variables read from it)
+  wikipedia: { hostname: 'en.wikipedia.org', name: 'Wikipedia', default: 'light' },
   calendar: { hostname: 'calendar.google.com', name: 'Google Calendar', default: 'light', brand: [250, 270], brandL: 0.55, brandC: 0.18 },
 };

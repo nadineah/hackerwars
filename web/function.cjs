@@ -9,19 +9,19 @@ const safety = require('./safety.config.json');
 const ANTHROPIC_KEY = defineSecret('ANTHROPIC_KEY');
 // to cancel the plan of someone who deletes their account
 const STRIPE_KEY = defineSecret('STRIPE_KEY');
-// theme review: OpenAI Moderation, with the same key the extension's server uses for pictures (server/src/index.ts)
-const OPENAI_KEY = defineSecret('OPENAI_KEY');
+// theme review: OpenAI Moderation, with a key of its own (a separate OpenAI project; never the theme-generation key)
+const OPENAI_MODERATION_KEY = defineSecret('OPENAI_MODERATION_KEY');
 /** Child safety (docs/child-safety.md): only secrets that exist, each only where it is needed. */
 const secrets = Object.fromEntries(safety.secrets.map((name) => [name, defineSecret(name)]));
 const use = (...names) => names.filter((n) => secrets[n]).map((n) => secrets[n]);
-Object.assign(process.env, { SAFETY_SECRETS: safety.secrets.join(','), SAFETY_NCMEC: safety.ncmec, SAFETY_WORKER: safety.workerAccount ? 'own' : '' });
+Object.assign(process.env, { SAFETY_SECRETS: safety.secrets.join(','), SAFETY_NCMEC: safety.ncmec, SAFETY_NCMEC_AUTO: safety.ncmecAutomatic === true ? 'on' : '', SAFETY_WORKER: safety.workerAccount ? 'own' : '' });
 if (safety.evidenceBucket) process.env.EVIDENCE_BUCKET = safety.evidenceBucket;
 let ready;
 
 async function start() {
   process.env.ANTHROPIC_API_KEY = ANTHROPIC_KEY.value();
   process.env.STRIPE_KEY = STRIPE_KEY.value();
-  process.env.OPENAI_API_KEY = OPENAI_KEY.value();
+  process.env.OPENAI_MODERATION_KEY = OPENAI_MODERATION_KEY.value();
   // makes the marks that visitors' addresses are counted by impossible to trace back
   process.env.AUTH_SECRET = createHash('sha256').update(`visitors|${ANTHROPIC_KEY.value()}`).digest('hex');
   const app = require('next')({ dev: false, dir: __dirname });
@@ -40,7 +40,7 @@ function unread(req) {
 }
 
 // maxInstances is the ceiling on what a rush (or an attack) can cost: beyond it, people wait
-exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, OPENAI_KEY, ...use('PHOTODNA_KEY')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
+exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, OPENAI_MODERATION_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
   ready ??= start();
   const handle = await ready.catch((e) => {
     ready = undefined;
@@ -49,11 +49,14 @@ exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, ST
   await handle(unread(req), res);
 });
 
-/** What has to be done about child safety incidents. One at a time; it alone can report, and read evidence. */
+/**
+ * What has to be done about child safety incidents. One at a time; it alone can report, and read evidence. (The NCMEC
+ * credentials and the reporting contact are bound here only: the website never has them.)
+ */
 exports.safety = onSchedule(
-  { schedule: 'every 5 minutes', region: 'us-central1', secrets: [OPENAI_KEY, ...use('PHOTODNA_KEY', 'NCMEC_USER', 'NCMEC_PASSWORD', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
+  { schedule: 'every 5 minutes', region: 'us-central1', secrets: [OPENAI_MODERATION_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD', 'NCMEC_PROD_USERNAME', 'NCMEC_PROD_PASSWORD', 'NCMEC_TEST_USERNAME', 'NCMEC_TEST_PASSWORD', 'NCMEC_REPORTER', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
   () => {
-    process.env.OPENAI_API_KEY = OPENAI_KEY.value();
+    process.env.OPENAI_MODERATION_KEY = OPENAI_MODERATION_KEY.value();
     return require('./worker.cjs').run();
   },
 );

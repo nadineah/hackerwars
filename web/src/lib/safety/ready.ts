@@ -17,10 +17,11 @@ const set = (name: string): boolean => (process.env.SAFETY_SECRETS ?? '').split(
 
 export async function readiness(db: Reads): Promise<{ checks: Check[]; ready: boolean; open: boolean }> {
   const c = await db.get('config', 'safety');
+  const mode = process.env.SAFETY_NCMEC ?? 'off';
   const checks: Check[] = [
-    { label: 'Recognising known material (PhotoDNA)', ok: set('PHOTODNA_KEY'), todo: 'Apply to Microsoft, then add the key.' },
-    { label: 'Reporting to NCMEC', ok: process.env.SAFETY_NCMEC === 'live' && set('NCMEC_USER') && set('NCMEC_PASSWORD'), todo: process.env.SAFETY_NCMEC === 'test' ? 'It is on NCMEC’s test system. Switch to the real one after testing.' : 'Register with NCMEC, then add the username and password.' },
-    { label: 'Reporting contact', ok: !!c?.firstName && !!c.lastName, todo: 'Fill in who NCMEC should contact, below.' },
+    { label: 'Recognising known material (Arachnid Shield)', ok: set('ARACHNID_SHIELD_USERNAME') && set('ARACHNID_SHIELD_PASSWORD'), todo: 'Add ARACHNID_SHIELD_USERNAME and ARACHNID_SHIELD_PASSWORD to Secret Manager and safety.config.json.' },
+    { label: 'Reporting to NCMEC through the API', ok: mode === 'live' && set('NCMEC_PROD_USERNAME') && set('NCMEC_PROD_PASSWORD'), todo: mode === 'test' || mode === 'mock' ? `Reporting is in ${mode} mode (drills only): real incidents are filed by hand until it is switched to live.` : 'Reporting is off: real incidents are filed by hand at report.cybertip.org until it is validated and switched to live.' },
+    { label: 'Reporting contact', ok: set('NCMEC_REPORTER'), todo: 'Add the NCMEC_REPORTER secret (JSON: firstName, lastName, email, phone).' },
     { label: 'Locked storage of its own for evidence', ok: !!process.env.EVIDENCE_BUCKET && process.env.SAFETY_WORKER === 'own', todo: 'Create the bucket and the worker’s own account.' },
     { label: 'Emails to you', ok: set('RESEND_API_KEY'), todo: 'Set up Resend, then add the key.' },
   ];

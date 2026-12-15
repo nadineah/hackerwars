@@ -4,6 +4,8 @@ import { adminAuth } from './lib/firebase-admin';
 import { sendInvites, sendWelcomes, tellOfSignups } from './lib/invites';
 import { sendMail } from './lib/mail';
 import { detectors } from './lib/safety/detect';
+import { BASES, checkAccess, reporterFrom } from './lib/safety/cybertip';
+import { shieldFrom } from './lib/safety/shield';
 import { ncmecFrom, runWorker, type Deps } from './lib/safety/worker';
 import { db, siteUrl } from './lib/server';
 import { mailboxesFrom, syncInbox } from './lib/inbox/sync';
@@ -30,10 +32,30 @@ async function setSignIn(uid: string, allowed: boolean): Promise<void> {
   }
 }
 
+/** Whether each provider accepts our credentials. Read-only calls: Shield GET /v1/version, NCMEC GET /status. */
+async function health(): Promise<Record<string, { ok: boolean; detail: string }>> {
+  const out: Record<string, { ok: boolean; detail: string }> = {};
+  const shield = shieldFrom(process.env);
+  out.shield = shield ? await shield.version() : { ok: false, detail: 'Not configured (ARACHNID_SHIELD_USERNAME / ARACHNID_SHIELD_PASSWORD).' };
+  const ncmec = async (base: string, user?: string, password?: string) => {
+    if (!user || !password) return { ok: false, detail: 'No credentials set.' };
+    try {
+      await checkAccess({ base, user, password });
+      return { ok: true, detail: 'Credentials accepted (GET /status answered 0).' };
+    } catch (e) {
+      return { ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
+  };
+  out.ncmecProduction = await ncmec(BASES.live, process.env.NCMEC_PROD_USERNAME, process.env.NCMEC_PROD_PASSWORD);
+  out.ncmecTest = await ncmec(BASES.test, process.env.NCMEC_TEST_USERNAME, process.env.NCMEC_TEST_PASSWORD);
+  out.reporter = reporterFrom(process.env.NCMEC_REPORTER) ? { ok: true, detail: 'Set (NCMEC_REPORTER).' } : { ok: false, detail: 'Not set, or not readable (NCMEC_REPORTER).' };
+  return out;
+}
+
 export async function run(): Promise<void> {
   const warn = (m: string) => console.error('[worker]', m);
   const canMail = !!process.env.RESEND_API_KEY;
-  await runWorker(db(), { now: Date.now, detectors: detectors(), setSignIn, ncmec: ncmecFrom(process.env), siteUrl: siteUrl(), mail: canMail ? mail : null, warn });
+  await runWorker(db(), { now: Date.now, detectors: detectors(), setSignIn, ncmec: ncmecFrom(process.env), reporter: reporterFrom(process.env.NCMEC_REPORTER), health, siteUrl: siteUrl(), mail: canMail ? mail : null, warn });
   // theme review: checks not finished yet, emails about submissions, old review pictures (lib/review)
   await runReview(db(), { siteUrl: siteUrl(), send: canMail ? sendMail : null, remove: removeFiles, warn });
   // the business inbox, read only (lib/inbox): only once Zoho is set up (its secrets), else nothing is read

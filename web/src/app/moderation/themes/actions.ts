@@ -116,7 +116,6 @@ export async function settingsAction(fd: FormData): Promise<void> {
     required: CHECKS.map((c) => c.type).filter((c) => str(fd, `required-${c}`) === 'on'),
     thresholds: Object.fromEntries(str(fd, 'thresholds').split(/[\n,]/).map((l) => l.split('=').map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && Number(p[1]) > 0).map(([k, v]) => [k, Number(v)])),
   };
-  if (fd.has('requireHashMatchingShown')) patch.requireHashMatching = str(fd, 'requireHashMatching') === 'on';
   for (const k of Object.keys(patch) as (keyof ModerationSettings)[]) if (patch[k] === undefined) delete patch[k];
   const r = await guard(async () => void (await admin.updateSettings(db(), user.id, patch)));
   back('/moderation/themes/settings', r, 'Settings saved.');

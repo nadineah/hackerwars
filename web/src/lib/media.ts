@@ -26,6 +26,36 @@ export function sniffImage(buf: Buffer): 'png' | 'jpeg' | 'webp' | null {
   return null; // includes SVG, GIF, PDF, HTML, executables...
 }
 
+/** Common video containers, by their magic bytes (MP4/MOV/3GP, WebM/MKV, AVI, Ogg, MPEG, FLV, ASF/WMV). Only still pictures are taken. */
+export function looksLikeVideo(buf: Buffer): boolean {
+  const at = (o: number, s: string) => buf.length >= o + s.length && buf.subarray(o, o + s.length).toString('latin1') === s;
+  return at(4, 'ftyp') || (buf.length >= 4 && buf.readUInt32BE(0) === 0x1a45dfa3) || (at(0, 'RIFF') && at(8, 'AVI ')) || at(0, 'OggS') || (buf.length >= 4 && (buf.readUInt32BE(0) === 0x000001ba || buf.readUInt32BE(0) === 0x000001b3)) || at(0, 'FLV') || (buf.length >= 4 && buf.readUInt32BE(0) === 0x3026b275);
+}
+
+/** An animated PNG (an acTL chunk before the picture data) or WebP (an ANIM chunk, or the VP8X animation flag). */
+export function isAnimated(buf: Buffer): boolean {
+  const kind = sniffImage(buf);
+  if (kind === 'png') {
+    for (let o = 8; o + 8 <= buf.length; ) {
+      const len = buf.readUInt32BE(o);
+      const type = buf.subarray(o + 4, o + 8).toString('latin1');
+      if (type === 'acTL') return true;
+      if (type === 'IDAT' || type === 'IEND') return false;
+      o += 12 + len;
+    }
+    return false;
+  }
+  if (kind === 'webp') {
+    if (buf.length >= 21 && buf.subarray(12, 16).toString('latin1') === 'VP8X' && (buf[20] & 0x02) !== 0) return true;
+    for (let o = 12; o + 8 <= buf.length; ) {
+      const type = buf.subarray(o, o + 4).toString('latin1');
+      if (type === 'ANIM' || type === 'ANMF') return true;
+      o += 8 + buf.readUInt32LE(o + 4) + (buf.readUInt32LE(o + 4) % 2);
+    }
+  }
+  return false;
+}
+
 /**
  * Validates and RE-ENCODES an uploaded raster image: always decoded and written fresh as WebP, which
  * drops EXIF/location/other metadata and any payload hidden in the original file. SVG is not accepted.
@@ -33,10 +63,13 @@ export function sniffImage(buf: Buffer): 'png' | 'jpeg' | 'webp' | null {
 export async function processImage(input: Buffer, kind: 'preview' | 'avatar' | 'art'): Promise<ProcessedImage> {
   if (input.length === 0) throw new AppError(400, 'That file is empty.');
   if (input.length > MAX_UPLOAD_BYTES) throw new AppError(413, `Images can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`);
+  if (looksLikeVideo(input)) throw new AppError(415, 'Videos aren’t accepted. Please upload a still PNG, JPEG or WebP picture.');
   if (!sniffImage(input)) throw new AppError(415, 'Please upload a PNG, JPEG or WebP image. (SVG and other formats are not accepted.)');
+  if (isAnimated(input)) throw new AppError(415, 'Animated pictures aren’t accepted. Please upload a still PNG, JPEG or WebP picture.');
   try {
     const meta = await sharp(input, { limitInputPixels: MAX_PIXELS, failOn: 'error' }).metadata();
     if (!meta.width || !meta.height) throw new Error('no dimensions');
+    if ((meta.pages ?? 1) > 1) throw new AppError(415, 'Animated pictures aren’t accepted. Please upload a still PNG, JPEG or WebP picture.');
     if (kind === 'preview' && (meta.width < 320 || meta.height < 200)) {
       throw new AppError(400, 'Preview images should be at least 320 by 200 pixels so they are readable.');
     }

@@ -65,11 +65,7 @@ export default async function ReviewSettings({ searchParams }: { searchParams: P
           <span className="hint">A category is always flagged when the provider flags it; these flag it earlier, from a lower score.</span>
         </div>
         <h2 style={{ margin: 0 }}>Known-CSAM hash matching</h2>
-        <input type="hidden" name="requireHashMatchingShown" value={owner ? '1' : ''} disabled={!owner} />
-        <label className="check small">
-          <input type="checkbox" name="requireHashMatching" defaultChecked={s.requireHashMatching} disabled={!owner} />
-          <span>Publication requires a configured, working hash-matching provider. With this on and no provider, nothing can be published.{owner ? '' : ' (Only the account owner can change this.)'}</span>
-        </label>
+        <p className="hint" style={{ margin: 0 }}>Always required, and cannot be switched off or overridden: every picture of a submission must get a no-match answer from Arachnid Shield before it can be approved. Without a working provider, nothing can be published.</p>
         <h2 style={{ margin: 0 }}>People and records</h2>
         <label className="check small"><input type="checkbox" name="notifyByEmail" defaultChecked={s.notifyByEmail} /> <span>Email makers about their submissions (when email is set up)</span></label>
         {num('retentionDays', 'Days to keep review pictures of rejected, withdrawn and replaced submissions', 'Never deleted while a safety hold or investigation applies.')}

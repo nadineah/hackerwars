@@ -2,7 +2,8 @@ import type { CheckResult, CheckRun } from '../tables';
 
 /**
  * OpenAI Moderation (omni-moderation), for the words and pictures of a submission. The key is a server secret
- * (OPENAI_API_KEY); without it every answer is NOT_CONFIGURED, never a pass. The endpoint costs nothing, so the
+ * of its own (OPENAI_MODERATION_KEY, a key in a separate OpenAI project used for nothing else); without it every answer is
+ * NOT_CONFIGURED, never a pass (there is no fallback to the theme-generation key). The endpoint costs nothing, so the
  * estimated cost is 0. Its categories are only a prompt for the admin (policy.ts CATEGORIES says what each is about).
  */
 export const OPENAI_MODEL = 'omni-moderation-latest';
@@ -46,7 +47,7 @@ export function openAiModerator(key: string | undefined, get: typeof fetch = fet
     version: OPENAI_MODEL,
     configured: !!key,
     async moderate(input, thresholds) {
-      if (!key) return { result: 'NOT_CONFIGURED', categories: [], model: OPENAI_MODEL, error: 'OPENAI_API_KEY is not set: nothing was checked.' };
+      if (!key) return { result: 'NOT_CONFIGURED', categories: [], model: OPENAI_MODEL, error: 'OPENAI_MODERATION_KEY is not set: nothing was checked.' };
       const body = { model: OPENAI_MODEL, input: input.kind === 'text' ? [{ type: 'text', text: input.text.slice(0, 30_000) }] : [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${input.jpeg.toString('base64')}` } }] };
       let res: Response;
       try {
@@ -83,5 +84,5 @@ export function devMockModerator(): Moderator {
 
 export function moderatorFrom(env: Record<string, string | undefined>): Moderator {
   if (env.MODERATION_DEV_MOCK === '1' && env.NODE_ENV !== 'production' && !env.K_SERVICE) return devMockModerator();
-  return openAiModerator(env.OPENAI_API_KEY);
+  return openAiModerator(env.OPENAI_MODERATION_KEY);
 }

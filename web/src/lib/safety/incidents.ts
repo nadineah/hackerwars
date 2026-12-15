@@ -6,7 +6,7 @@ import { holdsOn } from '../repo/holds';
 import { putTheme, unpublishByModerator } from '../repo/themes';
 import type { EvidenceFile, Incident, Theme } from '../tables';
 import { AppError, cleanText, notFound } from '../validation';
-import type { Detection } from './detect';
+import { isCsam, onlyTest, type Detection } from './detect';
 import { hasOwnBucket, lockAway } from './evidence';
 
 /**
@@ -20,15 +20,30 @@ export const YEAR = 365 * 24 * HOUR;
 
 export const hashOf = (kind: 'sha256' | 'md5', data: Buffer): string => createHash(kind).update(data).digest('hex');
 
-export type Status = 'USER_REPORTED' | 'ACCESS_RESTRICTED' | 'CSAM_SUSPECTED' | 'KNOWN_CSAM_MATCH' | 'REPORTING_ASSESSMENT_REQUIRED' | 'REPORT_PENDING' | 'REPORT_SUBMITTED' | 'REPORT_FAILED' | 'EVIDENCE_RETENTION_ACTIVE' | 'LEGAL_HOLD' | 'CLOSED';
+export type Status = 'USER_REPORTED' | 'ACCESS_RESTRICTED' | 'CSAM_SUSPECTED' | 'KNOWN_CSAM_MATCH' | 'KNOWN_HARMFUL_MATCH' | 'PROVIDER_TEST' | 'REPORTING_ASSESSMENT_REQUIRED' | 'REPORT_PENDING' | 'REPORT_SUBMITTED' | 'REPORT_FAILED' | 'EVIDENCE_RETENTION_ACTIVE' | 'LEGAL_HOLD' | 'CLOSED';
+
+/** Recognised by a known-material provider (not the provider's test media): never given back, never published. */
+export const recognised = (i: Pick<Incident, 'classification'>): boolean => i.classification === 'known_match' || i.classification === 'known_harmful';
+
+/**
+ * What an incident is, from what the providers said: their test media is a drill; Shield's "csam" (or a provider that only
+ * knows CSAM) is known CSAM; Shield's "harmful-abusive-material" is known harmful material, reported only if an admin
+ * decides it is reportable.
+ */
+export function classify(found: Detection[]): 'known_match' | 'known_harmful' | 'provider_test' {
+  return onlyTest(found) ? 'provider_test' : isCsam(found) ? 'known_match' : 'known_harmful';
+}
 
 /** One word for where it is; the parts each keep their own state. */
 export function statusOf(i: Incident): Status {
+  if (i.classification === 'provider_test') return i.open ? 'PROVIDER_TEST' : 'CLOSED';
   if (i.report.state === 'failed') return 'REPORT_FAILED';
   if (i.report.state === 'pending' || i.report.state === 'finishing') return 'REPORT_PENDING';
   if (i.evidence.legalHold) return 'LEGAL_HOLD';
   if (i.report.state === 'submitted') return !i.open ? 'CLOSED' : i.evidence.state === 'quarantined' ? 'EVIDENCE_RETENTION_ACTIVE' : 'REPORT_SUBMITTED';
   if (!i.open) return 'CLOSED';
+  if (i.classification === 'known_match') return 'KNOWN_CSAM_MATCH';
+  if (i.classification === 'known_harmful') return 'KNOWN_HARMFUL_MATCH';
   if (i.classification === 'suspected') return 'REPORTING_ASSESSMENT_REQUIRED';
   return i.access === 'restricted' ? 'ACCESS_RESTRICTED' : 'USER_REPORTED';
 }
@@ -37,8 +52,15 @@ export function logIncident(t: Tx, incidentId: string, who: string, what: string
   t.set('incidentLog', { id: newId(), incidentId, who, what: what.slice(0, 500), at: Date.now() });
 }
 
-function fresh(over: Pick<Incident, 'id' | 'source' | 'classification' | 'uid' | 'themeId' | 'versionId' | 'access'>, now: number): Incident {
+/**
+ * A new incident. Only what a provider recognised is locked away in the evidence bucket from the start; anything else is
+ * locked away only if an admin decides to report it (decide 'report'). Known CSAM is to be reported; known harmful
+ * material and everything else waits for an admin's assessment; the provider's test media is never reported.
+ */
+export function fresh(over: Pick<Incident, 'id' | 'source' | 'classification' | 'uid' | 'themeId' | 'versionId' | 'access'> & { submissionId?: string | null }, now: number): Incident {
+  const c = over.classification;
   return {
+    submissionId: null,
     ...over,
     createdAt: now,
     open: true,
@@ -46,9 +68,9 @@ function fresh(over: Pick<Incident, 'id' | 'source' | 'classification' | 'uid' |
     lease: 0,
     reports: 0,
     account: { state: 'active', error: '' },
-    evidence: { state: 'pending', files: [], place: '', until: null, legalHold: false, error: '' },
+    evidence: { state: recognised(over) ? 'pending' : 'none', files: [], place: '', until: null, legalHold: false, error: '' },
     scan: { state: 'pending', results: [] },
-    report: { state: over.classification === 'known_match' ? 'pending' : 'assessment', id: '', openId: '', by: '', test: false, attempts: 0, nextTry: 0, error: '', submittedAt: null },
+    report: { state: c === 'known_match' ? 'pending' : c === 'provider_test' ? 'not_required' : 'assessment', id: '', openId: '', by: '', test: false, attempts: 0, nextTry: 0, error: '', submittedAt: null, tries: [] },
     told: '',
     toldAt: 0,
   };
@@ -107,24 +129,30 @@ export interface Upload {
 export async function uploadIncident(db: Db, u: Upload, source: 'hash' | 'ai', results: Detection[], now = Date.now()): Promise<string> {
   const sha256 = hashOf('sha256', u.original);
   const id = hashOf('sha256', Buffer.from(`${source}|${u.uid}|${sha256}`)).slice(0, 32);
-  const known = source === 'hash';
+  const classification = source === 'hash' ? classify(results) : 'suspected';
+  const what = { known_match: 'Known CSAM recognised in an upload', known_harmful: 'Known harmful or abusive material recognised in an upload', provider_test: 'The provider’s TEST media recognised in an upload (a drill: nothing is reported)', suspected: 'The general AI check thought an upload may involve a child', allegation: '' }[classification];
+  let made = false;
   await db.tx(async (t) => {
     if (await t.get('incidents', id)) return;
-    const i = fresh({ id, source, classification: known ? 'known_match' : 'suspected', uid: u.uid, themeId: null, versionId: null, access: 'never_public' }, now);
+    made = true;
+    const i = fresh({ id, source, classification, uid: u.uid, themeId: null, versionId: null, access: 'never_public' }, now);
     i.scan = { state: 'done', results };
-    i.account.state = known ? 'suspending' : 'sharing_paused';
+    i.account.state = classification === 'known_match' ? 'suspending' : classification === 'provider_test' ? 'active' : 'sharing_paused';
     t.set('incidents', i);
-    logIncident(t, id, 'system', known ? `Known material recognised in an upload (${results.map((r) => r.provider).join(', ')}): account suspended` : 'The general AI check thought an upload may involve a child: sharing paused');
-    if (known) await stopAccount(t, u.uid);
-    else await pauseSharing(t, u.uid, id);
+    logIncident(t, id, 'system', `${what} (${results.map((r) => `${r.provider}: ${r.classification ?? r.result}`).join(', ') || 'no hash provider'}), sha256 ${sha256}: ${{ suspending: 'account suspended', active: 'nothing else done', sharing_paused: 'sharing paused' }[i.account.state as 'suspending' | 'active' | 'sharing_paused']}`);
+    if (i.account.state === 'suspending') await stopAccount(t, u.uid);
+    else if (i.account.state === 'sharing_paused') await pauseSharing(t, u.uid, id);
   });
-  const files: EvidenceFile[] = [{ name: `file-0-${sha256.slice(0, 16)}`, sha256, md5: hashOf('md5', u.original), bytes: u.original.length, what: u.kind, uploadedAt: now, public: false }];
-  const record = { incidentId: id, recordedAt: now, account: await accountRecord(db, u.uid), upload: { ip: u.ip, at: now, kind: u.kind }, detections: results };
-  await secure(db, id, [{ name: files[0].name, data: u.original }, { name: 'record.json', data: Buffer.from(JSON.stringify(record)) }], files);
+  // only what a provider recognised is locked away (never what only an AI check thought, nor test media)
+  if (made && recognised({ classification })) {
+    const files: EvidenceFile[] = [{ name: `file-0-${sha256.slice(0, 16)}`, sha256, md5: hashOf('md5', u.original), bytes: u.original.length, what: u.kind, uploadedAt: now, public: false }];
+    const record = { incidentId: id, recordedAt: now, account: await accountRecord(db, u.uid), upload: { ip: u.ip, at: now, kind: u.kind }, detections: results };
+    await secure(db, id, [{ name: files[0].name, data: u.original }, { name: 'record.json', data: Buffer.from(JSON.stringify(record)) }], files);
+  }
   return id;
 }
 
-/** Words someone tried to share that the general AI check thinks involve a child. */
+/** Words someone tried to share that the general AI check thinks involve a child. (Kept in the restricted log, not as evidence.) */
 export async function wordsIncident(db: Db, uid: string, themeId: string, text: string, now = Date.now()): Promise<string> {
   const id = hashOf('sha256', Buffer.from(`words|${uid}|${themeId}|${text}`)).slice(0, 32);
   await db.tx(async (t) => {
@@ -133,11 +161,9 @@ export async function wordsIncident(db: Db, uid: string, themeId: string, text: 
     i.scan.state = 'done';
     i.account.state = 'sharing_paused';
     t.set('incidents', i);
-    logIncident(t, id, 'system', 'The general AI check thought a theme may involve a child: sharing paused');
+    logIncident(t, id, 'system', `The general AI check thought a theme may involve a child: sharing paused. The words: ${text.slice(0, 400)}`);
     await pauseSharing(t, uid, id);
   });
-  const record = { incidentId: id, recordedAt: now, account: await accountRecord(db, uid), themeId, text };
-  await secure(db, id, [{ name: 'record.json', data: Buffer.from(JSON.stringify(record)) }], []);
   return id;
 }
 
@@ -188,7 +214,9 @@ export async function reportChildSafety(db: Db, reporterId: string, themeId: str
 
 /** Known material was recognised in something that had only been alleged or suspected. */
 export function escalate(i: Incident, results: Detection[]): Incident {
-  return { ...i, classification: 'known_match', scan: { state: 'done', results: [...i.scan.results, ...results] }, account: { state: 'suspending', error: '' }, report: i.report.state === 'assessment' || i.report.state === 'not_required' ? { ...i.report, state: 'pending' } : i.report, access: i.access === 'never_public' ? i.access : 'removed', open: true, busy: true };
+  const c = classify(results);
+  if (c === 'provider_test') return { ...i, scan: { state: 'done', results: [...i.scan.results, ...results] } };
+  return { ...i, classification: c, evidence: i.evidence.state === 'none' ? { ...i.evidence, state: 'pending' } : i.evidence, scan: { state: 'done', results: [...i.scan.results, ...results] }, account: { state: 'suspending', error: '' }, report: c === 'known_match' && (i.report.state === 'assessment' || i.report.state === 'not_required') ? { ...i.report, state: 'pending' } : i.report, access: i.access === 'never_public' ? i.access : 'removed', open: true, busy: true };
 }
 
 /** Takes a theme down for good. */
@@ -222,15 +250,18 @@ export async function decide(db: Db, adminId: string, incidentId: string, what: 
     // what else holds the theme (a copyright case, another report): lifting this hold never lifts those (repo/holds.ts)
     const others = theme && what === 'restore' ? await holdsOn(t, theme, { incident: incidentId, reportIds: found.map((r) => r.id) }) : [];
     const i: Incident = { ...was, busy: true, report: { ...was.report }, evidence: { ...was.evidence }, account: { ...was.account } };
-    const known = i.classification === 'known_match';
+    const known = recognised(i);
     const reporting = ['pending', 'finishing', 'submitted', 'failed'].includes(i.report.state);
     const settle = (status: 'actioned' | 'dismissed') => found.forEach((r) => t.set('reports', { ...r, status, resolvedBy: adminId, resolvedAt: now, resolutionNote: text }));
     switch (what) {
       case 'report':
-        if (reporting) throw new AppError(409, 'It is already being reported.');
+        if (i.classification === 'provider_test') throw new AppError(409, 'This is the provider’s test media: it is never reported.');
+        // (known CSAM waiting for an admin to send it, where production reporting is not automatic, may be sent)
+        if (reporting && !(i.report.state === 'pending' && !i.report.approvedBy)) throw new AppError(409, 'It is already being reported.');
         if (!text) throw new AppError(400, 'Say why you think it may be real.');
         Object.assign(i, { open: true, access: i.access === 'never_public' ? 'never_public' : 'removed' });
-        i.report = { ...i.report, state: 'pending', nextTry: 0 };
+        i.report = { ...i.report, state: 'pending', nextTry: 0, approvedBy: admin.email };
+        if (i.evidence.state === 'none') i.evidence = { ...i.evidence, state: 'pending' };
         i.account = { state: 'suspending', error: '' };
         await takeDown(t, was.themeId, incidentId, now);
         await stopAccount(t, was.uid);
@@ -303,7 +334,7 @@ export async function decide(db: Db, adminId: string, incidentId: string, what: 
       }
       case 'close':
         if (i.access === 'restricted' || ['pending', 'finishing', 'failed'].includes(i.report.state)) throw new AppError(409, 'Decide about the theme and the report first.');
-        if (known && i.report.state !== 'submitted') throw new AppError(409, 'Recognised material has to be reported.');
+        if (i.classification === 'known_match' && i.report.state !== 'submitted') throw new AppError(409, 'Known CSAM has to be reported (or recorded as filed by hand) before this can be closed.');
         i.open = false;
         if (i.report.state === 'assessment') i.report.state = 'not_required';
         break;

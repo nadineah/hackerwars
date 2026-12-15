@@ -9,7 +9,7 @@ export interface Tip {
   at: number;
   /** Its page, if it was public. */
   url: string | null;
-  reporter: { firstName: string; lastName: string; email: string };
+  reporter: Reporter;
   person: { id: string; screenName: string; displayName: string; email: string; ip: string; ipAt: number | null; disabled: boolean };
   files: { name: string; md5: string; sha256: string; uploadedAt: number | null; public: boolean; read: () => Promise<Buffer> }[];
 }
@@ -22,6 +22,31 @@ export interface Client {
   user: string;
   password: string;
   fetch?: typeof fetch;
+}
+
+/** Who NCMEC may contact about a report: the NCMEC_REPORTER secret (JSON), never in code, logs or pages. */
+export interface Reporter {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  /** "+1" */
+  countryCallingCode?: string;
+  companyName?: string;
+}
+
+/** The NCMEC_REPORTER secret, read strictly: null unless it names a person and an email address. */
+export function reporterFrom(json: string | undefined): Reporter | null {
+  if (!json) return null;
+  try {
+    const r = JSON.parse(json) as Record<string, unknown>;
+    const s = (k: string) => (typeof r[k] === 'string' ? (r[k] as string).trim() : '');
+    if (!s('firstName') || !s('lastName') || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s('email'))) return null;
+    const code = s('countryCallingCode');
+    return { firstName: s('firstName'), lastName: s('lastName'), email: s('email'), phone: s('phone') || undefined, countryCallingCode: /^\+[0-9]{1,3}$/.test(code) ? code : undefined, companyName: s('companyName') || undefined };
+  } catch {
+    return null;
+  }
 }
 
 export const BASES = { test: 'https://exttest.cybertip.org/ispws', live: 'https://report.cybertip.org/ispws' };
@@ -44,7 +69,7 @@ export function reportXml(t: Tip): string {
   return root('report', [
     `<incidentSummary><incidentType>Child Pornography (possession, manufacture, and distribution)</incidentType><incidentDateTime>${time(t.at)}</incidentDateTime></incidentSummary>`,
     t.url ? `<internetDetails><webPageIncident>${tag('url', t.url, 2083)}</webPageIncident></internetDetails>` : '',
-    `<reporter><reportingPerson>${tag('firstName', t.reporter.firstName, 100)}${tag('lastName', t.reporter.lastName, 100)}${tag('email', t.reporter.email, 255)}</reportingPerson></reporter>`,
+    `<reporter><reportingPerson>${tag('firstName', t.reporter.firstName, 100)}${tag('lastName', t.reporter.lastName, 100)}${t.reporter.phone ? `<phone type="Business"${t.reporter.countryCallingCode ? ` countryCallingCode="${esc(t.reporter.countryCallingCode)}"` : ''}>${esc(t.reporter.phone.slice(0, 50))}</phone>` : ''}${tag('email', t.reporter.email, 255)}</reportingPerson></reporter>`,
     `<personOrUserReported>${p.email ? `<personOrUserReportedPerson>${tag('email', p.email, 255)}</personOrUserReportedPerson>` : ''}${tag('espIdentifier', p.id, 255)}<espService>Web Whimsy</espService>${tag('screenName', p.screenName, 256)}${tag('displayName', p.displayName, 255)}${p.ip ? `<ipCaptureEvent>${tag('ipAddress', p.ip, 64)}<eventName>Upload</eventName>${p.ipAt ? `<dateTime>${time(p.ipAt)}</dateTime>` : ''}</ipCaptureEvent>` : ''}${p.disabled ? '<accountTemporarilyDisabled>true</accountTemporarilyDisabled>' : ''}</personOrUserReported>`,
     tag('additionalInfo', t.words),
   ].join(''));

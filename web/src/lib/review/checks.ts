@@ -3,7 +3,8 @@ import { LIMITS, MAX_PICTURES, drawingProblem, validateCommunityCss, validatePat
 import { newId, type Db } from '../db';
 import { getFile, putFile } from '../files';
 import { drawingsOf } from '../safety/drawings';
-import type { CheckFinding, CheckResult, CheckRun, CheckType, ModerationSettings, ReviewAsset, Submission, Version } from '../tables';
+import { rasterize } from '../safety/detect';
+import type { CheckFinding, CheckResult, CheckRun, CheckType, ModerationSettings, ReviewAsset, ScanRecord, SubmittedAsset, Submission, Version } from '../tables';
 import { cleanChangeNotes, cleanCompatNotes, cleanDescription, normalizeTags, validateTitle } from '../validation';
 import type { HashProvider } from './hash';
 import type { Moderator, ModerationInput } from './openai';
@@ -34,8 +35,10 @@ export interface Ctx {
 export type Outcome = Pick<CheckRun, 'result' | 'provider' | 'providerVersion' | 'findings' | 'categories' | 'error' | 'assetIds' | 'blocking' | 'costUsd'> & {
   /** For the pipeline: a child-safety category was flagged (the submission is held, not shown). */
   childSafety?: boolean;
-  /** For the pipeline: known material was recognised. */
-  known?: { ref: string; provider: string };
+  /** For the pipeline: known material was recognised (or the provider's test media: `test`). */
+  known?: { ref: string; provider: string; classification: string; test: boolean };
+  /** The known-material check's record of each picture. */
+  scans?: ScanRecord[];
 };
 
 const outcome = (o: Partial<Outcome> & { result: CheckResult }): Outcome => ({ provider: 'Web Whimsy', providerVersion: POLICY_VERSION, findings: [], categories: [], error: '', assetIds: [], blocking: false, costUsd: 0, ...o });
@@ -191,23 +194,64 @@ const jpeg = (data: Buffer): Promise<Buffer> => sharp(data).flatten({ background
 
 // ------------------------------------------------------------------------------------------ 4.4 known-CSAM hash matching
 
+/**
+ * Every picture of the submission, as stored (screenshots and uploaded pictures: the re-encoded file that would be
+ * published) or, for a drawing, rasterized to a PNG. Straight from storage, whatever the assets check made.
+ */
+async function scanTargets(c: Ctx): Promise<{ kind: SubmittedAsset['kind']; ref: string; data: Buffer | null; type: string; error: string }[]> {
+  const drawings = new Map(drawingsOf(c.version?.css ?? '').map((svg) => [sha256(svg).slice(0, 32), svg]));
+  const out = [];
+  for (const a of c.sub.assets) {
+    try {
+      if (a.kind === 'drawing') {
+        const svg = drawings.get(a.ref);
+        out.push({ kind: a.kind, ref: a.ref, data: svg ? await rasterize(Buffer.from(svg)) : null, type: 'image/png', error: svg ? '' : 'The drawing could not be found.' });
+      } else {
+        const m = await c.db.get('media', a.ref);
+        const data = await c.deps.files.get(a.ref);
+        out.push({ kind: a.kind, ref: a.ref, data, type: m?.mime ?? 'image/webp', error: data ? '' : 'The picture could not be found.' });
+      }
+    } catch (e) {
+      out.push({ kind: a.kind, ref: a.ref, data: null, type: '', error: `It could not be prepared: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200) });
+    }
+  }
+  return out;
+}
+
+/**
+ * 4.4: every picture must get a NO_MATCH from a real provider. A match stops everything else (nothing more is sent to any
+ * service, the pipeline quarantines it); anything less than an answer for every picture is an ERROR that blocks
+ * publication and cannot be overridden. Records what each scan said, never the picture or a way to it.
+ */
 async function hash(c: Ctx): Promise<Outcome> {
   const p = c.deps.hash;
-  const base = { provider: p.name, providerVersion: p.version };
+  const base = { provider: p.name, providerVersion: p.version, blocking: true };
   // the stub is never asked anything: there is nothing to ask
-  if (p.stub || !p.configured) return outcome({ ...base, result: 'NOT_CONFIGURED', error: 'No known-CSAM hash-matching provider is configured. This submission was NOT screened for known material.' });
-  const images = await reviewImages(c);
-  if (!images.length) return outcome({ ...base, result: 'SKIPPED', error: 'There were no pictures to screen (the assets check made none).' });
-  const errors: string[] = [];
-  for (const { asset, data } of images) {
-    // (screened from the stored original where there is one: re-encoding for review must not hide a match)
-    const original = asset.kind === 'drawing' ? data : ((await c.deps.files.get(asset.ref)) ?? data);
-    const r = await p.screen(await jpeg(original));
-    if (r.state === 'MATCH') return outcome({ ...base, result: 'FAILED', blocking: true, known: { ref: r.ref, provider: p.name }, findings: [{ code: 'restricted', message: 'Restricted: see the incident.', severity: 'block' }] });
-    if (r.state === 'ERROR' || r.state === 'NOT_CONFIGURED') errors.push(r.error || r.state);
+  if (p.stub || !p.configured) return outcome({ ...base, result: 'NOT_CONFIGURED', error: 'No known-CSAM hash-matching provider is configured. This submission was NOT screened for known material, so it cannot be published.' });
+  const targets = await scanTargets(c);
+  if (!targets.length) return outcome({ ...base, result: 'ERROR', error: 'There were no pictures to screen: a submission always has at least a screenshot.' });
+  const scans: ScanRecord[] = [];
+  for (const t of targets) {
+    const at = c.deps.now();
+    if (!t.data) {
+      scans.push({ kind: t.kind, ref: t.ref, provider: p.name, state: 'ERROR', classification: '', matchType: null, test: false, sha256: '', contentType: t.type, httpStatus: 0, attempts: 0, ms: 0, at, error: t.error });
+      continue;
+    }
+    const r = await p.screen(t.data, t.type);
+    scans.push({ kind: t.kind, ref: t.ref, provider: p.name, state: r.state, classification: r.classification, matchType: r.matchType, test: r.test, sha256: r.meta?.sha256 || sha256(t.data), contentType: t.type, httpStatus: r.meta?.httpStatus ?? 0, attempts: r.meta?.attempts ?? 0, ms: r.meta?.ms ?? 0, at: c.deps.now(), error: r.error.slice(0, 200) });
+    if (r.state === 'MATCH') {
+      return outcome({ ...base, result: 'FAILED', scans, known: { ref: r.ref, provider: p.name, classification: r.classification, test: r.test }, findings: [{ code: 'restricted', message: r.test ? 'The provider’s test media was recognised (a drill): held, never published.' : 'Restricted: known material was recognised. See the incident.', severity: 'block' }] });
+    }
   }
-  if (errors.length) return outcome({ ...base, result: 'ERROR', error: `${errors.length} of ${images.length} pictures could not be screened: ${errors[0]}`.slice(0, 300) });
-  return outcome({ ...base, result: 'PASSED', findings: [{ code: 'clear', message: `${images.length} pictures screened: no known match (this does not mean a picture is safe).`, severity: 'info' }] });
+  const bad = scans.filter((s) => s.state !== 'NO_MATCH');
+  if (bad.length) return outcome({ ...base, result: 'ERROR', scans, error: `${bad.length} of ${scans.length} pictures could not be screened: ${bad[0].error || bad[0].state}`.slice(0, 300) });
+  return outcome({ ...base, blocking: false, result: 'PASSED', scans, findings: [{ code: 'clear', message: `${scans.length} pictures screened: no known match (this does not mean a picture is safe).`, severity: 'info' }] });
+}
+
+/** Whether the latest known-material check found no match (pictures go to general moderation only then). */
+async function hashPassed(c: Ctx): Promise<boolean> {
+  const runs = (await c.db.find('checkRuns', ['submissionId', '==', c.sub.id])).filter((r) => r.check === 'hash').sort((a, b) => b.run - a.run);
+  return runs[0]?.result === 'PASSED';
 }
 
 // ------------------------------------------------------------------------------------------ 4.6 general moderation
@@ -249,6 +293,8 @@ async function text(c: Ctx): Promise<Outcome> {
 
 async function images(c: Ctx): Promise<Outcome> {
   const m = c.deps.moderator;
+  // never a picture that was not screened for known material first (or that matched)
+  if (!(await hashPassed(c))) return outcome({ provider: m.name, providerVersion: m.version, result: 'SKIPPED', blocking: true, error: 'Pictures are sent to general moderation only after the known-material check found no match. Run both again once it has.' });
   const list = await reviewImages(c);
   if (!list.length) return outcome({ provider: m.name, providerVersion: m.version, result: 'SKIPPED', error: 'There were no pictures to look at (the assets check made none).' });
   const results: CheckResult[] = [];

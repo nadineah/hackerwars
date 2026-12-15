@@ -7,7 +7,7 @@ import type { CheckType, ModerationSettings } from '../tables';
  */
 
 /** How checks decide (thresholds, what blocks, the category map below). */
-export const POLICY_VERSION = 'review-2026-12-15';
+export const POLICY_VERSION = 'review-2026-12-15-shield';
 /** The submission terms people accept before their first public submission (app/terms, app/community-guidelines). */
 export const TERMS_VERSION = 'publishing-2026-12-15';
 
@@ -35,7 +35,8 @@ export const DEFAULT_SETTINGS: ModerationSettings = {
   required: ['validation', 'security', 'assets', 'text', 'images', 'technical'],
   timeoutMs: 30_000,
   retries: 2,
-  requireHashMatching: false,
+  // (always: a picture that was not screened for known material is never published)
+  requireHashMatching: true,
   thresholds: {},
   reportsPerDay: 10,
   notifyByEmail: true,
@@ -57,7 +58,7 @@ export function settingsFrom(stored: Partial<ModerationSettings> | undefined): M
     required: [...new Set([...ALWAYS_REQUIRED, ...(Array.isArray(s.required) ? s.required : []).filter((c): c is CheckType => known.has(c) && c !== 'hash')])],
     timeoutMs: whole(s.timeoutMs, DEFAULT_SETTINGS.timeoutMs, 2_000, 120_000),
     retries: whole(s.retries, DEFAULT_SETTINGS.retries, 0, 5),
-    requireHashMatching: s.requireHashMatching === true,
+    requireHashMatching: true,
     thresholds: Object.fromEntries(Object.entries(s.thresholds ?? {}).filter(([k, v]) => k in CATEGORIES && typeof v === 'number' && v > 0 && v <= 1)),
     reportsPerDay: whole(s.reportsPerDay, DEFAULT_SETTINGS.reportsPerDay, 1, 100),
     notifyByEmail: s.notifyByEmail !== false,

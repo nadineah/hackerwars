@@ -17,7 +17,7 @@ import { drawingsPicture } from '../web/src/lib/safety/drawings';
 import * as evidence from '../web/src/lib/safety/evidence';
 import * as incidents from '../web/src/lib/safety/incidents';
 import { readiness } from '../web/src/lib/safety/ready';
-import { message, runWorker, type Deps } from '../web/src/lib/safety/worker';
+import { message, runWorker, startDrill, type Deps } from '../web/src/lib/safety/worker';
 import { readMedia } from '../web/src/lib/media';
 import { publishViaReview } from './support/review';
 import type { Incident } from '../web/src/lib/tables';
@@ -44,7 +44,7 @@ const DAY = 86_400_000;
   const db = testDb();
   let clock = Date.now();
   await db.put('config', { id: 'admins', emails: ['admin@example.com'] });
-  await db.put('config', { id: 'door', open: true, emails: ['maker@example.com', 'second@example.com', 'third@example.com', 'fourth@example.com'] });
+  await db.put('config', { id: 'door', open: true, emails: ['maker@example.com', 'second@example.com', 'third@example.com', 'fourth@example.com', 'fifth@example.com'] });
   const admin = await accounts.createUser(db, { email: 'admin@example.com' });
   const fan = await accounts.createUser(db, { email: 'fan@example.com' });
 
@@ -92,7 +92,8 @@ const DAY = 86_400_000;
     now: () => clock,
     detectors: [detector],
     setSignIn: async (uid, allowed) => { if (signInDown) throw new Error('auth is down'); signIns.push(`${uid} ${allowed}`); },
-    ncmec: { base: 'https://ncmec.example', user: 'u', password: 'p', fetch: ncmecFetch, test: false },
+    ncmec: { base: 'https://ncmec.example', user: 'u', password: 'p', fetch: ncmecFetch, test: false, mode: 'live', automatic: true },
+    reporter: null,
     siteUrl: 'https://site.example',
     mail: async (subject, text) => void mails.push({ subject, text }),
     warn: () => undefined,
@@ -141,8 +142,7 @@ const DAY = 86_400_000;
   await settle(known.id, 'retry');
   await worker();
   ok('without a reporting contact it waits for one', /contact/.test((await the(known.id)).report.error));
-  await db.put('config', { id: 'safety', firstName: 'Ada', lastName: 'Example' });
-  await db.put('config', { id: 'contact', support: 'help@example.com', safety: 'safety@example.com' });
+  deps.reporter = { firstName: 'Ada', lastName: 'Example', email: 'safety@example.com', phone: '555-0100', countryCallingCode: '+1' };
   for (const [trouble, code] of [['network', 0], ['nonsense', 0], ['/submit', 1000], ['/upload', 1111], ['/finish', 1000]] as const) {
     Object.assign(ncmec, { fail: trouble, code });
     await settle(known.id, 'retry');
@@ -191,15 +191,12 @@ const DAY = 86_400_000;
   const sus = (await all()).find((x) => x.uid === third.id)!;
   const reportsBefore = finished();
   await worker();
-  ok('the general AI check only suspects: kept safe, not reported or suspended by itself', sus.classification === 'suspected' && incidents.statusOf(await the(sus.id)) === 'REPORTING_ASSESSMENT_REQUIRED' && stored(sus.id, sus.evidence.files[0].name) && finished() === reportsBefore && !(await accounts.isSuspended(db, third.id)));
+  ok('the general AI check only suspects: not reported or suspended by itself, and nothing goes to the evidence bucket', sus.classification === 'suspected' && incidents.statusOf(await the(sus.id)) === 'REPORTING_ASSESSMENT_REQUIRED' && sus.evidence.state === 'none' && sus.evidence.files.length === 0 && !existsSync(path.join(process.env.DATA_DIR!, 'quarantine', sus.id)) && finished() === reportsBefore && !(await accounts.isSuspended(db, third.id)));
   ok('...they cannot share meanwhile, or delete their account', /turned off/.test(await why(async () => upload(third.id, await square()))) && /can’t be deleted/.test(await why(() => closeAccount(db, third.id, { cancelPlan: false }))));
   ok('evidence cannot be destroyed while it is undecided', (await why(() => settle(sus.id, 'destroy'))) !== '');
   await settle(sus.id, 'restore', 'A beach holiday');
   ok('found to be nothing: they can share again', (await the(sus.id)).open === false && !!(await upload(third.id, await square())).id);
-  await settle(sus.id, 'destroy', 'nothing');
-  ok('(the website itself cannot destroy it: the worker does)', stored(sus.id, sus.evidence.files[0].name));
-  await worker();
-  ok('...and what was kept can go', (await the(sus.id)).evidence.state === 'destroyed' && !stored(sus.id, sus.evidence.files[0].name));
+  ok('...and there is nothing kept to destroy', /nothing to destroy/.test(await why(() => settle(sus.id, 'destroy', 'nothing'))));
 
   // ---- someone reports a theme
   const { LICENSES } = await import('../theme-core/src');
@@ -228,7 +225,7 @@ const DAY = 86_400_000;
   sees = 'down';
   await worker();
   i = await the(incidentId);
-  ok('what was published is locked away; a detector out of order is asked again later', i.evidence.state === 'quarantined' && i.evidence.files.length === 2 && i.scan.state === 'error', i.scan);
+  ok('an allegation is scanned where it is, not copied to the evidence bucket; a detector out of order is asked again later', i.evidence.state === 'none' && !existsSync(path.join(process.env.DATA_DIR!, 'quarantine', incidentId)) && i.scan.state === 'error', i);
   sees = 'clear';
   await worker();
   i = await the(incidentId);
@@ -247,8 +244,10 @@ const DAY = 86_400_000;
   sees = 'match';
   await worker();
   await worker();
+  clock += 6 * 60_000;
+  await worker();
   i = await the(second2.incidentId);
-  ok('reported, and then recognised: taken down, suspended, reported', i.classification === 'known_match' && i.access === 'removed' && (await accounts.isSuspended(db, fourth.id)) && i.report.state === 'submitted' && i.account.state === 'suspended', i);
+  ok('reported, and then recognised: locked away only now, taken down, suspended, reported', i.evidence.state === 'quarantined' && i.evidence.files.length === 2 && i.classification === 'known_match' && i.access === 'removed' && (await accounts.isSuspended(db, fourth.id)) && i.report.state === 'submitted' && i.account.state === 'suspended', i);
   ok('it cannot be given back, or the account let in', (await why(() => settle(i.id, 'restore'))) !== '' && (await why(() => settle(i.id, 'unsuspend'))) !== '');
   ok('nothing of theirs is shown any more', !(await live(t1.slug)) && !(await live(t2.slug)));
 
@@ -278,10 +277,23 @@ const DAY = 86_400_000;
   const r3 = await incidents.reportChildSafety(db, fan.id, t3.id, 'Something that looks very wrong', '', clock);
   await worker();
   await settle(r3.incidentId, 'report', 'The description sounds real');
-  await worker({ ncmec: { ...deps.ncmec!, test: true } });
+  await worker({ ncmec: { ...deps.ncmec!, mode: 'test', test: true } });
+  ok('a real incident never goes to NCMEC’s test system: it is to be filed by hand', (await the(r3.incidentId)).report.state === 'failed' && /by hand/.test((await the(r3.incidentId)).report.error) && !ncmec.bodies.some((b) => b.includes('Something that looks very wrong')));
+  await settle(r3.incidentId, 'retry');
+  await worker();
   i = await the(r3.incidentId);
   ok('an admin can have an allegation reported, as what it is', i.classification === 'allegation' && i.report.state === 'submitted' && ncmec.bodies.some((b) => b.includes('USER ALLEGATION, NOT A KNOWN CONTENT MATCH') && b.includes('Something that looks very wrong')) && (await accounts.isSuspended(db, third.id)));
-  ok('NCMEC’s test system is never passed off as a report', i.report.test && message(i).text.includes('NOT A REAL REPORT'));
+  ok('...locked away only once an admin decided to report it', i.evidence.state === 'quarantined' && i.report.approvedBy === 'admin@example.com' && !i.report.test);
+  const drill = await startDrill(db, 'admin@example.com', clock);
+  await worker({ ncmec: { ...deps.ncmec!, mode: 'test', test: true } });
+  ok('a drill goes to the test system, and is never passed off as a report', (await the(drill)).report.state === 'submitted' && (await the(drill)).report.test && message(await the(drill)).text.includes('NOT A REAL REPORT') && ncmec.bodies.some((b) => b.includes('TEST DRILL, NOT A REAL REPORT')));
+  ok('one reported through the API cannot be recorded as filed by hand as well', /reported already/.test(await why(() => settle(i.id, 'filed', '123456789'))));
+  const fifth = await accounts.createUser(db, { email: 'fifth@example.com' });
+  sees = 'match';
+  await why(async () => upload(fifth.id, await square()));
+  sees = 'clear';
+  i = (await all()).find((x) => x.uid === fifth.id)!;
+  await worker({ ncmec: null });
   ok('a made-up number is not taken', (await why(() => settle(i.id, 'filed', 'done!'))) !== '');
   await settle(i.id, 'filed', '123456789');
   ok('one filed by hand is written down as that', (await the(i.id)).report.by === 'hand' && (await the(i.id)).report.id === '123456789' && !(await the(i.id)).report.test);
@@ -290,7 +302,7 @@ const DAY = 86_400_000;
   // ---- who may share, before it is all in place
   await accounts.createUser(db, { id: 'anyone', email: 'anyone@example.com' });
   ok('until it is all in place, only invited people share, even if sign-ups are open', !(await readiness(db)).ready && /isn’t open/.test(await why(async () => upload('anyone', await square()))));
-  Object.assign(process.env, { SAFETY_SECRETS: 'PHOTODNA_KEY,NCMEC_USER,NCMEC_PASSWORD,RESEND_API_KEY', SAFETY_NCMEC: 'test', EVIDENCE_BUCKET: 'x', SAFETY_WORKER: 'own' });
+  Object.assign(process.env, { SAFETY_SECRETS: 'ARACHNID_SHIELD_USERNAME,ARACHNID_SHIELD_PASSWORD,NCMEC_PROD_USERNAME,NCMEC_PROD_PASSWORD,NCMEC_REPORTER,RESEND_API_KEY', SAFETY_NCMEC: 'test', EVIDENCE_BUCKET: 'x', SAFETY_WORKER: 'own' });
   ok('NCMEC’s test system is not enough', !(await readiness(db)).ready);
   process.env.SAFETY_NCMEC = 'live';
   const all1 = await readiness(db);

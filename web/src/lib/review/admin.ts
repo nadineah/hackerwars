@@ -48,8 +48,8 @@ export interface ProviderHealth {
 export async function providerHealth(deps: Pick<Deps, 'moderator' | 'hash'>, settings: ModerationSettings): Promise<ProviderHealth[]> {
   const h = await deps.hash.health();
   return [
-    { name: `General moderation: ${deps.moderator.name}`, state: deps.moderator.configured ? (/mock/i.test(deps.moderator.name) ? 'stub' : 'ok') : 'not_configured', detail: deps.moderator.configured ? (/mock/i.test(deps.moderator.name) ? 'A development mock: nothing is really checked.' : `Model ${deps.moderator.version}.`) : 'OPENAI_API_KEY is not set: text and image moderation answer NOT_CONFIGURED.' },
-    { name: `Known-CSAM hash matching: ${deps.hash.name}`, state: deps.hash.stub ? 'stub' : h.ok ? 'ok' : 'error', detail: `${h.detail}${settings.requireHashMatching ? ' Publication REQUIRES it.' : ' Publication does not require it: submissions are NOT screened for known material.'}` },
+    { name: `General moderation: ${deps.moderator.name}`, state: deps.moderator.configured ? (/mock/i.test(deps.moderator.name) ? 'stub' : 'ok') : 'not_configured', detail: deps.moderator.configured ? (/mock/i.test(deps.moderator.name) ? 'A development mock: nothing is really checked.' : `Model ${deps.moderator.version}.`) : 'OPENAI_MODERATION_KEY is not set: text and image moderation answer NOT_CONFIGURED.' },
+    { name: `Known-CSAM hash matching: ${deps.hash.name}`, state: deps.hash.stub ? 'stub' : h.ok ? 'ok' : 'error', detail: `${h.detail} Publication always requires a no-match answer for every picture.` },
   ];
 }
 
@@ -383,7 +383,8 @@ export async function rerunChecks(db: Db, adminId: string, id: string, checks: C
     const sub = await t.get('submissions', id);
     if (!sub || sub.restricted) throw notFound('That submission');
     // (the pictures are made again first, when anything that looks at them runs again)
-    const order = want.includes('images') || want.includes('hash') ? [...new Set(['assets', ...want] as CheckType[])] : want;
+    // (pictures go to general moderation only after a new known-material check: the two run again together)
+    const order = want.includes('images') || want.includes('hash') ? [...new Set(['assets', 'hash', ...want, 'images'] as CheckType[])] : want;
     await queueRerun(t, sub, order, now);
     audit(t, { adminId, action: 'rerun checks', targetType: 'submission', targetId: id, before: sub.status, after: 'PROCESSING', reason: order.map(checkName).join(', '), userText: '' }, now);
   });
@@ -499,7 +500,6 @@ export async function addNote(db: Db, adminId: string, targetType: AdminNote['ta
 export async function updateSettings(db: Db, adminId: string, patch: Partial<ModerationSettings>, now = Date.now()): Promise<ModerationSettings> {
   const me = await requireModerator(db, adminId);
   const old = await moderationSettings(db);
-  if (patch.requireHashMatching !== undefined && patch.requireHashMatching !== old.requireHashMatching && !(await isOwnerRole(db, me.email))) throw new AppError(403, 'Only the account owner can change whether hash matching is required.');
   const next = settingsFrom({ ...old, ...patch });
   await db.tx(async (t) => {
     const c = await t.get('config', 'moderation');

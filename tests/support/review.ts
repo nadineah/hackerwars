@@ -2,13 +2,23 @@ import type { Db } from '../../web/src/lib/db';
 import * as admin from '../../web/src/lib/review/admin';
 import type { Deps } from '../../web/src/lib/review/checks';
 import { realFiles } from '../../web/src/lib/review/checks';
-import { stubHashProvider } from '../../web/src/lib/review/hash';
+import type { HashProvider } from '../../web/src/lib/review/hash';
 import { devMockModerator } from '../../web/src/lib/review/openai';
 import { acceptTerms, processSubmission, submitTheme } from '../../web/src/lib/review/pipeline';
 import { getThemeForOwner, type ThemeDetail } from '../../web/src/lib/repo/themes';
 
-/** Checks that run in the tests: the development mock for moderation (it says so), no hash provider (the stub). */
-export const testDeps = (over: Partial<Deps> = {}): Deps => ({ moderator: devMockModerator(), hash: stubHashProvider, files: realFiles, now: Date.now, ...over });
+/** A pretend known-material provider that never recognises anything (harmless pictures only, in the tests). */
+export const noMatchProvider = (seen: { type: string; bytes: number }[] = []): HashProvider => ({
+  name: 'Pretend Shield',
+  version: 'test',
+  configured: true,
+  stub: false,
+  health: async () => ({ ok: true, detail: 'pretend' }),
+  screen: async (image, type) => (seen.push({ type, bytes: image.length }), { state: 'NO_MATCH', ref: '', error: '', classification: 'no-known-match', matchType: null, test: false, meta: { httpStatus: 200, attempts: 1, ms: 1, sha256: '', sizeBytes: image.length, nearMatches: [] } }),
+});
+
+/** Checks that run in the tests: the development mock for moderation (it says so), and a pretend provider that finds no known material. */
+export const testDeps = (over: Partial<Deps> = {}): Deps => ({ moderator: devMockModerator(), hash: noMatchProvider(), files: realFiles, now: Date.now, ...over });
 
 /** The first admin's account (config/admins), who approves in the tests. */
 export async function anAdmin(db: Db): Promise<string> {

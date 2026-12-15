@@ -1,5 +1,7 @@
 # Theme review: what the owner has to do
 
+> **Update 2026-12-15:** known-CSAM hash matching is now Arachnid Shield and is **always required** (no setting, no override); OpenAI Moderation uses its own key, `OPENAI_MODERATION_KEY`. See `docs/owner-actions-shield-ncmec.md`.
+
 The public theme library now publishes nothing without an admin's approval (V1). This note lists what is built, what to
 set up, and what still blocks launch. Code: `web/src/lib/review/`, admin pages under `/moderation/themes`.
 

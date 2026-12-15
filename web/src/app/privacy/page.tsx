@@ -111,7 +111,8 @@ export default async function Privacy() {
         <li><strong>Google Cloud and Firebase:</strong> hosting, database, file storage and sign-in.</li>
         <li><strong>Anthropic (Claude), Google (Gemini) and OpenAI:</strong> the AI that designs pages and makes pictures. Claude also checks pictures when they are uploaded, and the words on public profiles.</li>
         <li><strong>OpenAI Moderation:</strong> when you submit a theme to the public library, its title, description, tags, notes and pictures (screenshots, uploaded pictures, and the drawings in its style sheet, turned into pictures) are sent to OpenAI’s moderation service to be checked, before a person reviews it. Only what you submitted is sent, not your account details.</li>
-        <li><strong>Known-material matching:</strong> if a service that recognises known child sexual abuse material by its fingerprint is set up, pictures you share are also compared with it. None is set up yet; we will update this page when one is.</li>
+        <li><strong>Project Arachnid Shield (Canadian Centre for Child Protection):</strong> pictures you upload or submit to the public library (and the drawings in a submitted style sheet, turned into pictures) are compared with its records of known child sexual abuse material, by their fingerprint, before anything else looks at them. Only the picture is sent, not your account details.</li>
+        <li><strong>NCMEC (the National Center for Missing &amp; Exploited Children):</strong> if child sexual abuse material is found, we report it to NCMEC’s CyberTipline as US law requires, with the information the law asks for, which can include account details.</li>
         <li><strong>Stripe:</strong> payments.</li>
         <li><strong>Resend:</strong> sending our emails, such as sign-in links.</li>
         <li><strong>Zoho:</strong> our email inbox.</li>

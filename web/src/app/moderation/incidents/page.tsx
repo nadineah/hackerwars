@@ -1,10 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { safetySettingsAction } from '@/app/actions';
-import { contact as addresses } from '@/lib/contact';
+import { drillAction, safetySettingsAction } from '@/app/actions';
 import { listIncidents, statusOf } from '@/lib/safety/incidents';
-import { CLASS_WORDS, SOURCE_WORDS, STATUS_WORDS, when } from '@/lib/safety/words';
+import { CLASS_WORDS, MODE_WORDS, SOURCE_WORDS, STATUS_WORDS, when } from '@/lib/safety/words';
 import { readiness } from '@/lib/safety/ready';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
@@ -19,8 +18,10 @@ export default async function Incidents({ searchParams }: { searchParams: Promis
   const { problem } = await searchParams;
   const incidents = await listIncidents(db(), user.id);
   const { checks, ready, open } = await readiness(db());
-  const { safety: address } = await addresses(db());
   const contact = await db().get('config', 'safety');
+  const health = (await db().get('config', 'safetyHealth'))?.checks ?? {};
+  const mode = process.env.SAFETY_NCMEC || 'off';
+  const HEALTH: Record<string, string> = { shield: 'Arachnid Shield (known material)', ncmecProduction: 'NCMEC production credentials', ncmecTest: 'NCMEC test credentials', reporter: 'Reporting contact (NCMEC_REPORTER)' };
   return (
     <div className="stack" style={{ gap: 24 }}>
       <p className="muted small" style={{ margin: 0 }}><Link href="/moderation">Moderation</Link> / Child safety</p>
@@ -35,7 +36,7 @@ export default async function Incidents({ searchParams }: { searchParams: Promis
         ) : (
           <div className="table-wrap">
             <table style={{ width: '100%' }}>
-              <thead><tr><th align="left">When</th><th align="left">Status</th><th align="left">What it is</th><th align="left">Found by</th><th align="left">Open</th></tr></thead>
+              <thead><tr><th align="left">When</th><th align="left">Status</th><th align="left">What it is</th><th align="left">Found by</th><th align="left">NCMEC</th><th align="left">Evidence</th><th align="left">Open</th></tr></thead>
               <tbody>
                 {incidents.map((i) => (
                   <tr key={i.id}>
@@ -43,12 +44,28 @@ export default async function Incidents({ searchParams }: { searchParams: Promis
                     <td><strong>{STATUS_WORDS[statusOf(i)]}</strong></td>
                     <td>{CLASS_WORDS[i.classification]}</td>
                     <td>{SOURCE_WORDS[i.source]}</td>
+                    <td>{i.report.state}{i.report.id && ` · ${i.report.id}`}{i.report.test && ' (not real)'}</td>
+                    <td>{i.evidence.state}</td>
                     <td><Link href={`/moderation/incidents/${i.id}`}>Details</Link></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      <section className="card-surface stack" aria-labelledby="providers">
+        <h2 id="providers">Providers</h2>
+        <p className="muted" style={{ margin: 0 }}>Reporting: <strong>{MODE_WORDS[mode] ?? mode}</strong>{mode === 'live' && (process.env.SAFETY_NCMEC_AUTO === 'on' ? ', automatic' : ', each report sent by an admin')}. Checked hourly by the safety worker with read-only calls; nothing is scanned or reported by checking.</p>
+        <ul style={{ margin: 0 }}>
+          {Object.keys(HEALTH).map((k) => <li key={k}>{health[k] ? (health[k].ok ? '✓' : '✗') : '○'} <strong>{HEALTH[k]}</strong> <span className="muted">· {health[k] ? `${health[k].detail} (${when(health[k].at)})` : 'Not checked yet.'}</span></li>)}
+        </ul>
+        {(mode === 'mock' || mode === 'test') && (
+          <form action={drillAction} className="row">
+            <button className="btn small secondary">Run a reporting drill</button>
+            <span className="hint">A harmless generated picture and a made-up account, sent to {mode === 'mock' ? 'the built-in mock' : 'NCMEC’s test system'}. Never to production.</span>
+          </form>
         )}
       </section>
 
@@ -59,12 +76,7 @@ export default async function Incidents({ searchParams }: { searchParams: Promis
           {checks.map((c) => <li key={c.label}>{c.ok ? '✓' : '○'} <strong>{c.label}</strong>{!c.ok && <span className="muted"> · {c.todo}</span>}</li>)}
         </ul>
         <form action={safetySettingsAction} className="stack">
-          <h3 style={{ marginBottom: 0 }}>Who NCMEC should contact</h3>
-          <div className="row">
-            <div className="field grow"><label htmlFor="firstName">First name</label><input id="firstName" name="firstName" defaultValue={contact?.firstName ?? ''} required maxLength={100} /></div>
-            <div className="field grow" style={{ marginTop: 0 }}><label htmlFor="lastName">Last name</label><input id="lastName" name="lastName" defaultValue={contact?.lastName ?? ''} required maxLength={100} /></div>
-          </div>
-          <p className="hint">At {address}. Change it on the <a href="/admin">admin dashboard</a>.</p>
+          <p className="hint">Who NCMEC may contact is kept as a secret (NCMEC_REPORTER), not on this page.</p>
           {ready && <label className="check"><input type="checkbox" name="open" defaultChecked={contact?.open === true} /><span>Let everyone with an account share</span></label>}
           <div><button className="btn small">Save</button></div>
         </form>

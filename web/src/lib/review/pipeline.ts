@@ -1,8 +1,8 @@
 import { newId, type Db, type Reads, type Tx } from '../db';
 import { getThemeForOwner, metaChanged, publishChecks, putTheme, workingMeta } from '../repo/themes';
-import { hashOf, logIncident } from '../safety/incidents';
+import { fresh, hashOf, logIncident, stopAccount, takeDown } from '../safety/incidents';
 import { requireSharing } from '../safety/ready';
-import type { CheckResult, CheckRun, CheckType, Submission, SubmissionStatus, Theme } from '../tables';
+import type { CheckResult, CheckRun, CheckType, Incident, Submission, SubmissionStatus, Theme } from '../tables';
 import { AppError, notFound } from '../validation';
 import { RUN, realFiles, type Deps } from './checks';
 import { hashProviderFrom } from './hash';
@@ -194,13 +194,14 @@ export async function processSubmission(db: Db, submissionId: string, deps: Deps
     try {
       done = { ...base, ...(await withTimeout(RUN[check]({ db, sub: cur, version, settings, deps }), settings.timeoutMs * 4, `${checkName(check)} took too long`)), finishedAt: deps.now() };
     } catch (e) {
-      done = { ...base, result: 'ERROR', error: (e instanceof Error ? e.message : String(e)).slice(0, 300), finishedAt: deps.now(), blocking: check === 'validation' || check === 'security' };
+      done = { ...base, result: 'ERROR', error: (e instanceof Error ? e.message : String(e)).slice(0, 300), finishedAt: deps.now(), blocking: check === 'validation' || check === 'security' || check === 'hash' };
     }
     const kept = await db.tx(async (t) => {
       const s = await t.get('submissions', submissionId);
       if (!mine(s)) return false;
       t.set('checkRuns', done);
-      t.set('submissions', { ...s, queued: s.queued.filter((q) => q !== check), lease: deps.now() + LEASE_MS, updatedAt: deps.now() });
+      // known material (or the provider's test media): nothing more is run, and nothing more is sent to any service
+      t.set('submissions', { ...s, queued: done.known ? [] : s.queued.filter((q) => q !== check), lease: deps.now() + LEASE_MS, updatedAt: deps.now() });
       return true;
     });
     if (!kept) return true;
@@ -236,24 +237,39 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
 /**
  * Known material was recognised (a trusted provider), or the general check flagged a child-safety category. The submission
  * leaves the ordinary queue and its pictures are held from everyone: the restricted incident (safety/incidents.ts) takes
- * it from there. Its version is never published. With a known match the person's public publishing is also suspended
- * (the incident's own steps decide about the whole account). Nothing is reported to anyone automatically from here.
+ * it from there. Its version is never published, and no admin can approve it.
+ *   - known CSAM: the account is suspended (as for an upload), the live version of an update is taken down too, its
+ *     evidence is locked away and it is reported (worker.ts: only as the reporting settings allow);
+ *   - known harmful material: the same, except that an admin decides whether it is reported;
+ *   - the provider's test media (a drill): held, nothing else;
+ *   - an AI child-safety flag: held, sharing paused, nothing locked away or reported unless an admin decides to.
  */
-async function quarantine(t: Tx, s: Submission, known: { ref: string; provider: string } | null, now: number): Promise<string> {
+async function quarantine(t: Tx, s: Submission, known: CheckRun['known'], now: number): Promise<string> {
   const id = hashOf('sha256', Buffer.from(`submission|${s.id}`)).slice(0, 32);
-  if (!(await t.get('incidents', id))) {
-    t.set('incidents', {
-      id, createdAt: now, open: true, busy: false, lease: 0, source: known ? 'hash' : 'ai', classification: known ? 'known_match' : 'suspected', uid: s.submitterId, themeId: s.themeId, versionId: s.versionId, reports: 0, access: 'never_public',
-      account: { state: 'sharing_paused', error: '' },
-      evidence: { state: 'pending', files: [], place: '', until: null, legalHold: false, error: '' },
-      scan: { state: 'done', results: known ? [{ provider: known.provider, result: 'match', ref: known.ref.slice(0, 200), at: now }] : [] },
-      report: { state: 'assessment', id: '', openId: '', by: '', test: false, attempts: 0, nextTry: 0, error: '', submittedAt: null },
-      told: '', toldAt: 0,
-    });
-    logIncident(t, id, 'system', known ? `Known material recognised in a theme submission (${known.provider}): submission quarantined, sharing paused` : 'The general moderation check flagged a child-safety category in a theme submission: quarantined, sharing paused');
+  const classification: Incident['classification'] = !known ? 'suspected' : known.test ? 'provider_test' : known.classification === 'harmful-abusive-material' ? 'known_harmful' : 'known_match';
+  const isNew = !(await t.get('incidents', id));
+  if (isNew) {
+    const i = fresh({ id, source: known ? 'hash' : 'ai', classification, uid: s.submitterId, themeId: s.themeId, versionId: s.versionId, submissionId: s.id, access: 'never_public' }, now);
+    i.busy = true;
+    i.account.state = classification === 'known_match' ? 'suspending' : classification === 'provider_test' ? 'active' : 'sharing_paused';
+    i.scan = { state: 'done', results: known ? [{ provider: known.provider, result: 'match', ref: known.ref.slice(0, 200), at: now, state: 'MATCH', classification: known.classification, test: known.test }] : [] };
+    t.set('incidents', i);
+    const what = { known_match: `Known CSAM recognised in a theme submission (${known?.provider}): quarantined, account suspended`, known_harmful: `Known harmful or abusive material recognised in a theme submission (${known?.provider}): quarantined, sharing paused`, provider_test: `The provider’s TEST media was recognised in a theme submission (${known?.provider}): held (a drill: nothing reported)`, suspected: 'The general moderation check flagged a child-safety category in a theme submission: quarantined, sharing paused', allegation: '' }[classification];
+    logIncident(t, id, 'system', what);
+    if (classification === 'known_match') await stopAccount(t, s.submitterId);
   }
   const p = await t.get('people', s.submitterId);
-  if (p && !p.sharingPaused) t.set('people', { ...p, sharingPaused: id });
+  if (p && !p.sharingPaused && classification !== 'provider_test') t.set('people', { ...p, sharingPaused: id });
+  // an update with recognised material: the live version comes down too (the same person, a safety issue)
+  if (isNew && (classification === 'known_match' || classification === 'known_harmful')) {
+    const live = await t.get('themes', s.themeId);
+    if (live?.status === 'published') {
+      await takeDown(t, s.themeId, id, now);
+      const i = await t.get('incidents', id);
+      if (i) t.set('incidents', { ...i, access: 'removed' });
+      logIncident(t, id, 'system', 'The theme’s published version was taken down too');
+    }
+  }
   for (const a of await t.find('reviewAssets', ['submissionId', '==', s.id])) t.set('reviewAssets', { ...a, held: true });
   for (const a of s.assets.filter((x) => x.kind !== 'drawing')) {
     const m = await t.get('media', a.ref);

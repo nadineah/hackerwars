@@ -69,8 +69,8 @@ export default async function Guidelines() {
       <p>
         Every theme submitted to the public library, and every update to one, is reviewed by a person before it is published. Automated
         checks help them: the style sheet is checked for anything unsafe, the drawings in it are turned into pictures so they can be seen,
-        and pictures, titles and descriptions are checked with automated moderation services. Where a service that recognises known child
-        sexual abuse material by its fingerprint is set up, pictures are compared with it as well. Publishing to the library is a privilege
+        and pictures, titles and descriptions are checked with automated moderation services. Every picture is first compared with known
+        child sexual abuse material (Project Arachnid Shield), and nothing that could not be compared is published. Publishing to the library is a privilege
         we may grant, limit or take back (see the <Link href="/terms#publishing">Terms</Link>); it is not part of any plan or purchase. No
         check catches everything, and checking reduces risk but can’t make every style harmless, so look at what a theme does before you
         apply it.

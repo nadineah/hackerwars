@@ -146,6 +146,22 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                       <ul style={{ margin: 0 }}>{r.categories.map((x, i) => <li key={i} style={{ fontWeight: x.flagged ? 700 : 400 }}>{guidelineOf(x.name)} ({x.name}){x.score !== null ? `: ${x.score.toFixed(3)}` : ''} · {x.input}{x.flagged ? ' · flagged' : ''}</li>)}</ul>
                     </details>
                   )}
+                  {r && (r.scans?.length ?? 0) > 0 && (
+                    // what the known-material provider said, picture by picture: states and numbers only, never a picture or a link to one
+                    <details className="small"><summary>Scans ({r.scans!.length}: {r.scans!.filter((x) => x.state === 'NO_MATCH').length} no match, {r.scans!.filter((x) => x.state === 'ERROR' || x.state === 'NOT_CONFIGURED').length} not screened{r.scans!.some((x) => x.state === 'MATCH') ? ', MATCH' : ''})</summary>
+                      <div className="table-wrap"><table style={{ width: '100%' }}>
+                        <thead><tr><th align="left">Item</th><th align="left">State</th><th align="left">Classification</th><th align="left">HTTP</th><th align="left">Tries</th><th align="left">Time</th><th align="left">When</th><th align="left">Error</th></tr></thead>
+                        <tbody>{r.scans!.map((x, i) => (
+                          <tr key={i}>
+                            <td>{x.kind} {x.state === 'MATCH' ? '(restricted)' : <code>{x.sha256.slice(0, 12)}</code>}</td>
+                            <td><strong>{x.state}</strong></td>
+                            <td>{x.classification || '-'}{x.matchType ? ` (${x.matchType})` : ''}{x.test ? ' · provider test media' : ''}</td>
+                            <td>{x.httpStatus || '-'}</td><td>{x.attempts}</td><td>{x.ms} ms</td><td>{when(x.at)}</td><td>{x.error}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table></div>
+                    </details>
+                  )}
                   {older.length > 0 && <details className="small"><summary>Earlier runs ({older.length})</summary><ul style={{ margin: 0 }}>{older.map((x) => <li key={x.id}>run {x.run}: {x.result} · {when(x.startedAt)}{x.error ? ` · ${x.error}` : ''}</li>)}</ul></details>}
                 </div>
               );

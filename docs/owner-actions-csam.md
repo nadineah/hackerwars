@@ -1,5 +1,7 @@
 # Child safety (CSAM) and moderation: where it stands, and what only you can do
 
+> **Update 2026-12-15:** known-material detection is now Project Arachnid Shield, and NCMEC reporting has off/mock/test/live modes. See `docs/owner-actions-shield-ncmec.md`, which supersedes the PhotoDNA and NCMEC steps below.
+
 Written 2026-12-14 for the spec `01-web-whimsy-csam-moderation.md`.
 
 Most of this pipeline was built earlier. It is described in **`docs/child-safety.md`**: what happens, the setup steps, and the questions for a lawyer and NCMEC. This page:

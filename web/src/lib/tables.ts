@@ -259,17 +259,49 @@ export interface Incident {
   busy: boolean;
   lease: number;
   source: 'hash' | 'ai' | 'user_report';
-  /** Recognised as known; thought to be by the general AI check; or only said to be by someone. */
-  classification: 'known_match' | 'suspected' | 'allegation';
+  /**
+   * known_match: recognised as known CSAM (Shield "csam"). known_harmful: recognised as known harmful or abusive material of
+   * children that the provider does not class as CSAM (Shield "harmful-abusive-material"): blocked like a match, reported
+   * only if an admin decides it is reportable. provider_test: the provider's harmless test media (a drill: never reported).
+   * suspected: thought to be by a general AI check. allegation: only said to be by someone.
+   */
+  classification: 'known_match' | 'known_harmful' | 'provider_test' | 'suspected' | 'allegation';
   uid: string;
   themeId: string | null;
   versionId: string | null;
+  /** A theme submission held by review (its own pictures are the evidence, not the theme's live ones). */
+  submissionId?: string | null;
+  /**
+   * A reporting drill an admin started: a harmless generated picture, sent only to the mock or to NCMEC's test system,
+   * never to production. Real incidents are never sent anywhere but production.
+   */
+  drill?: boolean;
   reports: number;
   access: 'never_public' | 'restricted' | 'removed' | 'restored';
   account: { state: 'active' | 'sharing_paused' | 'suspending' | 'suspended' | 'restoring' | 'failed'; error: string };
-  evidence: { state: 'pending' | 'quarantined' | 'failed' | 'destroying' | 'destroyed'; files: EvidenceFile[]; place: '' | 'dedicated' | 'fallback'; until: number | null; legalHold: boolean; error: string };
+  /** none: nothing is kept in the evidence bucket (only what a provider recognised, or what is reported, ever is). */
+  evidence: { state: 'none' | 'pending' | 'quarantined' | 'failed' | 'destroying' | 'destroyed'; files: EvidenceFile[]; place: '' | 'dedicated' | 'fallback'; until: number | null; legalHold: boolean; error: string };
   scan: { state: 'pending' | 'off' | 'error' | 'done'; results: Detection[] };
-  report: { state: 'not_required' | 'assessment' | 'pending' | 'finishing' | 'submitted' | 'failed'; id: string; openId: string; finishing?: boolean; by: '' | 'api' | 'hand'; test: boolean; attempts: number; nextTry: number; error: string; submittedAt: number | null };
+  report: {
+    state: 'not_required' | 'assessment' | 'pending' | 'finishing' | 'submitted' | 'failed';
+    /** NCMEC's report number (its confirmation), once it is finished. */
+    id: string;
+    openId: string;
+    finishing?: boolean;
+    by: '' | 'api' | 'hand';
+    /** Sent to NCMEC's test system, or to the built-in mock: NOT a real report. */
+    test: boolean;
+    /** Where it went, or would go: off, mock, test or live. */
+    mode?: string;
+    /** The admin who said to send it, where production reporting is not automatic. */
+    approvedBy?: string;
+    /** The last tries, oldest first: when, and what happened. */
+    tries?: { at: number; what: string }[];
+    attempts: number;
+    nextTry: number;
+    error: string;
+    submittedAt: number | null;
+  };
   told: string;
   toldAt: number;
 }
@@ -302,6 +334,8 @@ export interface Config {
   owners?: string[];
   /** "moderation": the theme review settings (review/policy.ts, settingsFrom fills in the rest). */
   moderation?: Partial<ModerationSettings>;
+  /** "safetyHealth": what the safety worker last found when it checked the providers (no secrets, no material). */
+  checks?: Record<string, { ok: boolean; detail: string; at: number }>;
 }
 
 /**
@@ -556,7 +590,29 @@ export interface CheckRun {
   /** Kept with the record itself, so that a crash before the decision cannot lose it: a child-safety category was flagged... */
   childSafety?: boolean;
   /** ...or a trusted provider recognised known material (its reference: only ever read for the restricted incident). */
-  known?: { ref: string; provider: string } | null;
+  known?: { ref: string; provider: string; classification?: string; test?: boolean } | null;
+  /** The known-material check: one record per picture scanned (never the picture, never a way to it). */
+  scans?: ScanRecord[];
+}
+
+/** What a known-material provider said about one picture of a submission. */
+export interface ScanRecord {
+  kind: SubmittedAsset['kind'];
+  /** The submitted item (media id, or the drawing's fingerprint). */
+  ref: string;
+  provider: string;
+  state: 'NOT_CONFIGURED' | 'PENDING' | 'NO_MATCH' | 'MATCH' | 'ERROR';
+  classification: string;
+  matchType: 'exact' | 'near' | null;
+  test: boolean;
+  /** Of the bytes that were scanned. */
+  sha256: string;
+  contentType: string;
+  httpStatus: number;
+  attempts: number;
+  ms: number;
+  at: number;
+  error: string;
 }
 
 /** A picture made for review (a drawing rendered, a screenshot as it was checked): private, admins only. */

@@ -35,7 +35,7 @@ After each step that says "add", put the name in `web/safety.config.json` and de
    - Compare `photoDna()` in `web/src/lib/safety/detect.ts` with their documentation, which only approved customers can see. **It has not been confirmed.** Try it with their harmless test pictures.
    - `firebase functions:secrets:set PHOTODNA_KEY`, then add `PHOTODNA_KEY` to `secrets`.
 2. **NCMEC.** Register as an electronic service provider (start at https://www.missingkids.org/gethelpnow/cybertipline, or call 1-800-843-5678), and ask for CyberTipline API access, test and live.
-   - `firebase functions:secrets:set NCMEC_USER` and `NCMEC_PASSWORD`; add both to `secrets`; set `"ncmec": "test"`.
+   - (Superseded 2026-12-15: the secrets are now `NCMEC_PROD_USERNAME`/`NCMEC_PROD_PASSWORD`, `NCMEC_TEST_USERNAME`/`NCMEC_TEST_PASSWORD` and `NCMEC_REPORTER`; see `docs/owner-actions-shield-ncmec.md` for the modes off, mock, test and live.)
    - Check `reportXml` and `fileXml` in `cybertip.ts` against their schema (`/ispws/xsd`), and send test reports.
    - Only then set the live credentials and `"ncmec": "live"`.
 3. **Storage for evidence.** In Google Cloud, create a bucket (us-central1) with public access prevention and uniform access. Set a one-year retention policy (not locked), and turn on data access audit logs for Cloud Storage.

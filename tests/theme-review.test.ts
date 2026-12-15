@@ -19,7 +19,7 @@ import { RUN } from '../web/src/lib/review/checks';
 import { stubHashProvider, type HashProvider } from '../web/src/lib/review/hash';
 import { devMockModerator, openAiModerator, readModeration, type Moderator } from '../web/src/lib/review/openai';
 import * as pipeline from '../web/src/lib/review/pipeline';
-import { DEFAULT_SETTINGS, TERMS_VERSION, settingsFrom } from '../web/src/lib/review/policy';
+import { DEFAULT_SETTINGS, TERMS_VERSION, moderationSettings, settingsFrom } from '../web/src/lib/review/policy';
 import { sendNotices } from '../web/src/lib/review/worker';
 import { AppError } from '../web/src/lib/validation';
 
@@ -96,7 +96,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   ok('2. after the checks it waits for a person, in the queue', r1.status === 'PENDING_REVIEW' && (await admin.listQueue(db, boss.id)).some((q) => q.id === s1.id), r1.summary);
   ok('every check ran and left its own record', Object.keys(r1.summary).length === 7 && (await db.find('checkRuns', ['submissionId', '==', s1.id])).length === 7);
   ok('validation, security, assets and technical passed', ['validation', 'security', 'assets', 'technical'].every((c) => r1.summary[c as 'validation'] === 'PASSED'), r1.summary);
-  ok('13. the known-CSAM stub says NOT_CONFIGURED, never PASSED', r1.summary.hash === 'NOT_CONFIGURED' && (await stubHashProvider.screen(Buffer.from('x'))).state === 'NOT_CONFIGURED' && stubHashProvider.stub);
+  ok('13. every picture was screened for known material (a pretend provider), and the stub says NOT_CONFIGURED, never a pass', r1.summary.hash === 'PASSED' && (await stubHashProvider.screen(Buffer.from('x'), 'image/png')).state === 'NOT_CONFIGURED' && stubHashProvider.stub);
   ok('still not public after the checks', !(await live('paper-trail')));
   // 19. what an admin sees of the pictures is made on the server, as plain WebP (no SVG is ever served to the dashboard)
   const made = await db.find('reviewAssets', ['submissionId', '==', s1.id]);
@@ -191,26 +191,28 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   ok('...and no exception can approve it', /cannot be overridden/.test(await why(() => approve(s6.id, { security: 'Looks fine to me honestly', validation: 'Fine too, trust me', text: 'whatever reason here' }))));
 
   // ---- 14. requiring hash matching
-  ok('14. only the highest role can require hash matching', (await status(() => admin.updateSettings(db, helper.id, { requireHashMatching: true }))) === 403);
-  await admin.updateSettings(db, boss.id, { requireHashMatching: true });
-  ok('...the change is audited', (await audits('setting requireHashMatching')) === 1);
-  const t5 = await draft(rae.id, 'Gentle Mist', 'body{color:#444}');
-  const s7 = await run((await pipeline.submitTheme(db, rae.id, t5.id, yes)).id);
-  ok('14. with no working provider, it cannot be published', /hash matching is required/.test(await why(() => approve(s7.id, { hash: 'I looked at the pictures myself' }))) && !(await live('gentle-mist')));
   await admin.updateSettings(db, boss.id, { requireHashMatching: false });
+  ok('14. hash matching is always required: not even the highest role can switch it off', (await moderationSettings(db)).requireHashMatching && settingsFrom({ requireHashMatching: false }).requireHashMatching);
+  const t5 = await draft(rae.id, 'Gentle Mist', 'body{color:#444}');
+  const asked = { images: 0 };
+  const counting = { ...devMockModerator(), moderate: async (input: Parameters<ReturnType<typeof devMockModerator>['moderate']>[0], th: Parameters<ReturnType<typeof devMockModerator>['moderate']>[1]) => (input.kind === 'image' && asked.images++, devMockModerator().moderate(input, th)) };
+  const s7 = await run((await pipeline.submitTheme(db, rae.id, t5.id, yes)).id, testDeps({ hash: stubHashProvider, moderator: counting }));
+  ok('14. with no provider, it cannot be published, and no exception can approve it', s7.summary.hash === 'NOT_CONFIGURED' && /cannot be overridden|hash matching is required/.test(await why(() => approve(s7.id, { hash: 'I looked at the pictures myself', images: 'I looked at them myself too' }))) && !(await live('gentle-mist')));
+  ok('...and its pictures were never sent to general moderation', s7.summary.images === 'SKIPPED' && asked.images === 0, s7.summary);
   ok('security checks cannot be switched off in settings', settingsFrom({ required: [] }).required.includes('security') && settingsFrom({ required: [] }).required.includes('validation'));
 
   // ---- 15. quarantine (a provider that recognises a picture: a stand-in, as no real one is configured)
-  const recognises: HashProvider = { name: 'Test provider', version: 't', configured: true, stub: false, health: async () => ({ ok: true, detail: '' }), screen: async () => ({ state: 'MATCH', ref: 'ref-1', error: '' }) };
+  const recognises: HashProvider = { name: 'Test provider', version: 't', configured: true, stub: false, health: async () => ({ ok: true, detail: '' }), screen: async () => ({ state: 'MATCH', ref: 'ref-1', error: '', classification: 'csam', matchType: 'exact', test: false, meta: null }) };
   const t6 = await draft(rae.id, 'Held Theme', 'body{color:#555}');
   const s8 = await run((await pipeline.submitTheme(db, rae.id, t6.id, yes)).id, testDeps({ hash: recognises }));
   ok('15. a recognised picture quarantines the submission', s8.status === 'QUARANTINED' && s8.restricted && !!s8.incidentId && !!(await db.get('incidents', s8.incidentId!)));
   ok('...out of the ordinary queue and detail page', !(await admin.listQueue(db, boss.id, { status: 'all' })).some((q) => q.id === s8.id) && (await status(() => admin.submissionDetail(db, boss.id, s8.id))) === 404);
   ok('...it cannot be approved', /restricted safety hold|not waiting/.test(await why(() => approve(s8.id))));
   ok('...its pictures are held from everyone, and its maker can no longer publish', (await db.find('reviewAssets', ['submissionId', '==', s8.id])).every((a) => a.held) && (await status(() => pipeline.requirePublishing(db, rae.id))) === 403);
-  ok('...nothing was reported anywhere automatically', (await db.get('incidents', s8.incidentId!))?.report.state === 'assessment');
+  ok('...known CSAM: the incident is to be reported (by the safety worker, as its settings allow), the account suspended', (await db.get('incidents', s8.incidentId!))?.report.state === 'pending' && (await db.get('incidents', s8.incidentId!))?.submissionId === s8.id && (await db.get('incidents', s8.incidentId!))?.evidence.state === 'pending');
   ok('...its maker is shown "under review", nothing more', (await pipeline.reviewStateFor(db, rae.id, t6.id)).submission?.status === 'PENDING_REVIEW');
   await db.put('people', { ...(await db.get('people', rae.id))!, sharingPaused: null });
+  await db.tx(async (t) => t.remove('accounts', rae.id));
 
   // ---- 8–10. restricting publishing
   const t7 = await draft(rae.id, 'Waiting Room', 'body{color:#666}');
@@ -293,6 +295,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   ok('a submission left processing with nothing queued is finished on the next pass, not stranded', r13.status !== 'PROCESSING');
   ok('a match recorded before a crash is not lost: it is quarantined', r13.status === 'QUARANTINED' && !!r13.incidentId);
   await db.put('people', { ...(await db.get('people', sam.id))!, sharingPaused: null });
+  await db.tx(async (t) => t.remove('accounts', sam.id));
   const t13 = await draft(sam.id, 'Two Workers', 'body{color:#14b}');
   const s14 = await pipeline.submitTheme(db, sam.id, t13.id, yes);
   const both = await Promise.all([pipeline.processSubmission(db, s14.id, deps), pipeline.processSubmission(db, s14.id, deps)]);
@@ -319,7 +322,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
     return (await admin.approvalProblems(db, (await db.get('submissions', id))!, {})).blocking.join(' | ');
   }
 
-  ok('the defaults require every check but hash matching', DEFAULT_SETTINGS.required.length === 6 && !DEFAULT_SETTINGS.requireHashMatching);
+  ok('the defaults require every check, hash matching included', DEFAULT_SETTINGS.required.length === 6 && DEFAULT_SETTINGS.requireHashMatching);
   void RUN;
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

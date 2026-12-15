@@ -20,6 +20,7 @@ import * as inbox from '@/lib/repo/inbox';
 import { fromLocal } from '@/lib/business-days';
 import { db, siteUrl } from '@/lib/server';
 import { decide, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
+import { startDrill } from '@/lib/safety/worker';
 import { requireSharing } from '@/lib/safety/ready';
 import { note } from '@/lib/stats';
 import { requireUserOrThrow } from '@/lib/session';
@@ -262,12 +263,24 @@ export async function incidentAction(fd: FormData): Promise<void> {
   redirect(`/moderation/incidents/${encodeURIComponent(id)}${r?.error ? `?problem=${encodeURIComponent(r.error)}` : ''}`);
 }
 
-/** Who NCMEC may contact, and whether sharing is open to everyone. */
+/** A reporting drill: a harmless generated picture, sent only to the mock or NCMEC's test system (safety/worker.ts). */
+export async function drillAction(): Promise<void> {
+  const user = await requireUserOrThrow();
+  const me = await requireModerator(db(), user.id);
+  const mode = process.env.SAFETY_NCMEC;
+  if (mode !== 'mock' && mode !== 'test') redirect(`/moderation/incidents?problem=${encodeURIComponent('Drills need reporting in mock or test mode (safety.config.json).')}`);
+  const id = await startDrill(db(), me.email);
+  redirect(`/moderation/incidents/${id}`);
+}
+
+/** Whether sharing is open to everyone. */
 export async function safetySettingsAction(fd: FormData): Promise<void> {
   const user = await requireUserOrThrow();
   await requireModerator(db(), user.id);
   await db().tx(async (t) => {
-    t.set('config', { id: 'safety', open: str(fd, 'open') === 'on', firstName: str(fd, 'firstName').trim().slice(0, 100), lastName: str(fd, 'lastName').trim().slice(0, 100) });
+    // (who NCMEC may contact is the NCMEC_REPORTER secret now, not kept here)
+    const was = await t.get('config', 'safety');
+    t.set('config', { ...(was ?? {}), id: 'safety', open: str(fd, 'open') === 'on' });
     logIncident(t, 'settings', user.email, `Safety settings changed (sharing with everyone: ${str(fd, 'open') === 'on' ? 'allowed' : 'not allowed'})`);
   });
   redirect('/moderation/incidents');

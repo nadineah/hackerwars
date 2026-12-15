@@ -38,6 +38,12 @@ ul[id$="sort-drop-down-list"] [class*="ScOptionLayout"]{outline-color:#e8506a!im
 [class*="ScNumberBadge"]{background:#c23651!important;color:#ffffff!important}
 /* a new category NEW pill: black on its pink, as on plain Twitch (the recolouring made it light) */
 .game-card__new-pill .tw-pill{color:#1b1b1b!important}
+/* the close button on Twitch dark tip boxes in chat (Animated Emotes can be disabled) had the page ink on the dark box: it takes the box light words */
+.tw-callout__close button{color:inherit!important}
+/* with Twitch in its own dark mode, a Subtle theme (page colours only) kept two of its dark-mode colours: the side list hover
+   (dark grey behind the theme ink, 1.01:1) and the chosen top link (pale lavender on a light page, 2.19:1). Theme colours at every level */
+.side-nav-card__link:hover,.side-nav-card:hover{background:#ffe9ec!important}
+.top-nav a.navigation-link,.top-nav [data-a-target="browse-link"]{color:#5a2533!important}
 .top-nav__menu{position:relative}
 .top-nav__menu::after{content:"";position:absolute;left:310px;top:11px;width:22px;height:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='72' viewBox='0 0 56 72'%3E%3Cdefs%3E%3ClinearGradient id='sb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff7d8f'/%3E%3Cstop offset='1' stop-color='%23df3c58'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(28 37) rotate(0) scale(1)'%3E%3Cpath d='M0 -24C17 -26 27 -14 23 2C19 19 7 30 0 32C-7 30 -19 19 -23 2C-27 -14 -17 -26 0 -24Z' fill='url(%23sb)'/%3E%3Cellipse cx='-12' cy='-10' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='0' cy='-14' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='12' cy='-10' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='-16' cy='4' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='16' cy='4' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='-8' cy='16' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='8' cy='16' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='0' cy='24' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='-4' cy='2' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cellipse cx='6' cy='-2' rx='1.4' ry='2.2' fill='%23ffe6a3'/%3E%3Cpath d='M0 -22L-10 -30L-2 -27L0 -35L3 -27L11 -31L5 -23L14 -22L0 -18L-14 -22L-5 -23Z' fill='%235aa867'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
 .tw-tower article,.tw-tower .game-card{border-radius:22px}

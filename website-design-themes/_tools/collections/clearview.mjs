@@ -75,7 +75,18 @@ const spotifyBold = {
   css: (x) => `
 ${spotify(x, N, 1)}
 ${access('spotify', { ...ON_DARK, zoom: 1.3, calm: true })}
-#main-view,#Desktop_LeftSidebar_Id>div,#Desktop_PanelContainer_Id{box-shadow:inset 0 0 0 1.5px #9a9a9a!important}
+/* panel edges as a border: an inset shadow or an outline was painted over by what the panels hold (the home band, the library list), so the edges showed only in places */
+#main-view,#Desktop_LeftSidebar_Id>nav>div,#Desktop_PanelContainer_Id{box-shadow:none!important;border:2px solid #9a9a9a!important;border-radius:12px!important;box-sizing:border-box}
+/* (the kit names the library panel #Desktop_LeftSidebar_Id>div, which is the resize bar beside it: the library box is nav>div) */
+#Desktop_LeftSidebar_Id>.LayoutResizer__resize-bar{box-shadow:none!important;border:0!important;background:transparent!important}
+/* the Getting started cards fade from a bright green (or another bright colour) at the top: white words on it were about 3:1. The card keeps its deep colour only */
+#main-view [style*="--onboarding-card-color-light"]{display:none!important}
+/* the sign-up bar for visitors fades from magenta to light blue under white words (about 2.9:1 at its blue end): flat black with an edge */
+[data-testid="signup-bar"]{background-image:none!important;background-color:#000000!important;box-shadow:inset 0 0 0 2px #9a9a9a!important}
+/* a playlist or album header sets its words straight on the cover picture (white on a pale photo was under 3:1): a dark veil under them */
+[data-testid="entity-header"]{background-image:linear-gradient(transparent 20%,rgba(0,0,0,.55) 55%,rgba(0,0,0,.8))!important}
+/* cards in a sideways row: the row clips what pokes out, so the focus ring sat outside and showed only along one side. Drawn inside the card */
+[data-carousel-gridlist-item]:focus-visible,[data-encore-id="card"]:focus-visible{outline-offset:-3px!important;box-shadow:inset 0 0 0 7px #000000!important}
 [data-testid="card-image"],[data-testid="tracklist-row"] img{box-shadow:0 0 0 1px #9a9a9a!important}
 [data-testid="tracklist-row"]:hover,[data-testid="tracklist-row"][aria-selected="true"]{background:#262626!important;box-shadow:inset 0 0 0 1.5px #ffd400}
 [data-testid="playback-progressbar"] [data-testid="progress-bar"]{--fg-color:#ffd400!important;--bg-color:#5c5c5c!important}

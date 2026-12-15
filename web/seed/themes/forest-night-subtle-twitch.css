@@ -39,5 +39,11 @@ ul[id$="sort-drop-down-list"] [class*="ScOptionLayout"]{outline-color:#7cc49a!im
 [class*="ScNumberBadge"]{background:#4e7d61!important;color:#0f1914!important}
 /* a new category NEW pill: black on its pink, as on plain Twitch (the recolouring made it light) */
 .game-card__new-pill .tw-pill{color:#1b1b1b!important}
+/* the close button on Twitch dark tip boxes in chat (Animated Emotes can be disabled) had the page ink on the dark box: it takes the box light words */
+.tw-callout__close button{color:inherit!important}
+/* with Twitch in its own dark mode, a Subtle theme (page colours only) kept two of its dark-mode colours: the side list hover
+   (dark grey behind the theme ink, 1.01:1) and the chosen top link (pale lavender on a light page, 2.19:1). Theme colours at every level */
+.side-nav-card__link:hover,.side-nav-card:hover{background:#1c2d24!important}
+.top-nav a.navigation-link,.top-nav [data-a-target="browse-link"]{color:#e1ede4!important}
 .top-nav a.navigation-link,.top-nav a.navigation-link p,.top-nav [data-a-target="browse-link"] p{color:#7cc49a!important}
 .top-nav .navigation-link__active-indicator{background:#7cc49a!important}

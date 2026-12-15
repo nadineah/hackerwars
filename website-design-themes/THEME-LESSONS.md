@@ -288,6 +288,18 @@ which themes). Fixes that hold for every theme on a site belong in the kit.
 - **Progress and volume bars**: the fill is a full-width strip slid sideways; size a gradient with
   `var(--progress-bar-transform)` to fit the filled part.
 - Found on: Storybook Subtle, Enchanted Ultra.
+- **The kit's library panel selector is wrong**: `#Desktop_LeftSidebar_Id>div` is the 10px resize bar beside the library;
+  the library box is `#Desktop_LeftSidebar_Id>nav>div`. Left as it is in the kit for now (fixing it there restyles the
+  library box of every Spotify theme, already reviewed); Clear View sets its own. Found: Clear View Bold.
+- **Edges drawn on the panels themselves are painted over** by what the panels hold (the home band, lists): an inset
+  `box-shadow` or an `outline` showed only in places. A `border` (box-sizing border-box) is never covered. Found: Clear View Bold.
+- **Zooming the whole page misplaces every tooltip and menu**: Spotify places them (tippy, outside `#main`) in unzoomed
+  numbers, so at 1.3 they opened 30% further right and down. Zoom `body>#main`, and the contents of `[data-tippy-root]`
+  and `.ReactModalPortal`, never `html` (`access.mjs`). Found: Clear View Bold.
+- **"Getting started" cards** fade from a bright colour at the top (`--onboarding-card-color-light`, inline on the fade
+  layer): white words on bright green, about 3:1. **Playlist and artist headers** set their words straight on the cover
+  photo (`[data-testid="entity-header"]`): give them a dark veil. Found: Clear View Bold.
+- **Focus rings on cards in a sideways row are clipped** by the row: draw them inside the card. Found: Clear View Bold.
 
 ### Google Calendar (`kits/calendar.mjs`)
 - **Side panel closed**: Google floats the Create tile (28px in, 56px wide) over the first day of the month, over its
@@ -345,6 +357,23 @@ arrows, the channel tab bar, Subscriptions' nested cards, the side menu over the
 - **The LIVE badge on an avatar** (`.ytSpecAvatarShapeLiveBadgeText`): recolouring gave it the page colour. Kit: white.
 - **Filled buttons (Subscribe) on pastel accents**: white on a light pink was 2.9:1. The kit now checks the contrast of
   accent and accentInk and uses accentDeep below 3.4 (changed seven pastel themes). Found: Kawaii Bold.
+- **Promoted slots dressed as videos** ("YouTube featured": a Premium trial, a course "Try for $0") sit among the related
+  videos and in the feed as ordinary `yt-lockup-view-model`s; only their badge marks them (`.ytBadgeShapePromoted`).
+  Search has `ytd-search-pyv-renderer` slots too. Found: Deep Focus (it promises no promoted slots).
+- **Counting videos with `:nth-child(n+N)` counts what is hidden** (ads, promotions, shelves), so "the first eight" showed
+  seven and a 3-wide grid ended in a ragged row. Count only the real ones: `:nth-child(n+N of ytd-rich-item-renderer:not(:has(...)))`.
+  Found: Deep Focus (all three).
+- **`ytd-rich-item-renderer` is `display:inline`** in the current grid: margins between items do nothing, and in a
+  one-column feed each video's channel line sat under the next one (a Mix's stacked edge on top of it). `display:block`.
+  A rule like that with an id in it (`#contents>...`) also outranks a plain `display:none!important` that hides ads:
+  repeat the hiding in the same rule. Found: Deep Focus Themed.
+- **The frosted strip behind the header** (`#frosted-glass.with-chipbar`, on the home page only) is as tall as header and
+  chip bar together: with the chips hidden it is a pale empty band over the feed. Height 56px. Found: Deep Focus Themed/Bold.
+- **The side menu moved Subscriptions and History into sections of their own** (a `ytd-guide-collapsible-section-entry-renderer`
+  each: Subscriptions as its `#header-entry`, History inside the You section's `#section-items`). Hiding every section
+  after the first hid them too. Found: Deep Focus Bold (its page said "open Subscriptions" with no Subscriptions to open).
+- **Search's Shorts chip has nothing to select it by** but its words. With Shorts hidden, choosing it gave an empty page:
+  the theme says why there instead. Found: Deep Focus.
 
 ### Pinterest
 See "Kawaii Dream on Roblox and Pinterest" above: blurred bars over moving backgrounds, characters over pin captions, the
@@ -359,6 +388,14 @@ Save button through the site's variables, "Search image" over a photo.
 - **The top bar count badge** (`[class*="ScNumberBadge"]`, signed out) came out page colour on page colour. Kit: the
   deep accent with its ink. Found: Panda (Bold), Kawaii, Enchanted.
 - Sweep "text" flags in a coloured top bar (Log In, Browse) are measured against the page under the bar: look first.
+- **Dark tip boxes in chat** ("Animated Emotes can be disabled", `.tw-callout`): the close ✕ took the page ink on the dark
+  box (1.07:1). Kit: `.tw-callout__close button{color:inherit}`. Found: Easy Read Themed.
+- **Stream card links are inline but hold whole blocks** (`preview-card-channel-link`: the title and channel lines): the
+  keyboard focus ring showed as two specks beside the text. `display:block` (access layer). Found: Easy Read Themed.
+- **Subtle-level themes in Twitch's own dark mode** kept two dark-mode colours the recolouring misses: the side list's
+  hover (dark grey behind the theme ink, 1.01:1) and the chosen top link ("Browse" in pale lavender on a light page,
+  2.19:1). Only the Themed+ kit set them; the kit now sets both at every level (level-1 themes' "Browse" is the ink, with
+  the accent underline). Check light themes with Twitch in dark mode too (the sweep's dark pass). Found: Easy Read Themed.
 
 ## Common errors, tallied
 
@@ -369,10 +406,10 @@ reviews go on; the top of this list is what to check first on any new theme.
 |---|---|---|
 | Decoration not subtle enough, or redone several times before it was right | 11 | chip-row arrow fade (7 rounds), ear wiggle (3), badge cheeks |
 | The site's own effects fighting the theme (hover washes, sheens, outlines, focus panels) | 10 | video hover colours, ad outline, button sheen, search focus panel, ✕ hover, Twitch dark tooltips / black sort focus ring / purple search rows |
-| Edges and seams that do not meet (notches, steps, double edges, stray lines) | 15 | tab bar notches, tab divider, search dropdown step, Mix double edge, 3 nested cards, header edge under side menu, Twitch card hover strip and square category header |
-| Cropped or stacked wrong (overflow, z-index) | 9 | chips under header, chips under side menu, chips leaking, arrow hiding early, header line cut, Roblox cards overlapping, balloon over See All, background cloud sliver under Twitch's Games tile |
+| Edges and seams that do not meet (notches, steps, double edges, stray lines) | 17 | Spotify panel edges painted over, a pale frosted band where the chip bar was, tab bar notches, tab divider, search dropdown step, Mix double edge, 3 nested cards, header edge under side menu, Twitch card hover strip and square category header |
+| Cropped or stacked wrong (overflow, z-index) | 12 | focus rings clipped (Spotify card rows, Twitch card links), one-column YouTube feed overlapping, chips under header, chips under side menu, chips leaking, arrow hiding early, header line cut, Roblox cards overlapping, balloon over See All, background cloud sliver under Twitch's Games tile |
 | Unclear where a section starts (see-through panels, a header band that stops before its content) | 1 | Storybook Roblox sections |
-| Text or icons that disappear (same colour as what is behind) | 14 | search ✕ and magnifier, Create text, history chips, Ask YouTube note, dark chip text on black, Kawaii Twitch links / Sign Up / sort options (the theme's mid pink used as text) |
+| Text or icons that disappear (same colour as what is behind) | 17 | Twitch chat tip ✕, Spotify white on a bright green card and on cover photos, search ✕ and magnifier, Create text, history chips, Ask YouTube note, dark chip text on black, Kawaii Twitch links / Sign Up / sort options (the theme's mid pink used as text) |
 | Off centre, or not where the site puts it | 5 | search ✕ (both themes), arrows pulled inward, lanterns, like-row spacing |
 | Look lost while a hover preview plays | 3 | card tint, Mix badge doubled, ear wiggle stopped |
 

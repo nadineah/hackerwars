@@ -12,20 +12,36 @@ const T = { ...tokens(CALM, false), chipOn: '#23252a', chipOnInk: '#f4f3ef', r: 
 
 const FEED = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer';
 const RELATED = 'ytd-watch-next-secondary-results-renderer #items';
-/** Each suggestion next to a video, wherever YouTube nests them this month (straight in #items, or in a section's #contents). */
-const SUGGESTION = (n) => `ytd-watch-next-secondary-results-renderer #items>:is(ytd-compact-video-renderer,yt-lockup-view-model,ytd-compact-radio-renderer,ytd-compact-playlist-renderer):nth-child(n+${n}),ytd-watch-next-secondary-results-renderer #contents>:nth-child(n+${n})`;
+/** Promoted slots dressed as videos ("YouTube featured": Premium, courses, offers), marked by their badge. */
+const PROMO = '.ytBadgeShapePromoted';
+/** The home feed from its nth real video on. Ads, promotions and shelves are hidden, so they are not counted: counting
+ * them left a ragged last row and fewer videos than the description says. */
+const FEED_FROM = (n) => `${FEED} #contents>ytd-rich-item-renderer:nth-child(n+${n} of ytd-rich-item-renderer:not(:has(>#content>ytd-ad-slot-renderer,${PROMO})))`;
+/** Each suggestion next to a video from the nth on, wherever YouTube nests them this month (straight in #items, or in a
+ * section's #contents); promoted ones are hidden and not counted. */
+const LOCKUPS = ':is(ytd-compact-video-renderer,yt-lockup-view-model,ytd-compact-radio-renderer,ytd-compact-playlist-renderer)';
+const SUGGESTION = (n) => `ytd-watch-next-secondary-results-renderer #items>${LOCKUPS}:nth-child(n+${n} of ${LOCKUPS}:not(:has(${PROMO}))),ytd-watch-next-secondary-results-renderer #contents>:nth-child(n+${n} of :not(:has(${PROMO})))`;
+/** Home without its chip bar: YouTube keeps the frosted strip behind the header as tall as header and chips together,
+ * a pale empty band over the feed. (It carries with-chipbar on the home page only.) */
+const NO_CHIP_STRIP = '#frosted-glass.with-chipbar{height:56px!important}';
 
 /** What every level takes away. */
 const TRIM = `
-ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,#masthead-ad,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,#player-ads,ytd-merch-shelf-renderer,ytd-statement-banner-renderer,ytd-companion-slot-renderer,ytd-action-companion-ad-renderer,ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"]{display:none!important}
+ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,#masthead-ad,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,#player-ads,ytd-merch-shelf-renderer,ytd-statement-banner-renderer,ytd-companion-slot-renderer,ytd-action-companion-ad-renderer,ytd-search-pyv-renderer,ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"]{display:none!important}
+yt-lockup-view-model:has(${PROMO}),ytd-rich-item-renderer:has(${PROMO}){display:none!important}
 ytd-reel-shelf-renderer,ytd-rich-shelf-renderer[is-shorts],ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),grid-shelf-view-model:has(ytm-shorts-lockup-view-model),ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model),ytd-video-renderer:has(a[href^="/shorts/"]),yt-chip-cloud-chip-renderer:has([title="Shorts"]){display:none!important}
 ytd-guide-entry-renderer:has(a[title="Shorts"]),ytd-mini-guide-entry-renderer[aria-label="Shorts"],ytd-mini-guide-entry-renderer:has(a[title="Shorts"]){display:none!important}
-.yt-spec-icon-badge-shape__badge,ytd-notification-topbar-button-renderer .yt-spec-icon-badge-shape__badge,#notification-count{display:none!important}
+.yt-spec-icon-badge-shape__badge,.ytSpecIconBadgeShapeBadge,ytd-notification-topbar-button-renderer .yt-spec-icon-badge-shape__badge,#notification-count{display:none!important}
 ${FEED} ytd-continuation-item-renderer,${RELATED} ytd-continuation-item-renderer,ytd-search ytd-continuation-item-renderer{display:none!important}
 `;
 
-/** A quiet line where a feed now ends. */
-const endNote = (sel, words) => `${sel}::after{content:"${words}";display:block;margin:36px auto 60px;max-width:520px;text-align:center;font:500 15px/1.6 Roboto,Arial,sans-serif;color:#6b6d72;letter-spacing:.01em}`;
+/** A quiet line where a feed now ends (#5f6166 on the page: 5.6:1). */
+const QUIET = '#5f6166';
+const endNote = (sel, words) => `${sel}::after{content:"${words}";display:block;margin:36px auto 60px;max-width:520px;text-align:center;font:500 15px/1.6 Roboto,Arial,sans-serif;color:${QUIET};letter-spacing:.01em}`;
+/** Search results end too (no more are loaded): say so. Shorts chosen in search would be an empty page: say why
+ * instead. (The Shorts chip itself stays: nothing marks it but its words.) */
+const searchEnd = (words) => `${endNote('ytd-search ytd-section-list-renderer>#contents', words)}
+ytd-search ytd-section-list-renderer>#contents:has(>ytd-item-section-renderer:first-child>#contents>grid-shelf-view-model:only-child)::after{content:"Deep Focus hides Shorts. Choose All or Videos above."}`;
 
 // ---------------------------------------------------------------------------------------------- YouTube, Subtle
 const youtubeSubtle = {
@@ -40,9 +56,10 @@ const youtubeSubtle = {
   css: (x) => `
 ${youtube(x, T, 1)}
 ${TRIM}
-${FEED} #contents>ytd-rich-item-renderer:nth-child(n+17){display:none!important}
-${SUGGESTION(7)}{display:none!important}
+${FEED_FROM(13)}{display:none!important}
+${SUGGESTION(6)}{display:none!important}
 ${endNote(`${FEED} #contents`, "That's the end of your feed. Search for what you came for.")}
+${searchEnd("That's the end of these results. Search again to find more.")}
 `,
 };
 
@@ -61,13 +78,15 @@ ${youtube(x, T, 1)}
 ${TRIM}
 ${FEED}{--ytd-rich-grid-items-per-row:1!important;--ytd-rich-grid-posts-per-row:1!important;max-width:680px!important;margin:0 auto!important}
 ${FEED} #contents{display:block!important}
-${FEED} #contents>ytd-rich-item-renderer{width:100%!important;max-width:680px!important;margin:0 0 44px!important}
-${FEED} #contents>ytd-rich-item-renderer:nth-child(n+9),${FEED} #contents>ytd-rich-section-renderer{display:none!important}
+${FEED} #contents>ytd-rich-item-renderer{display:block!important;width:100%!important;max-width:680px!important;margin:0 0 44px!important}
+${FEED_FROM(9)},${FEED} #contents>ytd-rich-item-renderer:has(>#content>ytd-ad-slot-renderer,${PROMO}),${FEED} #contents>ytd-rich-section-renderer{display:none!important}
 ${FEED} #header,ytd-browse[page-subtype="home"] #chips-wrapper{display:none!important}
-${SUGGESTION(5)}{display:none!important}
-${RELATED}::before{content:"Up next";display:block;margin:0 0 10px;font:600 14px/1.4 Roboto,Arial,sans-serif;color:#6b6d72;letter-spacing:.04em;text-transform:uppercase}
+${NO_CHIP_STRIP}
+${SUGGESTION(4)}{display:none!important}
+${RELATED}::before{content:"Up next";display:block;margin:0 0 10px;font:600 14px/1.4 Roboto,Arial,sans-serif;color:${QUIET};letter-spacing:.04em;text-transform:uppercase}
 ytd-watch-next-secondary-results-renderer yt-chip-cloud-renderer{display:none!important}
 ${endNote(`${FEED} #contents`, "That's all for now. Search for something, or take a breath.")}
+${searchEnd("That's the end of these results. Search again to find more.")}
 `,
 };
 
@@ -86,13 +105,20 @@ ${youtube(x, T, 1)}
 ${TRIM}
 ytd-browse[page-subtype="home"] ytd-rich-grid-renderer #contents,ytd-browse[page-subtype="home"] #chips-wrapper,ytd-browse[page-subtype="home"] ytd-rich-grid-renderer #header{display:none!important}
 ytd-browse[page-subtype="home"] ytd-rich-grid-renderer::before{content:"What did you come here to watch?";display:block;margin:22vh auto 8px;text-align:center;font:400 30px/1.3 Roboto,Arial,sans-serif;color:#3b3d42;letter-spacing:-.01em}
-ytd-browse[page-subtype="home"] ytd-rich-grid-renderer::after{content:"Search above, or open Subscriptions for the channels you chose.";display:block;text-align:center;font:400 15px/1.6 Roboto,Arial,sans-serif;color:#6b6d72}
+ytd-browse[page-subtype="home"] ytd-rich-grid-renderer::after{content:"Search above, or open Subscriptions for the channels you chose.";display:block;text-align:center;font:400 15px/1.6 Roboto,Arial,sans-serif;color:${QUIET}}
+${NO_CHIP_STRIP}
 ytd-watch-flexy #secondary,ytd-watch-flexy ytd-comments,ytd-watch-flexy #related{display:none!important}
 ytd-watch-flexy:not([theater]):not([fullscreen]) #primary{max-width:1040px!important;margin:0 auto!important}
 ytd-search ytd-shelf-renderer,ytd-search ytd-horizontal-card-list-renderer,ytd-search ytd-universal-watch-card-renderer,ytd-search ytd-reel-shelf-renderer{display:none!important}
-ytd-search ytd-item-section-renderer #contents>ytd-video-renderer:nth-of-type(n+11){display:none!important}
-${endNote('ytd-search ytd-section-list-renderer>#contents', 'Those are the first ten. Search again to narrow it down.')}
-ytd-guide-section-renderer:not(:first-child),ytd-guide-entry-renderer:has(a[href^="/feed/you"]),ytd-guide-signin-promo-renderer,#footer.ytd-guide-renderer{display:none!important}
+ytd-search ytd-item-section-renderer #contents>ytd-video-renderer:nth-child(n+11 of ytd-video-renderer:not(:has(a[href^="/shorts/"]))){display:none!important}
+${searchEnd('Those are the first ten. Search again to narrow it down.')}
+ytd-guide-section-renderer:not(:first-child):not(:has(a[href="/feed/subscriptions"],a[href="/feed/history"])),ytd-guide-entry-renderer:has(a[href^="/feed/you"]),ytd-guide-signin-promo-renderer,#footer.ytd-guide-renderer{display:none!important}
+/* YouTube now keeps Subscriptions and History in sections of their own (Subscriptions over the channel list, History in
+   the You section): keep those two links, without the channel list or the rest of You */
+ytd-guide-section-renderer:has(#header-entry a[href="/feed/subscriptions"]) #items>:not(ytd-guide-collapsible-section-entry-renderer),ytd-guide-collapsible-section-entry-renderer #expander-collapser-button,ytd-guide-collapsible-section-entry-renderer:has(a[href="/feed/history"]) :is(#header,#section-items>:not(:has(a[href="/feed/history"]))){display:none!important}
+/* the three links left read as one short list, not three sections with a line under each */
+#guide-inner-content ytd-guide-section-renderer{border-bottom:0!important;padding-top:0!important;padding-bottom:0!important}
+#guide-inner-content ytd-guide-section-renderer:first-child{padding-top:12px!important}
 ytd-mini-guide-entry-renderer:has(a[href^="/feed/you"]){display:none!important}
 `,
 };

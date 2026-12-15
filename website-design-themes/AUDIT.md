@@ -5,6 +5,44 @@ reviewing themes live with the owner (`THEME-LESSONS.md`); the tools are `_tools
 CSS as the extension applies it), `_tools/audit-live.mjs` (each theme on its live site, theme off then on) and
 `_tools/audit-rules.mjs` (one theme: which rules and animations cost the time). Raw results are in `audit/`.
 
+## 2026-12-15 (day): Deep Focus, Clear View · Bold Spotify, Easy Read · Themed Twitch
+
+**Scope:** the five library themes outside the homepage, reviewed page by page in the review window (signed in), then
+`sweep.mjs <id> --schemes light,dark --hovers 45`, `perf-compare.mjs <id> --runs 5`, `audit-live.mjs <id>` and
+`audit-rules.mjs <id>`, one at a time, after the fixes. What was fixed is in `THEME-LESSONS.md` (per website: YouTube,
+Spotify, Twitch). Only the same-page block of perf-compare is quoted (the theme switched on and off 16 times on one page).
+
+| Theme | Full restyle off → on (ms) | 40 small changes off → on (ms) | Idle busy per 3 s off → on (ms) | Sweep after looking at every flag |
+|---|---|---|---|---|
+| deep-focus-subtle-youtube | 10.8 → 10.3 (×0.95) | 1 → 1 | 25 → 22 | clean (known false alarms only) |
+| deep-focus-themed-youtube | 13.1 → 11.3 (×0.86) | 26 → 28 (×1.08) | 106 → 61 | clean (known false alarms only) |
+| deep-focus-bold-youtube | 3.8 → 3.2 (×0.84) | 1 → 1 | 28 → 30 | clean (known false alarms only) |
+| clear-view-bold-spotify | 12.2 → 18.4 (×1.51) | 5 → 5 | 37 → 25 | clean (design and false alarms) |
+| easy-read-themed-twitch | 12.8 → 21.9 (×1.71) | 1 → 1 | 2 → 2 | clean after two kit fixes (below) |
+
+- **Sweep false alarms seen** (all as listed in the theme-checks notes): YouTube's invisible ripple layers
+  (`ytSpecTouchFeedbackShapeFill`) as dark boxes, video previews as black boxes, player tooltips and time badges read
+  against the page instead of the video, hidden slide-out labels (Watch later, Add to queue, Now playing), the skip link,
+  Spotify's visually hidden "Home" heading, a "Show all" over a gradient read against its top colour, Twitch "LIVE" and
+  "Ad" labels over videos. Design, not faults: the filled Subscribe button, dark tooltips on Deep Focus, Clear View's
+  white and yellow buttons on black.
+- **Deep Focus · Subtle:** the first perf-compare run met a 44-element YouTube page (the site did not load headless);
+  the rerun is the one quoted. audit-live: full restyle 14.2 → 18.8 ms, small changes 2 → 2 ms, no idle restyles.
+- **Deep Focus · Themed:** audit-live's single run showed 40 small changes 1 → 55 ms. `churn-rules.mjs` measured 0.9 ms
+  with the theme against 31.7 ms without its rules (noise): the theme is not the cause, as in the 2026-12-14 run.
+  The new `:nth-child(n of ...:has())` counting rules cost nothing measurable (audit-rules: no rule above 0.4 ms).
+- **Deep Focus · Bold:** audit-live full restyle 2.5 → 5 ms on a near-empty page (2,394 elements); no idle restyles.
+- **Clear View · Bold, Spotify:** audit-rules names one rule: the accessible layer's "calm" rule
+  (`*,*::before,*::after{animation-duration:.01ms...}`), about 3.7 ms of each full restyle more than any other rule.
+  It matches every element, which `THEME-LESSONS.md` advises against, but it is how the accessible themes keep their
+  promise of no motion and CSS has no narrower way to stop every animation: kept. Small page changes are unaffected (5 → 5 ms).
+- **Easy Read · Themed, Twitch:** the first sweep's dark pass (Twitch in its own dark mode) found 130 problems against 49
+  in light: the side list's hover kept Twitch's dark grey behind the theme ink (1.01:1) and "Browse" stayed pale
+  lavender (2.19:1). The Twitch kit now sets both at every level; the dark pass was run again: 48, the same false alarms as
+  light. Speed (rerun after that change; the first run gave 14.3 → 22.6 ms): the cost is the kit's recolouring of
+  Twitch's colour variables and the font variables (audit-rules: 6.3 and 4.1 ms of a full restyle), as on every Twitch
+  theme; the calm rule is 0.7 ms here. audit-live: full restyle 12 → 22.7 ms, small changes 1 → 2 ms, no idle restyles.
+
 ## 2026-12-14 (overnight): the 44 library themes
 
 **Scope:** the themes in `library.json` (the 16 homepage themes, Deep Focus, two accessible themes, Cloud Nine,

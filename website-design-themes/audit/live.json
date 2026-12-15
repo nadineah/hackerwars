@@ -500,31 +500,31 @@
     "url": "https://www.youtube.com/results?search_query=study+with+me",
     "off": {
       "idle": {
-        "recalcs": 3,
+        "recalcs": 0,
         "ms": 0,
-        "busy": 71
+        "busy": 14
       },
       "churn": 2,
-      "full": 12.3,
-      "elements": 9777,
+      "full": 14.2,
+      "elements": 8223,
       "overflow": false,
       "bars": 1
     },
     "on": {
       "idle": {
-        "recalcs": 3,
+        "recalcs": 0,
         "ms": 0,
-        "busy": 88
+        "busy": 10
       },
-      "churn": 5,
-      "full": 11.5,
-      "elements": 9778,
+      "churn": 2,
+      "full": 18.8,
+      "elements": 8224,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T04:22:21.124Z",
-    "fullRatio": 0.93,
-    "churnRatio": 2.5
+    "at": "2026-12-15T16:48:32.180Z",
+    "fullRatio": 1.32,
+    "churnRatio": 1
   },
   "deep-focus-themed-youtube": {
     "site": "YouTube",
@@ -533,11 +533,11 @@
       "idle": {
         "recalcs": 0,
         "ms": 0,
-        "busy": 55
+        "busy": 33
       },
       "churn": 1,
-      "full": 15.9,
-      "elements": 10456,
+      "full": 14.7,
+      "elements": 10499,
       "overflow": false,
       "bars": 0
     },
@@ -545,17 +545,17 @@
       "idle": {
         "recalcs": 0,
         "ms": 0,
-        "busy": 80
+        "busy": 69
       },
-      "churn": 32,
-      "full": 13.1,
-      "elements": 10457,
+      "churn": 55,
+      "full": 16,
+      "elements": 10500,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T04:22:37.400Z",
-    "fullRatio": 0.82,
-    "churnRatio": 32
+    "at": "2026-12-15T17:03:06.663Z",
+    "fullRatio": 1.09,
+    "churnRatio": 55
   },
   "deep-focus-bold-youtube": {
     "site": "YouTube",
@@ -564,11 +564,11 @@
       "idle": {
         "recalcs": 0,
         "ms": 0,
-        "busy": 27
+        "busy": 7
       },
-      "churn": 6,
-      "full": 6.2,
-      "elements": 4773,
+      "churn": 1,
+      "full": 2.5,
+      "elements": 2394,
       "overflow": false,
       "bars": 1
     },
@@ -576,48 +576,48 @@
       "idle": {
         "recalcs": 0,
         "ms": 0,
-        "busy": 214
+        "busy": 11
       },
       "churn": 1,
-      "full": 1.7,
-      "elements": 4774,
+      "full": 5,
+      "elements": 2395,
       "overflow": false,
       "bars": 0
     },
-    "at": "2026-12-14T04:22:53.990Z",
-    "fullRatio": 0.27,
-    "churnRatio": 0.17
+    "at": "2026-12-15T17:16:01.109Z",
+    "fullRatio": 2,
+    "churnRatio": 1
   },
   "clear-view-bold-spotify": {
     "site": "Spotify",
     "url": "https://open.spotify.com/",
     "off": {
       "idle": {
-        "recalcs": 31,
-        "ms": 2,
-        "busy": 48
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 32
       },
-      "churn": 14,
-      "full": 54.5,
-      "elements": 2938,
+      "churn": 10,
+      "full": 18.7,
+      "elements": 2933,
       "overflow": true,
       "bars": 0
     },
     "on": {
       "idle": {
-        "recalcs": 32,
-        "ms": 2,
-        "busy": 28
+        "recalcs": 30,
+        "ms": 1,
+        "busy": 13
       },
-      "churn": 13,
-      "full": 45.3,
-      "elements": 2939,
+      "churn": 11,
+      "full": 28,
+      "elements": 2934,
       "overflow": true,
-      "bars": 0
+      "bars": 1
     },
-    "at": "2026-12-14T04:10:12.457Z",
-    "fullRatio": 0.83,
-    "churnRatio": 0.93
+    "at": "2026-12-15T17:29:17.251Z",
+    "fullRatio": 1.5,
+    "churnRatio": 1.1
   },
   "easy-read-themed-twitch": {
     "site": "Twitch",
@@ -626,11 +626,11 @@
       "idle": {
         "recalcs": 0,
         "ms": 0,
-        "busy": 15
+        "busy": 6
       },
-      "churn": 2,
-      "full": 36.6,
-      "elements": 2743,
+      "churn": 1,
+      "full": 12,
+      "elements": 2825,
       "overflow": false,
       "bars": 1
     },
@@ -638,17 +638,17 @@
       "idle": {
         "recalcs": 0,
         "ms": 0,
-        "busy": 16
+        "busy": 0
       },
-      "churn": 5,
-      "full": 55.1,
-      "elements": 2689,
+      "churn": 2,
+      "full": 22.7,
+      "elements": 2761,
       "overflow": false,
       "bars": 1
     },
-    "at": "2026-12-14T04:10:32.417Z",
-    "fullRatio": 1.51,
-    "churnRatio": 2.5
+    "at": "2026-12-15T17:41:42.754Z",
+    "fullRatio": 1.89,
+    "churnRatio": 2
   },
   "cloud-nine-subtle-youtube": {
     "site": "YouTube",

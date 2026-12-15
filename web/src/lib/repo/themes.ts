@@ -491,10 +491,18 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
     if (theme.heldBy) throw new AppError(409, 'This theme is being looked at, and cannot be deleted right now.');
     // The review records stay (lib/review); a submission still waiting is withdrawn. What was submitted goes with the
     // theme, unless a safety hold needs it kept (its incident decides when it may go).
-    const subs = await t.find('submissions', ['themeId', '==', themeId]);
+    // (every search first: a transaction may not search a table it has already written to)
+    const theirs = await t.find('submissions', ['submitterId', '==', userId]);
+    const subs = theirs.filter((s) => s.themeId === themeId);
     const held = subs.filter((s) => s.restricted || s.incidentId);
     const keptVersions = new Set(held.map((s) => s.versionId));
-    const keptMedia = new Set(held.flatMap((s) => s.meta.previews.map((p) => p.mediaId)));
+    // a screenshot can be shared with their other themes: their working copies and their submissions use it too
+    const otherThemes = (await t.find('themes', ['ownerId', '==', userId])).filter((x) => x.id !== themeId);
+    const keptMedia = new Set([
+      ...held.flatMap((s) => s.meta.previews.map((p) => p.mediaId)),
+      ...theirs.filter((s) => s.themeId !== themeId).flatMap((s) => s.meta.previews.map((p) => p.mediaId)),
+      ...otherThemes.flatMap((x) => x.draftMeta?.previews.map((p) => p.mediaId) ?? []),
+    ]);
     const now = Date.now();
     for (const s of subs) if (['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'].includes(s.status)) t.set('submissions', { ...s, status: 'WITHDRAWN', updatedAt: now, queued: [] });
     // Preview images nothing else uses.

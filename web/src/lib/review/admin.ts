@@ -227,6 +227,26 @@ export async function submissionDetail(db: Reads, adminId: string, id: string): 
 
 // ------------------------------------------------------------------------------------------ deciding
 
+/** Why the maker may not publish right now (none: they may). Checked when approving, and again when publishing. */
+async function makerProblems(db: Reads, userId: string, now: number): Promise<string[]> {
+  const out: string[] = [];
+  const p = await db.get('people', userId);
+  if (!p) out.push('The account no longer exists.');
+  else if (p.sharingPaused) out.push('Their sharing is paused by a safety incident.');
+  if (activeRestriction(await db.get('privileges', userId), now)) out.push('Their public publishing is restricted: restore it first.');
+  const a = await db.get('accounts', userId);
+  if (a?.frozen || a?.noSharing) out.push('Their account is suspended.');
+  return out;
+}
+
+/** Screenshots and pictures of the package that are gone, or held by a safety incident. */
+async function missingFiles(db: Reads, sub: Submission): Promise<string[]> {
+  const refs = sub.assets.filter((a) => a.kind !== 'drawing').map((a) => a.ref);
+  const media = await db.many('media', refs);
+  const bad = refs.filter((r) => !media.get(r) || media.get(r)!.heldBy);
+  return bad.length ? [`${bad.length} of its screenshots or pictures are missing or held: it can no longer be published as submitted.`] : [];
+}
+
 /** What still stands in the way of approving, and which checks need a written exception. Blocking items cannot be overridden. */
 export async function approvalProblems(db: Reads, sub: Submission, overrides: Partial<Record<CheckType, string>>, now = Date.now()): Promise<{ blocking: string[]; needReason: CheckType[] }> {
   const blocking: string[] = [];
@@ -245,16 +265,11 @@ export async function approvalProblems(db: Reads, sub: Submission, overrides: Pa
   }
   // a general moderation flag on a check that is not required still needs a written reason
   for (const c of ['text', 'images'] as CheckType[]) if (latest.get(c)?.result === 'FLAGGED' && !needReason.includes(c) && !(overrides[c] && overrides[c]!.trim().length >= 10)) needReason.push(c);
-  // the person may still publish
-  const p = await db.get('people', sub.submitterId);
-  if (!p) blocking.push('The account no longer exists.');
-  else if (p.sharingPaused) blocking.push('Their sharing is paused by a safety incident.');
-  if (activeRestriction(await db.get('privileges', sub.submitterId), now)) blocking.push('Their public publishing is restricted: restore it first.');
-  const a = await db.get('accounts', sub.submitterId);
-  if (a?.frozen || a?.noSharing) blocking.push('Their account is suspended.');
-  // exactly what was reviewed
+  blocking.push(...(await makerProblems(db, sub.submitterId, now)));
+  // exactly what was reviewed: the version, and every file of the package still there and not held
   const v = await db.get('versions', sub.versionId);
   if (!(await isIntact(sub, v))) blocking.push('The package no longer matches what was submitted.');
+  blocking.push(...(await missingFiles(db, sub)));
   const theme = await db.get('themes', sub.themeId);
   if (!theme) blocking.push('The theme was deleted.');
   else if (theme.versions.find((x) => x.id === sub.versionId)?.state !== 'pending') blocking.push('Its version is no longer the frozen, submitted one.');
@@ -299,6 +314,9 @@ export async function publishApproved(db: Db, adminId: string, id: string, now =
       if (sub.status !== 'APPROVED') throw new AppError(409, 'Only an approved submission can be published.');
       const v = await t.get('versions', sub.versionId);
       if (!(await isIntact(sub, v))) throw new AppError(409, 'The package no longer matches what was approved.');
+      // (again here: a retry after a failure must not publish for someone restricted, paused or suspended since)
+      const problems = [...(await makerProblems(t, sub.submitterId, now)), ...(await missingFiles(t, sub))];
+      if (problems.length) throw new AppError(409, problems[0]);
       const older = (await t.find('submissions', ['themeId', '==', sub.themeId])).filter((s) => s.status === 'PUBLISHED' && s.id !== id);
       await publishApprovedIn(t, sub, now);
       for (const o of older) t.set('submissions', { ...o, status: 'SUPERSEDED', updatedAt: now });

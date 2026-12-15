@@ -283,6 +283,42 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
     ok('25. the official library (seed script) still publishes directly', !!(await live('studio-theme')));
     ok('25. installing a published theme still works', (await themes.getVersionPayload(db, t1.id))?.css.includes('#fff') === true || (await themes.getVersionPayload(db, t1.id)) !== null);
   }
+  // ---- after a crash, and two workers at once (Codex review)
+  const t12 = await draft(sam.id, 'Crash Test', 'body{color:#13a}');
+  const s13 = await pipeline.submitTheme(db, sam.id, t12.id, yes);
+  // a pass recorded a known match, then stopped before deciding: the submission is left PROCESSING with nothing queued
+  await db.put('checkRuns', { id: `${s13.id}:hash:1`, submissionId: s13.id, check: 'hash', run: 1, name: 'Known-CSAM hash matching', provider: 'Test provider', providerVersion: 't', policyVersion: 'p', result: 'FAILED', startedAt: 1, finishedAt: 2, findings: [], categories: [], error: '', retries: 0, assetIds: [], blocking: true, costUsd: 0, known: { ref: 'r', provider: 'Test provider' } });
+  await db.put('submissions', { ...(await db.get('submissions', s13.id))!, status: 'PROCESSING', queued: [], lease: 0 });
+  const r13 = await run(s13.id);
+  ok('a submission left processing with nothing queued is finished on the next pass, not stranded', r13.status !== 'PROCESSING');
+  ok('a match recorded before a crash is not lost: it is quarantined', r13.status === 'QUARANTINED' && !!r13.incidentId);
+  await db.put('people', { ...(await db.get('people', sam.id))!, sharingPaused: null });
+  const t13 = await draft(sam.id, 'Two Workers', 'body{color:#14b}');
+  const s14 = await pipeline.submitTheme(db, sam.id, t13.id, yes);
+  const both = await Promise.all([pipeline.processSubmission(db, s14.id, deps), pipeline.processSubmission(db, s14.id, deps)]);
+  ok('two workers at once: one does the work, each check runs once', both.filter(Boolean).length === 1 && (await db.find('checkRuns', ['submissionId', '==', s14.id])).length === 7 && (await db.get('submissions', s14.id))?.status === 'PENDING_REVIEW', both);
+  // a screenshot shared with a theme that is deleted stays, while a waiting submission uses it
+  const shared = await shot(sam.id);
+  const t14 = await draft(sam.id, 'Keeps Shot', 'body{color:#15c}');
+  await themes.addPreview(db, sam.id, t14.id, shared, 'extra', '');
+  const t15 = await draft(sam.id, 'Goes Away', 'body{color:#16d}');
+  await themes.addPreview(db, sam.id, t15.id, shared, 'extra', '');
+  const s15 = await run((await pipeline.submitTheme(db, sam.id, t14.id, yes)).id);
+  await themes.deleteTheme(db, sam.id, t15.id);
+  ok('deleting another theme keeps a screenshot a waiting submission uses', !!(await db.get('media', shared)) && (await approvalBlocked(s15.id)) === '');
+  await db.put('media', { ...(await db.get('media', shared))!, heldBy: 'x' });
+  ok('a package with a missing or held file cannot be approved', /missing or held/.test(await approvalBlocked(s15.id)));
+  await db.put('media', { ...(await db.get('media', shared))!, heldBy: null });
+  // a publication retried after the maker was restricted
+  await db.put('submissions', { ...(await db.get('submissions', s15.id))!, status: 'APPROVED' });
+  await admin.restrictPublishing(db, boss.id, sam.id, { kind: 'indefinite', reason: 'Checking something first', confirm: 'on' });
+  const retried = await admin.publishApproved(db, boss.id, s15.id);
+  ok('retrying a publication rechecks the maker: restricted since, it is not published', retried.status === 'APPROVED' && /restricted/.test(retried.error) && !(await live('keeps-shot')));
+  await admin.restorePublishing(db, boss.id, sam.id, { reason: 'Checked, all fine now' });
+  async function approvalBlocked(id: string): Promise<string> {
+    return (await admin.approvalProblems(db, (await db.get('submissions', id))!, {})).blocking.join(' | ');
+  }
+
   ok('the defaults require every check but hash matching', DEFAULT_SETTINGS.required.length === 6 && !DEFAULT_SETTINGS.requireHashMatching);
   void RUN;
 

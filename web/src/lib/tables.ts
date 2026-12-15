@@ -510,6 +510,8 @@ export interface Submission {
   /** Checks waiting to run (a first run, or reruns), and until when a worker holds it. */
   queued: CheckType[];
   lease: number;
+  /** Who holds the lease: every write while processing checks it, so a late or second worker changes nothing. */
+  leaseToken?: string;
   /** Explanations an admin recorded for going ahead despite a flag, or a check that could not run. */
   overrides: { check: CheckType; by: string; at: number; reason: string }[];
   reviewerId: string | null;
@@ -551,6 +553,10 @@ export interface CheckRun {
   blocking: boolean;
   /** Estimated, in US dollars. */
   costUsd: number;
+  /** Kept with the record itself, so that a crash before the decision cannot lose it: a child-safety category was flagged... */
+  childSafety?: boolean;
+  /** ...or a trusted provider recognised known material (its reference: only ever read for the restricted incident). */
+  known?: { ref: string; provider: string } | null;
 }
 
 /** A picture made for review (a drawing rendered, a screenshot as it was checked): private, admins only. */

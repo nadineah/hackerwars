@@ -155,59 +155,63 @@ export function summarize(latest: Map<CheckType, CheckRun>, requireHash: boolean
 }
 
 /**
- * Runs the checks a submission has queued, one after another, each recorded on its own. Safe to call twice at once and
- * again after a crash: a lease decides who works on it, and only the queued checks run. Returns false when there was
- * nothing to do (or someone else is doing it).
+ * Runs the checks a submission has queued, one after another, each recorded on its own, then decides where it goes.
+ * Safe to call twice at once and again after a crash: whoever holds the lease (its token is stored, and checked before
+ * every write) does the work, and anyone else's late writes are dropped. Whatever a check found that matters for safety
+ * is kept in its own record, so a crash never loses it; a crash after the last check is finished on the next call.
+ * Returns false when there was nothing to do (or someone else is doing it).
  */
 export async function processSubmission(db: Db, submissionId: string, deps: Deps = realDeps()): Promise<boolean> {
   const now = deps.now();
   const token = newId();
   const claimed = await db.tx(async (t) => {
     const s = await t.get('submissions', submissionId);
-    if (!s || !s.queued.length || !['SUBMITTED', 'PROCESSING'].includes(s.status) || s.lease > now) return null;
-    const next = { ...s, status: 'PROCESSING' as const, lease: now + LEASE_MS, updatedAt: now };
-    t.set('submissions', next);
-    return { s: next, token };
+    if (!s || !['SUBMITTED', 'PROCESSING'].includes(s.status) || s.lease > now) return false;
+    t.set('submissions', { ...s, status: 'PROCESSING', lease: now + LEASE_MS, leaseToken: token, updatedAt: now });
+    return true;
   });
   if (!claimed) return false;
-  let s: Submission = claimed.s;
+  const mine = (s: Submission | null): s is Submission => !!s && s.status === 'PROCESSING' && s.leaseToken === token;
   const settings = await moderationSettings(db);
-  const version = await db.get('versions', s.versionId);
-  const before = await db.find('checkRuns', ['submissionId', '==', s.id]);
-  const ctx = { db, sub: s, version, settings, deps };
-  const ordered = CHECKS.map((c) => c.type).filter((c) => s.queued.includes(c));
-  let childSafety = false;
-  let known: { ref: string; provider: string } | null = null;
-  for (const check of ordered) {
+  const version = await db.get('versions', (await db.get('submissions', submissionId))!.versionId);
+  for (;;) {
+    const cur = await db.get('submissions', submissionId);
+    if (!mine(cur)) return true; // (withdrawn, decided, or taken over: stop; what ran stays recorded)
+    const check = CHECKS.map((c) => c.type).find((c) => cur.queued.includes(c));
+    if (!check) break;
+    const before = await db.find('checkRuns', ['submissionId', '==', submissionId]);
     const run = Math.max(0, ...before.filter((r) => r.check === check).map((r) => r.run)) + 1;
-    const id = `${s.id}:${check}:${run}`;
-    const started = deps.now();
-    const base: CheckRun = { id, submissionId: s.id, check, run, name: checkName(check), provider: '', providerVersion: '', policyVersion: POLICY_VERSION, result: 'RUNNING', startedAt: started, finishedAt: null, findings: [], categories: [], error: '', retries: 0, assetIds: [], blocking: false, costUsd: 0 };
-    await db.tx(async (t) => t.set('checkRuns', base));
+    const base: CheckRun = { id: `${submissionId}:${check}:${run}`, submissionId, check, run, name: checkName(check), provider: '', providerVersion: '', policyVersion: POLICY_VERSION, result: 'RUNNING', startedAt: deps.now(), finishedAt: null, findings: [], categories: [], error: '', retries: 0, assetIds: [], blocking: false, costUsd: 0 };
+    const started = await db.tx(async (t) => {
+      const s = await t.get('submissions', submissionId);
+      if (!mine(s)) return false;
+      t.set('checkRuns', base);
+      t.set('submissions', { ...s, lease: deps.now() + LEASE_MS, updatedAt: deps.now() });
+      return true;
+    });
+    if (!started) return true;
     let done: CheckRun;
     try {
-      const o = await withTimeout(RUN[check](ctx), settings.timeoutMs * 4, `${checkName(check)} took too long`);
-      childSafety ||= !!o.childSafety;
-      known ??= o.known ?? null;
-      const { childSafety: _c, known: _k, ...kept } = o;
-      void _c;
-      void _k;
-      done = { ...base, ...kept, finishedAt: deps.now() };
+      done = { ...base, ...(await withTimeout(RUN[check]({ db, sub: cur, version, settings, deps }), settings.timeoutMs * 4, `${checkName(check)} took too long`)), finishedAt: deps.now() };
     } catch (e) {
       done = { ...base, result: 'ERROR', error: (e instanceof Error ? e.message : String(e)).slice(0, 300), finishedAt: deps.now(), blocking: check === 'validation' || check === 'security' };
     }
-    await db.tx(async (t) => {
+    const kept = await db.tx(async (t) => {
+      const s = await t.get('submissions', submissionId);
+      if (!mine(s)) return false;
       t.set('checkRuns', done);
-      const cur = await t.get('submissions', s.id);
-      // (withdrawn meanwhile: stop here, the record of what ran stays)
-      if (cur) t.set('submissions', (s = { ...cur, queued: cur.queued.filter((q) => q !== check), lease: deps.now() + LEASE_MS, updatedAt: deps.now() }));
+      t.set('submissions', { ...s, queued: s.queued.filter((q) => q !== check), lease: deps.now() + LEASE_MS, updatedAt: deps.now() });
+      return true;
     });
-    if (!ACTIVE.includes(s.status)) return true;
+    if (!kept) return true;
   }
-  const latest = await latestRuns(db, s.id);
   await db.tx(async (t) => {
-    const cur = await t.get('submissions', s.id);
-    if (!cur || cur.status !== 'PROCESSING') return;
+    const cur = await t.get('submissions', submissionId);
+    if (!mine(cur) || cur.queued.length) return;
+    // (from the records themselves: what an earlier, interrupted pass found counts too)
+    const latest = await latestRuns(t, submissionId);
+    const known = latest.get('hash')?.known ?? null;
+    const childSafety = [...latest.values()].some((r) => r.childSafety);
     const sum = summarize(latest, settings.requireHashMatching);
     // a required check that could not run keeps it from review until it runs, or an admin records an exception
     const required = new Set([...settings.required, ...(settings.requireHashMatching ? (['hash'] as const) : [])]);

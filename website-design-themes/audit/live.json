@@ -1796,5 +1796,36 @@
     "at": "2026-12-14T04:29:05.614Z",
     "fullRatio": 1.4,
     "churnRatio": 0.2
+  },
+  "brick-by-brick-themed-youtube": {
+    "site": "YouTube",
+    "url": "https://www.youtube.com/",
+    "off": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 19
+      },
+      "churn": 1,
+      "full": 2.9,
+      "elements": 2394,
+      "overflow": false,
+      "bars": 1
+    },
+    "on": {
+      "idle": {
+        "recalcs": 0,
+        "ms": 0,
+        "busy": 16
+      },
+      "churn": 1,
+      "full": 3.3,
+      "elements": 2395,
+      "overflow": false,
+      "bars": 1
+    },
+    "at": "2026-12-15T17:50:23.793Z",
+    "fullRatio": 1.14,
+    "churnRatio": 1
   }
 }

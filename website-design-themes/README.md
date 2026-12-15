@@ -79,7 +79,7 @@ node audit-live.mjs [id part]             # each theme on its live site, theme o
 node audit-rules.mjs <id>                 # one theme: which rules and animations cost the time
 ```
 
-**The library** (`library.json`): the 44 themes the website publishes. Every other theme is retired: its sources and
+**The library** (`library.json`): the 46 themes the website publishes (one of them, Brick by Brick YouTube, made in the extension and finished here). Every other theme is retired: its sources and
 folder stay here, `node seed.mjs` marks it retired in `web/seed`, and the seed takes it offline (unpublished by the
 owner, so it can be republished). To bring one back, add its id to `library.json`, run `node seed.mjs` and the seed.
 

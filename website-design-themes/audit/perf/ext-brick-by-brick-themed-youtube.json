@@ -1,0 +1,125 @@
+{
+  "id": "brick-by-brick-themed-youtube",
+  "at": "2026-12-15T17:54:43.984Z",
+  "rows": {
+    "off": [
+      {
+        "themed": false,
+        "busy": -150,
+        "style": -1,
+        "script": -367,
+        "top": {
+          "__export  < __export": 1.015,
+          "initTimeTracker  < initTimeTracker": 0.931,
+          "appliedInDom  < appliedInDom": 0.518
+        }
+      },
+      {
+        "themed": false,
+        "busy": -450,
+        "style": -6,
+        "script": -10,
+        "top": {
+          "createGenerator  < createGenerator": 0.573,
+          "(anonymous)  < top level": 2.766,
+          "normalizeFocus  < normalizeFocus": 0.561,
+          "document.addEventListener.capture  < document.addEventListener.capture": 0.633,
+          "appliedInDom  < appliedInDom": 0.789
+        }
+      }
+    ],
+    "on": [
+      {
+        "themed": true,
+        "busy": -120,
+        "style": -12,
+        "script": -95,
+        "top": {
+          "(anonymous)  < top level": 7.423000000000001,
+          "consumeName  < sync": 1.423,
+          "tokenize  < sync": 1.548,
+          "parse30  < sync": 1.1480000000000001,
+          "consumePrelude  < sync": 0.56,
+          "readSequence  < sync": 0.552,
+          "getNode  < sync": 1.127,
+          "skipSC  < sync": 0.576,
+          "parse40  < sync": 0.163,
+          "next  < sync": 0.397,
+          "reduce  < sync": 0.615,
+          "declarationIsUnsafe  < sync": 0.548,
+          "enter  < sync": 0.57,
+          "walkNode  < sync": 1.934,
+          "consumeIdentLikeToken  < sync": 0.019,
+          "setSource  < sync": 0.476,
+          "updateCursors  < sync": 0.548,
+          "some  < sync": 0.29,
+          "token  < sync": 0.6859999999999999,
+          "generate34  < sync": 0.089,
+          "isIdentifierStart  < sync": 0.016,
+          "cmpChar  < sync": 0.468,
+          "generate4  < sync": 0.669,
+          "node  < sync": 0.55,
+          "processChildren  < sync": 0.206,
+          "generate45  < sync": 0.569,
+          "consumeStringToken  < sync": 0.172,
+          "isUppercaseLetter  < sync": 0.546,
+          "parse34  < sync": 0.544,
+          "resolveArtTokens  < sync": 0.515,
+          "ensureStyleEl  < sync": 0.538,
+          "designColours  < sync": 1.03,
+          "scheduleContrast  < sync": 0.558,
+          "recogniseMediaPlayers  < recogniseMediaPlayers": 1.3199999999999998,
+          "playersMayHaveChanged  < playersMayHaveChanged": 0.541,
+          "clearBorders  < polish": 0.914,
+          "collectText  < inspectContrast": 1.157,
+          "surfaceOf  < inspectContrast": 4.358,
+          "layersBehind  < inspectContrast": 0.83,
+          "composite  < inspectContrast": 0.811,
+          "judgeIcon  < inspectContrast": 0.843,
+          "appliedInDom  < appliedInDom": 1.096
+        }
+      },
+      {
+        "themed": true,
+        "busy": -692,
+        "style": 0,
+        "script": -10,
+        "top": {
+          "(anonymous)  < top level": 6.3260000000000005,
+          "setSource  < sync": 0.981,
+          "getLocationFromList  < sync": 0.789,
+          "defaultRecognizer  < sync": 0.9279999999999999,
+          "next  < sync": 0.958,
+          "parse30  < sync": 0.657,
+          "consume  < sync": 0.569,
+          "allocateCursor  < sync": 0.569,
+          "declarationIsUnsafe  < sync": 1.3450000000000002,
+          "enter  < sync": 1.7969999999999997,
+          "tokenize  < sync": 1.871,
+          "consumeIdentLikeToken  < sync": 0.071,
+          "walkNode  < sync": 1.9769999999999999,
+          "updateCursors  < sync": 0.211,
+          "token  < sync": 0.625,
+          "generate13  < sync": 0.176,
+          "cmpChar  < sync": 0.452,
+          "node  < sync": 0.51,
+          "consumeNumber  < sync": 0.585,
+          "consumeNumericToken  < sync": 0.658,
+          "parse4  < sync": 0.655,
+          "parse38  < sync": 0.583,
+          "parse34  < sync": 0.593,
+          "ensureStyleEl  < sync": 0.686,
+          "designColours  < sync": 1.228,
+          "clearPopups  < sync": 0.583,
+          "playersMayHaveChanged  < playersMayHaveChanged": 1.601,
+          "document.addEventListener.capture  < document.addEventListener.capture": 1.065,
+          "recogniseMediaPlayers  < recogniseMediaPlayers": 1.945,
+          "collectText  < inspectContrast": 1.153,
+          "surfaceOf  < inspectContrast": 1.774,
+          "composite  < inspectContrast": 0.58,
+          "appliedInDom  < appliedInDom": 0.974
+        }
+      }
+    ]
+  }
+}

@@ -172,6 +172,19 @@ themes and other sites: check each theme against this list. Fixes that belong to
   layers, the time badge four sets of ears). Rather than unpick them, add one finishing layer last with three ids'
   weight (`:is(#ww-lift#ww-lift#ww-lift,*)`, as the extension does) that sets each part's final look.
 - No `@import` (the library refuses it): fonts from Google Fonts are dropped, keep a good fallback in the stack.
+- **A design made on one page meets every other page as it is** (Brick by Brick YouTube, made on the signed-in home page).
+  Go through the whole site by hand; on YouTube that was 20-odd fixes (watch page, search, menus, dark mode, focus rings).
+- **A busy page texture under text** (a studded baseplate): fine behind a grid of cards, but on pages where words sit on the
+  page itself (search results, comments, settings, channel headers) the pattern runs through the letters. Keep the texture
+  where the page is a card grid (`ytd-browse[page-subtype="home"|"subscriptions"|"you"]`) and a smooth page colour
+  elsewhere; put the watch page words on solid panels (title block, comments) and the related videos on cards.
+- **Dark mode for a light-only design:** add the build's `x.recolor()` (the collection palette, `dark:false`): YouTube's own
+  colour variables then take the light palette in both modes, so the design looks the same in dark mode. It maps YouTube
+  white surfaces to the page colour too: give pop-ups, dialogs and menus their white back by name.
+- **Rules written for `button.x` miss links shaped like buttons** (`a.ytSpecButtonShapeNext...`, an ad Watch button): name
+  the classes without the tag.
+- **`filter: drop-shadow` on a decoration repeated on every card** (a row of studs) is a filter effect painted per card:
+  draw the rim as a second gradient layer (the same shape 1px higher, darker) instead. Same look.
 
 ## A second theme from a look (Panda Twitch, from Panda YouTube)
 
@@ -357,6 +370,24 @@ arrows, the channel tab bar, Subscriptions' nested cards, the side menu over the
 - **The LIVE badge on an avatar** (`.ytSpecAvatarShapeLiveBadgeText`): recolouring gave it the page colour. Kit: white.
 - **Filled buttons (Subscribe) on pastel accents**: white on a light pink was 2.9:1. The kit now checks the contrast of
   accent and accentInk and uses accentDeep below 3.4 (changed seven pastel themes). Found: Kawaii Bold.
+- **The chip row backing** (`#frosted-glass.with-chipbar`, fixed under the header and chips): made see-through, cards scroll
+  visibly under the chips. Give it the page colour. Found: Brick by Brick.
+- **Ambient mode in dark mode** (`ytd-watch-flexy #cinematics`, a blurred copy of the video behind the player): on a theme
+  that keeps a light page in dark mode it shows as a large black box. Hide it there. Found: Brick by Brick.
+- **Description words in dark mode** carry an inline white colour (`#description .ytAttributedStringLinkInheritColor`):
+  white on a light description box. `color:inherit!important`. Found: Brick by Brick.
+- **Tooltips are `yt-tooltip > yt-popover`** now (dark grey), besides the older `tp-yt-paper-tooltip #tooltip`.
+- **Dropdown lists** (comments Sort by: `tp-yt-iron-dropdown tp-yt-paper-listbox`): the chosen row also gets a dark
+  `:focus::before` overlay over whatever colour the theme gives it; hide the overlay and keep a focus outline instead.
+- **Focus rings go missing**: YouTube's filled buttons have `outline: auto 0px` (none once recoloured red), the header icons
+  and guide rows have none. Add scoped `:focus-visible` rings (on button classes and tags, never a bare `:focus-visible`):
+  ink on the page, white on a coloured header, inset in the side menu, and the chip's own radius (the chip button is square).
+  Tab through header, search, guide, chips and cards to check. Found: Brick by Brick.
+- **Signed out, the header has other controls**: Sign in is a link with blue words and a thin edge (blue on a coloured
+  header, 1.4:1), the settings dots take the ink, and the search button sits beside the box in YouTube grey. A design made
+  signed in never saw them: check the header signed out too (the sweep runs signed out). Found: Brick by Brick.
+- **Green words on coloured cards** (the Fundraiser badge, `badge-shape.ytBadgeShapeCommerce`): YouTube green is 3.1-3.9:1 on
+  pastel yellow, blue, green or orange. A deeper green there. Found: Brick by Brick.
 - **Promoted slots dressed as videos** ("YouTube featured": a Premium trial, a course "Try for $0") sit among the related
   videos and in the feed as ordinary `yt-lockup-view-model`s; only their badge marks them (`.ytBadgeShapePromoted`).
   Search has `ytd-search-pyv-renderer` slots too. Found: Deep Focus (it promises no promoted slots).

@@ -5,6 +5,32 @@ reviewing themes live with the owner (`THEME-LESSONS.md`); the tools are `_tools
 CSS as the extension applies it), `_tools/audit-live.mjs` (each theme on its live site, theme off then on) and
 `_tools/audit-rules.mjs` (one theme: which rules and animations cost the time). Raw results are in `audit/`.
 
+## 2026-12-15 (day): Brick by Brick · Themed YouTube (made in the extension)
+
+**Scope:** a design made in the extension on YouTube's signed-in home page only ("Make out of lego bricks"), brought into
+the library with a finishing layer (`BRICK_POLISH` in `collections/brick.mjs`) and the YouTube recolouring for dark mode.
+Reviewed page by page in the review window (signed in, light and dark), then `sweep.mjs --schemes light,dark --hovers 45`,
+`perf-compare.mjs --runs 5`, `audit-live.mjs`, `audit-rules.mjs` and `ext-perf.mjs --installed`, one at a time.
+
+| Measure | Theme off → on |
+|---|---|
+| perf-compare, same page (signed-out home, 2,394 elements): full restyle | 3.4 → 3.3 ms (×0.97) |
+| perf-compare, same page: 40 small changes | 1 → 1 ms |
+| perf-compare, same page: idle busy per 3 s | 24 → 30 ms (YouTube's own background work; audit-rules: 0 idle restyles) |
+| audit-live: full restyle / small changes / overflow | 2.9 → 3.3 ms / 1 → 1 ms / none |
+| Signed-in home with 34 brick cards (review window, sheet toggled 6 times on one page) | full restyle 11 → 17 ms (×1.55), 40 small changes 9.5 → 12.6 ms, 61 fps idle both ways |
+| ext-perf, the real extension (installed theme, one load + 8 scrolls) | extension work 5 → 35-39 ms |
+
+- **Speed:** audit-rules found no rule that stands out (160 rules, 6.0 → 6.2 ms per full restyle; each rule about 4 ms
+  of run-to-run noise) and no animation. The studs along every card top were drawn with `filter: drop-shadow` (a filter
+  painted per card): now a second gradient layer, same look. The design's only universal rule is
+  `*{transition:none}` inside `prefers-reduced-motion` (the calm behaviour, as on the accessible themes): kept.
+  YouTube's signed-out home has no feed, so the cards were measured signed in in the review window (last table rows).
+- **Sweep (light 2 real, dark the same 2):** the signed-out header's Sign in (blue words on the red header, 1.42:1) and the
+  LIVE badge under a channel picture (plate colour on red, 3.88:1): both fixed. Everything else was a known false alarm:
+  ripple layers, video previews, player tooltips, ad overlays and time badges read against the page, hidden slide-out
+  labels, the deeper red of a hovered Subscribe.
+
 ## 2026-12-15 (day): Deep Focus, Clear View · Bold Spotify, Easy Read · Themed Twitch
 
 **Scope:** the five library themes outside the homepage, reviewed page by page in the review window (signed in), then

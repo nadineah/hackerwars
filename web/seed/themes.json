@@ -3955,5 +3955,31 @@
     "compatNotes": "Checked signed out on Twitch's home, browse, category, channel and search pages, in light mode. Nothing takes a click away from the page; the ears' sway stops when your device asks for reduced motion. Twitch's own video player is left as it is.",
     "targetUrl": "https://www.twitch.tv/directory/category/animals-aquariums-and-zoos",
     "previewAlt": "Twitch"
+  },
+  {
+    "file": "brick-by-brick-themed-youtube.css",
+    "title": "Brick by Brick YouTube",
+    "collection": "Brick by Brick",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "www.youtube.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "YouTube built from toy bricks: a red studded header, a blue studded side bar, every video on a brick with studs along its top in yellow, blue, green or orange, and chips like little coloured tiles.",
+    "tags": [
+      "brick-by-brick",
+      "themed",
+      "bricks",
+      "toys",
+      "building",
+      "primary colours",
+      "playful"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Made in the Web Whimsy extension on YouTube's home page and finished on its other pages (watch, search, Shorts, channels, history, menus), signed in. YouTube's dark mode shows the same bright bricks. YouTube's own video player is left as it is.",
+    "targetUrl": "https://www.youtube.com/",
+    "previewAlt": "YouTube"
   }
 ]

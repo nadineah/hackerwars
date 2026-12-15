@@ -10,6 +10,7 @@ process.env.DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'ww-test-'));
 import { testDb } from './support/library-db';
 import * as accounts from '../web/src/lib/repo/accounts';
 import * as themes from '../web/src/lib/repo/themes';
+import { publishViaReview } from './support/review';
 import * as moderation from '../web/src/lib/repo/moderation';
 import * as copyright from '../web/src/lib/repo/copyright';
 import { listTasks, taskId } from '../web/src/lib/repo/tasks';
@@ -34,6 +35,7 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
 (async () => {
   const db = testDb();
   await db.put('config', { id: 'admins', emails: ['mod@example.com'] });
+  await db.put('config', { id: 'moderation', moderation: { perDay: 500, outstanding: 100 } });
   const maker = await accounts.createUser(db, { email: 'maker@example.com' });
   const mod = await accounts.createUser(db, { email: 'mod@example.com' });
   const stranger = await accounts.createUser(db, { email: 'someone@example.com' });
@@ -41,7 +43,7 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   const pub = async (title: string) => {
     const t = await themes.createDraft(db, maker.id, { title, description: 'A test theme.', hostname: 'en.wikipedia.org', tags: ['test'], appearance: 'light', compatNotes: '' }, { css: 'body{color:#222}', pathScope: { mode: 'all' }, changeNotes: '' });
     await themes.addPreview(db, maker.id, t.id, (await storeMedia(db, maker.id, await processImage(await png(), 'preview'))).id, 'after', '');
-    return themes.publish(db, maker.id, t.id, { permissionConfirmed: true });
+    return publishViaReview(db, maker.id, t.id, { permissionConfirmed: true });
   };
   const visible = async (slug: string) => (await themes.getPublishedThemeBySlug(db, slug)) !== null;
   const notice = { work: 'My illustration, used as the header', name: 'Ada Painter', email: 'ada@example.com', contact: '1 Test Street', signature: 'Ada Painter', goodFaith: true, perjury: true };

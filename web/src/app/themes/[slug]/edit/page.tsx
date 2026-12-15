@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { AppealForm, DeleteThemeForm, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons } from '@/components/ThemeActions';
+import { DeleteThemeForm, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons, WithdrawForm } from '@/components/ThemeActions';
 import { contact } from '@/lib/contact';
-import { currentCheck, refusalWords } from '@/lib/share';
+import { reviewStateFor } from '@/lib/review/pipeline';
 import ThemeForm from '@/components/ThemeForm';
 import { CounterNoticeForm } from '@/components/CounterNotice';
 import { casesForMaker } from '@/lib/repo/copyright';
@@ -22,9 +22,11 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
   const version = t.draft ?? t.current;
   const checks = await publishChecks(db(), user.id, t.id, true);
   const report = t.draft?.validationReport ?? { errors: [], warnings: [] };
-  const hasChanges = !!t.draft;
-  const check = await currentCheck(db(), t);
-  const isUpdate = t.status !== 'draft';
+  const review = await reviewStateFor(db(), user.id, t.id);
+  const sub = review.submission;
+  const waiting = sub && ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR', 'APPROVED'].includes(sub.status);
+  const hasChanges = !!t.draft || checks.problems.every((p) => !p.startsWith('There are no unpublished changes'));
+  const isUpdate = review.liveVersion !== null || t.versions.some((v) => v.state === 'published' || v.state === 'retired');
   const { safety } = await contact(db());
   const cases = t.forCopyright ? await casesForMaker(db(), user.id, t.id) : [];
   const day = (ms: number) => new Date(ms).toUTCString().slice(0, 16);
@@ -39,7 +41,7 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
           </p>
           <h1 style={{ margin: '4px 0' }}>{t.title}</h1>
           <p className="muted" style={{ margin: 0 }}>
-            <span className="badge">{t.status === 'draft' ? 'Draft' : t.status === 'published' ? `Published · v${t.version}` : t.unpublishedBy === 'moderation' ? 'Unpublished by a moderator' : 'Unpublished'}</span>{' '}
+            <span className="badge">{t.status === 'draft' ? (waiting ? 'Under review' : 'Draft') : t.status === 'published' ? `Published · v${t.version}` : t.unpublishedBy === 'moderation' ? 'Unpublished by a moderator' : 'Unpublished'}</span>{' '}
             {t.status === 'published' && <Link href={`/themes/${t.slug}`}>View public page</Link>}
           </p>
         </div>
@@ -147,7 +149,25 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
           {t.status !== 'unpublished' || t.unpublishedBy !== 'moderation' ? (
             <section className="card-surface stack" aria-labelledby="publish">
               <h2 id="publish">{isUpdate ? 'Publish changes' : 'Publish'}</h2>
-              {isUpdate && !hasChanges ? <p className="muted small">There are no unpublished changes. Edit and save the form to prepare a new version.</p> : check?.state === 'refused' && check.reason !== 'child_safety' ? <AppealForm themeId={t.id} message={refusalWords(check.reason)} /> : check?.state === 'refused' || check?.state === 'denied' ? <div className="alert error">{refusalWords(check.reason)} Change it to try again.</div> : check?.state === 'appealed' ? <div className="alert info">Someone is taking a look at this theme. It is published if they find nothing wrong.</div> : <PublishForm themeId={t.id} problems={checks.problems} isUpdate={isUpdate} />}
+              {review.restricted ? (
+                <div className="alert error" role="alert">
+                  You can’t publish or update public themes right now{review.restricted.until ? ` (until ${day(review.restricted.until)})` : ''}. Your own themes still work as before. Questions? Email <a href={`mailto:${safety}`}>{safety}</a>.
+                </div>
+              ) : waiting && sub ? (
+                <div className="stack">
+                  <div className="alert info" role="status">
+                    {review.liveVersion ? `Version ${review.liveVersion} is currently published. ` : ''}Version {sub.versionNumber} is {sub.status === 'APPROVED' ? 'approved and being published' : 'awaiting review'}. You can keep editing: your changes go into a new version, which you can submit after this one.
+                  </div>
+                  {sub.status !== 'APPROVED' && <WithdrawForm submissionId={sub.id} />}
+                </div>
+              ) : (
+                <>
+                  {sub?.status === 'CHANGES_REQUESTED' && <div className="alert warn" role="status"><strong>Changes requested for version {sub.versionNumber}.</strong> {sub.userText}</div>}
+                  {sub?.status === 'REJECTED' && <div className="alert error" role="status"><strong>Version {sub.versionNumber} was not approved.</strong> {sub.userText}{review.liveVersion ? ` Version ${review.liveVersion} stays published.` : ''}</div>}
+                  {sub?.status === 'WITHDRAWN' && <p className="muted small">You withdrew version {sub.versionNumber}.</p>}
+                  {isUpdate && !hasChanges ? <p className="muted small">There are no unpublished changes. Edit and save the form to prepare a new version.</p> : <PublishForm themeId={t.id} problems={checks.problems} isUpdate={isUpdate} termsAccepted={review.termsAccepted} />}
+                </>
+              )}
             </section>
           ) : null}
 
@@ -157,7 +177,7 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
               <ul className="small stack" style={{ listStyle: 'none', padding: 0 }}>
                 {t.versions.map((v) => (
                   <li key={v.id}>
-                    <strong>v{v.version}</strong> · {v.state}
+                    <strong>v{v.version}</strong> · {({ draft: 'draft', pending: 'under review', rejected: 'not published', withdrawn: 'withdrawn', published: 'published', retired: 'earlier version' } as Record<string, string>)[v.state] ?? v.state}
                     {v.publishedAt ? ` · ${new Date(v.publishedAt).toISOString().slice(0, 10)}` : ''}
                     {v.changeNotes ? ` · ${v.changeNotes}` : ''}
                   </li>

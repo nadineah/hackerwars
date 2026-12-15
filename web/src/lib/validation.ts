@@ -75,15 +75,15 @@ export function validateAppearance(input: unknown): (typeof APPEARANCES)[number]
   throw new AppError(400, 'Choose light, dark or mixed.', 'appearance');
 }
 
+/** What a published theme can be reported for (lib/review/policy.ts REPORT_CATEGORIES has the same ids). */
 export const REPORT_REASONS = [
-  { id: 'harmful', label: 'Harmful or deceptive (hides or fakes important controls)' },
-  { id: 'sensitive', label: 'Targets a sign-in, payment or other sensitive page' },
-  { id: 'copyright', label: 'Copyright or trademark problem' },
-  { id: 'personal-info', label: 'Shows personal information in its previews' },
-  { id: 'broken', label: 'Does not work or breaks the website' },
   // the form asks how (ReportForm.tsx); a child is a separate, legally required path (child-safety), never this one
-  { id: 'sexual', label: 'Sexual or inappropriate' },
-  { id: 'other', label: 'Something else' },
+  { id: 'inappropriate', label: 'Inappropriate content' },
+  { id: 'copyright', label: 'Copyright infringement' },
+  { id: 'security', label: 'A security concern (it hides or fakes important controls, or targets a sensitive page)' },
+  { id: 'misleading', label: 'Misleading content (its name, description or screenshots)' },
+  { id: 'broken', label: 'Broken theme (it does not work, or breaks the website)' },
+  { id: 'other', label: 'Something else against the Community Guidelines' },
 ] as const;
 /** How long a report's own description may be: a few words at least (keeps out empty, one-click spam), a short paragraph at most. */
 export const REPORT_DETAIL = { min: 10, max: 500 } as const;

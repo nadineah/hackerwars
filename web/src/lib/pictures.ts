@@ -55,6 +55,6 @@ export async function themePicture(db: Reads, hash: string): Promise<Buffer | nu
   if (!p) return null;
   const users = await db.find('themes', ['pictures', 'array-contains', hash]);
   let used = false;
-  for (const t of users) used ||= t.versions.some((v) => v.state !== 'draft' && v.pictures.includes(hash)) && t.status === 'published' && !(await isHidden(db, t.ownerId));
+  for (const t of users) used ||= t.versions.some((v) => (v.state === 'published' || v.state === 'retired') && v.pictures.includes(hash)) && t.status === 'published' && !(await isHidden(db, t.ownerId));
   return used ? ((await readMedia(db, p.mediaId))?.data ?? null) : null;
 }

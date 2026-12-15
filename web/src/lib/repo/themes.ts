@@ -16,7 +16,7 @@ import {
 import { createHash } from 'node:crypto';
 import { inParts, newId, type Db, type Reads, type Tx } from '../db';
 import { missingPictures } from '../pictures';
-import type { Issue, Person, Preview, Theme, ThemeStatus, Version, VersionState } from '../tables';
+import type { Issue, MetaSnapshot, Person, Preview, Submission, Theme, ThemeStatus, Version, VersionState } from '../tables';
 import { AppError, cleanChangeNotes, cleanCompatNotes, cleanDescription, forbidden, normalizeTags, notFound, slugify, validateAppearance, validateTitle } from '../validation';
 import { hides, isHidden, requireUser } from './accounts';
 import { gallery, touchGallery } from './gallery';
@@ -186,7 +186,15 @@ export async function galleryFacets(db: Db): Promise<{ hostnames: { hostname: st
 
 // ------------------------------------------------------------------------------------------ details
 
-async function loadDetail(db: Reads, theme: Theme, opts: { includeDraft: boolean }): Promise<ThemeDetail> {
+/** The listing as its maker is editing it (theme review: their edits wait here until an admin approves them). */
+export const workingMeta = (t: Theme): MetaSnapshot => t.draftMeta ?? { title: t.title, description: t.description, tags: t.tags, appearance: t.appearance, compatNotes: t.compatNotes, previews: t.previews };
+/** The theme as its maker sees it: their working copy of the listing over the published one. */
+const asOwnerSees = (t: Theme): Theme => (t.draftMeta ? { ...t, ...t.draftMeta } : t);
+/** Versions anyone else may know of: the published one and earlier published ones. */
+export const isReleased = (state: VersionState): boolean => state === 'published' || state === 'retired';
+
+async function loadDetail(db: Reads, raw: Theme, opts: { includeDraft: boolean }): Promise<ThemeDetail> {
+  const theme = opts.includeDraft ? asOwnerSees(raw) : raw;
   const by = await db.get('people', theme.ownerId);
   if (!by) throw notFound('That theme');
   const draftId = opts.includeDraft ? theme.versions.find((v) => v.state === 'draft')?.id : undefined;
@@ -205,7 +213,7 @@ async function loadDetail(db: Reads, theme: Theme, opts: { includeDraft: boolean
     // (other people only get the CSS by downloading the theme: what is not here cannot end up on a page)
     current: current ? { ...toVersion(current, theme), ...(opts.includeDraft ? {} : { css: '' }) } : null,
     draft: draft ? toVersion(draft, theme) : null,
-    versions: theme.versions.filter((v) => opts.includeDraft || v.state !== 'draft').map((v) => ({ id: v.id, version: v.version, state: v.state, publishedAt: v.publishedAt, changeNotes: v.changeNotes })),
+    versions: theme.versions.filter((v) => opts.includeDraft || isReleased(v.state)).map((v) => ({ id: v.id, version: v.version, state: v.state, publishedAt: v.publishedAt, changeNotes: v.changeNotes })),
   };
 }
 
@@ -239,7 +247,7 @@ export async function getOwnedThemeBySlug(db: Reads, userId: string, slug: strin
 }
 
 export async function listOwnThemes(db: Reads, userId: string): Promise<ThemeCard[]> {
-  return toCards(db, (await db.find('themes', ['ownerId', '==', userId])).sort((a, b) => b.updatedAt - a.updatedAt));
+  return toCards(db, (await db.find('themes', ['ownerId', '==', userId])).map(asOwnerSees).sort((a, b) => b.updatedAt - a.updatedAt));
 }
 
 // ------------------------------------------------------------------------------------------ inputs
@@ -341,7 +349,11 @@ async function changeOwn(db: Db, userId: string, themeId: string, change: (theme
 
 /** Owner-only. The target website is fixed once a theme exists; everything else about the listing can change. */
 export function updateMeta(db: Db, userId: string, themeId: string, meta: Omit<ThemeMetaInput, 'hostname'>): Promise<ThemeDetail> {
-  return changeOwn(db, userId, themeId, (theme) => ({ ...theme, ...validateMeta({ ...meta, hostname: theme.hostname }) }));
+  return changeOwn(db, userId, themeId, (theme) => {
+    // (into the working copy: the published listing only changes when an admin approves: lib/review)
+    const { title, description, tags, appearance, compatNotes } = validateMeta({ ...meta, hostname: theme.hostname });
+    return { ...theme, draftMeta: { ...workingMeta(theme), title, description, tags, appearance, compatNotes } };
+  });
 }
 
 /**
@@ -367,16 +379,20 @@ export function addPreview(db: Db, userId: string, themeId: string, mediaId: str
     if (!m) throw notFound('That image');
     if (m.ownerId !== userId) throw forbidden('You can only use images you uploaded.');
     if (!['before', 'after', 'extra'].includes(role)) throw new AppError(400, 'Unknown preview type.');
-    if (theme.previews.length >= 8) throw new AppError(400, 'A theme can have up to 8 preview images.');
+    const working = workingMeta(theme);
+    if (working.previews.length >= 8) throw new AppError(400, 'A theme can have up to 8 preview images.');
     // One "before" and one "after" at most: a new one replaces the old.
-    const rest = theme.previews.filter((p) => role === 'extra' || p.role !== role);
+    const rest = working.previews.filter((p) => role === 'extra' || p.role !== role);
     const position = Math.max(-1, ...rest.map((p) => p.position)) + 1;
-    return { ...theme, previews: [...rest, { id: newId(), mediaId, role, position, alt: cleanDescription(alt).slice(0, 140) }] };
+    return { ...theme, draftMeta: { ...working, previews: [...rest, { id: newId(), mediaId, role, position, alt: cleanDescription(alt).slice(0, 140) }] } };
   });
 }
 
 export function removePreview(db: Db, userId: string, themeId: string, previewId: string): Promise<ThemeDetail> {
-  return changeOwn(db, userId, themeId, (theme) => ({ ...theme, previews: theme.previews.filter((p) => p.id !== previewId) }));
+  return changeOwn(db, userId, themeId, (theme) => {
+    const working = workingMeta(theme);
+    return { ...theme, draftMeta: { ...working, previews: working.previews.filter((p) => p.id !== previewId) } };
+  });
 }
 
 // ------------------------------------------------------------------------------------------ publishing
@@ -389,24 +405,30 @@ export interface PublishChecks {
 /** What must be true before publishing, so the UI can show a checklist and the server can enforce it. */
 export async function publishChecks(db: Reads, userId: string, themeId: string, permissionConfirmed: boolean): Promise<PublishChecks> {
   const t = await getThemeForOwner(db, userId, themeId);
+  const raw = (await db.get('themes', themeId))!;
+  const changed = !!t.draft || metaChanged(raw);
   const problems: string[] = [];
-  if (!t.draft && !t.current) problems.push('There is no CSS to publish yet.');
+  // (a theme never published may have only a version sent for review before: it can be sent again)
+  if (!t.draft && !t.current && !raw.versions.length) problems.push('There is no CSS to publish yet.');
   if (t.draft && t.draft.validationStatus !== 'valid') problems.push('The CSS has problems that must be fixed first.');
   if (t.draft && (await missingPictures(db, t.draft.css)).length) problems.push('A picture in this theme is missing. Share it again from the extension.');
   if (t.previews.length === 0) problems.push('Add at least one preview image.');
   if (!permissionConfirmed) problems.push('Confirm that you have the right to share this theme and its screenshots.');
   if (t.status === 'unpublished' && t.unpublishedBy === 'moderation') problems.push('This theme was unpublished by a moderator and cannot be republished.');
   else if (t.draft && (await db.get('takenDown', takenDownId(userId, cssFingerprint(t.draft.css))))) problems.push('A moderator took this CSS down, so it cannot be published again.');
-  if (t.status === 'published' && !t.draft) problems.push('There are no unpublished changes to publish.');
+  if (t.status === 'published' && !changed) problems.push('There are no unpublished changes to publish.');
   // An owner-unpublished theme with no pending edit has nothing new to publish: it is brought back with "Republish".
-  if (t.status === 'unpublished' && t.unpublishedBy !== 'moderation' && !t.draft) problems.push('Use "Republish" to bring back the published version, or edit it first to publish changes.');
+  if (t.status === 'unpublished' && t.unpublishedBy !== 'moderation' && !changed) problems.push('Use "Republish" to bring back the published version, or edit it first to publish changes.');
   return { ok: problems.length === 0, problems };
 }
 
+/** Whether the maker's working copy of the listing differs from the published listing. */
+export const metaChanged = (t: Theme): boolean => !!t.draftMeta && JSON.stringify(t.draftMeta) !== JSON.stringify({ ...workingMeta({ ...t, draftMeta: null }) });
+
 /**
- * Publishes the working draft as the theme's next version. Previous published versions become "retired":
- * still fetchable by anyone who installed them, but no longer offered. Nothing already installed changes.
- * `allow` sees exactly what is being published, and may refuse it by throwing.
+ * Publishes the working draft straight away, WITHOUT review: only for official accounts (Web Whimsy Studio's own
+ * library, from the server-side seed script). Everyone else's themes are published only by an admin approving a
+ * submission (lib/review), through publishApprovedIn below.
  */
 export async function publish(db: Db, userId: string, themeId: string, opts: { permissionConfirmed: boolean }, allow?: (t: ThemeDetail) => void): Promise<ThemeDetail> {
   await db.tx((t) => publishIn(t, userId, themeId, opts, allow));
@@ -414,15 +436,33 @@ export async function publish(db: Db, userId: string, themeId: string, opts: { p
 }
 
 export async function publishIn(t: Tx, userId: string, themeId: string, opts: { permissionConfirmed: boolean }, allow?: (t: ThemeDetail) => void): Promise<void> {
+  if (!(await t.get('people', userId))?.official) throw forbidden('Themes are published after review.');
   const checks = await publishChecks(t, userId, themeId, opts.permissionConfirmed);
   if (!checks.ok) throw new AppError(400, checks.problems[0], 'publish');
   allow?.(await getThemeForOwner(t, userId, themeId));
   const theme = await ownedTheme(t, userId, themeId);
   const draft = theme.versions.find((v) => v.state === 'draft');
-  if (!draft) throw new AppError(400, 'There is no draft version to publish.');
+  if (!draft && !metaChanged(theme)) throw new AppError(400, 'There is no draft version to publish.');
   const now = Date.now();
-  const versions = theme.versions.map((v): typeof v => (v === draft ? { ...v, state: 'published', publishedAt: now } : v.state === 'published' ? { ...v, state: 'retired' } : v));
-  putTheme(t, { ...theme, status: 'published', unpublishedBy: null, currentVersionId: draft.id, publishedAt: theme.publishedAt ?? now, updatedAt: now, versions });
+  const versions = theme.versions.map((v): typeof v => (v === draft ? { ...v, state: 'published', publishedAt: now } : v.state === 'published' && draft ? { ...v, state: 'retired' } : v));
+  putTheme(t, { ...theme, ...workingMeta(theme), draftMeta: null, status: 'published', unpublishedBy: null, currentVersionId: draft?.id ?? theme.currentVersionId, publishedAt: theme.publishedAt ?? now, updatedAt: now, versions });
+  touchGallery(t);
+}
+
+/**
+ * Publishes exactly the version and listing an admin approved (lib/review/admin.ts), all at once: the version becomes the
+ * published one (the one before it is retired), the listing becomes the submitted one. The maker's later edits, if any,
+ * stay in their working copy. Throws, changing nothing, unless the version is still the frozen, submitted one.
+ */
+export async function publishApprovedIn(t: Tx, sub: Pick<Submission, 'themeId' | 'versionId' | 'meta'>, now: number): Promise<void> {
+  const theme = await t.get('themes', sub.themeId);
+  if (!theme) throw notFound('That theme');
+  const entry = theme.versions.find((v) => v.id === sub.versionId);
+  if (entry?.state !== 'pending') throw new AppError(409, 'That version is no longer the one that was submitted.');
+  if (theme.heldBy || (theme.status === 'unpublished' && theme.unpublishedBy === 'moderation')) throw new AppError(409, 'The theme is held or was taken down by a moderator.');
+  const versions = theme.versions.map((v): typeof v => (v.id === sub.versionId ? { ...v, state: 'published', publishedAt: now } : v.state === 'published' ? { ...v, state: 'retired' } : v));
+  const later = theme.draftMeta && JSON.stringify(theme.draftMeta) !== JSON.stringify(sub.meta) ? theme.draftMeta : null;
+  putTheme(t, { ...theme, ...sub.meta, draftMeta: later, status: 'published', unpublishedBy: null, currentVersionId: sub.versionId, pendingSubmissionId: null, publishedAt: theme.publishedAt ?? now, updatedAt: now, versions });
   touchGallery(t);
 }
 
@@ -449,14 +489,23 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
   const pictures = await db.tx(async (t) => {
     const theme = await ownedTheme(t, userId, themeId);
     if (theme.heldBy) throw new AppError(409, 'This theme is being looked at, and cannot be deleted right now.');
+    // The review records stay (lib/review); a submission still waiting is withdrawn. What was submitted goes with the
+    // theme, unless a safety hold needs it kept (its incident decides when it may go).
+    const subs = await t.find('submissions', ['themeId', '==', themeId]);
+    const held = subs.filter((s) => s.restricted || s.incidentId);
+    const keptVersions = new Set(held.map((s) => s.versionId));
+    const keptMedia = new Set(held.flatMap((s) => s.meta.previews.map((p) => p.mediaId)));
+    const now = Date.now();
+    for (const s of subs) if (['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'].includes(s.status)) t.set('submissions', { ...s, status: 'WITHDRAWN', updatedAt: now, queued: [] });
     // Preview images nothing else uses.
     const gone: string[] = [];
-    for (const id of new Set(theme.previewIds)) {
+    for (const id of new Set([...theme.previewIds, ...(theme.draftMeta?.previews.map((p) => p.mediaId) ?? [])])) {
+      if (keptMedia.has(id)) continue;
       const others = (await t.find('themes', ['previewIds', 'array-contains', id])).some((x) => x.id !== themeId);
       if (!others && !(await t.find('people', ['avatarId', '==', id], { limit: 1 })).length) gone.push(id);
     }
     for (const id of gone) t.remove('media', id);
-    for (const v of theme.versions) t.remove('versions', v.id);
+    for (const v of theme.versions) if (!keptVersions.has(v.id)) t.remove('versions', v.id);
     t.remove('slugs', theme.slug);
     t.remove('themes', themeId);
     touchGallery(t);
@@ -533,7 +582,8 @@ export async function hasDownloaded(db: Reads, userId: string, themeId: string):
 export async function getVersionPayload(db: Reads, themeId: string, versionId?: string): Promise<ThemeVersionPayload | null> {
   const t = await db.get('themes', themeId);
   if (!t || !(await isPublic(db, t))) return null;
-  const known = t.versions.find((v) => v.id === (versionId ?? t.currentVersionId) && v.state !== 'draft');
+  // (only versions that were published: never a draft, nor one waiting for review or turned down)
+  const known = t.versions.find((v) => v.id === (versionId ?? t.currentVersionId) && isReleased(v.state));
   const v = known && (await db.get('versions', known.id));
   if (!v || v.themeId !== themeId || v.validationStatus !== 'valid') return null;
   const recomputed = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion });

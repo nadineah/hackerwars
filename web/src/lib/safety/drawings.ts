@@ -6,9 +6,22 @@ const DETAILED = 1500;
 const MOST = 16;
 const EDGE = 320;
 
+/**
+ * A url() as the CSS check writes it back (theme-core: the stored CSS is its normal form): characters such as spaces and
+ * quotes escaped with a backslash. Undone here, or no drawing would be found in stored CSS at all.
+ */
+const unescapeUrl = (u: string): string => u.replace(/\\([^0-9a-fA-F\n])/g, '$1');
+
+/** Every drawing in a theme's CSS that a browser would draw (the ones the CSS check allows), each once. */
+export function drawingsOf(css: string): string[] {
+  return [...new Set([...css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3]))]
+    .map((u) => drawingIn(unescapeUrl(u)))
+    .filter((s): s is string => s !== null && !drawingProblem(s));
+}
+
 export async function drawingsPicture(css: string): Promise<Buffer | null> {
   const svgs = [...new Set([...css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3]))]
-    .map((u) => drawingIn(u.replace(/\\(["'()])/g, '$1')))
+    .map((u) => drawingIn(unescapeUrl(u)))
     .filter((s): s is string => s !== null && s.length >= DETAILED && !drawingProblem(s))
     .sort((a, b) => b.length - a.length)
     .slice(0, MOST);

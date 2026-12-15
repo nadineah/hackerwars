@@ -12,7 +12,7 @@ export default async function Privacy() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Privacy Policy</h1>
-      <p className="muted small">Effective December 14, 2026</p>
+      <p className="muted small">Effective December 15, 2026</p>
       <p>
         Web Whimsy runs webwhimsy.com, the Web Whimsy browser extension and its theme gallery. This page explains what we collect, why, who
         else handles it, and the choices you have. Questions: <a href={`mailto:${support}`}>{support}</a>
@@ -109,7 +109,9 @@ export default async function Privacy() {
       <h2>Who else handles it</h2>
       <ul className="stack">
         <li><strong>Google Cloud and Firebase:</strong> hosting, database, file storage and sign-in.</li>
-        <li><strong>Anthropic (Claude), Google (Gemini) and OpenAI:</strong> the AI that designs pages and makes pictures. Claude also helps check pictures, titles and descriptions of themes people share.</li>
+        <li><strong>Anthropic (Claude), Google (Gemini) and OpenAI:</strong> the AI that designs pages and makes pictures. Claude also checks pictures when they are uploaded, and the words on public profiles.</li>
+        <li><strong>OpenAI Moderation:</strong> when you submit a theme to the public library, its title, description, tags, notes and pictures (screenshots, uploaded pictures, and the drawings in its style sheet, turned into pictures) are sent to OpenAI’s moderation service to be checked, before a person reviews it. Only what you submitted is sent, not your account details.</li>
+        <li><strong>Known-material matching:</strong> if a service that recognises known child sexual abuse material by its fingerprint is set up, pictures you share are also compared with it. None is set up yet; we will update this page when one is.</li>
         <li><strong>Stripe:</strong> payments.</li>
         <li><strong>Resend:</strong> sending our emails, such as sign-in links.</li>
         <li><strong>Zoho:</strong> our email inbox.</li>
@@ -121,7 +123,9 @@ export default async function Privacy() {
 
       <h2>How long we keep it</h2>
       <p>
-        Your account information is kept until you delete your account. Payment records are kept by Stripe as the law requires. Reports,
+        Your account information is kept until you delete your account. Submissions to the public library, the results of their checks and
+        the decisions about them are kept as a record; the pictures made for reviewing a submission that was not published are deleted after a
+        set time (90 days unless we change it), except while an investigation or legal hold needs them. Payment records are kept by Stripe as the law requires. Reports,
         copyright cases and the evidence they need can be kept after an account is deleted while a case is open, and as long as the law
         requires afterwards. Evidence of child sexual abuse material is kept for at least a year after it is reported.
       </p>

@@ -260,7 +260,7 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
 .ed-slide output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---- a card, larger */
-.lightbox { width: min(1180px, 94vw); padding: 0; border: 0; border-radius: 22px; background: var(--n-bg); color: var(--n-ink); overflow: hidden; box-shadow: 0 30px 120px rgba(0, 0, 0, .5); }
+.lightbox { width: min(1180px, 94vw); height: fit-content; margin: auto; padding: 0; border: 0; border-radius: 22px; background: var(--n-bg); color: var(--n-ink); overflow: hidden; box-shadow: 0 30px 120px rgba(0, 0, 0, .5); }
 .lightbox[open] { animation: arrive .35s var(--ease); }
 .lightbox::backdrop { background: rgba(10, 8, 20, .66); }
 .lightbox-foot { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 12px 22px; font-weight: 600; }

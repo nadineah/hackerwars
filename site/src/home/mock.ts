@@ -16,8 +16,6 @@ export function buildCards(open: (index: number) => void): void {
       return el('button', { cls: 'card', attrs: { type: 'button', 'data-edit': 'Card' }, on: () => open(i) }, frame, el('span', { cls: 'cap' }));
     }),
   );
-  // (on a phone they are only to be looked at)
-  $('cards').inert = onPhone.matches;
   label();
 }
 

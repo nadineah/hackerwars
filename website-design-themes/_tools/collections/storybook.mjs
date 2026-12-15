@@ -25,8 +25,54 @@ const dusk = { dark: true, accent: '#e9b949', link: '#ffd98a', ramp: [[0, '#fff3
 const star4 = (x, y, s, fill, o = 1) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 -10Q1.4 -1.4 10 0Q1.4 1.4 0 10Q-1.4 1.4 -10 0Q-1.4 -1.4 0 -10Z" fill="${fill}" opacity="${o}"/>`;
 /** A small ornament for the middle of a rule: a diamond between two flicks. */
 const ornament = (fill = GOLD) => svgDoc(120, 16, `<path d="M0 8H44M76 8H120" stroke="${fill}" stroke-width="1.5"/><path d="M60 1L67 8L60 15L53 8Z" fill="${fill}"/><circle cx="47" cy="8" r="2" fill="${fill}"/><circle cx="73" cy="8" r="2" fill="${fill}"/>`);
-/** Pixie dust: three very small gold sparkles and two specks, for a hover. */
-const pixieDust = ({ group = 0, groups = 1 } = {}) => svgDoc(34, 26, [star4(8, 18, 0.3, '#f2cf72'), '<circle cx="15" cy="12" r=".9" fill="#f8e19a" opacity=".8"/>', star4(22, 7, 0.2, '#fff3d6'), '<circle cx="30" cy="16" r=".7" fill="#f2cf72" opacity=".7"/>'].filter((_, i) => i % groups === group).join(''));
+/** The crest on the rule under the header: a small gilt half-sun rising on the line (Storybook Sunrise), with short fine rays. Kept small and plain on purpose. 40 x 10, the line at y 9.6. */
+const crest = () => {
+  const cx = 20, base = 9.6;
+  let rays = '';
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI + (Math.PI * (i + 1)) / 8, long = i % 2 === 0;
+    const p = (r) => [(cx + r * Math.cos(a)).toFixed(2), (base + r * Math.sin(a)).toFixed(2)];
+    const [x1, y1] = p(5.4), [x2, y2] = p(long ? 8.8 : 7.4);
+    rays += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#d9a441" stroke-width="${long ? 0.9 : 0.7}" stroke-linecap="round" opacity="${long ? 0.95 : 0.75}"/>`;
+  }
+  return svgDoc(40, 10, `${rays}<path d="M${cx - 4} ${base}A4 4 0 0 1 ${cx + 4} ${base}Z" fill="url(#sg)"/>`, `<linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8e19a"/><stop offset="1" stop-color="#d9a441"/></linearGradient>`);
+};
+/**
+ * Glitter scattered loosely round the whole of a pill button (Calendar's Today, 90 x 40, drawn 14px past it each side: 118 x 68):
+ * fine gold specks and a few tiny stars along its outline, over the top, round both ends and under it, dealt into `groups` layers.
+ */
+const glitterCloud = ({ group = 0, groups = 1 } = {}) => {
+  let seed = 29;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  // the pill in the box: 90 x 40 from (14, 14), ends round (radius 20). A point along its outline (t 0..1) and the way out from it.
+  const straight = 50, arc = Math.PI * 20, total = 2 * straight + 2 * arc;
+  const along = (t) => {
+    let d = t * total;
+    if (d < straight) return [34 + d, 14, 0, -1];
+    d -= straight;
+    if (d < arc) { const a = -Math.PI / 2 + d / 20; return [84 + 20 * Math.cos(a), 34 + 20 * Math.sin(a), Math.cos(a), Math.sin(a)]; }
+    d -= arc;
+    if (d < straight) return [84 - d, 54, 0, 1];
+    d -= straight;
+    const a = Math.PI / 2 + d / 20; return [34 + 20 * Math.cos(a), 34 + 20 * Math.sin(a), Math.cos(a), Math.sin(a)];
+  };
+  const golds = ['#d9a441', '#c9952f', '#e3ad45', '#e9c877'];
+  const pieces = [];
+  // 14 specks and 4 tiny stars, spaced round the whole outline with a little jitter, each 2-10px out from the edge
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.15 + rnd() * 0.7) / n, out = 2 + rnd() * 8;
+    const [px, py, nx, ny] = along(t), x = px + nx * out, y = py + ny * out;
+    if (i % 5 === 2) pieces.push(star4(x.toFixed(1), y.toFixed(1), (0.13 + rnd() * 0.09).toFixed(2), '#d9a441', 0.9));
+    else pieces.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.35 + rnd() * 0.55).toFixed(2)}" fill="${golds[i % 4]}" opacity="${(0.4 + rnd() * 0.5).toFixed(2)}"/>`);
+  }
+  return svgDoc(118, 68, pieces.filter((_, i) => i % groups === group).join(''));
+};
+/** Pixie dust: three very small gold sparkles and two specks, for a hover. `rich`: deeper golds that show on a light page (the pale ones vanish on cream). */
+const pixieDust = ({ group = 0, groups = 1, rich = false } = {}) => {
+  const [a, b, c] = rich ? ['#d9a441', '#c9952f', '#e3ad45'] : ['#f2cf72', '#f8e19a', '#fff3d6'];
+  return svgDoc(34, 26, [star4(8, 18, rich ? 0.36 : 0.3, a), `<circle cx="15" cy="12" r="${rich ? 1.1 : 0.9}" fill="${b}" opacity=".85"/>`, star4(22, 7, rich ? 0.26 : 0.2, c), `<circle cx="30" cy="16" r="${rich ? 0.9 : 0.7}" fill="${a}" opacity=".8"/>`, ...(rich ? [star4(29, 4, 0.16, b)] : [])].filter((_, i) => i % groups === group).join(''));
+};
 /** A faint sprinkle of stars for a dawn sky band (tiles sideways): tiny specks and a few four-point stars, densest at the top. */
 const dawnStars = () => {
   let seed = 11;
@@ -198,22 +244,72 @@ const calendarThemed = {
   site: 'calendar',
   intensity: 'themed',
   title: 'Storybook Sunrise for Google Calendar · Themed',
-  description: 'Your month as a page from a storybook: the calendar set like a gilt-edged plate on parchment, days headed in a book serif, a sunrise glow and a cloud-strewn sky behind it, flourished corners, and a hot air balloon resting by your calendars.',
+  description: 'Your month as a page from a storybook: the calendar set on a gilt-edged card on parchment, days headed in a book serif, a sunrise glow and a cloud-strewn sky behind it, flourished corners, and a hot air balloon resting by your calendars.',
   url: 'https://calendar.google.com/calendar/u/0/r/month',
   compatNotes: "Checked signed in on the month, week and year views, the Create menu and the event editor, with Calendar's dark mode on (its light mode uses the same colours but was not looked at). The balloon, clouds and flourishes never take a click; nothing is animated, and your own event colours are kept.",
   css: (x) => `
-${calendar(x, T, 2, { pageBg: `${x.svg('clouds', clouds())} 40px 70px/1100px auto no-repeat fixed,radial-gradient(900px 420px at 50% 108%,${hexa('#ffd98a', 0.75)},transparent 70%) fixed,linear-gradient(#dfe6f4,#f7ead2 38%,${PAGE}) fixed` })}
-[role="main"]{border:1.5px solid ${GOLD}!important;box-shadow:0 0 0 4px ${PAPER},0 0 0 5.5px ${GOLD},0 16px 34px ${hexa('#2b2540', 0.2)}!important}
+${calendar(x, { ...T, font: undefined }, 2, { pageBg: `${x.svg('clouds', clouds())} 40px 70px/1100px auto no-repeat fixed,radial-gradient(900px 420px at 50% 108%,${hexa('#ffd98a', 0.75)},transparent 70%) fixed,linear-gradient(#dfe6f4,#f7ead2 38%,${PAGE}) fixed` })}
+/* the month on one gilt-edged card: a single gold border all round and a soft shadow, held 10px off the header and the window foot (Google keeps 16px of its own below, hence bottom -6px), off the
+   panel's edges (flush, the header's line fused with its top and the panel clipped a second ring at the top and sides only) */
+[role="main"]{border:1.5px solid ${GOLD}!important;box-shadow:0 10px 26px ${hexa('#2b2540', 0.14)},0 2px 6px ${hexa('#2b2540', 0.06)}!important;top:10px!important;bottom:-6px!important;left:4px!important;right:8px!important}
 [role="main"]::before,[role="main"]::after{content:"";position:absolute;bottom:2px;width:64px;height:64px;background:${x.svg('flourish', sprite('storybook', 'flourish'))} center/contain no-repeat;pointer-events:none;z-index:5;opacity:.9}
 [role="main"]::before{left:2px;transform:scaleY(-1)}
 [role="main"]::after{right:2px;transform:scale(-1,-1)}
+/* the book serif for headings only (weekday names, date numbers, the wordmark, the month); events and lists keep Google's clean sans */
+[role="columnheader"],h2[data-datekey],header#gb [role="heading"],header#gb :is(.UyW9db,.XuJrye){font-family:${SERIF}!important}
 [role="columnheader"]{color:${RUST}!important;font-variant:small-caps;text-transform:none!important;letter-spacing:.1em!important;font-weight:700}
+/* the days a little larger to read: weekday names 11 -> 13px (a deeper rust), date numbers 12 -> 14px */
+[role="columnheader"] .EeuFAf{font-size:13px!important;font-weight:700!important;color:#9a4430!important}
+h2[data-datekey]{font-size:14px!important}
 h2[data-datekey],[role="heading"]{font-weight:700!important}
-header#gb{border-bottom:2px solid ${GOLD}!important;background:linear-gradient(${hexa(PAPER, 0.92)},${hexa(PAPER, 0.75)})!important}
-header#gb::after{content:"";position:absolute;left:50%;bottom:-9px;width:120px;height:16px;margin-left:-60px;background:${x.svg('ornament', ornament())} center/contain no-repeat;pointer-events:none}
+header#gb :is(.UyW9db,.XuJrye){font-weight:600!important;letter-spacing:.01em}
+/* the header: a gilt double rule along its foot, as under a storybook's running head: a fine gold line brightening toward the middle
+   and fading out at both ends, a fainter hairline just under it. Held clear of the card (which sits 10px lower). */
+header#gb{border-bottom:0!important;box-shadow:none!important;background:linear-gradient(${hexa(PAPER, 0.92)},${hexa(PAPER, 0.75)})!important}
+/* the rule runs unbroken along the bar's foot (its 2px line centred on the edge, the hairline just under it), and a gilt crest
+   stands on it in the middle, rising into the cream bar. Box: 14px above the foot to 5px below; the sun drawn at 56 x 14. */
+header#gb::after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:19px;background:${x.svg('crest', crest())} center 0/56px 14px no-repeat,linear-gradient(90deg,transparent 1%,#d9a441 18%,#f0c860 50%,#d9a441 82%,transparent 99%) 0 13px/100% 2px no-repeat,linear-gradient(90deg,transparent 6%,${hexa(GOLD, 0.55)} 26%,${hexa(GOLD, 0.7)} 50%,${hexa(GOLD, 0.55)} 74%,transparent 94%) 0 17px/100% 1px no-repeat;pointer-events:none;z-index:3}
 #drawerMiniMonthNavigator{background:${hexa(PAPER, 0.8)};border:1px solid ${T.line};border-radius:10px}
-header#gb::before{content:"";position:fixed;left:200px;top:calc(100vh - 68px);width:42px;height:60px;background:${x.svg('balloon', sprite('storybook', 'balloon'))} center/contain no-repeat;pointer-events:none;z-index:4}
-[data-eventchip]{box-shadow:0 1px 0 ${hexa('#2b2540', 0.18)}}
+/* the balloon, resting by your calendars near the foot of the side panel: a little see-through, behind the panel's words and buttons
+   (drawn from <body>, not the header: the header is its own layer at z 986, which lifted it over the whole panel) */
+body::before{content:"";position:fixed;left:204px;top:calc(100vh - 82px);width:42px;height:60px;opacity:.7;background:${x.svg('balloon', sprite('storybook', 'balloon'))} center/contain no-repeat;pointer-events:none;z-index:-1}
+/* events: no edges of their own (no line under each, no box) */
+[data-eventchip]{box-shadow:none!important;border-color:transparent!important}
+/* Search for people: a soft rounded field like the mini month above it, not a flat tan block */
+[jsname="TZVvfc"] [role="search"] :is([jsname="KBzNL"],[jsname="vhZMvf"]){background:${hexa(PAPER, 0.75)}!important;border-radius:10px!important;box-shadow:inset 0 0 0 1px ${T.line}!important}
+/* Upgrade: just a gold outline like Today (it should not call for attention); the chosen view a soft gold, not flat butter */
+header#gb button[aria-label="Upgrade"]{background:transparent!important;color:${INK}!important;box-shadow:inset 0 0 0 1px #b8913f!important}
+header#gb button[aria-label="Upgrade"]:hover{background:${hexa(GOLD, 0.1)}!important}
+/* outlined buttons and fields (Today, Month, the toggle) edged in a deep gold, not grey; deep enough to stay a clear edge (about 3:1 on the parchment) */
+body{--gm3-sys-color-outline:#b8913f!important}
+/* (the Calendar / Tasks toggle marks the chosen one only by Google's class: aOXrUc chosen, rzhZMe not) */
+header#gb button[aria-label^="Switch to"].aOXrUc{background:linear-gradient(160deg,#f8e7bb,#ecd08a)!important;color:${INK}!important}
+/* Create: a parchment tile with a fine gold edge and a warm shadow (not Google's white tile and grey shadow), and a pinch of pixie dust when pointed at */
+div:has(>[jsname="vTZnL"]){background:${PAPER}!important;box-shadow:0 0 0 1px ${T.lineDeep},0 4px 12px ${hexa('#2b2540', 0.1)}!important}
+div:has(>[jsname="vTZnL"])::before,div:has(>[jsname="vTZnL"])::after{content:"";position:absolute;right:-6px;top:-8px;width:26px;height:20px;background-position:center;background-size:contain;background-repeat:no-repeat;opacity:0;pointer-events:none;z-index:2}
+div:has(>[jsname="vTZnL"])::before{background-image:${x.svg('pixie-dust-0', pixieDust({ group: 0, groups: 2 }))}}
+div:has(>[jsname="vTZnL"])::after{background-image:${x.svg('pixie-dust-1', pixieDust({ group: 1, groups: 2 }))}}
+@keyframes ww-dust{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+div:has(>[jsname="vTZnL"]:hover)::before{animation:ww-dust .45s ease-out 1 both}
+div:has(>[jsname="vTZnL"]:hover)::after{animation:ww-dust .45s ease-out .15s 1 both}
+@media (prefers-reduced-motion:reduce){div:has(>[jsname="vTZnL"]:hover)::before,div:has(>[jsname="vTZnL"]:hover)::after{animation:none}}
+/* Today: a subtle cloud of glitter over its top when pointed at, two layers glinting at slightly different moments */
+header#gb button[aria-label^="Today"]::before,header#gb button[aria-label^="Today"]::after{content:"";position:absolute;inset:-14px;background-position:center;background-size:100% 100%;background-repeat:no-repeat;opacity:0;pointer-events:none;z-index:2}
+header#gb button[aria-label^="Today"]::before{background-image:${x.svg('glitter-cloud-0', glitterCloud({ group: 0, groups: 2 }))}}
+header#gb button[aria-label^="Today"]::after{background-image:${x.svg('glitter-cloud-1', glitterCloud({ group: 1, groups: 2 }))}}
+/* the side panel's scrollbar: slim, a soft see-through gold (it was a wide orange bar), no track or arrow buttons */
+[jsname="TZVvfc"]::-webkit-scrollbar{width:6px!important}
+[jsname="TZVvfc"]::-webkit-scrollbar-track{background:transparent!important;box-shadow:none!important;border:0!important}
+[jsname="TZVvfc"]::-webkit-scrollbar-thumb{background:${hexa('#d9a441', 0.42)}!important;border:0!important;border-radius:6px!important;box-shadow:none!important}
+[jsname="TZVvfc"]::-webkit-scrollbar-thumb:hover{background:${hexa('#c9952f', 0.65)}!important}
+[jsname="TZVvfc"]::-webkit-scrollbar-button{display:none!important;height:0!important}
+/* and Today itself golden to the touch: a soft gold fill when pointed at, a deeper one when pressed */
+header#gb button[aria-label^="Today"]{transition:background .2s ease,box-shadow .2s ease}
+header#gb button[aria-label^="Today"]:hover{background:linear-gradient(160deg,#fbeec6,#f0d48e)!important;box-shadow:0 2px 8px ${hexa(GOLD, 0.25)}!important}
+header#gb button[aria-label^="Today"]:active{background:linear-gradient(160deg,#f3d98f,#e3b85a)!important}
+header#gb button[aria-label^="Today"]:hover::before{animation:ww-dust .6s ease-out 1 both}
+header#gb button[aria-label^="Today"]:hover::after{animation:ww-dust .6s ease-out .16s 1 both}
+@media (prefers-reduced-motion:reduce){header#gb button[aria-label^="Today"]:hover::before,header#gb button[aria-label^="Today"]:hover::after{animation:none}}
 `,
 };
 

@@ -12,7 +12,7 @@ export default async function Terms() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Terms of Service</h1>
-      <p className="muted small">Effective December 14, 2026</p>
+      <p className="muted small">Effective December 15, 2026</p>
       <p>
         These terms cover Web Whimsy: the browser extension, webwhimsy.com and the theme gallery. By using Web Whimsy you agree to them,
         and to our <Link href="/community-guidelines">Community Guidelines</Link>, <Link href="/copyright">Copyright Policy</Link> and{' '}
@@ -64,6 +64,40 @@ export default async function Terms() {
           aren’t changed remotely.
         </li>
       </ul>
+
+      <h2 id="publishing">4a. Public theme submissions and publishing privileges</h2>
+      <ul className="stack">
+        <li>
+          Web Whimsy may let eligible users submit themes and related content for its public theme library. The ability to submit,
+          publish, distribute or update public themes is a discretionary privilege. It is not a guaranteed feature or entitlement of any
+          plan, credit purchase or other payment.
+        </li>
+        <li>
+          All submitted content is reviewed. To the extent the law allows, Web Whimsy may, at its discretion, approve, reject, restrict,
+          suspend, remove or decline to distribute any submitted content, with or without notice. Every new public theme, and every update
+          to one, is approved by a person before it is published; until then it stays private, and an update does not replace the version
+          already published.
+        </li>
+        <li>
+          Web Whimsy may temporarily or permanently restrict or revoke a user’s public theme submission and publishing privileges for any
+          reason, subject to applicable law.
+        </li>
+        <li>
+          Paying for a plan, credits or other services does not guarantee approval, publication, continued distribution, or the restoration
+          of publishing privileges. A restriction on public publishing does not by itself affect private theme creation and customization
+          features you paid for.
+        </li>
+        <li>Nothing in these terms limits any mandatory consumer rights or remedies the law gives you.</li>
+      </ul>
+      <h3>Moderation and review</h3>
+      <p>
+        Web Whimsy may use automated systems, third-party moderation services and human review to evaluate submitted content for security,
+        safety, technical compatibility and compliance with these terms and the <Link href="/community-guidelines">Community Guidelines</Link>.
+        We don’t guarantee that a submission will be reviewed within a particular time, or that content approved before will stay available
+        forever. You are responsible for having the rights needed to submit and distribute your content. We may keep relevant records, and
+        disclose information when the law requires or allows it. Before your first public submission we ask you to accept these submission
+        terms, and we record which version you accepted and when; we ask again after a material change.
+      </p>
 
       <h2>5. Pictures our AI makes</h2>
       <ul className="stack">
@@ -120,7 +154,7 @@ export default async function Terms() {
       <h2>7. Rules and moderation</h2>
       <p>
         Follow the <Link href="/community-guidelines">Community Guidelines</Link>. Don’t abuse limits, use someone else’s account, or try to
-        get around moderation or our security. We may unpublish themes, stop an account from sharing, suspend or close accounts that break
+        get around review, moderation or our security. We may reject submissions, unpublish themes, stop an account from sharing, suspend or close accounts that break
         these terms, the guidelines or the law, and report illegal activity where the law requires or allows it. Copyright complaints follow
         our <Link href="/copyright">Copyright Policy</Link>.
       </p>

@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
-import type { Account, Alert, Config, CopyrightCase, InboxMessage, InboxSync, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Task, Theme, Version, Pointer, RemakeWaiting, Waiting } from './tables';
+import type { Account, AdminAction, AdminNote, Alert, CheckRun, ModerationCache, Notice, Privilege, ReviewAsset, Submission, Config, CopyrightCase, InboxMessage, InboxSync, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Task, Theme, Version, Pointer, RemakeWaiting, Waiting } from './tables';
 
 /**
  * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
@@ -28,6 +28,15 @@ export interface Tables {
   /** Business email, read from Zoho (lib/inbox): viewing only. */
   inbox: InboxMessage;
   inboxSync: InboxSync;
+  /** Theme review (lib/review): submissions and their checks, pictures made for review, and what admins did. */
+  submissions: Submission;
+  checkRuns: CheckRun;
+  reviewAssets: ReviewAsset;
+  moderationCache: ModerationCache;
+  privileges: Privilege;
+  adminActions: AdminAction;
+  adminNotes: AdminNote;
+  notices: Notice;
   /** "rev": changes whenever the gallery does. */
   gallery: Pointer;
   counts: Count;

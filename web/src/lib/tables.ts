@@ -16,6 +16,8 @@ export interface Person {
   createdAt: number;
   /** The incident (safety/incidents.ts) because of which they may not share for now. */
   sharingPaused?: string | null;
+  /** The public submission policy they accepted (review/policy.ts), and when: asked again when it changes materially. */
+  publishingTerms?: { version: string; at: number } | null;
 }
 export interface Pointer {
   id: string;
@@ -23,7 +25,20 @@ export interface Pointer {
 }
 
 export type ThemeStatus = 'draft' | 'published' | 'unpublished';
-export type VersionState = 'draft' | 'published' | 'retired';
+/**
+ * draft: being edited by its maker. pending: submitted for review, frozen (never changed again). rejected / withdrawn: a
+ * submitted version that was not published (kept, frozen). published: the one the public gets. retired: published before.
+ */
+export type VersionState = 'draft' | 'pending' | 'rejected' | 'withdrawn' | 'published' | 'retired';
+/** What the public sees of a theme besides its CSS: the published listing, or the maker's working copy of it. */
+export interface MetaSnapshot {
+  title: string;
+  description: string;
+  tags: string[];
+  appearance: Appearance;
+  compatNotes: string;
+  previews: Preview[];
+}
 export interface Preview {
   id: string;
   mediaId: string;
@@ -73,6 +88,13 @@ export interface Theme {
   previewIds: string[];
   pictures: string[];
   appealed: boolean;
+  /**
+   * The maker's working copy of the listing (lib/review): edits go here, never to the published listing above, which only
+   * an admin's approval changes. Null or missing: the same as the published listing.
+   */
+  draftMeta?: MetaSnapshot | null;
+  /** The submission waiting for review (one at a time), if any. */
+  pendingSubmissionId?: string | null;
 }
 export interface Issue {
   code: string;
@@ -142,6 +164,8 @@ export interface Report {
   /** Whether this report hid the theme: it then holds it until it is answered (repo/holds.ts). Older ones: assumed so. */
   hid?: boolean;
   tell?: boolean;
+  /** The exact version that was reported (the published one at the time). */
+  versionId?: string | null;
 }
 export interface CopyrightClaim {
   work: string;
@@ -274,6 +298,10 @@ export interface Config {
   mailboxes?: { address: string; category: string }[];
   /** "ai": the most to spend in a day. */
   dailyCapUsd?: number;
+  /** "admins": who holds the highest role (the most sensitive settings); when unset, the first of `emails`. */
+  owners?: string[];
+  /** "moderation": the theme review settings (review/policy.ts, settingsFrom fills in the rest). */
+  moderation?: Partial<ModerationSettings>;
 }
 
 /**
@@ -430,4 +458,187 @@ export interface InboxSync {
   leaseToken?: string;
   /** The oldest message that could not be read: every pass reads back to it until it has been. */
   retryFrom?: number | null;
+}
+
+// ------------------------------------------------------------------------------------------ theme review (lib/review)
+
+export type SubmissionStatus = 'SUBMITTED' | 'PROCESSING' | 'PENDING_REVIEW' | 'CHECK_ERROR' | 'CHANGES_REQUESTED' | 'APPROVED' | 'PUBLISHED' | 'REJECTED' | 'WITHDRAWN' | 'QUARANTINED' | 'SUPERSEDED';
+export type CheckResult = 'PENDING' | 'RUNNING' | 'PASSED' | 'FLAGGED' | 'FAILED' | 'ERROR' | 'SKIPPED' | 'NOT_CONFIGURED';
+export type CheckType = 'validation' | 'security' | 'assets' | 'hash' | 'text' | 'images' | 'technical';
+
+/** One item of what was submitted: a screenshot, an uploaded picture its CSS uses, or a drawing in its CSS. */
+export interface SubmittedAsset {
+  kind: 'preview' | 'picture' | 'drawing';
+  /** The media id (screenshots, pictures), or the drawing's own fingerprint. */
+  ref: string;
+  sha256: string;
+  bytes: number;
+}
+
+/**
+ * A theme, or a change to one, sent for review: exactly what would be published, frozen (the version, the listing, the
+ * pictures). Nothing becomes public without an admin approving this very package (`packageHash`).
+ */
+export interface Submission {
+  id: string;
+  themeId: string;
+  versionId: string;
+  versionNumber: number;
+  submitterId: string;
+  type: 'new' | 'update';
+  status: SubmissionStatus;
+  /** The published version when it was sent (an update): it stays published until this one is. */
+  previousVersionId: string | null;
+  previousVersionNumber: number | null;
+  meta: MetaSnapshot;
+  /** Picture fingerprints its CSS uses. */
+  pictures: string[];
+  assets: SubmittedAsset[];
+  packageHash: string;
+  packageBytes: number;
+  policyVersion: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Higher first in the queue (flags, errors, age). */
+  priority: number;
+  /** Each check's latest result, and what stands out (kept here so that the queue is one search). */
+  summary: Partial<Record<CheckType, CheckResult>>;
+  flagged: boolean;
+  categories: string[];
+  blocking: boolean;
+  checkErrors: boolean;
+  /** Checks waiting to run (a first run, or reruns), and until when a worker holds it. */
+  queued: CheckType[];
+  lease: number;
+  /** Who holds the lease: every write while processing checks it, so a late or second worker changes nothing. */
+  leaseToken?: string;
+  /** Explanations an admin recorded for going ahead despite a flag, or a check that could not run. */
+  overrides: { check: CheckType; by: string; at: number; reason: string }[];
+  reviewerId: string | null;
+  decidedAt: number | null;
+  decision: { action: 'approve' | 'reject' | 'changes'; by: string; at: number; category: string; internal: string; userText: string } | null;
+  publishedAt: number | null;
+  publishError: string;
+  /** Its pictures must not be shown, not even to admins in passing (a safety flag): only words and counts. */
+  restricted: boolean;
+  incidentId: string | null;
+}
+
+export interface CheckFinding {
+  code: string;
+  message: string;
+  severity: 'block' | 'warn' | 'info';
+  /** The asset it is about (a review asset id, or a submitted asset's ref). */
+  asset?: string;
+}
+/** One run of one check on one submission. Never overwritten: a rerun is a new record (`run`). */
+export interface CheckRun {
+  id: string;
+  submissionId: string;
+  check: CheckType;
+  run: number;
+  name: string;
+  provider: string;
+  providerVersion: string;
+  policyVersion: string;
+  result: CheckResult;
+  startedAt: number;
+  finishedAt: number | null;
+  findings: CheckFinding[];
+  categories: { name: string; flagged: boolean; score: number | null; input: string }[];
+  error: string;
+  retries: number;
+  assetIds: string[];
+  /** A failure nobody can approve past (security, the package itself, required fingerprint matching). */
+  blocking: boolean;
+  /** Estimated, in US dollars. */
+  costUsd: number;
+  /** Kept with the record itself, so that a crash before the decision cannot lose it: a child-safety category was flagged... */
+  childSafety?: boolean;
+  /** ...or a trusted provider recognised known material (its reference: only ever read for the restricted incident). */
+  known?: { ref: string; provider: string } | null;
+}
+
+/** A picture made for review (a drawing rendered, a screenshot as it was checked): private, admins only. */
+export interface ReviewAsset {
+  id: string;
+  submissionId: string;
+  kind: SubmittedAsset['kind'];
+  ref: string;
+  sha256: string;
+  /** Not to be shown (a safety flag). */
+  held: boolean;
+  createdAt: number;
+}
+
+/** A moderation answer for an exact picture or text, by provider, model and policy: reused only while all are the same. */
+export interface ModerationCache {
+  id: string;
+  result: CheckResult;
+  categories: CheckRun['categories'];
+  at: number;
+}
+
+/** Whether someone may publish to the public library (their own private themes are never affected). By user id. */
+export interface Privilege {
+  id: string;
+  restriction: { kind: 'temporary' | 'indefinite' | 'permanent'; reason: string; since: number; until: number | null; by: string } | null;
+  history: { action: 'restrict' | 'restore'; kind: string; reason: string; at: number; by: string; until: number | null }[];
+}
+
+/** Append-only: what an admin (or the system) did, and to what. */
+export interface AdminAction {
+  id: string;
+  adminId: string;
+  action: string;
+  targetType: 'submission' | 'theme' | 'user' | 'report' | 'config' | 'incident';
+  targetId: string;
+  before: string;
+  after: string;
+  reason: string;
+  userText: string;
+  at: number;
+}
+
+/** A private note by an admin. Never shown to anyone else. */
+export interface AdminNote {
+  id: string;
+  targetType: 'submission' | 'theme' | 'user' | 'report' | 'incident';
+  targetId: string;
+  by: string;
+  text: string;
+  at: number;
+}
+
+/** Something a person is told about their themes (on their account; emailed too when mail is set up). */
+export interface Notice {
+  id: string;
+  userId: string;
+  kind: 'received' | 'published' | 'changes' | 'rejected' | 'removed' | 'restricted' | 'restored';
+  themeId: string | null;
+  title: string;
+  text: string;
+  at: number;
+  read: boolean;
+  mail: 'pending' | 'sent' | 'failed' | 'off';
+}
+
+export interface ModerationSettings {
+  perDay: number;
+  outstanding: number;
+  packageBytes: number;
+  assetBytes: number;
+  assets: number;
+  /** Checks that must have PASSED (or have a recorded exception) before approval. Validation and security always are. */
+  required: CheckType[];
+  timeoutMs: number;
+  retries: number;
+  /** Publication needs fingerprint matching that is set up and working (the highest role only). */
+  requireHashMatching: boolean;
+  /** A category counts as flagged at or above this score, as well as whenever the provider flags it. */
+  thresholds: Record<string, number>;
+  reportsPerDay: number;
+  notifyByEmail: boolean;
+  /** Days before the pictures made for review of a rejected, withdrawn or superseded submission are deleted. */
+  retentionDays: number;
 }

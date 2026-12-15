@@ -12,7 +12,7 @@ export default async function Guidelines() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Community Guidelines</h1>
-      <p className="muted small">Effective December 14, 2026</p>
+      <p className="muted small">Effective December 15, 2026</p>
       <p>
         Web Whimsy is for making the web yours and sharing what you make. These guidelines cover everything shared here: themes, pictures,
         screenshots, titles, descriptions and profiles, whether you made them by hand or with AI. You are responsible for anything you share,
@@ -67,9 +67,13 @@ export default async function Guidelines() {
 
       <h2>How we check</h2>
       <p>
-        Shared pictures are checked against known child sexual abuse material, and pictures, titles and descriptions are reviewed with the
-        help of AI. People review reports. No check catches everything, and checking reduces risk but can’t make every style harmless, so look
-        at what a theme does before you apply it.
+        Every theme submitted to the public library, and every update to one, is reviewed by a person before it is published. Automated
+        checks help them: the style sheet is checked for anything unsafe, the drawings in it are turned into pictures so they can be seen,
+        and pictures, titles and descriptions are checked with automated moderation services. Where a service that recognises known child
+        sexual abuse material by its fingerprint is set up, pictures are compared with it as well. Publishing to the library is a privilege
+        we may grant, limit or take back (see the <Link href="/terms#publishing">Terms</Link>); it is not part of any plan or purchase. No
+        check catches everything, and checking reduces risk but can’t make every style harmless, so look at what a theme does before you
+        apply it.
       </p>
 
       <h2>Reporting</h2>
@@ -81,8 +85,9 @@ export default async function Guidelines() {
 
       <h2>What we do</h2>
       <p>
-        A reported theme can be hidden while we look at it. Depending on how serious it is and what happened before, we may remove a theme or
-        picture, stop an account from sharing, or suspend or close the account. Serious violations can mean removal at once, without warning.
+        A report doesn’t hide a theme by itself: a person looks at it, and can hide the theme at once while they do. Depending on how serious
+        it is and what happened before, we may reject a submission, ask for changes, remove a theme or picture, stop someone from publishing
+        public themes for a while or for good, or suspend or close the account. Serious violations can mean removal at once, without warning.
         Unpublished themes can no longer be installed. Themes people already installed aren’t changed remotely: they can switch them off in
         the extension. Moderators’ actions are logged.
       </p>

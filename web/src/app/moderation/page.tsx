@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { moderatorUnpublishAction, resolveAppealAction, resolveReportAction } from '@/app/actions';
-import { listAppeals } from '@/lib/share';
+import { moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
+import { suspendAction } from './themes/actions';
 import { listModerationLog, listReports } from '@/lib/repo/moderation';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
-import { REPORT_REASONS } from '@/lib/validation';
+import { reportLabel } from '@/lib/review/policy';
 import { listCases } from '@/lib/repo/copyright';
 import { listTasks } from '@/lib/repo/tasks';
 import { listInbox } from '@/lib/repo/inbox';
@@ -25,7 +25,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const status = sp.status === 'actioned' || sp.status === 'dismissed' || sp.status === 'all' ? sp.status : 'open';
   const reports = await listReports(db(), user.id, status);
-  const appeals = await listAppeals(db(), user.id);
+  const waitingThemes = (await db().find('submissions', null, { newest: 'createdAt', limit: 2000 })).filter((s) => ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'].includes(s.status));
   const log = await listModerationLog(db(), user.id, 50);
   const now = Date.now();
   const tasks = await listTasks(db(), user.id, now);
@@ -34,18 +34,19 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   // child safety: counts only here (the incidents page has the rest, and never any material)
   const incidents = (await listIncidents(db(), user.id)).filter((i) => i.open);
   const summary = [
+    { label: 'Themes awaiting review', n: waitingThemes.length, note: waitingThemes.some((s) => s.flagged) ? `${waitingThemes.filter((s) => s.flagged).length} flagged` : '', href: '/moderation/themes', urgent: waitingThemes.some((s) => s.flagged) },
     { label: 'To do', n: tasks.open.length, note: tasks.overdue.length ? `${tasks.overdue.length} late` : '', href: '#tasks', urgent: tasks.open.some((x) => x.priority === 'urgent') },
     { label: 'Child safety incidents open', n: incidents.length, note: incidents.filter((i) => i.report.state === 'failed' || i.account.state === 'failed' || i.evidence.state === 'failed').length ? 'something failed' : '', href: '/moderation/incidents', urgent: incidents.length > 0 },
     { label: 'Copyright cases open', n: cases.length, note: '', href: '#copyright', urgent: false },
     { label: 'Reports open', n: status === 'open' ? reports.length : 0, note: status === 'open' ? '' : '(see Open)', href: '#reports', urgent: false },
     { label: 'Unread business mail', n: unreadMail, note: '', href: '/moderation/inbox', urgent: false },
   ];
-  const reason = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
+  const reason = reportLabel;
 
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
-      <div className="row"><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/inbox">Inbox{unreadMail ? ` (${unreadMail} unread)` : ''}</Link></div>
+      <div className="row"><Link className="btn small" href="/moderation/themes">Theme moderation</Link><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/inbox">Inbox{unreadMail ? ` (${unreadMail} unread)` : ''}</Link></div>
       <ul className="row" aria-label="Summary" style={{ listStyle: 'none', padding: 0, flexWrap: 'wrap', gap: 10 }}>
         {summary.map((c) => (
           <li key={c.label}>
@@ -60,25 +61,6 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       <TasksSection tasks={tasks.open} now={now} />
       <CopyrightSection cases={cases} />
-      {appeals.length > 0 && (
-        <section className="stack" aria-labelledby="appeals">
-          <h2 id="appeals">Asked for a second look</h2>
-          {appeals.map((a) => (
-            <form key={a.themeId} action={resolveAppealAction} className="card-surface stack">
-              <input type="hidden" name="themeId" value={a.themeId} />
-              <div><strong>{a.title}</strong> <span className="muted small">by {a.owner}, refused as: {a.reason}</span></div>
-              {a.note && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{a.note}</p>}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {a.previewMediaId && <img src={`/media/${a.previewMediaId}`} alt="" style={{ maxWidth: 420, borderRadius: 9 }} />}
-              <details className="source"><summary>What was checked</summary><pre>{a.text}</pre></details>
-              <div className="row">
-                <button className="btn small" name="action" value="allow">It’s fine, publish it</button>
-                <button className="btn danger small" name="action" value="deny">Keep it off</button>
-              </div>
-            </form>
-          ))}
-        </section>
-      )}
       <nav className="row" aria-label="Report status" id="reports">
         {(['open', 'actioned', 'dismissed', 'all'] as const).map((s) => (
           <Link key={s} className={status === s ? 'btn small' : 'btn secondary small'} href={`/moderation?status=${s}`} aria-current={status === s ? 'page' : undefined}>
@@ -139,7 +121,18 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
                     </button>
                   </div>
                 </form>
-              ) : (
+              ) : null}
+              {r.status === 'open' && !r.claim && r.themeStatus === 'published' && (
+                // a report never hides a theme by itself: an admin can, at once, while looking into it
+                <form action={suspendAction} className="row" style={{ alignItems: 'flex-end' }}>
+                  <input type="hidden" name="themeId" value={r.themeId} />
+                  <input type="hidden" name="back" value="/moderation?status=open" />
+                  <div className="field grow"><label htmlFor={`why-${r.id}`}>Why hide it now (internal)</label><input id={`why-${r.id}`} name="reason" maxLength={300} required minLength={10} /></div>
+                  <label className="check small"><input type="checkbox" name="confirm" required /> <span>Hide it</span></label>
+                  <button className="btn secondary small">Hide while I look</button>
+                </form>
+              )}
+              {r.status === 'open' ? null : (
                 <p className="muted small" style={{ margin: 0 }}>
                   {r.status === 'actioned' ? 'Actioned' : 'Dismissed'} {r.resolvedAt ? when(r.resolvedAt) : ''}
                   {r.resolutionNote ? `: ${r.resolutionNote}` : ''}

@@ -1,4 +1,4 @@
-// Sharing a theme: automatic checks, AI (here a stand-in), refusals and second looks, and the pictures that come along.
+// Sharing a theme: pictures checked on upload, review before publishing (tests/theme-review has the review itself), and the pictures that come along.
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
@@ -13,6 +13,9 @@ import * as themes from '../web/src/lib/repo/themes';
 import { acceptPicture, themePicture } from '../web/src/lib/pictures';
 import { checkPicture, readVerdict, type Verdict } from '../web/src/lib/picture-check';
 import * as share from '../web/src/lib/share';
+import { publishViaReview } from './support/review';
+import { submitTheme, acceptTerms, withdrawSubmission } from '../web/src/lib/review/pipeline';
+import * as review from '../web/src/lib/review/admin';
 import { bringIn, fetchPictures, forSharing } from '../src/community/pictures';
 
 let fails = 0;
@@ -81,42 +84,19 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   const words = (v: Verdict): share.WordsCheck => async (_what, text) => (asked++, (read = text), v);
 
   const t1 = await draft('Cozy Pages', `body{background:url("ww-pic:${good.hash}")}`);
-  await share.shareTheme(db, ann.id, t1.id, yes, words(fine));
-  ok('passes: published straight away', (await live('cozy-pages')));
-  ok('the AI read everything people will see', ['Cozy Pages', 'Soft and cozy.', 'A preview', 'ww-pic:'].every((x) => read.includes(x)), read);
+  await acceptTerms(db, ann.id);
+  const sent = await submitTheme(db, ann.id, t1.id, yes);
+  ok('submitting publishes nothing by itself', !(await live('cozy-pages')) && sent.status === 'SUBMITTED');
+  await withdrawSubmission(db, ann.id, sent.id);
+  ok('withdrawn: its version stays frozen, as withdrawn', (await db.get('themes', t1.id))!.versions[0].state === 'withdrawn');
+  await publishViaReview(db, ann.id, t1.id, yes);
+  ok('approved by an admin: published', await live('cozy-pages'));
   const t2 = await draft('Missing Art', `body{background:url("ww-pic:${'0'.repeat(64)}")}`);
-  asked = 0;
-  ok('a picture nobody looked at stops it, before any AI is asked', /missing/.test(await why(() => share.shareTheme(db, ann.id, t2.id, yes, words(fine)))) && asked === 0 && !(await live('missing-art')));
+  ok('a picture nobody looked at stops it before anything is submitted', /missing/.test(await why(() => submitTheme(db, ann.id, t2.id, yes))) && !(await live('missing-art')));
   const unsafe = await draft('Unsafe', '@import "x";');
-  asked = 0;
-  ok('so does an unsafe design', (await why(() => share.shareTheme(db, ann.id, unsafe.id, yes, words(fine)))) !== '' && asked === 0);
-
-  const t3 = await draft('Rude Theme', 'a{color:red}');
-  ok('refused: not published, and told why', /hateful/.test(await why(() => share.shareTheme(db, ann.id, t3.id, yes, words(no('hate'))))) && !(await live('rude-theme')));
-  asked = 0;
-  ok('trying again unchanged asks nobody and changes nothing', /hateful/.test(await why(() => share.shareTheme(db, ann.id, t3.id, yes, words(fine)))) && asked === 0);
-  ok('only a moderator decides a second look', ((await share.appeal(db, ann.id, t3.id, 'It is a pun')), (await why(() => share.resolveAppeal(db, ann.id, t3.id, true)))) !== '');
-  ok('...who sees what was asked', (await share.listAppeals(db, mod.id)).length === 1 && (await share.listAppeals(db, mod.id))[0].note === 'It is a pun');
-  ok('...meanwhile it waits', /looking/.test(await why(() => share.shareTheme(db, ann.id, t3.id, yes, words(fine)))));
-  (await share.resolveAppeal(db, mod.id, t3.id, true));
-  ok('found fine: published', (await live('rude-theme')) && (await share.listAppeals(db, mod.id)).length === 0);
-
-  const t4 = await draft('Worse Theme', 'b{color:red}');
-  await why(() => share.shareTheme(db, ann.id, t4.id, yes, words(no('scam'))));
-  (await share.appeal(db, ann.id, t4.id, ''));
-  (await share.resolveAppeal(db, mod.id, t4.id, false));
-  ok('turned down: stays off, and cannot be asked again', !(await live('worse-theme')) && (await why(() => share.appeal(db, ann.id, t4.id, 'please'))) !== '' && (await why(() => share.shareTheme(db, ann.id, t4.id, yes, words(fine)))) !== '');
-  await themes.saveDraftVersion(db, ann.id, t4.id, { css: 'b{color:green}', pathScope: { mode: 'all' } });
-  await share.shareTheme(db, ann.id, t4.id, yes, words(fine));
-  ok('changed, it is checked afresh', (await live('worse-theme')));
-
-  const t5 = await draft('Sneaky', 'i{color:red}');
-  ok('swapped while it was being read: not published', /changed/.test(await why(() => share.shareTheme(db, ann.id, t5.id, yes, async () => (await themes.saveDraftVersion(db, ann.id, t5.id, { css: 'i{color:blue}', pathScope: { mode: 'all' } }), fine)))) && !(await live('sneaky')));
-  const t6 = await draft('Worst', 'u{color:red}');
-  await why(() => share.shareTheme(db, ann.id, t6.id, yes, words(no('child_safety'))));
-  await db.put('people', { ...(await db.get('people', ann.id))!, sharingPaused: null });
-  ok('the worst cannot be appealed', (await why(() => share.appeal(db, ann.id, t6.id, 'x'))) !== '' && (await share.listAppeals(db, mod.id)).length === 0);
-  ok('words on a public listing or profile are read before they are saved', /hateful/.test(await why(() => share.requireFineWords('a profile', 'x', words(no('hate'))))));
+  ok('so does an unsafe design', (await why(() => submitTheme(db, ann.id, unsafe.id, yes))) !== '');
+  ok('words on a public profile are read before they are saved', /hateful/.test(await why(() => share.requireFineWords('a profile', 'x', words(no('hate'))))));
+  void read;
 
   // ---- downloading: the pictures come along
   const data = (await themePicture(db, good.hash))!;
@@ -138,8 +118,10 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   await db.put('accounts', { id: ann.id });
   ok('a swapped picture is refused', /not the one/.test(await why(() => fetchPictures([good.hash], 'https://x.example', site(Buffer.from('other'))))) && /download/.test(await why(() => fetchPictures([good.hash], 'https://x.example', site(null)))) && Object.keys(kept).length === before);
   await db.put('people', { ...(await db.get('people', mod.id))!, createdAt: 0 });
-  (await moderation.createReport(db, mod.id, t1.id, 'harmful', ''));
-  ok('a reported theme takes its pictures with it', !(await live('cozy-pages')) && (await themePicture(db, good.hash)) === null);
+  (await moderation.createReport(db, mod.id, t1.id, 'security', ''));
+  ok('a report alone hides nothing', (await live('cozy-pages')) && (await themePicture(db, good.hash)) !== null);
+  await review.suspendTheme(db, mod.id, t1.id, { reason: 'Looking at the report', confirm: 'on' });
+  ok('a theme an admin hides takes its pictures with it', !(await live('cozy-pages')) && (await themePicture(db, good.hash)) === null);
 
   // ---- two people with the same picture, and one leaves
   const bea = (await accounts.createUser(db, { email: 'bea@example.com' }));
@@ -148,7 +130,7 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   const only = await acceptPicture(db, bea.id, await png('#987654'), 'art', check(fine));
   await acceptPicture(db, ann.id, same, 'art', check(fine));
   const shared = await draft('Same Picture', `body{background:url("ww-pic:${first.hash}")}`);
-  await share.shareTheme(db, ann.id, shared.id, yes, words(fine));
+  await publishViaReview(db, ann.id, shared.id, yes);
   await accounts.deleteAccount(db, bea.id);
   ok('when one leaves, the other’s theme keeps its picture', (await themePicture(db, first.hash)) !== null);
   ok('...and pictures only they used go with them', (await db.get('pictures', only.hash)) === null);

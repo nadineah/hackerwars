@@ -1,7 +1,8 @@
 'use client';
 
 import { useActionState } from 'react';
-import { appealAction, deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction } from '@/app/actions';
+import Link from 'next/link';
+import { deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction, withdrawAction } from '@/app/actions';
 
 const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
   <>
@@ -69,14 +70,16 @@ export function RemovePreview({ themeId, previewId, label }: { themeId: string; 
   );
 }
 
-export function PublishForm({ themeId, problems, isUpdate }: { themeId: string; problems: string[]; isUpdate: boolean }) {
+/** "Submit for review": every public theme, and every change to one, is looked at by a person before it is published. */
+export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { themeId: string; problems: string[]; isUpdate: boolean; termsAccepted: boolean }) {
   const [state, action, pending] = useActionState(publishAction, null);
+  if (state?.ok) return <Msg s={state} />;
   return (
     <form action={action} className="stack">
       <input type="hidden" name="themeId" value={themeId} />
       {problems.length > 0 && (
         <div className="alert warn problems">
-          <strong>Before you can publish:</strong>
+          <strong>Before you can submit:</strong>
           <ul>
             {problems.map((p) => (
               <li key={p}>{p}</li>
@@ -88,30 +91,33 @@ export function PublishForm({ themeId, problems, isUpdate }: { themeId: string; 
         <input type="checkbox" name="permission" required />
         <span>I made this theme and its screenshots or have the right to share them, they contain no personal information, and I accept the community guidelines. Once shared, anyone may copy, change and share it, no credit needed.</span>
       </label>
-      {isUpdate && <p className="hint">Publishing creates a new version. People who already installed an earlier version keep it until they choose to update.</p>}
+      {!termsAccepted && (
+        <label className="check">
+          <input type="checkbox" name="terms" required />
+          <span>
+            I have read and accept the <Link href="/terms#publishing">public theme submission terms</Link> and the <Link href="/community-guidelines">Community Guidelines</Link>. Publishing is a privilege Web Whimsy may grant or take back; it is not part of any plan or purchase.
+          </span>
+        </label>
+      )}
+      <p className="hint">
+        A person reviews every public theme {isUpdate ? 'and every update ' : ''}before it is published. Until then it stays private{isUpdate ? ', and the version that is published now stays as it is' : ''}. We can’t promise how long a review takes.
+      </p>
       <Msg s={state} />
       <div>
         <button className="btn" disabled={pending || problems.length > 0}>
-          {pending ? 'Checking…' : isUpdate ? 'Publish new version' : 'Publish theme'}
+          {pending ? 'Submitting…' : isUpdate ? 'Submit update for review' : 'Submit for review'}
         </button>
       </div>
     </form>
   );
 }
 
-/** After the check said no: ask for a person to look. */
-export function AppealForm({ themeId, message }: { themeId: string; message: string }) {
-  const [state, action, pending] = useActionState(appealAction, null);
+/** Takes back a submission that is still waiting (its content is not changed: a new one can be sent after editing). */
+export function WithdrawForm({ submissionId }: { submissionId: string }) {
   return (
-    <form action={action} className="stack">
-      <input type="hidden" name="themeId" value={themeId} />
-      <div className="alert error">{message} Change it and publish again, or, if we got it wrong, ask us to take a look.</div>
-      <div className="field">
-        <label htmlFor="appeal">Why it’s fine</label>
-        <textarea id="appeal" name="note" maxLength={600} style={{ minHeight: 70 }} />
-      </div>
-      <Msg s={state} />
-      <div><button className="btn secondary" disabled={pending}>{pending ? 'Sending…' : 'Ask for a second look'}</button></div>
+    <form action={withdrawAction}>
+      <input type="hidden" name="submissionId" value={submissionId} />
+      <button className="btn secondary small" type="submit">Withdraw submission</button>
     </form>
   );
 }

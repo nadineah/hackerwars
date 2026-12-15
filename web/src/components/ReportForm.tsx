@@ -16,7 +16,7 @@ function Counted({ id, name, min = REPORT_DETAIL.min, max, height = 100, placeho
   );
 }
 
-/** How a theme is sexual or inappropriate: the next step after picking that reason (a child has its own form). */
+/** How a theme is inappropriate: the next step after picking that reason (a child has its own form). */
 const INAPPROPRIATE = ['Nudity or sexual content', 'Violent, hateful or disturbing', 'Not suitable for everyone in some other way'];
 
 /**
@@ -55,8 +55,8 @@ export default function ReportForm({ themeId, pictures }: { themeId: string; pic
       <div className="card-surface report-menu">
         {error}
         <p><strong>What is wrong?</strong></p>
-        {['harmful', 'sensitive', 'personal-info', 'broken'].map(describe)}
-        {option(labelOf('sexual'), { at: 'how' }, true)}
+        {option(labelOf('inappropriate'), { at: 'how' }, true)}
+        {['security', 'misleading', 'broken'].map(describe)}
         {option('It uses my work without permission', { at: 'copyright' }, true)}
         {describe('other')}
       </div>
@@ -65,8 +65,8 @@ export default function ReportForm({ themeId, pictures }: { themeId: string; pic
     panel = (
       <div className="card-surface report-menu">
         {backTo({ at: 'reasons' })}
-        <p><strong>How is it sexual or inappropriate?</strong></p>
-        {INAPPROPRIATE.map((how) => option(how, { at: 'describe', reason: 'sexual', how, from: 'how' }))}
+        <p><strong>How is it inappropriate?</strong></p>
+        {INAPPROPRIATE.map((how) => option(how, { at: 'describe', reason: 'inappropriate', how, from: 'how' }))}
         {option('It sexualizes a child', { at: 'child' }, true)}
       </div>
     );
@@ -126,7 +126,7 @@ function ChildSafetyForm({ hidden, pictures, action, pending }: { hidden: ReactN
   return (
     <form action={action} className="stack">
       {hidden}
-      <p className="muted small" style={{ margin: 0 }}>Sexual or inappropriate · It sexualizes a child</p>
+      <p className="muted small" style={{ margin: 0 }}>Inappropriate content · It sexualizes a child</p>
       <div className="field">
         <label htmlFor="explanation">What did you see?</label>
         <Counted id="explanation" name="explanation" max={1000} height={90} autoFocus />

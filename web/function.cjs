@@ -9,6 +9,8 @@ const safety = require('./safety.config.json');
 const ANTHROPIC_KEY = defineSecret('ANTHROPIC_KEY');
 // to cancel the plan of someone who deletes their account
 const STRIPE_KEY = defineSecret('STRIPE_KEY');
+// theme review: OpenAI Moderation, with the same key the extension's server uses for pictures (server/src/index.ts)
+const OPENAI_KEY = defineSecret('OPENAI_KEY');
 /** Child safety (docs/child-safety.md): only secrets that exist, each only where it is needed. */
 const secrets = Object.fromEntries(safety.secrets.map((name) => [name, defineSecret(name)]));
 const use = (...names) => names.filter((n) => secrets[n]).map((n) => secrets[n]);
@@ -19,6 +21,7 @@ let ready;
 async function start() {
   process.env.ANTHROPIC_API_KEY = ANTHROPIC_KEY.value();
   process.env.STRIPE_KEY = STRIPE_KEY.value();
+  process.env.OPENAI_API_KEY = OPENAI_KEY.value();
   // makes the marks that visitors' addresses are counted by impossible to trace back
   process.env.AUTH_SECRET = createHash('sha256').update(`visitors|${ANTHROPIC_KEY.value()}`).digest('hex');
   const app = require('next')({ dev: false, dir: __dirname });
@@ -37,7 +40,7 @@ function unread(req) {
 }
 
 // maxInstances is the ceiling on what a rush (or an attack) can cost: beyond it, people wait
-exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, ...use('PHOTODNA_KEY')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
+exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, OPENAI_KEY, ...use('PHOTODNA_KEY')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
   ready ??= start();
   const handle = await ready.catch((e) => {
     ready = undefined;
@@ -48,6 +51,9 @@ exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, ST
 
 /** What has to be done about child safety incidents. One at a time; it alone can report, and read evidence. */
 exports.safety = onSchedule(
-  { schedule: 'every 5 minutes', region: 'us-central1', secrets: use('PHOTODNA_KEY', 'NCMEC_USER', 'NCMEC_PASSWORD', 'RESEND_API_KEY'), memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
-  () => require('./worker.cjs').run(),
+  { schedule: 'every 5 minutes', region: 'us-central1', secrets: [OPENAI_KEY, ...use('PHOTODNA_KEY', 'NCMEC_USER', 'NCMEC_PASSWORD', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
+  () => {
+    process.env.OPENAI_API_KEY = OPENAI_KEY.value();
+    return require('./worker.cjs').run();
+  },
 );

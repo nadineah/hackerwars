@@ -8,7 +8,9 @@ import { clientIp, guard, str, type ActionState } from '@/lib/action-utils';
 import { closeAccount } from '@/lib/close-account';
 import { removeFiles } from '@/lib/files';
 import { acceptPicture } from '@/lib/pictures';
-import { appeal, requireFineWords, resolveAppeal, shareTheme } from '@/lib/share';
+import { after } from 'next/server';
+import { requireFineWords } from '@/lib/share';
+import { processSubmission, requirePublishing, submitTheme, withdrawSubmission } from '@/lib/review/pipeline';
 import { requireModerator, setAvatar, updateProfile } from '@/lib/repo/accounts';
 import { createReport, moderatorUnpublish, reportCopyright, resolveReport } from '@/lib/repo/moderation';
 import * as themes from '@/lib/repo/themes';
@@ -188,19 +190,34 @@ export async function removePreviewAction(themeId: string, previewId: string): P
   revalidatePath('/themes/[slug]/edit', 'page');
 }
 
+/** "Submit for review": nothing is published here (lib/review). The checks start right after the answer is sent. */
 export async function publishAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  let slug: string | null = null;
-  const state = await guard(async () => {
+  return guard(async () => {
     const user = await requireUserOrThrow();
     await enforceRateLimit(db(), `publish:user:${user.id}`, POLICY.publish.limit, POLICY.publish.windowMs);
-    const t = await shareTheme(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on' });
-    slug = t.slug;
+    const sub = await submitTheme(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on', acceptTerms: str(fd, 'terms') === 'on' });
+    // (the worker picks it up too, if this does not finish)
+    after(() => processSubmission(db(), sub.id).then(() => undefined, (e: unknown) => console.error('[review]', e)));
+    revalidatePath('/themes/[slug]/edit', 'page');
+    revalidatePath('/library');
+    return { ok: 'Submitted for review. You’ll see the result here, and on your account page.' };
   });
-  if (state?.error) {
-    revalidatePath('/themes/[slug]/edit', 'page'); // (it now offers to have someone look)
-    return state;
-  }
-  redirect(`/themes/${slug}?published=1`);
+}
+
+/** The maker takes back a submission that is still waiting for review. */
+export async function withdrawAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  await withdrawSubmission(db(), user.id, str(fd, 'submissionId'));
+  revalidatePath('/themes/[slug]/edit', 'page');
+  revalidatePath('/library');
+}
+
+/** Marks someone's notices about their themes as read. */
+export async function readNoticesAction(): Promise<void> {
+  const user = await requireUserOrThrow();
+  const unread = (await db().find('notices', ['userId', '==', user.id])).filter((n) => !n.read);
+  if (unread.length) await db().tx(async (t) => unread.forEach((n) => t.set('notices', { ...n, read: true })));
+  revalidatePath('/account');
 }
 
 export async function unpublishAction(themeId: string): Promise<void> {
@@ -212,7 +229,8 @@ export async function unpublishAction(themeId: string): Promise<void> {
 
 export async function republishAction(themeId: string): Promise<void> {
   const user = await requireUserOrThrow();
-  await requireSharing(db(), await db().get('people', user.id));
+  // (its approved version comes back as it was; a restricted person cannot bring it back either)
+  await requirePublishing(db(), user.id);
   await themes.republishByOwner(db(), user.id, themeId);
   revalidatePath('/library');
   revalidatePath('/themes/[slug]/edit', 'page');
@@ -253,21 +271,6 @@ export async function safetySettingsAction(fd: FormData): Promise<void> {
     logIncident(t, 'settings', user.email, `Safety settings changed (sharing with everyone: ${str(fd, 'open') === 'on' ? 'allowed' : 'not allowed'})`);
   });
   redirect('/moderation/incidents');
-}
-
-export async function appealAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return guard(async () => {
-    const user = await requireUserOrThrow();
-    await appeal(db(), user.id, str(fd, 'themeId'), str(fd, 'note'));
-    revalidatePath('/themes/[slug]/edit', 'page');
-    return { ok: 'Thanks. Someone will take a look.' };
-  });
-}
-
-export async function resolveAppealAction(fd: FormData): Promise<void> {
-  const user = await requireUserOrThrow();
-  await resolveAppeal(db(), user.id, str(fd, 'themeId'), str(fd, 'action') === 'allow');
-  revalidatePath('/moderation');
 }
 
 export async function moderatorUnpublishAction(fd: FormData): Promise<void> {

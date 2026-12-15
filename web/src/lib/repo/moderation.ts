@@ -4,10 +4,9 @@ import { AppError, cleanText, notFound, validateReportReason } from '../validati
 import { requireModerator, requireUser } from './accounts';
 import { openFromForm } from './copyright';
 import { holdsOn } from './holds';
-import { cardPreview, hideForCopyright, hideForReview, restoreAfterReview, unpublishByModerator } from './themes';
+import { cardPreview, hideForCopyright, restoreAfterReview, unpublishByModerator } from './themes';
+import { moderationSettings } from '../review/policy';
 
-/** Open anonymous reports one theme can have; more are merged into them. */
-export const ANON_OPEN_PER_THEME = 5;
 
 export interface ReportView {
   id: string;
@@ -32,46 +31,28 @@ export interface ReportView {
 }
 
 const HOUR = 3600_000;
+
 /**
- * One report hides a theme at once. So that this cannot be turned against the whole library, it takes a signed-in account
- * that is not brand new, only a few times a day, whose reports have not kept turning out to be wrong; not on a version
- * a moderator already found fine; and when the whole site sees more than a few an hour, it stops until things are calm.
- * A report that does not hide anything is still looked at.
+ * A signed-in person reports a PUBLISHED theme: the exact version they saw is recorded, and it goes to the moderation
+ * queue. A report alone never hides or unpublishes anything (that could be turned against any theme): an admin decides,
+ * and can suspend or remove a theme at once (lib/review/admin.ts). Child safety and copyright notices have their own
+ * paths. A person's repeat report of the same theme is the same report; each person has a daily limit.
  */
-export const HIDING = { accountAgeMs: 24 * HOUR, perDay: 3, siteWidePerHour: 10, wrongReports: 2 };
-
-async function mayHide(t: Reads, reporterId: string, themeId: string, now: number): Promise<boolean> {
-  const theme = await t.get('themes', themeId);
-  const reporter = await t.get('people', reporterId);
-  if (!theme || !reporter || theme.ownerId === reporterId || now - reporter.createdAt < HIDING.accountAgeMs) return false;
-  if (theme.clearedVersionId !== null && theme.clearedVersionId === theme.currentVersionId) return false;
-  // counted from the log, which remembers what was hidden after it has been restored
-  const today = (await t.find('modLog', ['createdAt', '>', now - 24 * HOUR])).filter((l) => l.action === 'hide');
-  if (today.filter((l) => l.actorId === reporterId).length >= HIDING.perDay) return false;
-  if (today.filter((l) => l.createdAt > now - HOUR).length >= HIDING.siteWidePerHour) return false;
-  const theirs = await t.find('reports', ['reporterId', '==', reporterId]);
-  return theirs.filter((r) => r.status === 'dismissed' && r.createdAt > now - 90 * 24 * HOUR).length < HIDING.wrongReports;
-}
-
-/** Anyone (signed in or not) may report a PUBLISHED theme. A reporter's repeat report of the same theme is idempotent. */
 export async function createReport(db: Db, reporterId: string | null, themeId: string, reasonInput: unknown, detailInput: unknown, now = Date.now()): Promise<{ id: string; duplicate: boolean; hidden?: boolean }> {
+  if (!reporterId) throw new AppError(401, 'Please sign in to report a theme.');
   const reason = validateReportReason(reasonInput);
   const detail = cleanText(detailInput, 600);
+  const perDay = (await moderationSettings(db)).reportsPerDay;
   return db.tx(async (t) => {
     const theme = await t.get('themes', themeId);
     if (theme?.status !== 'published') throw notFound('That theme');
     const open = (await t.find('reports', ['themeId', '==', themeId])).filter((r) => r.status === 'open' && r.reporterId === reporterId);
-    // anonymous reports cannot be told apart: past a handful open on one theme, more add nothing for a moderator (and
-    // could bury other reports), so they count as the same report
-    if (open.length >= (reporterId ? 1 : ANON_OPEN_PER_THEME)) return { id: open[0].id, duplicate: true };
-    const hidden = !!reporterId && (await mayHide(t, reporterId, themeId, now));
+    if (open.length) return { id: open[0].id, duplicate: true };
+    const today = (await t.find('reports', ['reporterId', '==', reporterId])).filter((r) => r.createdAt > now - 24 * HOUR);
+    if (today.length >= perDay) throw new AppError(429, 'You have sent a lot of reports today. Please try again tomorrow.');
     const id = newId();
-    t.set('reports', { id, themeId, reporterId, reason, detail, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, hid: hidden });
-    if (hidden) {
-      hideForReview(t, theme, now);
-      log(t, reporterId, 'hide', themeId, reason, now);
-    }
-    return { id, duplicate: false, hidden };
+    t.set('reports', { id, themeId, reporterId, reason, detail, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, hid: false, versionId: theme.currentVersionId });
+    return { id, duplicate: false, hidden: false };
   });
 }
 

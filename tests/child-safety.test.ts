@@ -19,7 +19,7 @@ import * as incidents from '../web/src/lib/safety/incidents';
 import { readiness } from '../web/src/lib/safety/ready';
 import { message, runWorker, type Deps } from '../web/src/lib/safety/worker';
 import { readMedia } from '../web/src/lib/media';
-import * as share from '../web/src/lib/share';
+import { publishViaReview } from './support/review';
 import type { Incident } from '../web/src/lib/tables';
 
 let fails = 0;
@@ -209,7 +209,7 @@ const DAY = 86_400_000;
     const t = await themes.createDraft(db, owner, { title, description: '', hostname: 'github.com', tags: [], appearance: 'light', license: LICENSES[0].id }, { css: `body{background:url("ww-pic:${art.hash}")}`, pathScope: { mode: 'all' } });
     const pic = await acceptPicture(db, owner, await square(), 'preview', ai(fine), { services: [detector] });
     await themes.addPreview(db, owner, t.id, pic.id, 'after', '');
-    await share.shareTheme(db, owner, t.id, { permissionConfirmed: true }, async () => fine, async () => fine);
+    await publishViaReview(db, owner, t.id, { permissionConfirmed: true });
     await db.drop('counts');
     return { id: t.id, slug: t.slug, art: art.hash, pic: pic.id };
   };

@@ -8,6 +8,9 @@ import { contact } from '@/lib/contact';
 import { hasPlan } from '@/lib/close-account';
 import { endSession } from '@/lib/auth';
 import { getProfile } from '@/lib/repo/accounts';
+import { readNoticesAction } from '@/app/actions';
+import { noticesFor } from '@/lib/review/pipeline';
+import { restrictionOf } from '@/lib/review/records';
 import { db } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
 
@@ -25,6 +28,8 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   const user = await requireUserOrRedirect('/account');
   const profile = (await getProfile(db(), user.id))!;
   const { support } = await contact(db());
+  const notices = await noticesFor(db(), user.id, 20);
+  const restricted = await restrictionOf(db(), user.id);
   return (
     <div className="narrow stack" style={{ margin: '0 auto', gap: 24 }}>
       <div>
@@ -37,6 +42,21 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         <PlanCard />
         <p className="muted small">Trouble with your account or a payment? Email <a href={`mailto:${support}`}>{support}</a>.</p>
       </section>
+      {(notices.length > 0 || restricted) && (
+        <section className="card-surface stack" id="themes" aria-labelledby="themes-h">
+          <h2 id="themes-h">Your public themes</h2>
+          {restricted && <div className="alert error" role="status">You can’t publish or update public themes right now{restricted.until ? ` (until ${new Date(restricted.until).toUTCString().slice(0, 16)})` : ''}. Your own themes, and everything you have paid for, work as before.</div>}
+          <ul className="stack small" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {notices.map((n) => (
+              <li key={n.id} style={{ fontWeight: n.read ? 400 : 600 }}>
+                <div>{n.title} <span className="muted">· {new Date(n.at).toUTCString().slice(5, 16)}</span></div>
+                <div className="muted" style={{ fontWeight: 400 }}>{n.text}</div>
+              </li>
+            ))}
+          </ul>
+          {notices.some((n) => !n.read) && <form action={readNoticesAction}><button className="btn secondary small">Mark as read</button></form>}
+        </section>
+      )}
       <section className="card-surface stack" aria-labelledby="profile">
         <h2 id="profile">Profile</h2>
         <div className="row">

@@ -16,6 +16,8 @@ import { checkRateLimit, enforceRateLimit } from '../web/src/lib/ratelimit';
 import { processImage, sniffImage, storeMedia, readMedia, requireOwnMedia } from '../web/src/lib/media';
 import { AppError, compareVersions, normalizeTags, slugify, validateUsername } from '../web/src/lib/validation';
 import { versionHash } from '../theme-core/src';
+import { publishViaReview } from './support/review';
+import * as review from '../web/src/lib/review/admin';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -51,6 +53,8 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   const bob = await mk('bob@example.com');
   const mod = await mk('mod@example.com');
   await admins('MOD@example.com');
+  // (these tests publish many themes in a row: more than one person could submit in a day)
+  await db.put('config', { id: 'moderation', moderation: { perDay: 500, outstanding: 100 } });
 
   // =================================================================== accounts + privacy
   const ap = (await accounts.getProfile(db, alice.id))!;
@@ -108,7 +112,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   // =================================================================== ownership
   await throwsStatus('stranger cannot edit metadata', 404, () => themes.updateMeta(db, bob.id, d.id, meta({ title: 'Hijacked' })));
   await throwsStatus('stranger cannot save a draft version', 404, () => themes.saveDraftVersion(db, bob.id, d.id, ver({ css: 'a{color:red}' })));
-  await throwsStatus('stranger cannot publish', 404, () => themes.publish(db, bob.id, d.id, { permissionConfirmed: true }));
+  await throwsStatus('stranger cannot publish', 404, () => publishViaReview(db, bob.id, d.id, { permissionConfirmed: true }));
   await throwsStatus('stranger cannot delete', 404, () => themes.deleteTheme(db, bob.id, d.id));
   await throwsStatus('stranger cannot unpublish', 404, () => themes.unpublishByOwner(db, bob.id, d.id));
   const ownMedia = (await storeMedia(db, alice.id, await processImage(await png(), 'preview')));
@@ -124,12 +128,12 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   // =================================================================== publish checklist
   let pc = (await themes.publishChecks(db, alice.id, d.id, false));
   ok('publish is blocked without a preview and without the permission confirmation', !pc.ok && pc.problems.some((p) => /preview/i.test(p)) && pc.problems.some((p) => /right to share/i.test(p)), pc);
-  await throwsStatus('server refuses to publish without a preview', 400, () => themes.publish(db, alice.id, d.id, { permissionConfirmed: true }));
+  await throwsStatus('server refuses to publish without a preview', 400, () => publishViaReview(db, alice.id, d.id, { permissionConfirmed: true }));
   (await themes.addPreview(db, alice.id, d.id, ownMedia.id, 'after', 'After'));
-  await throwsStatus('server refuses to publish without confirming permission', 400, () => themes.publish(db, alice.id, d.id, { permissionConfirmed: false }));
-  await throwsStatus('server refuses to publish invalid CSS', 400, async () => { (await themes.addPreview(db, alice.id, bad.id, ownMedia.id, 'after', '')); return (await themes.publish(db, alice.id, bad.id, { permissionConfirmed: true })); });
+  await throwsStatus('server refuses to publish without confirming permission', 400, () => publishViaReview(db, alice.id, d.id, { permissionConfirmed: false }));
+  await throwsStatus('server refuses to publish invalid CSS', 400, async () => { (await themes.addPreview(db, alice.id, bad.id, ownMedia.id, 'after', '')); return (await publishViaReview(db, alice.id, bad.id, { permissionConfirmed: true })); });
 
-  const pub = (await themes.publish(db, alice.id, d.id, { permissionConfirmed: true }));
+  const pub = (await publishViaReview(db, alice.id, d.id, { permissionConfirmed: true }));
   ok('publishing makes the theme public with version 1 current', pub.status === 'published' && pub.current?.version === 1 && pub.draft === null, pub);
   ok('the published theme appears in the gallery with real data', (await themes.listPublishedThemes(db)).total === 1 && (await themes.getPublishedThemeBySlug(db, 'paper-trail'))?.creator.username === 'alice_art');
   const publicly = (await themes.getPublishedThemeBySlug(db, 'paper-trail'))!.current!;
@@ -148,13 +152,13 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('the public page still shows version 1', (await themes.getPublishedThemeBySlug(db, 'paper-trail'))!.current!.version === 1);
   const again = await themes.saveDraftVersion(db, alice.id, d.id, ver({ css: 'body{background:#fff0e0}' }));
   ok('further edits reuse the same draft version (no version spam)', again.draft?.version === 2 && again.versions.filter((v) => v.state === 'draft').length === 1);
-  (await themes.publish(db, alice.id, d.id, { permissionConfirmed: true }));
+  (await publishViaReview(db, alice.id, d.id, { permissionConfirmed: true }));
   const p2 = (await themes.getVersionPayload(db, d.id))!;
   ok('publishing makes version 2 current', p2.version === 2 && p2.versionId !== p1.versionId && p2.css === 'body{background:#fff0e0}');
   const oldStill = await themes.getVersionPayload(db, d.id, p1.versionId);
   ok('version 1 is retired but still fetchable by id for anyone who installed it, unchanged', oldStill?.version === 1 && oldStill.css === p1.css && oldStill.hash === p1.hash, oldStill);
   ok('a version id from a DIFFERENT theme is not served under this theme', (await themes.getVersionPayload(db, d2.id, p1.versionId)) === null);
-  await throwsStatus('nothing left to publish', 400, () => themes.publish(db, alice.id, d.id, { permissionConfirmed: true }));
+  await throwsStatus('nothing left to publish', 400, () => publishViaReview(db, alice.id, d.id, { permissionConfirmed: true }));
 
   // =================================================================== tampering
   const intact = (await db.get('versions', p2.versionId))!;
@@ -177,15 +181,15 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   async function pubTheme0() {
     const t = await themes.createDraft(db, bob.id, meta({ title: 'Edge Case Theme' }), ver());
     (await themes.addPreview(db, bob.id, t.id, (await storeMedia(db, bob.id, await processImage(await png(), 'preview'))).id, 'after', ''));
-    return (await themes.publish(db, bob.id, t.id, { permissionConfirmed: true }));
+    return (await publishViaReview(db, bob.id, t.id, { permissionConfirmed: true }));
   }
   (await themes.unpublishByOwner(db, bob.id, l1.id));
   const l1checks = (await themes.publishChecks(db, bob.id, l1.id, true));
   ok('an owner-unpublished theme with no draft says to use Republish (no crash)', !l1checks.ok && l1checks.problems.some((p) => /Republish/i.test(p)), l1checks);
-  await throwsStatus('publish() on it is a clean 400, not a TypeError/500', 400, () => themes.publish(db, bob.id, l1.id, { permissionConfirmed: true }));
+  await throwsStatus('publish() on it is a clean 400, not a TypeError/500', 400, () => publishViaReview(db, bob.id, l1.id, { permissionConfirmed: true }));
   await themes.saveDraftVersion(db, bob.id, l1.id, ver({ css: 'body{color:#222}', changeNotes: 'tweak' }));
   ok('after editing, an unpublished theme CAN publish its new version', (await themes.publishChecks(db, bob.id, l1.id, true)).ok);
-  const l1pub = (await themes.publish(db, bob.id, l1.id, { permissionConfirmed: true }));
+  const l1pub = (await publishViaReview(db, bob.id, l1.id, { permissionConfirmed: true }));
   ok('...and it goes live as version 2', l1pub.status === 'published' && l1pub.current?.version === 2, l1pub.current);
   (await themes.deleteTheme(db, bob.id, l1.id));
 
@@ -210,80 +214,56 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('removing from the collection leaves the theme itself intact', !(await themes.isSavedBy(db, bob.id, d.id)) && (await themes.getPublishedThemeBySlug(db, 'paper-trail')) !== null);
   (await themes.saveTheme(db, bob.id, d.id));
 
-  // =================================================================== one report hides a theme
+  // =================================================================== a report alone hides nothing; an admin can, at once
   const DAY = 24 * 3600_000;
-  const later = Date.now() + 2 * DAY; // (everyone's account is two days old by then)
   const visible = async () => (await themes.getPublishedThemeBySlug(db, 'paper-trail')) !== null;
-  const report = (who: string | null, at: number, theme = d.id) => moderation.createReport(db, who, theme, 'harmful', '', at);
-  const hid = async (who: string | null, at: number) => !!(await report(who, at)).hidden;
-  ok('a brand-new account’s report hides nothing', !(await hid(bob.id, Date.now())) && (await visible()));
-  (await moderation.resolveReport(db, mod.id, (await moderation.listReports(db, mod.id))[0].id, 'dismiss', ''));
-  ok('nor does one by someone who is not signed in', !(await hid(null, later)) && (await visible()));
-  (await moderation.resolveReport(db, mod.id, (await moderation.listReports(db, mod.id))[0].id, 'dismiss', ''));
-  await db.drop('reports');
-  ok('anyone else’s hides it at once: not listed, not installable', (await hid(bob.id, later)) && !(await visible()) && (await themes.listPublishedThemes(db)).items.every((t) => t.id !== d.id) && (await themes.getVersionPayload(db, d.id)) === null);
+  const rep0 = await moderation.createReport(db, bob.id, d.id, 'security', 'It hides the nav');
+  ok('a report goes to the queue, and hides nothing by itself', !rep0.hidden && (await visible()) && (await moderation.listReports(db, mod.id)).length === 1);
+  ok('...recording the version that was reported', (await db.get('reports', rep0.id))?.versionId === (await db.get('themes', d.id))?.currentVersionId);
+  await throwsStatus('reporting needs an account', 401, () => moderation.createReport(db, null, d.id, 'broken', 'It breaks the page'));
+  await throwsStatus('only admins can hide a theme', 403, () => review.suspendTheme(db, bob.id, d.id, { reason: 'I do not like it at all', confirm: 'on' }));
+  await review.suspendTheme(db, mod.id, d.id, { reason: 'Looking into the report', confirm: 'on' });
+  ok('an admin hides it at once: not listed, not installable', !(await visible()) && (await themes.listPublishedThemes(db)).items.every((t) => t.id !== d.id) && (await themes.getVersionPayload(db, d.id)) === null);
   await throwsStatus('...and its owner cannot bring it back', 403, () => themes.republishByOwner(db, alice.id, d.id));
   const seen = (await moderation.listReports(db, mod.id))[0];
   ok('the moderator sees it is hidden, and what it does', seen.hidden && seen.css.includes('body'));
   (await moderation.resolveReport(db, mod.id, seen.id, 'dismiss', 'fine'));
   ok('found fine, it is back', (await visible()) && (await themes.getVersionPayload(db, d.id)) !== null);
-  ok('...and that version is not hidden again', !(await hid(mod.id, later)) && (await visible()));
-  const back = async () => {
-    await db.drop('reports');
-    await db.put('themes', { ...(await db.get('themes', d.id))!, status: 'published', unpublishedBy: null, hiddenAt: null, clearedVersionId: null });
-  };
-  const hides: boolean[] = [];
-  for (const i of [0, 1, 2]) {
-    await back();
-    hides.push(await hid(bob.id, later + i));
-  }
-  await back();
-  ok('one account can only hide a few a day', hides.join() === 'true,true,false' && (await hid(bob.id, later + 2 * DAY)), hides);
-  await back();
-  for (let i = 0; i < moderation.HIDING.siteWidePerHour; i++) await db.put('modLog', { id: `bot${i}`, actorId: `bot${i}`, action: 'hide', themeId: d.id, note: '', createdAt: later + 5 * DAY });
-  ok('many accounts at once: hiding stops for the whole site until it is calm (reports still count)', !(await hid(bob.id, later + 5 * DAY + 1)) && (await visible()) && (await moderation.listReports(db, mod.id)).length === 1);
-  await back();
-  for (let i = 0; i < 2; i++) await db.put('reports', { id: `wrong${i}`, themeId: d.id, reporterId: bob.id, reason: 'other', detail: '', status: 'dismissed', createdAt: later, resolvedBy: mod.id, resolvedAt: later, resolutionNote: '' });
-  ok('someone whose reports kept being wrong can no longer hide anything', !(await hid(bob.id, later + 9 * DAY)) && (await visible()));
-  await back();
-  ok('an owner does not hide their own', !(await hid(alice.id, later + 9 * DAY)));
-  await back();
+  await db.drop('reports');
+  void DAY;
   await db.drop('modLog');
 
   // =================================================================== moderation
-  await throwsStatus('anonymous reports of unpublished/draft themes are 404', 404, () => moderation.createReport(db, null, d2.id, 'other', ''));
+  await throwsStatus('reports of unpublished/draft themes are 404', 404, () => moderation.createReport(db, bob.id, d2.id, 'other', ''));
   await throwsStatus('invalid report reason is rejected', 400, () => moderation.createReport(db, bob.id, d.id, 'because', ''));
-  const r1 = (await moderation.createReport(db, bob.id, d.id, 'harmful', 'It hides the nav'));
-  const r1b = (await moderation.createReport(db, bob.id, d.id, 'harmful', 'again'));
+  const r1 = (await moderation.createReport(db, bob.id, d.id, 'security', 'It hides the nav'));
+  const r1b = (await moderation.createReport(db, bob.id, d.id, 'security', 'again'));
   ok('a repeat open report by the same user is idempotent', r1.id === r1b.id && r1b.duplicate);
-  const r2 = (await moderation.createReport(db, null, d.id, 'broken', ''));
-  ok('anonymous reports are allowed', !!r2.id && !r2.duplicate);
-  const anon: { duplicate: boolean }[] = [];
-  for (let i = 0; i < moderation.ANON_OPEN_PER_THEME + 3; i++) anon.push((await moderation.createReport(db, null, d.id, 'broken', 'spam')));
-  ok('past a handful of open anonymous reports on one theme, more are merged (no flooding the queue)', anon.filter((r) => !r.duplicate).length === moderation.ANON_OPEN_PER_THEME - 1, anon.map((r) => r.duplicate));
+  const r2 = (await moderation.createReport(db, mod.id, d.id, 'broken', ''));
+  ok('another person’s report is its own', !!r2.id && !r2.duplicate);
   await throwsStatus('regular users cannot list reports', 403, () => moderation.listReports(db, alice.id));
   await throwsStatus('anonymous cannot list reports', 401, () => moderation.listReports(db, null));
   await throwsStatus('regular users cannot resolve reports', 403, () => moderation.resolveReport(db, alice.id, r1.id, 'unpublish', ''));
   await throwsStatus('regular users cannot read the moderation log', 403, () => moderation.listModerationLog(db, bob.id));
   const open = (await moderation.listReports(db, mod.id));
-  ok('moderators see open reports with usernames and no emails', open.length === 1 + moderation.ANON_OPEN_PER_THEME && open[0].ownerUsername === 'alice_art' && !JSON.stringify(open).includes('@example.com'), open);
+  ok('moderators see open reports with usernames and no emails', open.length === 2 && open[0].ownerUsername === 'alice_art' && !JSON.stringify(open).includes('@example.com'), open);
   (await moderation.resolveReport(db, mod.id, r1.id, 'unpublish', 'Hides navigation'));
   ok('actioning a report unpublishes the theme by moderation and closes every open report on it', (await themes.getThemeForOwner(db, alice.id, d.id)).status === 'unpublished' && (await themes.getThemeForOwner(db, alice.id, d.id)).unpublishedBy === 'moderation' && (await moderation.listReports(db, mod.id)).length === 0, (await moderation.listReports(db, mod.id, 'all')).map((r) => r.status));
   const modName = (await accounts.getProfile(db, mod.id))!.username;
   ok('the action is written to the audit log', (await moderation.listModerationLog(db, mod.id)).some((l) => l.action === 'unpublish' && l.themeTitle === 'Paper Trail' && l.note === 'Hides navigation' && l.actor === modName));
   ok('a moderated theme can no longer be installed', (await themes.getVersionPayload(db, d.id)) === null);
   await throwsStatus('the owner cannot republish a moderated theme', 403, () => themes.republishByOwner(db, alice.id, d.id));
-  await throwsStatus('...and publish checks say so', 400, () => themes.publish(db, alice.id, d.id, { permissionConfirmed: true }));
+  await throwsStatus('...and publish checks say so', 400, () => publishViaReview(db, alice.id, d.id, { permissionConfirmed: true }));
   const copy = await themes.createDraft(db, alice.id, meta({ title: 'Paper Trail again' }), ver({ css: 'body{background:#f4ecdc;color:#3b2f3f}' }));
   (await themes.addPreview(db, alice.id, copy.id, ownMedia.id, 'after', ''));
-  await throwsStatus('…nor can its owner publish the same CSS again as a new theme', 400, () => themes.publish(db, alice.id, copy.id, { permissionConfirmed: true }));
+  await throwsStatus('…nor can its owner publish the same CSS again as a new theme', 400, () => publishViaReview(db, alice.id, copy.id, { permissionConfirmed: true }));
   (await themes.deleteTheme(db, alice.id, copy.id));
   await throwsStatus('handling an already-handled report is a 409', 409, () => moderation.resolveReport(db, mod.id, r2.id, 'dismiss', ''));
   ok('the saver still sees it in their library, now marked unavailable', (await themes.listSaved(db, bob.id)).some((t) => t.id === d.id && t.status === 'unpublished'));
   // a fresh theme: dismiss path
   const d3 = await themes.createDraft(db, alice.id, meta({ title: 'Quiet Focus', hostname: 'en.wikipedia.org' }), ver({ css: 'body{background:#eef2f6}' }));
   (await themes.addPreview(db, alice.id, d3.id, ownMedia.id, 'after', ''));
-  (await themes.publish(db, alice.id, d3.id, { permissionConfirmed: true }));
+  (await publishViaReview(db, alice.id, d3.id, { permissionConfirmed: true }));
   const r3 = (await moderation.createReport(db, bob.id, d3.id, 'other', 'meh'));
   (await moderation.resolveReport(db, mod.id, r3.id, 'dismiss', 'Looks fine'));
   ok('dismissing leaves the theme published and logs it', (await themes.getPublishedThemeBySlug(db, d3.slug)) !== null && (await moderation.listModerationLog(db, mod.id)).some((l) => l.action === 'dismiss'));
@@ -295,7 +275,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   const pubTheme = async (user: typeof alice, over: Record<string, unknown>, css = GOOD_CSS) => {
     const t = await themes.createDraft(db, user.id, meta(over), ver({ css }));
     (await themes.addPreview(db, user.id, t.id, (await storeMedia(db, user.id, await processImage(await png(), 'preview'))).id, 'after', ''));
-    return (await themes.publish(db, user.id, t.id, { permissionConfirmed: true }));
+    return (await publishViaReview(db, user.id, t.id, { permissionConfirmed: true }));
   };
   const hn = await pubTheme(bob, { title: 'Terminal Green', hostname: 'news.ycombinator.com', appearance: 'dark', tags: ['terminal', 'green'], description: 'Restrained terminal look.' });
   const hn2 = await pubTheme(bob, { title: 'Sunday Edition', hostname: 'news.ycombinator.com', appearance: 'light', tags: ['newspaper'], description: 'Newspaper-like.' });

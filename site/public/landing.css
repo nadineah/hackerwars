@@ -264,6 +264,7 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
 .lightbox[open] { animation: arrive .35s var(--ease); }
 .lightbox::backdrop { background: rgba(10, 8, 20, .66); }
 .lightbox-foot { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 12px 22px; font-weight: 600; }
+.lightbox-note { display: block; margin-top: 2px; font-weight: 400; font-size: .92em; color: var(--n-soft); }
 
 /* ---- what it does */
 .features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 2vw, 32px); padding: 112px var(--side) 134px; transition: padding-bottom 1.4s var(--ease); }

@@ -163,3 +163,5 @@ export default {
   drawings: { sprig, oneLeaf, stand, zzz, drift, lamp },
   themes: [calendarSubtle, pinterestThemed, twitchBold, youtubeUltra],
 };
+/* Tasks (its header's menu button becomes "Tasks Sidebar"): Tasks' own list sits under the middle, so the sprig goes left, by the wordmark */
+header#gb:has([aria-label="Tasks Sidebar"])::after{left:214px}

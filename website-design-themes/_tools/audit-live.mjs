@@ -18,7 +18,7 @@ import { libraryIds, themeFolders } from './audit.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, '..');
-const SIGNED_IN = new Set(['pinterest', 'calendar']);
+const signedInSite = (site) => /pinterest|calendar/i.test(site);
 
 const parts = process.argv.slice(2);
 const folders = themeFolders();
@@ -80,13 +80,13 @@ let signed = null, plain = null, profile = null;
 try {
   for (const id of ids) {
     const meta = JSON.parse(fs.readFileSync(path.join(folders.get(id), 'theme.json'), 'utf8'));
-    const needs = SIGNED_IN.has(meta.site);
+    const needs = signedInSite(meta.site);
     if (needs && !signed) { profile = signedInProfile(); signed = await launch({ headless: true, profile, width: 1440, height: 900 }); }
     if (!needs && !plain) plain = await launch({ headless: true, width: 1440, height: 900 });
     const { page } = needs ? signed : plain;
     try {
       await page.scheme(meta.appearance === 'dark');
-      await page.goto(meta.targetUrl, meta.site === 'calendar' ? 14000 : 6000);
+      await page.goto(meta.targetUrl, /calendar/i.test(meta.site) ? 14000 : 6000);
       await page.noCss().catch(() => {});
       const off = await measure(page);
       await page.css(asExtension(meta.css));

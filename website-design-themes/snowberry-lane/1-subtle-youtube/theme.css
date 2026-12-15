@@ -29,24 +29,49 @@ body,ytd-app,yt-formatted-string,.yt-core-attributed-string,h1,h2,h3,button,inpu
 #video-title,h1,h2,h3 a,.ytLockupMetadataViewModelTitle,yt-dynamic-text-view-model h1 span{font-family:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif!important}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:600!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:22px 0 0 22px!important;background:#f4f7fa!important;border-color:#d7dbe0!important}
+/* the newer search box holds its own search button inside: round at both ends */
+.ytSearchboxComponentInputBox.ytSearchboxComponentInputBoxUnified{border-radius:22px!important}
 .ytSearchboxComponentSearchButton{border-radius:0 22px 22px 0!important;background:#f1eef1!important;border-color:#d7dbe0!important;color:#2b3240!important}
 .ytSearchboxComponentSearchButton:hover{background:#eee4e7!important}
 .ytSearchboxComponentSuggestionsContainer{border-radius:16px!important;border:1.5px solid #d7dbe0!important}
 .ytChipShapeChip{border-radius:16px!important;border:1.5px solid #d7dbe0!important;background:#fbfcfd!important;color:#2b3240!important;font-weight:600!important;transition:background .2s,transform .2s}
 .ytChipShapeChip:hover{background:#efe6e9!important;transform:translateY(-1px)}
+/* the chip row's scroll arrows: outlined like the chips beside them */
+ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) button{background:#fbfcfd!important;box-shadow:inset 0 0 0 1.5px #d7dbe0!important;border-radius:50%!important;color:#2b3240!important}
+ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) button:hover{background:#efe6e9!important}
 .ytChipShapeActive,.ytChipShapeActive:hover{background:#a8404b!important;border-color:#a8404b!important;color:#ffffff!important}
 .yt-spec-button-shape-next,.ytSpecButtonShapeNextHost{border-radius:16px!important;font-weight:700!important}
+/* YouTube's glossy sheen on its buttons (a pale wash over the top half and a rim light): with a button's own foot below it,
+   it read as a bevel; the collection's buttons are flat paper. (Its hover and press glows stay.) */
+.ytSpecButtonShapeNextHost yt-light-shape,.ytSpecButtonShapeNextHost .contribYtLightShapeHost{display:none!important}
 .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled{background:#a8404b!important;color:#ffffff!important;box-shadow:0 2px 0 #853f49}
 .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled:hover,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled:hover{background:#96404a!important}
 .yt-spec-button-shape-next--tonal,.ytSpecButtonShapeNextTonal{background:#f1eef1!important}
 .yt-spec-button-shape-next--tonal:hover,.ytSpecButtonShapeNextTonal:hover{background:#eee4e7!important}
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:14px!important;overflow:hidden}
+/* a Short's views shading is its own layer over the thumbnail, square-cornered: rounded like the thumbnail, or it squares its foot */
+.shortsLockupViewModelHostInlineMetadata{border-radius:14px!important}
+/* pointing at a video: YouTube washes it in a colour taken from the video (blue, orange...); the collection's own accent, faintly */
+yt-lockup-view-model .ytSpecTouchFeedbackShapeHoverEffect{background-color:rgba(168,64,75,.1)!important}
+/* ...and tints its title and channel line the same way: they keep the collection's ink */
+yt-lockup-view-model .ytLockupMetadataViewModelTitle{color:#2b3240!important}
+yt-lockup-view-model .ytLockupMetadataViewModelMetadata{color:#616773!important}
 ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer tp-yt-paper-item{border-radius:16px!important}
 ytd-mini-guide-entry-renderer:hover,ytd-guide-entry-renderer #endpoint:hover{background:#efe6e9!important}
 ytd-guide-entry-renderer,ytd-guide-entry-renderer[active],ytd-guide-entry-renderer tp-yt-paper-item{background:transparent!important;box-shadow:none!important;border-radius:16px!important}
 ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#ebd9dc!important;box-shadow:inset 3px 0 0 #a8404b}
 /* YouTube's own hover and focus wash, square by default: the same rounding as the row */
 :is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction,:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke){border-radius:16px!important}
+/* the side menu's scrollbar: YouTube's grey Windows bar with arrows ran right up into the header; a slim rounded pill instead, shown while the menu is pointed at */
+#guide-inner-content,#guide-inner-content:hover{scrollbar-color:auto!important;scrollbar-width:auto!important}
+#guide-inner-content::-webkit-scrollbar{width:6px;background:transparent}
+#guide-inner-content::-webkit-scrollbar-button{display:none}
+#guide-inner-content::-webkit-scrollbar-track{background:transparent;margin:10px 0}
+#guide-inner-content::-webkit-scrollbar-thumb{background:transparent;border-radius:6px}
+/* Shorts' up/down buttons: an outline and a little lift, so they stand out from what is behind them */
+:is(#navigation-button-up,#navigation-button-down) button{background:#fbfcfd!important;box-shadow:inset 0 0 0 1.5px #c8ccd2,0 2px 0 #c8ccd2,0 6px 14px rgba(16,20,27,.14)!important}
+:is(#navigation-button-up,#navigation-button-down) button:hover{background:#efe6e9!important}
+#guide-inner-content:hover::-webkit-scrollbar-thumb{background-color:#d09396}
 #description.ytd-watch-metadata{background:#f1eef1!important;border-radius:16px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:#2b3240!important}
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:#fbfcfd!important;border-radius:16px!important}

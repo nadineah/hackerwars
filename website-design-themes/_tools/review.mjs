@@ -2,9 +2,11 @@
 // A theme marked "New screenshot needed" (reshoot: true in review.json; Reload theme sets it) is re-shot later with
 // `node shoot.mjs <id> --final`, after which the mark is cleared.
 //   cd website-design-themes/_tools && node review.mjs        then open http://localhost:4800
-// "Open live" opens the theme's website in its own Chrome window with the theme applied exactly as the extension
-// applies it (bundle.mjs), and keeps it applied while you browse. "Reload theme" rebuilds it from the sources in
-// collections/ and kits/, so a change shows in a second or two. Marks and notes are saved to ../review.json.
+// "Open live" opens the theme's website in its own tab of the review Chrome window, with the theme applied exactly as the
+// extension applies it (bundle.mjs), and keeps it applied while you browse. Several themes can be open at once, each in
+// its own tab. "Reload theme" rebuilds that one theme from the sources in collections/ and kits/, so a change shows in a
+// second or two. Marks and notes are saved to ../review.json.
+// For Claude: POST /api/reload with {"id": "<theme id>"} pushes a change to that theme's tab; GET /api/check lists the tabs.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,7 +14,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch } from './cdp.mjs';
+import { launch, openTab } from './cdp.mjs';
 import { PLAYER_MARKER } from './extension.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -107,52 +109,96 @@ const injector = (css, hostname) => `(() => {
   addEventListener('load', put);
 })()`;
 
-const live = { browser: null, id: null, css: '', scriptId: null, on: true, dark: false };
+// One Chrome window (the review profile can only be open once), with a tab for each theme being reviewed.
+/** id -> { page, css, scriptId, on, dark } */
+const sessions = new Map();
+let browser = null;
+const isOpen = (page) => page && page.ws.readyState === WebSocket.OPEN;
 
-async function window_() {
-  if (live.browser && live.browser.page.ws.readyState === WebSocket.OPEN) return live.browser.page;
+async function browserUp() {
+  if (browser) {
+    const alive = await fetch(`http://127.0.0.1:${browser.port}/json/version`).then(() => true).catch(() => false);
+    if (alive) return false;
+    sessions.clear();
+  }
   // (REVIEW_HEADLESS=1 runs the window hidden, with its own throwaway profile: for testing this tool)
   const hidden = process.env.REVIEW_HEADLESS === '1';
-  live.browser = await launch({ headless: hidden, profile: hidden ? undefined : PROFILE, width: 1440, height: 940 });
+  browser = await launch({ headless: hidden, profile: hidden ? undefined : PROFILE, width: 1440, height: 940 });
   // a real window: let it size its own page
-  await live.browser.page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
-  live.scriptId = null;
-  return live.browser.page;
+  await browser.page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  return true;
 }
 
-async function apply(page) {
-  if (live.scriptId) await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: live.scriptId }).catch(() => {});
-  live.scriptId = null;
-  const t = byId(live.id);
-  if (live.on && t) {
-    live.scriptId = (await page.send('Page.addScriptToEvaluateOnNewDocument', { source: injector(live.css, t.hostname) })).identifier;
-    await page.eval(injector(live.css, t.hostname)).catch(() => {});
+/** The theme's tab: its own, or a new one (the window's first, empty tab is used for the first theme). */
+async function tabFor(id) {
+  const fresh = await browserUp();
+  const s = sessions.get(id);
+  if (s && isOpen(s.page)) return s;
+  const firstFree = (fresh || ![...sessions.values()].some((x) => x.page === browser.page)) && isOpen(browser.page) ? browser.page : null;
+  const page = firstFree ?? await openTab(browser.port);
+  if (!page.targetId) page.targetId = (await page.send('Target.getTargetInfo').catch(() => ({}))).targetInfo?.targetId;
+  const session = { page, css: '', scriptId: null, on: true, dark: false };
+  sessions.set(id, session);
+  page.ws.addEventListener('close', () => { if (sessions.get(id) === session) sessions.delete(id); });
+  return session;
+}
+
+async function apply(id, s) {
+  if (s.scriptId) await s.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.scriptId }).catch(() => {});
+  s.scriptId = null;
+  const t = byId(id);
+  if (s.on && t) {
+    s.scriptId = (await s.page.send('Page.addScriptToEvaluateOnNewDocument', { source: injector(s.css, t.hostname) })).identifier;
+    await s.page.eval(injector(s.css, t.hostname)).catch(() => {});
   } else {
-    await page.eval(`document.getElementById('ww-theme')?.remove()`).catch(() => {});
+    await s.page.eval(`document.getElementById('ww-theme')?.remove()`).catch(() => {});
   }
 }
 
-async function openLive(id) {
+const front = (s) => s.page.send('Page.bringToFront').catch(() => {});
+
+/** Opens the theme in its own tab, or shows its tab if it is open (`restart`: back to the theme's starting page). */
+async function openLive(id, restart = false) {
   const t = byId(id);
   if (!t) throw new Error('No such theme');
-  const css = await bundleCss(id);
-  const page = await window_();
-  Object.assign(live, { id, css, on: true, dark: t.appearance === 'dark' });
-  await page.scheme(live.dark);
-  await apply(page);
-  await page.send('Page.navigate', { url: t.url });
-  await page.send('Page.bringToFront').catch(() => {});
+  const had = sessions.has(id) && isOpen(sessions.get(id).page);
+  const s = await tabFor(id);
+  if (had && !restart) return front(s);
+  Object.assign(s, { css: await bundleCss(id), on: true, dark: t.appearance === 'dark' });
+  await s.page.scheme(s.dark);
+  await apply(id, s);
+  await s.page.send('Page.navigate', { url: t.url });
+  await front(s);
 }
 
-async function reloadLive() {
-  if (!live.id) throw new Error('Open a theme first');
-  live.css = await bundleCss(live.id);
-  live.on = true;
-  saveReview(live.id, { reshoot: true }); // rebuilt: its screenshots no longer match
-  await apply(await window_());
+const session = (id) => {
+  const s = sessions.get(id);
+  if (!s || !isOpen(s.page)) throw new Error('That theme is not open: press Open live');
+  return s;
+};
+
+async function reloadLive(id) {
+  const s = session(id);
+  s.css = await bundleCss(id);
+  s.on = true;
+  saveReview(id, { reshoot: true }); // rebuilt: its screenshots no longer match
+  await apply(id, s);
 }
 
-const status = () => ({ id: live.id, on: live.on, dark: live.dark, open: !!live.browser && live.browser.page.ws.readyState === WebSocket.OPEN });
+async function closeLive(id) {
+  const s = sessions.get(id);
+  sessions.delete(id);
+  if (!s) return;
+  if (s.page === browser?.page && sessions.size === 0) {
+    // the window's last tab: keep the window, empty
+    await s.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.scriptId }).catch(() => {});
+    await s.page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+    return;
+  }
+  await fetch(`http://127.0.0.1:${browser.port}/json/close/${s.page.targetId}`).catch(() => {});
+}
+
+const status = () => ({ sessions: [...sessions].filter(([, s]) => isOpen(s.page)).map(([id, s]) => ({ id, on: s.on, dark: s.dark })) });
 
 // ------------------------------------------------------------------ thumbnails and screenshots
 
@@ -205,26 +251,31 @@ const server = http.createServer(async (req, res) => {
       if (reshoot !== undefined) patch.reshoot = reshoot ? true : undefined;
       return send(res, 200, { review: saveReview(id, patch) });
     }
-    if (req.method === 'POST' && p === '/api/open') { await openLive((await body(req)).id); return send(res, 200, { live: status() }); }
-    if (req.method === 'POST' && p === '/api/reload') { await reloadLive(); return send(res, 200, { live: status() }); }
+    // every live action names its theme ({ id }): each open theme has its own tab
+    if (req.method === 'POST' && p === '/api/open') { const b = await body(req); await openLive(b.id, !!b.restart); return send(res, 200, { live: status() }); }
+    if (req.method === 'POST' && p === '/api/reload') { await reloadLive((await body(req)).id); return send(res, 200, { live: status() }); }
+    if (req.method === 'POST' && p === '/api/close') { await closeLive((await body(req)).id); return send(res, 200, { live: status() }); }
     if (req.method === 'POST' && p === '/api/toggle') {
-      if (!live.id) throw new Error('Open a theme first');
-      live.on = !live.on;
-      await apply(await window_());
+      const { id } = await body(req);
+      const s = session(id);
+      s.on = !s.on;
+      await apply(id, s);
       return send(res, 200, { live: status() });
     }
     if (req.method === 'POST' && p === '/api/scheme') {
-      if (!live.id) throw new Error('Open a theme first');
-      live.dark = !live.dark;
-      const page = await window_();
-      await page.scheme(live.dark);
+      const s = session((await body(req)).id);
+      s.dark = !s.dark;
+      await s.page.scheme(s.dark);
       return send(res, 200, { live: status() });
     }
     if (req.method === 'GET' && p === '/api/check') {
-      // what the live window shows right now: its address, and whether the theme is on it (and last)
-      const page = live.browser?.page;
-      if (!page || page.ws.readyState !== WebSocket.OPEN) return send(res, 200, { open: false });
-      return send(res, 200, await page.eval(`({ open: true, url: location.href, theme: !!document.getElementById('ww-theme'), last: document.documentElement.lastElementChild?.id === 'ww-theme', rules: document.getElementById('ww-theme')?.sheet?.cssRules.length ?? 0 })`));
+      // what each theme's tab shows right now: its address, and whether the theme is on it (and last)
+      const tabs = {};
+      for (const [id, s] of sessions) {
+        if (!isOpen(s.page)) continue;
+        tabs[id] = await s.page.eval(`({ url: location.href, theme: !!document.getElementById('ww-theme'), last: document.documentElement.lastElementChild?.id === 'ww-theme', rules: document.getElementById('ww-theme')?.sheet?.cssRules.length ?? 0 })`).catch((e) => ({ error: e.message }));
+      }
+      return send(res, 200, { open: Object.keys(tabs).length > 0, tabs });
     }
     return send(res, 404, { error: 'Not found' });
   } catch (e) {
@@ -233,6 +284,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => console.log(`Theme review: http://localhost:${PORT}  (${themes.length} themes; marks saved to website-design-themes/review.json)`));
-const quit = async () => { await live.browser?.close().catch(() => {}); process.exit(0); };
+const quit = async () => { await browser?.close().catch(() => {}); process.exit(0); };
 process.on('SIGINT', quit);
 process.on('SIGTERM', quit);

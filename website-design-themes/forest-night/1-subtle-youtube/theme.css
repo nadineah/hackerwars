@@ -28,24 +28,49 @@ html{scrollbar-color:#477159 #0f1914}
 :root::selection{background:#263d30;color:#e1ede4}
 #video-title,h3 a,.ytLockupMetadataViewModelTitle{font-weight:700!important;letter-spacing:.005em}
 .ytSearchboxComponentInputBox{border-radius:24px 0 0 24px!important;background:#0f1914!important;border-color:#2b3530!important}
+/* the newer search box holds its own search button inside: round at both ends */
+.ytSearchboxComponentInputBox.ytSearchboxComponentInputBoxUnified{border-radius:24px!important}
 .ytSearchboxComponentSearchButton{border-radius:0 24px 24px 0!important;background:#16241d!important;border-color:#2b3530!important;color:#e1ede4!important}
 .ytSearchboxComponentSearchButton:hover{background:#1c2d24!important}
 .ytSearchboxComponentSuggestionsContainer{border-radius:12px!important;border:1.5px solid #2b3530!important}
 .ytChipShapeChip{border-radius:10px!important;border:1.5px solid #2b3530!important;background:#17221c!important;color:#e1ede4!important;font-weight:600!important;transition:background .2s,transform .2s}
 .ytChipShapeChip:hover{background:#1c2d24!important;transform:translateY(-1px)}
+/* the chip row's scroll arrows: outlined like the chips beside them */
+ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) button{background:#17221c!important;box-shadow:inset 0 0 0 1.5px #2b3530!important;border-radius:50%!important;color:#e1ede4!important}
+ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) button:hover{background:#1c2d24!important}
 .ytChipShapeActive,.ytChipShapeActive:hover{background:#7cc49a!important;border-color:#7cc49a!important;color:#0f1914!important}
 .yt-spec-button-shape-next,.ytSpecButtonShapeNextHost{border-radius:18px!important;font-weight:700!important}
+/* YouTube's glossy sheen on its buttons (a pale wash over the top half and a rim light): with a button's own foot below it,
+   it read as a bevel; the collection's buttons are flat paper. (Its hover and press glows stay.) */
+.ytSpecButtonShapeNextHost yt-light-shape,.ytSpecButtonShapeNextHost .contribYtLightShapeHost{display:none!important}
 .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled{background:#7cc49a!important;color:#0f1914!important;box-shadow:0 2px 0 #4e7d61}
 .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled:hover,.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled:hover{background:#8fcca8!important}
 .yt-spec-button-shape-next--tonal,.ytSpecButtonShapeNextTonal{background:#16241d!important}
 .yt-spec-button-shape-next--tonal:hover,.ytSpecButtonShapeNextTonal:hover{background:#1c2d24!important}
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:12px!important;overflow:hidden}
+/* a Short's views shading is its own layer over the thumbnail, square-cornered: rounded like the thumbnail, or it squares its foot */
+.shortsLockupViewModelHostInlineMetadata{border-radius:12px!important}
+/* pointing at a video: YouTube washes it in a colour taken from the video (blue, orange...); the collection's own accent, faintly */
+yt-lockup-view-model .ytSpecTouchFeedbackShapeHoverEffect{background-color:rgba(124,196,154,.1)!important}
+/* ...and tints its title and channel line the same way: they keep the collection's ink */
+yt-lockup-view-model .ytLockupMetadataViewModelTitle{color:#e1ede4!important}
+yt-lockup-view-model .ytLockupMetadataViewModelMetadata{color:#9ba69e!important}
 ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer tp-yt-paper-item{border-radius:18px!important}
 ytd-mini-guide-entry-renderer:hover,ytd-guide-entry-renderer #endpoint:hover{background:#1c2d24!important}
 ytd-guide-entry-renderer,ytd-guide-entry-renderer[active],ytd-guide-entry-renderer tp-yt-paper-item{background:transparent!important;box-shadow:none!important;border-radius:18px!important}
 ytd-guide-entry-renderer[active] #endpoint,ytd-mini-guide-entry-renderer[aria-selected="true"]{background:#263d30!important;box-shadow:inset 3px 0 0 #7cc49a}
 /* YouTube's own hover and focus wash, square by default: the same rounding as the row */
 :is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction,:is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer) yt-interaction :is(.fill,.stroke){border-radius:18px!important}
+/* the side menu's scrollbar: YouTube's grey Windows bar with arrows ran right up into the header; a slim rounded pill instead, shown while the menu is pointed at */
+#guide-inner-content,#guide-inner-content:hover{scrollbar-color:auto!important;scrollbar-width:auto!important}
+#guide-inner-content::-webkit-scrollbar{width:6px;background:transparent}
+#guide-inner-content::-webkit-scrollbar-button{display:none}
+#guide-inner-content::-webkit-scrollbar-track{background:transparent;margin:10px 0}
+#guide-inner-content::-webkit-scrollbar-thumb{background:transparent;border-radius:6px}
+/* Shorts' up/down buttons: an outline and a little lift, so they stand out from what is behind them */
+:is(#navigation-button-up,#navigation-button-down) button{background:#17221c!important;box-shadow:inset 0 0 0 1.5px #3a453f,0 2px 0 #3a453f,0 6px 14px rgba(0,0,0,.14)!important}
+:is(#navigation-button-up,#navigation-button-down) button:hover{background:#1c2d24!important}
+#guide-inner-content:hover::-webkit-scrollbar-thumb{background-color:#477159}
 #description.ytd-watch-metadata{background:#16241d!important;border-radius:18px!important}
 ytd-watch-metadata #description,ytd-watch-metadata #description span:not(.yt-core-attributed-string--link-inherit-color),ytd-watch-metadata #description yt-formatted-string{color:#e1ede4!important}
 tp-yt-paper-dialog,ytd-menu-popup-renderer,tp-yt-paper-listbox,ytd-multi-page-menu-renderer,yt-sheet-view-model,.ytContextualSheetLayoutHost,ytd-unified-share-panel-renderer{background:#17221c!important;border-radius:12px!important}

@@ -25,7 +25,7 @@ const ast = csstree.parse(css, { parseValue: false, parseRulePrelude: false });
 const rules = [];
 ast.children.forEach((node) => rules.push(csstree.generate(node)));
 
-const profile = ['pinterest', 'calendar'].includes(meta.site) ? signedInProfile() : undefined;
+const profile = /pinterest|calendar/i.test(meta.site) ? signedInProfile() : undefined;
 const b = await launch({ headless: true, profile, width: 1440, height: 900 });
 const { page } = b;
 const FULL = `(() => {
@@ -52,7 +52,7 @@ const busy = async () => {
 const still = (r) => r.replace(/animation(-name)?\s*:[^;}]*/g, 'animation:none');
 try {
   await page.scheme(meta.appearance === 'dark');
-  await page.goto(meta.targetUrl, meta.site === 'calendar' ? 12000 : 7000);
+  await page.goto(meta.targetUrl, /calendar/i.test(meta.site) ? 12000 : 7000);
   await page.send('Performance.enable');
   const none = await page.eval(FULL);
   await page.css(rules.join('\n'));

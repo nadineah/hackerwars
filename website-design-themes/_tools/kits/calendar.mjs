@@ -27,22 +27,28 @@ export function calendar(x, T, level, { pageBg } = {}) {
   let css = `
 body{${tokens(T)}}
 :root::selection{background:${T.active};color:${T.ink}}
-body,body>div,header#gb,[role="main"]{background-color:${T.page}!important;color:${T.ink}}
+/* the app's own box only (the one that holds the header): a bare body>div also caught Google's tooltips, pop-ups and the
+   dimming layer behind dialogs, which turned solid cream (THEME-LESSONS.md) */
+body,body>div:has(>div>div>header#gb),header#gb,[role="main"]{background-color:${T.page}!important;color:${T.ink}}
 ${T.font ? `body,button,input,textarea,[role="button"],[role="gridcell"],[role="columnheader"],[data-eventchip],[role="heading"],h1,h2,h3{font-family:${T.font}!important}` : ''}
 [data-eventchip]{border-radius:${Math.max(4, Math.round(r.chip * 0.5))}px!important}
 [role="gridcell"],[role="columnheader"],[role="row"],[role="main"] [role="presentation"]{border-color:${T.line}!important}
 header#gb [role="search"],header#gb form{border-radius:${r.btn + 6}px!important}
+/* the open search bar takes a dark set of Google's colours on the form itself (.gb_K .gb_4d), past the ones on <body>: the theme's own here too */
+header#gb form[role="search"]{${tokens(T)};background-color:${T.paper}!important;border-color:${T.line}!important}
 [role="dialog"],[role="menu"],[role="listbox"]{border-radius:${r.menu}px!important}
 [role="tooltip"]{border-radius:9px!important}
+/* the side panel's tooltips (Keep, Tasks, Contacts, Maps) are also top-level boxes, so the page colour above reaches them
+   at every level: they keep a bubble of their own (light on a light theme); so does the Google bar's (gb_ed: Main menu, Google apps, Account) */
+body>div[class*="suEOdc"],body>div.gb_ed{background-color:${isLight(T) ? T.paper : (T.tooltip ?? T.ink)}!important;color:${isLight(T) ? T.ink : (T.tooltipInk ?? T.page)}!important;border-radius:9px!important;padding:5px 10px!important;${isLight(T) ? `border:1.5px solid ${T.line}!important;box-shadow:0 4px 12px ${hexa(T.shade, 0.12)}!important;` : ''}}
+body>div.gb_ed *{color:${isLight(T) ? T.ink : (T.tooltipInk ?? T.page)}!important}
 header#gb span,header#gb a{color:${T.ink}!important}
 header#gb svg:not([aria-label]){fill:${T.ink}!important}
 [role="complementary"] svg,[role="tablist"]~* svg{fill:${T.ink}}
 `;
   if (level >= 2) css += `
 body{background:${pageBg ?? T.page}!important}
-body>div,header#gb{background-color:transparent!important}
-/* the side panel's tooltips (Keep, Tasks, Contacts, Maps) are also boxes on <body>: they keep a background (light on a light theme) */
-body>div[class*="suEOdc"]{background-color:${isLight(T) ? T.paper : (T.tooltip ?? T.ink)}!important;color:${isLight(T) ? T.ink : (T.tooltipInk ?? T.page)}!important;border-radius:9px!important;padding:5px 10px!important;${isLight(T) ? `border:1.5px solid ${T.line}!important;box-shadow:0 4px 12px ${hexa(T.shade, 0.12)}!important;` : ''}}
+body>div:has(>div>div>header#gb),header#gb{background-color:transparent!important}
 header#gb{border-bottom:1.5px solid ${T.lineDeep}}
 /* the month on a solid card (a see-through one takes a cast from the picture behind), one border and a light shadow;
    its inner surfaces (time column, sticky headers) in the card's colour, and the grid without a rounded edge of its own */

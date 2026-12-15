@@ -25,9 +25,11 @@
   .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: .88rem; font-weight: 600; }
   .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
   .search { margin-left: auto; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; min-width: 220px; }
-  .live { max-width: 1400px; margin: 0 auto; padding: 0 20px 12px; display: none; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .live { max-width: 1400px; margin: 0 auto; padding: 0 20px 12px; display: none; flex-direction: column; gap: 6px; }
   .live.on { display: flex; }
-  .live .what { font-weight: 600; }
+  .live-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn.small { padding: 4px 11px; font-size: .82rem; }
+  .live .what { font-weight: 600; min-width: 260px; }
   .live .what small { color: var(--muted); font-weight: 500; }
   .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px; padding: 6px 14px; font-weight: 600; cursor: pointer; font-size: .88rem; }
   .btn.ghost { background: var(--card); color: var(--accent); }
@@ -85,11 +87,7 @@
     <input class="search" id="search" type="search" placeholder="Search themes, sites, collections">
   </div>
   <div class="live" id="live">
-    <span class="what" id="live-what"></span>
-    <button class="btn" id="reload" title="Rebuild from the sources in collections/ and kits/ and put it on the page">↻ Reload theme</button>
-    <button class="btn ghost" id="toggle" title="Compare the site with and without the theme">Theme off</button>
-    <button class="btn ghost" id="scheme" title="Switch the website between its light and dark mode">Site: light</button>
-    <button class="btn ghost" id="reopen" title="Go back to the theme's starting page">Start page</button>
+    <div id="live-rows"></div>
     <span class="msg" id="msg"></span>
   </div>
 </header>
@@ -111,7 +109,7 @@
 <script>
 const FILTERS = [['library', 'In library'], ['all', 'All'], ['todo', 'Not reviewed'], ['work', 'Needs work'], ['good', 'Looks good'], ['drop', 'Drop'], ['reshoot', 'New screenshot needed']];
 const LABEL = { good: 'Looks good', work: 'Needs work', drop: 'Drop' };
-let themes = [], review = {}, live = {}, filter = 'library', query = '';
+let themes = [], review = {}, live = { sessions: [] }, filter = 'library', query = '';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -143,14 +141,14 @@ function renderCounts() {
 
 function card(t) {
   const r = review[t.id] || {};
-  return `<article class="card${live.id === t.id ? ' current' : ''}" data-id="${t.id}" data-status="${r.status || ''}" data-reshoot="${!!r.reshoot}">
+  return `<article class="card${isLive(t.id) ? ' current' : ''}" data-id="${t.id}" data-status="${r.status || ''}" data-reshoot="${!!r.reshoot}">
     <button class="thumb" data-zoom="${t.id}" title="Look at the screenshots large"><img loading="lazy" src="/thumb/${t.id}/after" alt="${esc(t.title)} on ${esc(t.site)}"><span class="flag">Old screenshot</span></button>
     <div class="body">
       <div class="name">${esc(t.intensity)} · ${esc(t.site)}<small>${esc(t.id)}</small></div>
       <div class="marks">${Object.entries(LABEL).map(([s, l]) => `<button class="mark" data-s="${s}" aria-pressed="${r.status === s}">${l}</button>`).join('')}</div>
       <label class="shot-flag" title="The theme has changed since these screenshots: take new ones at the end"><input type="checkbox" data-reshoot ${r.reshoot ? 'checked' : ''}> New screenshot needed</label>
       <textarea placeholder="What should change? (saved as you type)" data-note>${esc(r.note)}</textarea>
-      <div class="foot"><span class="saved" data-saved>${r.at ? 'Saved ' + new Date(r.at).toLocaleString() : ''}</span><button class="btn" data-live>Open live</button></div>
+      <div class="foot"><span class="saved" data-saved>${r.at ? 'Saved ' + new Date(r.at).toLocaleString() : ''}</span><button class="btn" data-live>${isLive(t.id) ? 'Show tab' : 'Open live'}</button></div>
     </div>
   </article>`;
 }
@@ -163,15 +161,26 @@ function render() {
   $('main').innerHTML = list.length ? [...groups].map(([name, ts]) => `<section><h2>${esc(name)} <small>${ts.length} ${ts.length === 1 ? 'theme' : 'themes'}</small></h2><div class="grid">${ts.map(card).join('')}</div></section>`).join('') : '<p class="empty">Nothing here.</p>';
 }
 
+const isLive = (id) => (live?.sessions ?? []).some((s) => s.id === id);
+// one row per open theme (each has its own tab in the review window)
 function renderLive() {
-  const t = themes.find((x) => x.id === live.id);
-  $('live').classList.toggle('on', !!t);
-  if (!t) return;
-  $('live-what').innerHTML = `Live: ${esc(t.title)} <small>${live.on ? '' : '(theme off)'}</small>`;
-  $('toggle').textContent = live.on ? 'Theme off' : 'Theme on';
-  $('scheme').textContent = `Site: ${live.dark ? 'dark' : 'light'}`;
-  document.querySelectorAll('.card.current').forEach((c) => c.classList.remove('current'));
-  document.querySelector(`.card[data-id="${t.id}"]`)?.classList.add('current');
+  const rows = (live?.sessions ?? []).map((s) => ({ s, t: themes.find((x) => x.id === s.id) })).filter((r) => r.t);
+  $('live').classList.toggle('on', rows.length > 0);
+  $('live-rows').innerHTML = rows.map(({ s, t }) => `<div class="live-row" data-id="${t.id}">
+    <span class="what">${esc(t.title)} <small>${s.on ? '' : '(theme off)'}</small></span>
+    <button class="btn small" data-act="reload" title="Rebuild from the sources in collections/ and kits/ and put it on the page">↻ Reload theme</button>
+    <button class="btn ghost small" data-act="toggle" title="Compare the site with and without the theme">${s.on ? 'Theme off' : 'Theme on'}</button>
+    <button class="btn ghost small" data-act="scheme" title="Switch the website between its light and dark mode">Site: ${s.dark ? 'dark' : 'light'}</button>
+    <button class="btn ghost small" data-act="restart" title="Go back to the theme's starting page">Start page</button>
+    <button class="btn ghost small" data-act="show" title="Bring its tab to the front">Show tab</button>
+    <button class="btn ghost small" data-act="close" title="Close its tab">✕ Close</button>
+  </div>`).join('');
+  document.querySelectorAll('.card').forEach((c) => {
+    const on = isLive(c.dataset.id);
+    c.classList.toggle('current', on);
+    const b = c.querySelector('[data-live]');
+    if (b) b.textContent = on ? 'Show tab' : 'Open live';
+  });
 }
 
 async function save(id, patch, el) {
@@ -195,7 +204,7 @@ async function liveAction(path, data, busyText, buttons = []) {
   } catch (e) { say(e.message, true); }
   finally { buttons.forEach((b) => { b.disabled = false; }); }
 }
-const openLive = (id, btn) => liveAction('/api/open', { id }, 'Building the theme and opening its website…', btn ? [btn] : []);
+const openLive = (id, btn) => liveAction('/api/open', { id }, isLive(id) ? '' : 'Building the theme and opening its website in a new tab…', btn ? [btn] : []);
 
 // cards: marks, notes, open live, zoom
 const timers = {};
@@ -219,10 +228,24 @@ $('main').addEventListener('input', (e) => {
 });
 $('filters').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; render(); } });
 $('search').addEventListener('input', (e) => { query = e.target.value; render(); });
-$('reload').onclick = (e) => liveAction('/api/reload', {}, 'Rebuilding…', [e.currentTarget]);
-$('toggle').onclick = (e) => liveAction('/api/toggle', {}, '', [e.currentTarget]);
-$('scheme').onclick = (e) => liveAction('/api/scheme', {}, '', [e.currentTarget]);
-$('reopen').onclick = (e) => openLive(live.id, e.currentTarget);
+$('live-rows').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const id = b.closest('.live-row').dataset.id, act = b.dataset.act;
+  if (act === 'reload') liveAction('/api/reload', { id }, 'Rebuilding…', [b]);
+  else if (act === 'toggle') liveAction('/api/toggle', { id }, '', [b]);
+  else if (act === 'scheme') liveAction('/api/scheme', { id }, '', [b]);
+  else if (act === 'restart') liveAction('/api/open', { id, restart: true }, '', [b]);
+  else if (act === 'show') liveAction('/api/open', { id }, '', [b]);
+  else if (act === 'close') liveAction('/api/close', { id }, '', [b]);
+});
+// a tab closed in the window itself drops out of the list
+setInterval(async () => {
+  try {
+    const j = await api('/api/themes');
+    if (JSON.stringify(j.live) !== JSON.stringify(live)) { live = j.live; renderLive(); }
+  } catch { /* the tool is restarting */ }
+}, 4000);
 
 // the large view: before / after, and on through the themes shown
 let lbId = null, lbWhich = 'after';

@@ -38,6 +38,8 @@ ytd-feed-filter-chip-bar-renderer :is(#right-arrow-button,#left-arrow-button) bu
 .yt-spec-button-shape-next--tonal:hover,.ytSpecButtonShapeNextTonal:hover{background:${T.softHover}!important}
 
 ytd-thumbnail a.ytd-thumbnail,ytd-thumbnail,yt-thumbnail-view-model,.ytThumbnailViewModelImage,ytd-playlist-thumbnail{border-radius:${T.r.thumb}px!important;overflow:hidden}
+/* a Short's views shading is its own layer over the thumbnail, square-cornered: rounded like the thumbnail, or it squares its foot */
+.shortsLockupViewModelHostInlineMetadata{border-radius:${T.r.thumb}px!important}
 /* pointing at a video: YouTube washes it in a colour taken from the video (blue, orange...); the collection's own accent, faintly */
 yt-lockup-view-model .ytSpecTouchFeedbackShapeHoverEffect{background-color:${hexa(T.accent, 0.1)}!important}
 /* ...and tints its title and channel line the same way: they keep the collection's ink */

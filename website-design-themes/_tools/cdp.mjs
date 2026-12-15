@@ -61,7 +61,17 @@ export async function launch({ port = 9400 + Math.floor(Math.random() * 500), wi
     await sleep(600);
     if (!profile) try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* the browser still holds a file */ }
   };
-  return { page, close, width, height };
+  return { page, close, width, height, port };
+}
+
+/** A new tab in a browser started by launch(), connected like its first page (the review tool opens one per theme). */
+export async function openTab(port, url = 'about:blank') {
+  const t = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURI(url)}`, { method: 'PUT' }).then((r) => r.json());
+  const page = await attach(t.webSocketDebuggerUrl);
+  page.targetId = t.id;
+  await page.send('Page.enable');
+  await page.send('Runtime.enable');
+  return page;
 }
 
 async function attach(url) {

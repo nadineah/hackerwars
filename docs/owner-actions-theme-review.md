@@ -25,7 +25,7 @@ Reports now need an account and never hide a theme by themselves; you can hide o
 
 | What | Where | Notes |
 |---|---|---|
-| `OPENAI_API_KEY` | Secret Manager: `firebase functions:secrets:set OPENAI_API_KEY --project web-whimsy`, then add `"OPENAI_API_KEY"` to `secrets` in `web/safety.config.json` and deploy `functions:library,functions:safety` | OpenAI Moderation (`omni-moderation-latest`, free). Without it, text and image moderation say NOT_CONFIGURED, and since both are required by default, every approval needs a written exception. |
+| OpenAI key | Already set: the secret `OPENAI_KEY` the extension's server uses for pictures; web/function.cjs passes it to the website and worker as OPENAI_API_KEY (locally: OPENAI_API_KEY in web/.env.local) | OpenAI Moderation (`omni-moderation-latest`, free). Without it, text and image moderation say NOT_CONFIGURED, and since both are required by default, every approval needs a written exception. |
 | `HASH_PROVIDER=photodna` + `PHOTODNA_KEY` | server secrets | Only when PhotoDNA is approved and its adapter confirmed against the live service (`web/src/lib/safety/detect.ts` says the adapter is unconfirmed). Until then the stub answers NOT_CONFIGURED. |
 | `MODERATION_DEV_MOCK=1` | local development only | A mock that says it is one; ignored in production and online. |
 | `config/admins.owners` | Firestore | Emails of the highest role (may require hash matching, sees restricted incident counts). Unset: the first of `config/admins.emails`. |
@@ -42,7 +42,7 @@ published; a theme that was in the middle of the old "appeal" flow just needs to
 - **Known-CSAM hash matching is not configured.** Decide whether to launch without it (the dashboard says on every
   submission that it was not screened) or turn on "requires hash matching" once PhotoDNA is set up. Turning it on now
   would stop all publishing.
-- **OpenAI key**: set it, and approve one test submission end to end in production.
+- **OpenAI key**: already in Secret Manager (OPENAI_KEY); approve one test submission end to end in production.
 - **Legal review** of the new Terms section 4a, the Community Guidelines "How we check" and the Privacy Policy lines on
   OpenAI Moderation (written from the spec; not reviewed by a lawyer).
 - **Restricted incident follow-up**: a quarantined submission opens an incident in `/moderation/incidents` with report

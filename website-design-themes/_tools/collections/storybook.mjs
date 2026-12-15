@@ -153,6 +153,11 @@ ${[['pixie-ring', '[aria-labelledby*=":artist:"]', { edge: 42.4 }], ['pixie-top'
   [`[data-encore-id="card"]${kind} div:has(>div>[data-testid="card-image"])::after`, `[data-encore-id="card"]${kind}:hover div:has(>div>[data-testid="card-image"])::after`, 0.24, 0.4],
   [`[data-encore-id="card"]${kind} div:has(>[data-testid="card-image"])::after`, `[data-encore-id="card"]${kind}:hover div:has(>[data-testid="card-image"])::after`, 0.06, 0.55],
 ], '-9%', opts)).join('\n')}
+/* track rows: a faint warm wash when pointed at, lifted navy with a fine gold edge when chosen (Spotify's 30% white turned the row a flat grey-blue, its time hard to read) */
+[data-testid="tracklist-row"]:hover{background-color:${hexa('#fff3d6', 0.07)}!important}
+[role="row"][aria-selected="true"]>[data-testid="tracklist-row"],[role="row"][aria-selected="true"]>[data-testid="tracklist-row"]:hover{background-color:#2a3266!important;box-shadow:inset 0 0 0 1px ${hexa('#e9b949', 0.38)}!important}
+/* "Skip to main content" (shows only for the keyboard): a gold label, not navy on navy */
+a[class*="skip-link"] [class*="skip-link__text"]{background:#d9a13a!important;color:#141a3e!important}
 /* scrollbars: a slim, softly see-through gold that brightens when pointed at (not the muddy olive) */
 .os-scrollbar-handle{background:linear-gradient(180deg,#f2cf72,#c99530)!important;opacity:.3!important;border-radius:8px!important;transition:opacity .2s ease}
 .os-scrollbar:hover .os-scrollbar-handle,.os-scrollbar-handle.active{opacity:.7!important}

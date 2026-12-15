@@ -75,6 +75,7 @@ themes and other sites: check each theme against this list. Fixes that belong to
   tooltips are `body > div[class*="suEOdc"]`).
 - **A rule that clears every `body > div`** (Calendar) also clears tooltips and popups that sit on `<body>`: give those
   their colours back.
+- **Spotify's tooltips use the context-menu frame** (`#context-menu[data-placement]` in `[data-tippy-root]`) and are placed while still empty: a border on that frame made them measure 2px wide, so every tooltip sat half its width to the right. Draw menu edges as an inset box-shadow, never a border.
 - **Never set `scrollbar-color` on the whole page.** In Chrome it switches off a site's own scrollbar styling, and
   hidden sync scrollbars appear with arrows (Calendar's week view). Set it on the scrollers you mean, or not at all.
 
@@ -85,6 +86,7 @@ themes and other sites: check each theme against this list. Fixes that belong to
 - Check every drawing's details at the size it is shown (a balloon's shine crossing the heart's notch).
 - A button turned into a shape (Calendar's Create as a cloud): keep the shape's own proportions, keep it inside the
   column (columns clip what pokes out), give it an edge that deepens on hover, and hide the site's hover box.
+- **Sparkle on hover = pixie dust** (Storybook Sunrise · Subtle Spotify, many rounds): few pieces (about 4 tiny stars of 2-4px and 4 specks), scattered unevenly around the TOP of the thing pointed at (along the curve for a round picture, along the top edge for a square one), at varied distances; never an even ring or arc. Split them into 3-4 layers that each fade in and out at their own moment (opacity only: no size change, no drift), all gone within about 0.65s. Once per hover; nothing stays or keeps twinkling.
 
 ## Workflow
 

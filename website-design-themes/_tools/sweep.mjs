@@ -24,7 +24,8 @@ if (!id) throw new Error(`No theme matches ${args[0]}`);
 const meta = JSON.parse(fs.readFileSync(path.join(folders.get(id), 'theme.json'), 'utf8'));
 const light = meta.appearance !== 'dark';
 // Google Calendar follows the account's own appearance setting, not the browser's, so one pass shows all there is
-const SCHEMES = SCHEMES_ARG ? SCHEMES_ARG.split(',') : /calendar/i.test(meta.site) ? ['account'] : ['light', 'dark'];
+// and Spotify's web player is always dark
+const SCHEMES = SCHEMES_ARG ? SCHEMES_ARG.split(',') : /calendar/i.test(meta.site) ? ['account'] : /spotify/i.test(meta.site) ? ['dark'] : ['light', 'dark'];
 const CHECK = fs.readFileSync(path.join(import.meta.dirname, 'sweep-check.js'), 'utf8').replaceAll('__WW_LIGHT__', String(light));
 
 // the views of each site: a page, and optionally something to open on it: `open` = a selector, clicked on the first
@@ -57,6 +58,17 @@ const VIEWS = {
     { name: 'settings-menu', url: 'https://www.youtube.com/hashtag/panda', open: 'ytd-topbar-menu-button-renderer button, #buttons ytd-topbar-menu-button-renderer' },
     { name: 'search-open', url: 'https://www.youtube.com/hashtag/panda', open: 'input.ytSearchboxComponentInput, input#search' },
     { name: 'filters', url: 'https://www.youtube.com/results?search_query=tea+ceremony', open: 'ytd-search-header-renderer button, #filter-button button' },
+  ],
+  // signed out (the web player shows the same panels, cards and menus; the review window is the signed-in look)
+  spotify: [
+    { name: 'home', url: 'https://open.spotify.com/' },
+    { name: 'search', url: 'https://open.spotify.com/search' },
+    { name: 'results', url: 'https://open.spotify.com/search/lofi' },
+    { name: 'playlist', url: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M' },
+    { name: 'album', url: 'https://open.spotify.com/album/1NAmidJlEaVgA3MpcPFYGq' },
+    { name: 'artist', url: 'https://open.spotify.com/artist/06HL4z0CvFAxyc27GXpf02' },
+    { name: 'search-open', url: 'https://open.spotify.com/', open: '[data-testid="search-input"]' },
+    { name: 'track-menu', url: 'https://open.spotify.com/album/1NAmidJlEaVgA3MpcPFYGq', open: '[data-testid="tracklist-row"] button[aria-haspopup="menu"], [data-testid="more-button"]' },
   ],
 };
 const siteKey = Object.keys(VIEWS).find((k) => new RegExp(k, 'i').test(meta.site));

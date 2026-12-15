@@ -125,13 +125,13 @@ export const starfield = () => {
 export const fluffyCloud = (edge = '#d3c9ff', base = '#f9f8ff') => svgDoc(180, 76, `<path d="M30 64C12 64 6 50 18 42C10 30 24 18 38 24C44 8 70 4 82 16C92 2 122 4 128 18C142 10 164 20 158 36C174 40 174 62 156 64C152 71 134 72 128 66C122 72 102 73 96 66C90 73 70 72 64 66C58 72 36 71 30 64Z" fill="url(#fc)" stroke="${edge}" stroke-width="1.6"/>`, `<linearGradient id="fc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="${base}"/></linearGradient>`);
 export const cloudDrift = () => svgDoc(1400, 260, at(160, 90, 1.6, cloudFaceBody(false)) + at(720, 170, 1.2, cloudFaceBody(false)) + at(1200, 80, 1.9, cloudFaceBody(false)));
 
-export function cloudScene({ calmTopLeft = false } = {}) {
+export function cloudScene({ calmTopLeft = false, faces = true } = {}) {
   const W = 2400;
   const H = 1350;
   const d = dice(41);
   let out = `<rect width="${W}" height="${H}" fill="url(#sky)"/>`;
   out += `<g transform="translate(1200 900) scale(6.4)" opacity=".85">${rainbowBody()}</g>`;
-  for (const [x, y, s, face] of [[260, 300, 3.2, !calmTopLeft], [2100, 260, 3.6, true], [900, 180, 2.2, false], [1650, 520, 2.4, false], [450, 760, 2.8, false], [1950, 820, 3, true]]) out += at(x, y, s, cloudFaceBody(face));
+  for (const [x, y, s, face] of [[260, 300, 3.2, !calmTopLeft], [2100, 260, 3.6, true], [900, 180, 2.2, false], [1650, 520, 2.4, false], [450, 760, 2.8, false], [1950, 820, 3, true]]) out += at(x, y, s, cloudFaceBody(faces && face));
   for (let i = 0; i < 9; i++) out += at(i * 300 + d.between(-40, 40), 1240 + d.between(-30, 30), d.between(4.5, 6.5), cloudFaceBody(false));
   for (const [x, y, c] of [[640, 560, '#ffb3c9'], [1500, 320, '#d3c2ff'], [1780, 430, '#b8dcff']]) out += at(x, y, 2.6, heartBalloonBody(c));
   for (let i = 0; i < 70; i++) out += at(d.between(0, W), d.between(0, 1100), d.between(0.8, 2.2), d.chance(0.5) ? softStarBody(d.pick(['#fff1a8', '#ffd3e6', '#ffffff'])) : sparkleBody('#ffffff'));

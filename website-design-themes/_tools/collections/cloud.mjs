@@ -109,7 +109,7 @@ const calendarBold = {
   site: 'calendar',
   intensity: 'bold',
   title: 'Cloud Nine for Google Calendar · Bold',
-  description: 'Plan your days on cloud nine: a pastel sky with a rainbow, smiling clouds and heart balloons behind your calendar, a sky-gradient header, your month on a cloud-white card with clouds tucked in its corners, a heart balloon bobbing by your calendars and stars twinkling by the month.',
+  description: 'Plan your days on cloud nine: a pastel sky with a rainbow, fluffy clouds and heart balloons behind your calendar, a sky-gradient header, your month on a cloud-white card with clouds tucked in its corners, a heart balloon bobbing by your calendars and stars twinkling by the month.',
   url: 'https://calendar.google.com/calendar/u/0/r/month',
   compatNotes: 'Checked signed in on the month view, with Calendar’s dark mode on (its light mode uses the same colours but was not looked at). The balloon, clouds and stars never take a click, and stop moving when your device asks for reduced motion. Your own event colours are kept.',
   css: (x) => `
@@ -177,7 +177,7 @@ export default {
   palette,
   pictures: {
     sky: (sharp) => scenePng(sharp, null, { width: 1920, draw: cloudScene, wash: { color: PAGE, stops: [[0, 0.3], [0.5, 0.22], [1, 0.1]] } }),
-    skyCalm: (sharp) => scenePng(sharp, null, { width: 1920, draw: () => cloudScene({ calmTopLeft: true }), wash: { color: PAGE, stops: [[0, 0.3], [0.5, 0.22], [1, 0.1]] } }),
+    skyCalm: (sharp) => scenePng(sharp, null, { width: 1920, draw: () => cloudScene({ calmTopLeft: true, faces: false }), wash: { color: PAGE, stops: [[0, 0.3], [0.5, 0.22], [1, 0.1]] } }),
   },
   drawings: { cloudFace, fluffyCloud, rainbow, heartBalloon, starfield, cloudDrift, starPair, cloudPair },
   themes: [youtubeSubtle, pinterestThemed, calendarBold, robloxUltra],

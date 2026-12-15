@@ -18,13 +18,15 @@ ${panels}{border-radius:${r.card}px!important}
 #main-view .main-view-container__scroll-node-child>div:first-child>div:first-child,#main-view [data-testid="home-page"]>div:first-child{background-color:transparent!important;background-image:${T.mainGlow ?? `linear-gradient(${hexa(T.accent, 0.16)},transparent)`}!important}
 #Desktop_LeftSidebar_Id section{background-color:${T.soft}!important;border-radius:${r.thumb}px!important}
 [data-testid="card-image"],[data-testid="card-image"]+div img,[data-testid="cover-art-image"]{border-radius:${r.thumb}px!important}
+[aria-labelledby*=":artist:"] [data-testid="card-image"],[aria-labelledby*=":artist:"] [data-testid="card-image"]+div img{border-radius:50%!important}
 [data-testid="component-shelf"] [data-encore-id="card"]{border-radius:${r.card}px!important;transition:background .2s ease,transform .25s ease}
 [data-testid="component-shelf"] [data-encore-id="card"]:hover{background:${T.hover}!important}
 [data-testid="play-button"]>span,[data-testid="control-button-playpause"]{box-shadow:0 0 0 2px ${hexa(T.accent, 0.25)},0 6px 16px ${hexa(T.shade, 0.5)}}
 [data-testid="search-input"],form[role="search"] input{border-radius:${r.btn + 8}px!important;background-color:${T.soft}!important}
 [data-testid="progress-bar"]>div>div>div>div,[data-testid="progress-bar"] [style*="--progress-bar-transform"]>div>div{background:${T.progress ?? T.accent}!important}
 .os-scrollbar-handle{background:${T.scroll ?? T.accent}!important;opacity:.6;border-radius:8px!important}
-[data-testid="context-menu"],#context-menu ul,[role="menu"],[data-tippy-root] [role="dialog"],[data-testid="language-selection-modal"]{background:${T.menu ?? T.soft}!important;border-radius:${r.menu}px!important;border:1px solid ${T.line};box-shadow:0 16px 40px ${hexa(T.shade, 0.6)}!important}
+[data-testid="context-menu"],#context-menu ul,[role="menu"],[data-tippy-root] [role="dialog"],[data-testid="language-selection-modal"]{background:${T.menu ?? T.soft}!important;border-radius:${r.menu}px!important;box-shadow:inset 0 0 0 1px ${T.line},0 16px 40px ${hexa(T.shade, 0.6)}!important}
+/* (the edge is an inset shadow, not a border: Spotify's tooltips use this same frame and are placed while still empty, so a 2px border made it measure 2px wide and every tooltip sat half its width to the right) */
 [role="menuitem"]:hover,[role="menuitem"]:focus{background:${T.hover}!important}
 [data-testid="top-result-card"]{background-color:${T.soft}!important;border-radius:${r.card}px!important}
 `;

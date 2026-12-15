@@ -18,7 +18,7 @@ body>div.gb_ed *{color:#33396b!important}
 header#gb span,header#gb a{color:#33396b!important}
 header#gb svg:not([aria-label]){fill:#33396b!important}
 [role="complementary"] svg,[role="tablist"]~* svg{fill:#33396b}
-body{background:linear-gradient(90deg,rgba(247,248,255,.88) 0 256px,transparent 256px) fixed,#e6ecff url("ww-pic:5f86320b4b1afb7e31a29f2518eb0f64e92fff4f85dfb9bfdb27150909071be5") center/cover no-repeat fixed!important}
+body{background:linear-gradient(90deg,rgba(247,248,255,.88) 0 256px,transparent 256px) fixed,#e6ecff url("ww-pic:6628b24d0e821464e5182e074ff6f849d2e68b892d9922ca72dae2ae935407c4") center/cover no-repeat fixed!important}
 body>div:has(>div>div>header#gb),header#gb{background-color:transparent!important}
 header#gb{border-bottom:1.5px solid #c8cdf3}
 /* the month on a solid card (a see-through one takes a cast from the picture behind), one border and a light shadow;

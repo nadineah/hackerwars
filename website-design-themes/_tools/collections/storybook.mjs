@@ -19,12 +19,63 @@ const palette = { dark: false, accent: RUST, link: '#3f5aa8', ramp: [[0, INK], [
 /** The same site in the navy of the book's cover (for a header). */
 const cover = { accent: '#e9b949', link: '#ffe2a0', ramp: [[0, '#fff3d6'], [0.35, '#e6dcc6'], [0.5, '#c2bfcf'], [0.75, '#6d77a4'], [0.87, '#4f5a8c'], [0.93, '#3f4a7c'], [0.965, '#35406f'], [1, NAVY]] };
 /** The hour before sunrise, for a site that is always dark. */
-const dusk = { dark: true, accent: '#e9b949', link: '#ffd98a', ramp: [[0, '#fff3d6'], [0.25, '#e2d9d0'], [0.45, '#aeadc8'], [0.75, '#5c6592'], [0.87, '#404a7c'], [0.93, '#313a6a'], [0.965, '#28305c'], [0.985, '#212851'], [1, '#1b2145']] };
+const dusk = { dark: true, accent: '#e9b949', link: '#ffd98a', ramp: [[0, '#fff3d6'], [0.25, '#e4dccf'], [0.45, '#b3b1c9'], [0.75, '#5c6592'], [0.87, '#3c4577'], [0.93, '#2c3464'], [0.965, '#232a56'], [0.985, '#1a2048'], [1, '#12173a']] };
 
 // ---------------------------------------------------------------------------------------------- drawings
 const star4 = (x, y, s, fill, o = 1) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 -10Q1.4 -1.4 10 0Q1.4 1.4 0 10Q-1.4 1.4 -10 0Q-1.4 -1.4 0 -10Z" fill="${fill}" opacity="${o}"/>`;
 /** A small ornament for the middle of a rule: a diamond between two flicks. */
 const ornament = (fill = GOLD) => svgDoc(120, 16, `<path d="M0 8H44M76 8H120" stroke="${fill}" stroke-width="1.5"/><path d="M60 1L67 8L60 15L53 8Z" fill="${fill}"/><circle cx="47" cy="8" r="2" fill="${fill}"/><circle cx="73" cy="8" r="2" fill="${fill}"/>`);
+/** Pixie dust: three very small gold sparkles and two specks, for a hover. */
+const pixieDust = ({ group = 0, groups = 1 } = {}) => svgDoc(34, 26, [star4(8, 18, 0.3, '#f2cf72'), '<circle cx="15" cy="12" r=".9" fill="#f8e19a" opacity=".8"/>', star4(22, 7, 0.2, '#fff3d6'), '<circle cx="30" cy="16" r=".7" fill="#f2cf72" opacity=".7"/>'].filter((_, i) => i % groups === group).join(''));
+/** A faint sprinkle of stars for a dawn sky band (tiles sideways): tiny specks and a few four-point stars, densest at the top. */
+const dawnStars = () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  let out = '';
+  for (let i = 0; i < 34; i++) {
+    const x = (rnd() * 480).toFixed(1), y = (Math.pow(rnd(), 1.6) * 230).toFixed(1);
+    out += `<circle cx="${x}" cy="${y}" r="${(0.5 + rnd() * 0.8).toFixed(2)}" fill="${rnd() < 0.5 ? '#fff3d6' : '#f8e19a'}" opacity="${(0.25 + rnd() * 0.5).toFixed(2)}"/>`;
+  }
+  for (const [x, y, s, o] of [[64, 34, 0.32, 0.7], [212, 18, 0.22, 0.55], [351, 58, 0.28, 0.6], [433, 22, 0.18, 0.5], [150, 96, 0.16, 0.4]]) out += star4(x, y, s, '#f8e19a', o);
+  return svgDoc(480, 256, out);
+};
+/** Pixie dust over the top of a card's picture (drawn over the card's top square): a loose, uneven sprinkle along the picture's top curve, densest over the crown. [angle (-90 = top), distance from the middle, size/radius, colour, opacity] */
+const pixieRing = ({ edge = 46.5, spread = 0.6, grow = 1, group = 0, groups = 1, square = false } = {}) => {
+  // the picture's edge is at about 46 (8px inside the card); the dust sits 1-6px outside it, so the crown stays inside the card.
+  // For a smaller box (the big play button): `edge` = the button's edge, `spread` and `grow` keep the same distances and sizes in pixels.
+  // `square`: a square cover; the same sprinkle laid along its top edge (the arc's angles spread left to right) instead of round a circle.
+  const at = (deg, r0) => {
+    const off = (r0 - 46.5) * spread;
+    if (square) return [4 + ((deg + 160) / 145) * 92, 50 - edge - off].map((v) => v.toFixed(1));
+    const r = edge + off;
+    return [50 + r * Math.cos((deg * Math.PI) / 180), 50 + r * Math.sin((deg * Math.PI) / 180)].map((v) => v.toFixed(1));
+  };
+  const stars = [[-128, 51, 0.09, '#f2cf72', 1], [-96, 48.5, 0.06, '#fff3d6', 0.85], [-66, 52, 0.1, '#e9b949', 1], [-34, 49, 0.065, '#f8e19a', 0.85]];
+  const specks = [[-148, 48, 0.28, 0.6], [-112, 53.5, 0.3, 0.75], [-80, 47.5, 0.22, 0.6], [-50, 53, 0.28, 0.7]];
+  // every piece in order along the arc, dealt out to `groups` layers in turn, so neighbours glint at different moments
+  const pieces = [
+    ...stars.map(([d, r, s, c, o]) => [d, () => { const [x, y] = at(d, r); return star4(x, y, s * grow, c, o); }]),
+    ...specks.map(([d, r, rad, o]) => [d, () => { const [x, y] = at(d, r); return `<circle cx="${x}" cy="${y}" r="${(rad * grow).toFixed(2)}" fill="#f8e19a" opacity="${o}"/>`; }]),
+  ].sort((a, b) => a[0] - b[0]);
+  return svgDoc(100, 100, pieces.filter((_, i) => i % groups === group).map(([, draw]) => draw()).join(''));
+};
+/** Pixie dust round a round button (the button is the middle 60% of the box, radius 30): clumps, not an arc; a cluster at the top right, a pair at the top left, strays further out, some nearly touching the button. [x, y, size or radius, colour, opacity] */
+const pixieCloud = ({ group = 0, groups = 1 } = {}) => {
+  const stars = [[74, 16, 0.34, '#f2cf72', 1], [26, 18, 0.24, '#fff3d6', 0.85], [90, 46, 0.18, '#f8e19a', 0.8], [56, 9, 0.16, '#fff3d6', 0.75]];
+  const specks = [[84, 24, 1, 0.8], [36, 12, 0.8, 0.65], [12, 50, 0.7, 0.5], [66, 6, 0.7, 0.55]];
+  const pieces = [
+    ...stars.map(([x, y, s, c, o]) => [Math.atan2(y - 50, x - 50), star4(x, y, s, c, o)]),
+    ...specks.map(([x, y, r, o]) => [Math.atan2(y - 50, x - 50), `<circle cx="${x}" cy="${y}" r="${r}" fill="#f8e19a" opacity="${o}"/>`]),
+  ].sort((a, b) => a[0] - b[0]);
+  return svgDoc(100, 100, pieces.filter((_, i) => i % groups === group).map((p) => p[1]).join(''));
+};
+/**
+ * Pixie dust in several layers that glint in and out at their own moments: `slots` = [the pseudo-element, the same when pointed at,
+ * delay s, duration s] per layer (each one positioned against the box it should surround, `inset` outside it).
+ */
+const dustLayers = (x, name, slots, inset, opts, draw = pixieRing) => slots.map(([sel, hover, delay, dur], g) => `${sel}{content:"";position:absolute;inset:${inset};background:${x.svg(`${name}-${g}`, draw({ ...opts, group: g, groups: slots.length }))} center/100% 100% no-repeat;opacity:0;pointer-events:none;z-index:2}
+${hover}{animation:ww-dust ${dur}s ease-out ${delay}s 1 both}`).join('\n') + `
+@media (prefers-reduced-motion:reduce){${slots.map((s) => s[1]).join(',')}{animation:none}}`;
 const sparkles = () => svgDoc(44, 24, star4(10, 13, 0.85, '#e9b949') + star4(27, 7, 0.5, '#f3d58a') + star4(34, 18, 0.38, '#fff3d6'));
 /** Clouds, far apart, for a wide strip that drifts sideways. */
 const clouds = () => {
@@ -42,14 +93,18 @@ const T = {
   progress: `linear-gradient(90deg,${RUST},${GOLD})`,
   header: { palette: cover, bg: `linear-gradient(#323d6e,#262f58)`, ink: '#fff3d6', edge: GOLD, search: '#fff8e6', searchInk: INK, searchLine: '#e9c877', searchBtn: '#e9c877', searchBtnHover: '#f2d795', logoFilter: 'brightness(0) invert(1) sepia(.25)' },
 };
-/** The same shapes in the colours of the hour before sunrise (Spotify is always dark). */
+/** A storybook display serif for headings only (Sitka ships with Windows; the rest are its stand-ins elsewhere). Small text stays in the site's own sans. */
+const DISPLAY = `"Sitka Heading","Sitka Display","Sitka","Iowan Old Style","Cambria","Palatino Linotype",Georgia,serif`;
+/** Gilt: a warm gold gradient, light at the top left like leaf catching light. */
+const GILT = 'linear-gradient(135deg,#f8e19a 0%,#ecc35a 38%,#d9a441 62%,#b8862c 100%)';
+/** The same shapes in the colours of the hour before sunrise (Spotify is always dark): the deepest midnight around the edges, lifted navy panels. */
 const D = {
-  ink: '#fff3d6', page: '#1b2145', paper: '#232a55', line: '#46508a', lineDeep: '#141938', hover: '#313a6a', active: '#3d4780',
-  accent: '#e9b949', accentHover: '#f2cb6a', accentDeep: '#b98a26', accentInk: '#2a2140', soft: '#2a3260', softHover: '#353e72', shade: '#080a1c',
-  scroll: '#8a7a4a', tooltip: '#e9b949', tooltipInk: '#2a2140', menu: '#2a3260',
-  font: SERIF, titleFont: SERIF, r: { card: 10, chip: 8, btn: 8, thumb: 6, menu: 10 },
-  progress: `linear-gradient(90deg,#d98a5a,#e9b949)`,
-  mainGlow: `linear-gradient(${hexa('#e9a05a', 0.24)},transparent)`,
+  ink: '#fff3d6', page: '#12173a', paper: '#1c2350', line: '#343d72', lineDeep: '#0d1130', hover: '#272f60', active: '#313a70',
+  accent: '#e9b949', accentHover: '#f2cb6a', accentDeep: '#b98a26', accentInk: '#241c3a', soft: '#252d5c', softHover: '#2e3768', shade: '#05071a',
+  scroll: '#6f6440', tooltip: '#f3dfa8', tooltipInk: '#1c2350', menu: '#222a58',
+  r: { card: 10, chip: 8, btn: 8, thumb: 6, menu: 10 },
+  progress: 'linear-gradient(90deg,#c99530,#f2cf72)',
+  mainGlow: `linear-gradient(${hexa('#f0a868', 0.2)},${hexa('#e9b949', 0.06)} 55%,transparent)`,
 };
 const KEYFRAMES = `
 @keyframes ww-voyage{0%{transform:translate(-8vw,26vh) rotate(-2deg)}25%{transform:translate(22vw,13vh) rotate(2deg)}50%{transform:translate(52vw,21vh) rotate(-2deg)}75%{transform:translate(80vw,9vh) rotate(2deg)}100%{transform:translate(108vw,17vh) rotate(-2deg)}}
@@ -65,17 +120,71 @@ const spotifySubtle = {
   site: 'spotify',
   intensity: 'subtle',
   title: 'Storybook Sunrise for Spotify · Subtle',
-  description: 'Spotify in the hour before sunrise: dusky navy instead of black, parchment-cream words in a storybook serif, gold for what you can press, and a thin gilded line under the top bar.',
+  description: 'Spotify in the hour before sunrise: deep midnight navy instead of black, panels with a faint gilded edge and a dawn glow at the top, parchment-cream words, storybook serif headings, and gold for what you can press. The search bar takes a gilded ring when you type in it.',
   url: 'https://open.spotify.com/',
   palette: dusk,
-  compatNotes: "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. Colours, type and corners only: nothing is moved, hidden or animated.",
+  compatNotes: "Checked signed in on the Spotify web player's home and a section page. Colours, type and corners, plus a pinch of gold pixie dust that glints and fades when you point at a card or Home (left out when your device asks for reduced motion): nothing is moved or hidden. Small text keeps Spotify's own font; headings use Sitka (part of Windows), or a close serif elsewhere.",
   css: (x) => `
 ${spotify(x, D, 1)}
-#global-nav-bar{position:relative;border-bottom:1px solid ${hexa('#e9b949', 0.55)}}
-#global-nav-bar::after{content:"";position:absolute;left:50%;bottom:2px;width:120px;height:16px;margin-left:-60px;background:${x.svg('ornament', ornament('#e9b949'))} center/contain no-repeat;pointer-events:none}
-h1,h2{letter-spacing:.01em}
-[data-testid="component-shelf"] h2 a,[data-testid="component-shelf"] h2{font-weight:700!important}
-[data-testid="card-image"]{box-shadow:0 0 0 1px ${hexa('#e9b949', 0.45)}!important}
+/* headings in the storybook serif, a touch lighter and more open than Spotify's heavy sans titles */
+#main-view h1,#main-view h2,#Desktop_LeftSidebar_Id h1,#Desktop_PanelContainer_Id h1,#Desktop_PanelContainer_Id h2{font-family:${DISPLAY}!important;font-weight:600!important;letter-spacing:.005em!important}
+#main-view h2 a{font-family:inherit!important;font-weight:inherit!important}
+/* Your Library: Spotify sets it at 16px, which reads small in a serif; a little larger, a heading of its own */
+#Desktop_LeftSidebar_Id h1{font-size:20px!important;line-height:1.2!important;letter-spacing:.01em!important}
+/* panels lifted off the midnight with a faint gilded edge; the main one with the first light of dawn along its top */
+#main-view,#Desktop_LeftSidebar_Id>div,#Desktop_PanelContainer_Id{outline:1px solid ${hexa('#e9b949', 0.13)};outline-offset:-1px}
+#main-view{background-image:radial-gradient(120% 340px at 50% -40px,${hexa('#f0a868', 0.13)},${hexa('#e9b949', 0.04)} 55%,transparent 80%)!important}
+/* the band at the top of the home page: Spotify tints it from what's featured and darkens it with black; here a dawn sky instead,
+   a peach-gold glow rising on the left, a lilac one on the right, a faint sprinkle of stars, fading into the panel's navy */
+.main-view-container__scroll-node-child>main>div:first-child>div[style*="background-color"]:first-child{background:${x.svg('dawn-stars', dawnStars())} 0 0/480px 256px repeat-x,radial-gradient(55% 130% at 12% 0%,${hexa('#f0a868', 0.3)},transparent 70%),radial-gradient(50% 120% at 88% 0%,${hexa('#b48ce6', 0.24)},transparent 70%),linear-gradient(#2b3070,${D.paper})!important;background-color:${D.paper}!important}
+/* the black box Spotify keeps around the player bar (a thin black seam above it): midnight like the rest */
+div:has(>[data-testid="now-playing-bar"]){background-color:${D.page}!important}
+/* search: a quiet gold hairline at rest, a gilded ring and a soft glow while you type */
+[data-testid="search-input"]{border:1.5px solid transparent!important;background:linear-gradient(#232b5c,#232b5c) padding-box,linear-gradient(${hexa('#e9b949', 0.22)},${hexa('#e9b949', 0.22)}) border-box!important;box-shadow:none!important;transition:box-shadow .25s ease}
+[data-testid="search-input"]:hover{background:linear-gradient(#283163,#283163) padding-box,linear-gradient(${hexa('#e9b949', 0.4)},${hexa('#e9b949', 0.4)}) border-box!important}
+[data-testid="search-input"]:focus,[data-testid="search-input"]:focus-visible{outline:none!important;background:linear-gradient(#1a2048,#1a2048) padding-box,${GILT} border-box!important;box-shadow:0 0 0 3px ${hexa('#e9b949', 0.12)},0 0 26px ${hexa('#e9b949', 0.2)}!important}
+form:has([data-testid="search-input"]:focus) svg{color:#f2cf72!important;fill:#f2cf72!important}
+/* pixie dust: each time a card (or Home) is pointed at, tiny gold sparkles scattered around its picture glint in and quickly fade, right where they are (opacity only: no size change, no drift). Once per hover; nothing stays. */
+@keyframes ww-dust{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+/* four layers around the picture: its frame (relative, round for artists) and the box just inside it, two pseudo-elements each, all placed against the frame */
+${[['pixie-ring', '[aria-labelledby*=":artist:"]', { edge: 42.4 }], ['pixie-top', ':not([aria-labelledby*=":artist:"])', { edge: 42.4, square: true }]].map(([name, kind, opts]) => dustLayers(x, name, [
+  [`[data-encore-id="card"]${kind} div:has(>div>[data-testid="card-image"])::before`, `[data-encore-id="card"]${kind}:hover div:has(>div>[data-testid="card-image"])::before`, 0, 0.45],
+  [`[data-encore-id="card"]${kind} div:has(>[data-testid="card-image"])::before`, `[data-encore-id="card"]${kind}:hover div:has(>[data-testid="card-image"])::before`, 0.12, 0.5],
+  [`[data-encore-id="card"]${kind} div:has(>div>[data-testid="card-image"])::after`, `[data-encore-id="card"]${kind}:hover div:has(>div>[data-testid="card-image"])::after`, 0.24, 0.4],
+  [`[data-encore-id="card"]${kind} div:has(>[data-testid="card-image"])::after`, `[data-encore-id="card"]${kind}:hover div:has(>[data-testid="card-image"])::after`, 0.06, 0.55],
+], '-9%', opts)).join('\n')}
+/* scrollbars: a slim, softly see-through gold that brightens when pointed at (not the muddy olive) */
+.os-scrollbar-handle{background:linear-gradient(180deg,#f2cf72,#c99530)!important;opacity:.3!important;border-radius:8px!important;transition:opacity .2s ease}
+.os-scrollbar:hover .os-scrollbar-handle,.os-scrollbar-handle.active{opacity:.7!important}
+[data-testid="home-button"]::before,[data-testid="home-button"]::after{content:"";position:absolute;right:-4px;top:-2px;width:20px;height:16px;background-position:center;background-size:contain;background-repeat:no-repeat;opacity:0;pointer-events:none}
+[data-testid="home-button"]::before{background-image:${x.svg('pixie-dust-0', pixieDust({ group: 0, groups: 2 }))}}
+[data-testid="home-button"]::after{background-image:${x.svg('pixie-dust-1', pixieDust({ group: 1, groups: 2 }))}}
+[data-testid="home-button"]:hover::before{animation:ww-dust .45s ease-out 1 both}
+[data-testid="home-button"]:hover::after{animation:ww-dust .45s ease-out .15s 1 both}
+@media (prefers-reduced-motion:reduce){[data-testid="home-button"]:hover::before,[data-testid="home-button"]:hover::after{animation:none}}
+/* Home: the house turns gold when pointed at */
+[data-testid="home-button"] svg{transition:color .2s ease,fill .2s ease}
+[data-testid="home-button"]:hover svg{color:#f2cf72!important;fill:#f2cf72!important}
+[data-testid="search-input"]::placeholder{color:${hexa('#fff3d6', 0.55)}!important}
+/* gold you can press: gilt, with midnight words */
+[data-testid="upgrade-button"]>span{background:${GILT}!important;color:#241c3a!important}
+[data-testid="upgrade-button"]:hover>span{filter:brightness(1.06)}
+/* play and pause: rich gold with a gentle gradient inside (not the pale cream or flat yellow Spotify's colours turn into), midnight icon; no ring, halo or shadow around it */
+:is([data-testid="play-button"],[data-testid="control-button-playpause"])>[class*="button-primary__inner"]{background:linear-gradient(160deg,#f3cd6a,#d9a13a 58%,#c08a2b)!important;color:#141a3e!important;box-shadow:none!important}
+:is([data-testid="play-button"],[data-testid="control-button-playpause"]):hover>[class*="button-primary__inner"]{background:linear-gradient(160deg,#f7d77c,#e2ad45 58%,#c9932f)!important}
+[data-testid="play-button"]>span,[data-testid="control-button-playpause"]{box-shadow:none!important}
+/* the big play button on a playlist, album or artist: pixie dust around its top when pointed at */
+${dustLayers(x, 'pixie-halo', [
+  [':is([data-testid="action-bar-row"],[data-testid="action-bar"]) [data-testid="play-button"]::after', ':is([data-testid="action-bar-row"],[data-testid="action-bar"]) [data-testid="play-button"]:hover::after', 0, 0.45],
+  [':is([data-testid="action-bar-row"],[data-testid="action-bar"]) [data-testid="play-button"]>[class*="button-primary__inner"]::before', ':is([data-testid="action-bar-row"],[data-testid="action-bar"]) [data-testid="play-button"]:hover>[class*="button-primary__inner"]::before', 0.14, 0.5],
+  [':is([data-testid="action-bar-row"],[data-testid="action-bar"]) [data-testid="play-button"]>[class*="button-primary__inner"]::after', ':is([data-testid="action-bar-row"],[data-testid="action-bar"]) [data-testid="play-button"]:hover>[class*="button-primary__inner"]::after', 0.26, 0.4],
+], '-18px', {}, pixieCloud)}
+/* the song's time line and the volume line: the gold gradient fitted to the filled part (Spotify slides a full-width strip; sizing the gradient by its own --progress-bar-transform keeps the whole dark-to-light sweep in view) */
+[data-testid="progress-bar-background"]>div>div:nth-child(2)>div{background:linear-gradient(90deg,#b8862c,#e9b949 55%,#f8e19a) right/var(--progress-bar-transform,100%) 100% no-repeat!important}
+[data-testid="progress-bar-background"]>div>div:nth-child(1)>div{background:linear-gradient(90deg,#b8862c,#e9b949 55%,#f8e19a) right/var(--hover-bar-transform,100%) 100% no-repeat!important}
+/* cards: no frame on every picture, a soft shadow instead; a warm wash and a gilded edge when pointed at */
+[data-testid="card-image"]{box-shadow:0 8px 22px ${hexa('#05071a', 0.45)}!important}
+[data-testid="component-shelf"] [data-encore-id="card"]:hover,[data-encore-id="card"]:hover{background:${hexa('#fff3d6', 0.05)}!important;box-shadow:inset 0 0 0 1px ${hexa('#e9b949', 0.2)}}
 `,
 };
 

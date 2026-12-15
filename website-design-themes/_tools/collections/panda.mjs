@@ -80,9 +80,12 @@ const youtubeUltra = {
   css: (x) => `
 ${youtube(x, T, 4, { scene: `#eef0da ${x.pic('grove')} center bottom/cover no-repeat fixed` })}
 ${KEYFRAMES}
-#masthead-container::before,ytd-masthead::before{content:"";position:absolute;top:-2px;width:26px;height:46px;background:${x.svg('lantern', lamp())} center top/contain no-repeat;transform-origin:50% 0;animation:ww-sway 5.5s ease-in-out infinite;pointer-events:none;z-index:1}
+/* Create and the other header buttons: a darker roof-green behind the cream text, so it reads clearly */
+#masthead-container #end .ytSpecButtonShapeNextTonal,#masthead-container #end .yt-spec-button-shape-next--tonal{background:${hexa('#14281c', 0.3)}!important}
+#masthead-container #end .ytSpecButtonShapeNextTonal:hover,#masthead-container #end .yt-spec-button-shape-next--tonal:hover{background:${hexa('#14281c', 0.42)}!important}
+#masthead-container::before,ytd-masthead::before{content:"";position:absolute;top:5px;width:26px;height:46px;background:${x.svg('lantern', lamp())} center top/contain no-repeat;transform-origin:50% 0;animation:ww-sway 5.5s ease-in-out infinite;pointer-events:none;z-index:1}
 #masthead-container::before{left:204px}
-ytd-masthead::before{left:240px;top:-8px;width:21px;height:37px;animation-duration:4.3s;animation-delay:-1.4s}
+ytd-masthead::before{left:240px;top:0;width:21px;height:37px;animation-duration:4.3s;animation-delay:-1.4s}
 @media (max-width:1100px){#masthead-container::before,ytd-masthead::before{display:none}}
 ytd-masthead::after{${resident(`left:-8px;top:calc(100vh - 69px);width:116px;height:69px;background:${x.svg('panda-sleep', sprite('panda', 'sleep'))} center bottom/contain no-repeat;transform-origin:50% 100%;animation:ww-breathe 4.2s ease-in-out infinite;z-index:2030`)}}
 #masthead-container #start::before{${resident(`left:82px;top:calc(100vh - 85px);width:28px;height:33px;background:${x.svg('zzz', zzz())} center/contain no-repeat;animation:ww-zzz 4.2s ease-out infinite;z-index:2030`)}}

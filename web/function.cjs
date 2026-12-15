@@ -9,7 +9,7 @@ const safety = require('./safety.config.json');
 const ANTHROPIC_KEY = defineSecret('ANTHROPIC_KEY');
 // to cancel the plan of someone who deletes their account
 const STRIPE_KEY = defineSecret('STRIPE_KEY');
-/** Child safety (docs/child-safety.md): only secrets that exist, each only where it is needed. */
+/** Child safety (docs/child-safety.md) and theme review (OPENAI_API_KEY): only secrets that exist (listed in safety.config.json), each only where it is needed. */
 const secrets = Object.fromEntries(safety.secrets.map((name) => [name, defineSecret(name)]));
 const use = (...names) => names.filter((n) => secrets[n]).map((n) => secrets[n]);
 Object.assign(process.env, { SAFETY_SECRETS: safety.secrets.join(','), SAFETY_NCMEC: safety.ncmec, SAFETY_WORKER: safety.workerAccount ? 'own' : '' });
@@ -37,7 +37,7 @@ function unread(req) {
 }
 
 // maxInstances is the ceiling on what a rush (or an attack) can cost: beyond it, people wait
-exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, ...use('PHOTODNA_KEY')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
+exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, ...use('PHOTODNA_KEY', 'OPENAI_API_KEY')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
   ready ??= start();
   const handle = await ready.catch((e) => {
     ready = undefined;
@@ -48,6 +48,6 @@ exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, ST
 
 /** What has to be done about child safety incidents. One at a time; it alone can report, and read evidence. */
 exports.safety = onSchedule(
-  { schedule: 'every 5 minutes', region: 'us-central1', secrets: use('PHOTODNA_KEY', 'NCMEC_USER', 'NCMEC_PASSWORD', 'RESEND_API_KEY'), memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
+  { schedule: 'every 5 minutes', region: 'us-central1', secrets: use('PHOTODNA_KEY', 'NCMEC_USER', 'NCMEC_PASSWORD', 'RESEND_API_KEY', 'OPENAI_API_KEY'), memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
   () => require('./worker.cjs').run(),
 );

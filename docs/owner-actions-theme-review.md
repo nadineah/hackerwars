@@ -25,7 +25,7 @@ Reports now need an account and never hide a theme by themselves; you can hide o
 
 | What | Where | Notes |
 |---|---|---|
-| `OPENAI_API_KEY` | server secret (Cloud Functions / hosting env) | OpenAI Moderation (`omni-moderation-latest`, free). Without it, text and image moderation say NOT_CONFIGURED, and since both are required by default, every approval needs a written exception. |
+| `OPENAI_API_KEY` | Secret Manager: `firebase functions:secrets:set OPENAI_API_KEY --project web-whimsy`, then add `"OPENAI_API_KEY"` to `secrets` in `web/safety.config.json` and deploy `functions:library,functions:safety` | OpenAI Moderation (`omni-moderation-latest`, free). Without it, text and image moderation say NOT_CONFIGURED, and since both are required by default, every approval needs a written exception. |
 | `HASH_PROVIDER=photodna` + `PHOTODNA_KEY` | server secrets | Only when PhotoDNA is approved and its adapter confirmed against the live service (`web/src/lib/safety/detect.ts` says the adapter is unconfirmed). Until then the stub answers NOT_CONFIGURED. |
 | `MODERATION_DEV_MOCK=1` | local development only | A mock that says it is one; ignored in production and online. |
 | `config/admins.owners` | Firestore | Emails of the highest role (may require hash matching, sees restricted incident counts). Unset: the first of `config/admins.emails`. |

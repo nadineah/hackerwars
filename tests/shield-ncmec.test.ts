@@ -285,8 +285,44 @@ const fine: Verdict = { ok: true, reason: 'fine', mayBePrivate: false };
     const sub = await run((await pipeline.submitTheme(db, lou.id, t.id, yes)).id, testDeps({ hash: shieldProvider(s.client) }));
     const i = (await db.get('incidents', sub.incidentId!))!;
     ok('known harmful material in an update: quarantined, and the live version is taken down too', sub.status === 'QUARANTINED' && (await themes.getPublishedThemeBySlug(db, 'old-faithful')) === null && i.access === 'removed', i);
-    ok('...an admin decides whether it is reported; evidence is locked away; sharing paused (not suspended)', i.classification === 'known_harmful' && i.report.state === 'assessment' && i.evidence.state === 'pending' && i.account.state === 'sharing_paused' && !(await accounts.isSuspended(db, lou.id)));
+    ok('...to be reported by default, once an admin has reviewed it; evidence is locked away; sharing paused (not suspended)', i.classification === 'known_harmful' && i.report.state === 'pending' && !i.report.approvedBy && incidents.harmfulToReview(i) && i.evidence.state === 'pending' && i.account.state === 'sharing_paused' && !(await accounts.isSuspended(db, lou.id)), i);
     ok('...it cannot be given back', /cannot be given back/.test(await why(() => incidents.decide(db, boss.id, i.id, 'restore', 'looks fine'))));
+    ok('...an exact match: the account can never be let share again', /cannot be let back in/.test(await why(() => incidents.decide(db, boss.id, i.id, 'unsuspend', 'I am sure this was a mistake, honestly'))));
+    const calls = ncmec.calls.length;
+    const told = mails.length;
+    await worker({ ncmec: { ...wdeps.ncmec!, automatic: true } });
+    const j = (await db.get('incidents', i.id))!;
+    ok('...the worker never sends it before an admin has reviewed it, even with automatic reporting on', j.report.state === 'pending' && /review/.test(j.report.error) && ncmec.calls.length === calls && j.evidence.state === 'quarantined', j.report);
+    ok('...and the admins are told once, not urgently', mails.slice(told).some((m) => m.includes(i.id.slice(0, 8)) && !m.startsWith('URGENT')) && !mails.slice(told).some((m) => m.startsWith('URGENT') && m.includes(i.id.slice(0, 8))));
+    ok('...it cannot be closed while it waits for review', /Decide about the theme and the report/.test(await why(() => incidents.decide(db, boss.id, i.id, 'close', ''))));
+    await incidents.decide(db, boss.id, i.id, 'report', 'Reviewed: recognised by Shield as known harmful material');
+    await worker();
+    const k = (await db.get('incidents', i.id))!;
+    ok('an admin reviews it and sends it: reported to NCMEC, and the account is still only paused, not suspended', k.report.state === 'submitted' && k.report.approvedBy === 'boss@example.com' && ncmec.calls.length > calls && k.account.state === 'sharing_paused' && !(await accounts.isSuspended(db, lou.id)) && !!(await db.get('people', lou.id))?.sharingPaused, k.report);
+    ok('...the report says it is known harmful material', ncmec.bodies.some((b) => b.includes('KNOWN CONTENT MATCH (HARMFUL/ABUSIVE)')));
+  }
+
+  // ---- known harmful material, only a near match: an admin may find it not reportable, and let the account share again
+  {
+    const nia = await accounts.createUser(db, { email: 'nia@example.com' });
+    await letShare(db, nia.id);
+    await pipeline.acceptTerms(db, nia.id);
+    const s = pretendShield(() => answer('harmful-abusive-material', { match_type: 'near' }));
+    const t = await draft(nia.id, 'Near Thing');
+    const sub = await run((await pipeline.submitTheme(db, nia.id, t.id, yes)).id, testDeps({ hash: shieldProvider(s.client) }));
+    const i = (await db.get('incidents', sub.incidentId!))!;
+    ok('a near match to known harmful material: quarantined, the match recorded as near, sharing paused', sub.status === 'QUARANTINED' && i.classification === 'known_harmful' && i.scan.results[0]?.matchType === 'near' && incidents.nearOnly(i) && i.account.state === 'sharing_paused', i.scan);
+    ok('..."not reportable" needs a real reason', /Write why/.test(await why(() => incidents.decide(db, boss.id, i.id, 'not_reportable', 'no'))));
+    await incidents.decide(db, boss.id, i.id, 'not_reportable', 'Reviewed with counsel: an innocent edited picture, nothing reportable.');
+    const j = (await db.get('incidents', i.id))!;
+    ok('...marked not reportable after review: nothing is sent, the evidence stays', j.report.state === 'not_required' && !incidents.harmfulToReview(j) && j.evidence.state !== 'none');
+    ok('...lifting the pause needs a real reason', /Write why/.test(await why(() => incidents.decide(db, boss.id, i.id, 'unsuspend', 'mistake'))));
+    await incidents.decide(db, boss.id, i.id, 'unsuspend', 'Confirmed with C3P: the near match was a false positive.');
+    ok('...an admin lets the account share again; the material stays down', !(await db.get('people', nia.id))?.sharingPaused && (await status(() => pipeline.requirePublishing(db, nia.id))) === 0 && /cannot be given back/.test(await why(() => incidents.decide(db, boss.id, i.id, 'restore', 'looks fine'))));
+    ok('...and it can be closed', (await why(() => incidents.decide(db, boss.id, i.id, 'close', ''))) === '');
+    // (only "not reportable" for known harmful material waiting for review)
+    const csamIncident = (await db.find('incidents', ['submissionId', '==', csamSub]))[0].id;
+    ok('known CSAM can never be marked not reportable', /Only known harmful/.test(await why(() => incidents.decide(db, boss.id, csamIncident, 'not_reportable', 'This is a long enough reason, but no.'))));
   }
 
   // ---- the provider's test media: a drill of the detection path

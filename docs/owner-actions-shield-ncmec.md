@@ -37,8 +37,14 @@ Written 2026-12-15. This replaces the stubbed known-material detection and repor
    | Shield says | Incident | Account | Live theme (update) | Evidence bucket | NCMEC |
    |---|---|---|---|---|---|
    | `csam` | Known CSAM | suspended | taken down | locked away | to be reported (see modes) |
-   | `harmful-abusive-material` | Known harmful material | sharing paused | taken down | locked away | an admin decides |
+   | `harmful-abusive-material` | Known harmful material | sharing paused, **never suspended** | taken down | locked away | **reported by default, once an admin has reviewed it** |
    | `test` (Shield's test media) | Drill | untouched | untouched | nothing kept | never |
+
+   **Known harmful material (decided 2026-12-16):**
+   - it is never sent before an admin has reviewed it, even if automatic production reporting is ever switched on (that stays for known CSAM only). On the incident: **Send to NCMEC now** (live), or file it by hand and record the number, or **Not reportable** with a written reason (it stays on the record; the material stays down and the evidence is kept);
+   - the account is never suspended for it, even when it is reported: only its sharing is paused (an admin can still suspend by hand);
+   - an exact match keeps sharing paused for good. If every match was a **near** match, an admin can **Let them share again** with a written reason (for example, the Canadian Centre for Child Protection confirmed a false positive). The material never comes back either way;
+   - the admins get one email when it opens, and one on each change, but no daily urgent repeat while it waits for review. (Once an admin decided to report it, a report that cannot be sent, such as while reporting is off, is urgent until it is filed by hand.)
 5. **No match:** OpenAI text and image moderation run, then the technical check, as before. Pictures go to OpenAI **only after a `NO_MATCH` for every picture.**
 6. The submission waits for you.
 7. **It is published only if:**
@@ -158,7 +164,7 @@ node scripts/run-tests.mjs                # everything
 
 ### Before deploying
 
-1. **Decide on known harmful material.** Shield's `harmful-abusive-material` is blocked and quarantined, and the account's sharing is paused, but **an admin decides whether to report it**. Confirm with counsel whether it should be reported automatically like `csam`, or suspend the account.
+1. **Known harmful material: decided 2026-12-16** (see the table above): reported by default once an admin has reviewed it, sharing paused but never suspended, near matches can be let share again with a reason. Confirm with counsel.
 2. **Legal review** of:
    - the new Privacy Policy lines (Arachnid Shield, NCMEC);
    - the Community Guidelines line, which now says every picture is compared and nothing unscreened is published;

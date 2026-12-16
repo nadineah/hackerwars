@@ -26,9 +26,22 @@ export type Status = 'USER_REPORTED' | 'ACCESS_RESTRICTED' | 'CSAM_SUSPECTED' | 
 export const recognised = (i: Pick<Incident, 'classification'>): boolean => i.classification === 'known_match' || i.classification === 'known_harmful';
 
 /**
+ * Known harmful material that every provider recognised only as a near match (an edited or similar picture), never an
+ * exact one. Only then can an admin let the account share again, with a written reason: an exact match stays for good.
+ * (A match whose kind is not known counts as exact.)
+ */
+export function nearOnly(i: Pick<Incident, 'classification' | 'scan'>): boolean {
+  const matches = i.scan.results.filter((r) => r.result === 'match' && !r.test);
+  return i.classification === 'known_harmful' && matches.length > 0 && matches.every((r) => r.matchType === 'near');
+}
+
+/** Known harmful material whose report waits for an admin's review: they send it, or record why it is not reportable. */
+export const harmfulToReview = (i: Pick<Incident, 'classification' | 'report'>): boolean => i.classification === 'known_harmful' && i.report.state === 'pending' && !i.report.approvedBy;
+
+/**
  * What an incident is, from what the providers said: their test media is a drill; Shield's "csam" (or a provider that only
- * knows CSAM) is known CSAM; Shield's "harmful-abusive-material" is known harmful material, reported only if an admin
- * decides it is reportable.
+ * knows CSAM) is known CSAM; Shield's "harmful-abusive-material" is known harmful material: reported by default, but only
+ * once an admin has reviewed it (never automatically), and its account's sharing is paused, never suspended.
  */
 export function classify(found: Detection[]): 'known_match' | 'known_harmful' | 'provider_test' {
   return onlyTest(found) ? 'provider_test' : isCsam(found) ? 'known_match' : 'known_harmful';
@@ -38,6 +51,7 @@ export function classify(found: Detection[]): 'known_match' | 'known_harmful' | 
 export function statusOf(i: Incident): Status {
   if (i.classification === 'provider_test') return i.open ? 'PROVIDER_TEST' : 'CLOSED';
   if (i.report.state === 'failed') return 'REPORT_FAILED';
+  if (harmfulToReview(i)) return 'KNOWN_HARMFUL_MATCH';
   if (i.report.state === 'pending' || i.report.state === 'finishing') return 'REPORT_PENDING';
   if (i.evidence.legalHold) return 'LEGAL_HOLD';
   if (i.report.state === 'submitted') return !i.open ? 'CLOSED' : i.evidence.state === 'quarantined' ? 'EVIDENCE_RETENTION_ACTIVE' : 'REPORT_SUBMITTED';
@@ -54,8 +68,9 @@ export function logIncident(t: Tx, incidentId: string, who: string, what: string
 
 /**
  * A new incident. Only what a provider recognised is locked away in the evidence bucket from the start; anything else is
- * locked away only if an admin decides to report it (decide 'report'). Known CSAM is to be reported; known harmful
- * material and everything else waits for an admin's assessment; the provider's test media is never reported.
+ * locked away only if an admin decides to report it (decide 'report'). Known CSAM and known harmful material are to be
+ * reported (harmful material once an admin has reviewed it: harmfulToReview); everything else waits for an admin's
+ * assessment; the provider's test media is never reported.
  */
 export function fresh(over: Pick<Incident, 'id' | 'source' | 'classification' | 'uid' | 'themeId' | 'versionId' | 'access'> & { submissionId?: string | null }, now: number): Incident {
   const c = over.classification;
@@ -70,7 +85,7 @@ export function fresh(over: Pick<Incident, 'id' | 'source' | 'classification' | 
     account: { state: 'active', error: '' },
     evidence: { state: recognised(over) ? 'pending' : 'none', files: [], place: '', until: null, legalHold: false, error: '' },
     scan: { state: 'pending', results: [] },
-    report: { state: c === 'known_match' ? 'pending' : c === 'provider_test' ? 'not_required' : 'assessment', id: '', openId: '', by: '', test: false, attempts: 0, nextTry: 0, error: '', submittedAt: null, tries: [] },
+    report: { state: recognised(over) ? 'pending' : c === 'provider_test' ? 'not_required' : 'assessment', id: '', openId: '', by: '', test: false, attempts: 0, nextTry: 0, error: '', submittedAt: null, tries: [] },
     told: '',
     toldAt: 0,
   };
@@ -82,7 +97,7 @@ export async function stopAccount(t: Tx, uid: string): Promise<void> {
   t.set('accounts', { ...a, frozen: true });
   touchGallery(t);
 }
-async function pauseSharing(t: Tx, uid: string, incidentId: string | null): Promise<void> {
+export async function pauseSharing(t: Tx, uid: string, incidentId: string | null): Promise<void> {
   const p = await t.get('people', uid);
   if (p) t.set('people', { ...p, sharingPaused: incidentId });
 }
@@ -216,7 +231,10 @@ export async function reportChildSafety(db: Db, reporterId: string, themeId: str
 export function escalate(i: Incident, results: Detection[]): Incident {
   const c = classify(results);
   if (c === 'provider_test') return { ...i, scan: { state: 'done', results: [...i.scan.results, ...results] } };
-  return { ...i, classification: c, evidence: i.evidence.state === 'none' ? { ...i.evidence, state: 'pending' } : i.evidence, scan: { state: 'done', results: [...i.scan.results, ...results] }, account: { state: 'suspending', error: '' }, report: c === 'known_match' && (i.report.state === 'assessment' || i.report.state === 'not_required') ? { ...i.report, state: 'pending' } : i.report, access: i.access === 'never_public' ? i.access : 'removed', open: true, busy: true };
+  // known CSAM: the account is suspended; known harmful material: only its sharing is paused (an account already
+  // suspended stays so). Both are to be reported (harmful material once an admin has reviewed it).
+  const account: Incident['account'] = c === 'known_match' ? { state: 'suspending', error: '' } : ['suspending', 'suspended', 'failed'].includes(i.account.state) ? i.account : { state: 'sharing_paused', error: '' };
+  return { ...i, classification: c, evidence: i.evidence.state === 'none' ? { ...i.evidence, state: 'pending' } : i.evidence, scan: { state: 'done', results: [...i.scan.results, ...results] }, account, report: i.report.state === 'assessment' || i.report.state === 'not_required' ? { ...i.report, state: 'pending' } : i.report, access: i.access === 'never_public' ? i.access : 'removed', open: true, busy: true };
 }
 
 /** Takes a theme down for good. */
@@ -229,7 +247,7 @@ export async function takeDown(t: Tx, themeId: string | null, incidentId: string
 
 // ------------------------------------------------------------------------------------------ what an admin decides
 
-export type Decision = 'report' | 'remove' | 'restore' | 'retry' | 'hold' | 'release' | 'suspend' | 'unsuspend' | 'filed' | 'refer' | 'close' | 'destroy';
+export type Decision = 'report' | 'not_reportable' | 'remove' | 'restore' | 'retry' | 'hold' | 'release' | 'suspend' | 'unsuspend' | 'filed' | 'refer' | 'close' | 'destroy';
 
 /** Why evidence may not be destroyed yet, or ''. */
 export function whyKeep(i: Incident, now: number): string {
@@ -262,10 +280,22 @@ export async function decide(db: Db, adminId: string, incidentId: string, what: 
         Object.assign(i, { open: true, access: i.access === 'never_public' ? 'never_public' : 'removed' });
         i.report = { ...i.report, state: 'pending', nextTry: 0, approvedBy: admin.email };
         if (i.evidence.state === 'none') i.evidence = { ...i.evidence, state: 'pending' };
-        i.account = { state: 'suspending', error: '' };
         await takeDown(t, was.themeId, incidentId, now);
-        await stopAccount(t, was.uid);
+        if (i.classification === 'known_harmful') {
+          // reported, but the account is not suspended for it: its sharing stays paused (an admin can still suspend it)
+          if (i.account.state === 'active') i.account = { state: 'sharing_paused', error: '' };
+          if (i.account.state === 'sharing_paused') await pauseSharing(t, was.uid, incidentId);
+        } else {
+          i.account = { state: 'suspending', error: '' };
+          await stopAccount(t, was.uid);
+        }
         settle('actioned');
+        break;
+      case 'not_reportable':
+        // known harmful material is reported by default: an admin who reviewed it and finds it not reportable says why
+        if (!harmfulToReview(i)) throw new AppError(409, 'Only known harmful material waiting for review can be marked not reportable.');
+        if (text.length < 20) throw new AppError(400, 'Write why it is not reportable (at least a sentence). It stays on the record.');
+        i.report = { ...i.report, state: 'not_required', nextTry: 0, error: '' };
         break;
       case 'remove':
         if (!theme) throw notFound('That theme');
@@ -307,7 +337,10 @@ export async function decide(db: Db, adminId: string, incidentId: string, what: 
         await stopAccount(t, was.uid);
         break;
       case 'unsuspend': {
-        if (known) throw new AppError(409, 'An account with recognised material cannot be let back in here.');
+        // recognised material keeps the account restricted for good, except known harmful material that was only ever a
+        // near match: an admin who finds the match was a mistake may let it share again, saying why
+        if (known && !nearOnly(i)) throw new AppError(409, 'An account with recognised material cannot be let back in here.');
+        if (known && text.length < 20) throw new AppError(400, 'Write why the near match was a mistake (at least a sentence). It stays on the record.');
         const a = await t.get('accounts', was.uid);
         if (a) t.set('accounts', { ...a, frozen: false });
         await pauseSharing(t, was.uid, null);

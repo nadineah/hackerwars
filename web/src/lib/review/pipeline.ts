@@ -240,7 +240,8 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
  * it from there. Its version is never published, and no admin can approve it.
  *   - known CSAM: the account is suspended (as for an upload), the live version of an update is taken down too, its
  *     evidence is locked away and it is reported (worker.ts: only as the reporting settings allow);
- *   - known harmful material: the same, except that an admin decides whether it is reported;
+ *   - known harmful material: the same, except that the account is not suspended (only its sharing paused), and it is
+ *     reported once an admin has reviewed it and sends it (or records why it is not reportable);
  *   - the provider's test media (a drill): held, nothing else;
  *   - an AI child-safety flag: held, sharing paused, nothing locked away or reported unless an admin decides to.
  */
@@ -252,9 +253,9 @@ async function quarantine(t: Tx, s: Submission, known: CheckRun['known'], now: n
     const i = fresh({ id, source: known ? 'hash' : 'ai', classification, uid: s.submitterId, themeId: s.themeId, versionId: s.versionId, submissionId: s.id, access: 'never_public' }, now);
     i.busy = true;
     i.account.state = classification === 'known_match' ? 'suspending' : classification === 'provider_test' ? 'active' : 'sharing_paused';
-    i.scan = { state: 'done', results: known ? [{ provider: known.provider, result: 'match', ref: known.ref.slice(0, 200), at: now, state: 'MATCH', classification: known.classification, test: known.test }] : [] };
+    i.scan = { state: 'done', results: known ? [{ provider: known.provider, result: 'match', ref: known.ref.slice(0, 200), at: now, state: 'MATCH', classification: known.classification, matchType: known.matchType ?? null, test: known.test }] : [] };
     t.set('incidents', i);
-    const what = { known_match: `Known CSAM recognised in a theme submission (${known?.provider}): quarantined, account suspended`, known_harmful: `Known harmful or abusive material recognised in a theme submission (${known?.provider}): quarantined, sharing paused`, provider_test: `The provider’s TEST media was recognised in a theme submission (${known?.provider}): held (a drill: nothing reported)`, suspected: 'The general moderation check flagged a child-safety category in a theme submission: quarantined, sharing paused', allegation: '' }[classification];
+    const what = { known_match: `Known CSAM recognised in a theme submission (${known?.provider}): quarantined, account suspended`, known_harmful: `Known harmful or abusive material recognised in a theme submission (${known?.provider}, ${known?.matchType ?? 'unknown'} match): quarantined, sharing paused, to be reported once an admin has reviewed it`, provider_test: `The provider’s TEST media was recognised in a theme submission (${known?.provider}): held (a drill: nothing reported)`, suspected: 'The general moderation check flagged a child-safety category in a theme submission: quarantined, sharing paused', allegation: '' }[classification];
     logIncident(t, id, 'system', what);
     if (classification === 'known_match') await stopAccount(t, s.submitterId);
   }

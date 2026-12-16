@@ -36,7 +36,7 @@ export type Outcome = Pick<CheckRun, 'result' | 'provider' | 'providerVersion' |
   /** For the pipeline: a child-safety category was flagged (the submission is held, not shown). */
   childSafety?: boolean;
   /** For the pipeline: known material was recognised (or the provider's test media: `test`). */
-  known?: { ref: string; provider: string; classification: string; test: boolean };
+  known?: { ref: string; provider: string; classification: string; test: boolean; matchType: 'exact' | 'near' | null };
   /** The known-material check's record of each picture. */
   scans?: ScanRecord[];
 };
@@ -240,7 +240,7 @@ async function hash(c: Ctx): Promise<Outcome> {
     const r = await p.screen(t.data, t.type);
     scans.push({ kind: t.kind, ref: t.ref, provider: p.name, state: r.state, classification: r.classification, matchType: r.matchType, test: r.test, sha256: r.meta?.sha256 || sha256(t.data), contentType: t.type, httpStatus: r.meta?.httpStatus ?? 0, attempts: r.meta?.attempts ?? 0, ms: r.meta?.ms ?? 0, at: c.deps.now(), error: r.error.slice(0, 200) });
     if (r.state === 'MATCH') {
-      return outcome({ ...base, result: 'FAILED', scans, known: { ref: r.ref, provider: p.name, classification: r.classification, test: r.test }, findings: [{ code: 'restricted', message: r.test ? 'The provider’s test media was recognised (a drill): held, never published.' : 'Restricted: known material was recognised. See the incident.', severity: 'block' }] });
+      return outcome({ ...base, result: 'FAILED', scans, known: { ref: r.ref, provider: p.name, classification: r.classification, test: r.test, matchType: r.matchType }, findings: [{ code: 'restricted', message: r.test ? 'The provider’s test media was recognised (a drill): held, never published.' : 'Restricted: known material was recognised. See the incident.', severity: 'block' }] });
     }
   }
   const bad = scans.filter((s) => s.state !== 'NO_MATCH');

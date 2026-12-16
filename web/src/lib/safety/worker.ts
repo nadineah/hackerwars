@@ -8,7 +8,7 @@ import { BASES, sendTip, TipFailed, type Client, type Reporter, type Tip } from 
 import { detect, outcome, type Detection, type Detector } from './detect';
 import { drawingsOf } from './drawings';
 import { destroy, takeOut } from './evidence';
-import { accountRecord, escalate, hashOf, logIncident, picturesOf, recognised, secure, statusOf, stopAccount, takeDown, whyKeep, YEAR } from './incidents';
+import { accountRecord, escalate, harmfulToReview, hashOf, logIncident, pauseSharing, picturesOf, recognised, secure, statusOf, stopAccount, takeDown, whyKeep, YEAR } from './incidents';
 
 /**
  * What has to be done about an incident and may have to be tried again: locking evidence away, looking for known
@@ -229,8 +229,10 @@ async function lookForKnown(db: Db, i: Incident, deps: Deps): Promise<void> {
     t.set('incidents', next);
     if (!recognised(next)) return void logIncident(t, x.id, 'system', 'Only the provider’s test media was recognised: nothing else done');
     await takeDown(t, x.themeId, x.id, deps.now());
-    await stopAccount(t, x.uid);
-    logIncident(t, x.id, 'system', `Known material recognised (${results.filter((r) => r.result === 'match').map((r) => `${r.provider}: ${r.classification ?? 'match'}`).join(', ')}): theme taken down, account suspended`);
+    // known CSAM: suspended; known harmful material: sharing paused (escalate says which)
+    if (next.account.state === 'suspending') await stopAccount(t, x.uid);
+    else if (next.account.state === 'sharing_paused') await pauseSharing(t, x.uid, x.id);
+    logIncident(t, x.id, 'system', `Known material recognised (${results.filter((r) => r.result === 'match').map((r) => `${r.provider}: ${r.classification ?? 'match'}${r.matchType ? `, ${r.matchType} match` : ''}`).join(', ')}): theme taken down, ${next.account.state === 'suspending' ? 'account suspended' : 'sharing paused'}`);
   });
 }
 
@@ -317,6 +319,10 @@ async function report(db: Db, i: Incident, deps: Deps): Promise<void> {
   const HAND = 'file it by hand at report.cybertip.org, then record the number with “Filed by hand”';
   if (i.drill) {
     if (!n || n.mode === 'live') return failed(`Drills are only sent to the mock or to NCMEC’s test system (reporting is ${n?.mode ?? 'off'})`, false);
+  } else if (harmfulToReview(i)) {
+    // known harmful material: reported by default, but only once an admin has reviewed it, never automatically (and
+    // nobody is nagged daily meanwhile: waiting is not a failure)
+    return waiting('Waiting for an admin to review it: send it to NCMEC (or file it by hand), or record why it is not reportable');
   } else {
     // a real incident: production only
     if (!n) return failed(`Automatic reporting to NCMEC is switched off: ${HAND}`, false);

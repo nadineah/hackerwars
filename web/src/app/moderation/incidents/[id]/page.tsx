@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { incidentAction } from '@/app/actions';
-import { incidentDetail, recognised, statusOf, whyKeep, type Decision } from '@/lib/safety/incidents';
+import { harmfulToReview, incidentDetail, nearOnly, recognised, statusOf, whyKeep, type Decision } from '@/lib/safety/incidents';
 import { CLASS_WORDS, MODE_WORDS, SOURCE_WORDS, STATUS_WORDS, when } from '@/lib/safety/words';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
@@ -37,7 +37,10 @@ export default async function IncidentPage({ params, searchParams }: { params: P
   const known = recognised(i);
   const mode = process.env.SAFETY_NCMEC || 'off';
   const automatic = mode === 'live' && process.env.SAFETY_NCMEC_AUTO === 'on';
-  const awaitingSend = !i.drill && i.report.state === 'pending' && !i.report.approvedBy && mode === 'live' && !automatic;
+  // (known harmful material always waits for an admin's review, even when production reporting is automatic)
+  const toReview = harmfulToReview(i);
+  const awaitingSend = !i.drill && i.report.state === 'pending' && !i.report.approvedBy && mode === 'live' && (!automatic || toReview);
+  const near = nearOnly(i);
   const failed = [i.report.error, i.evidence.error, i.account.error].filter(Boolean);
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -47,6 +50,7 @@ export default async function IncidentPage({ params, searchParams }: { params: P
       {failed.length > 0 && <div className="alert error" role="alert"><strong>Needs attention.</strong> {failed.join(' ')}</div>}
       {reported && i.report.test && <div className="alert error" role="alert"><strong>Not a real report.</strong> It went to {i.report.mode === 'mock' ? 'the built-in mock (nothing left the server)' : 'NCMEC’s test system'}.</div>}
       {i.drill && <div className="alert" role="status"><strong>A drill.</strong> A harmless generated picture and made-up account, only ever sent to the mock or NCMEC’s test system.</div>}
+      {toReview && <div className="alert error" role="alert"><strong>Known harmful material is reported by default, once you have reviewed it.</strong> {mode === 'live' ? 'Send it below' : 'Reporting is not live: file it at report.cybertip.org and record the number below'}, or, if it is not reportable, record why. The account’s sharing is paused; it is not suspended.{near ? ' Every match was a near match, not an exact one.' : ''}</div>}
       {i.classification === 'known_match' && !reported && <div className="alert error" role="alert"><strong>Known CSAM must be reported to NCMEC.</strong> {mode === 'live' ? (automatic ? 'It is being sent automatically.' : 'Production reporting is not automatic: send it below, or file it by hand and record the number.') : 'Automatic reporting is not live: file it at report.cybertip.org and record the number below.'}</div>}
 
       <section className="card-surface">
@@ -79,7 +83,8 @@ export default async function IncidentPage({ params, searchParams }: { params: P
 
       <section className="card-surface stack">
         <h2>Decide</h2>
-        {awaitingSend && <Act id={i.id} what="report" label="Send to NCMEC now" danger field="Note for the record" hint="Sends this report to NCMEC’s production system through the API. Known CSAM has to be reported. This cannot be taken back." />}
+        {awaitingSend && <Act id={i.id} what="report" label="Send to NCMEC now" danger field="Note for the record" hint={`Sends this report to NCMEC’s production system through the API. ${toReview ? 'Known harmful material is reported by default.' : 'Known CSAM has to be reported.'} This cannot be taken back.`} />}
+        {toReview && <Act id={i.id} what="not_reportable" label="Not reportable" field="Why it is not reportable" hint="Only after reviewing it, if you are sure it does not need reporting. The material stays taken down, the evidence is kept, and your reason stays on the record." />}
         {!reporting && !reported && !i.drill && i.classification !== 'provider_test' && <Act id={i.id} what="report" label="Report to NCMEC" danger field="Why you think it may be real" hint="If what you know suggests it is real. It is reported, taken down, and the account suspended. This cannot be taken back. If you aren’t sure, ask NCMEC or a lawyer, and leave it hidden meanwhile." />}
         {i.themeId && i.access !== 'removed' && <Act id={i.id} what="remove" label="Take it down" danger hint="You don’t want to host it, whatever it is. You don’t have to look. If you also think it may be real, report it." />}
         {!known && !reporting && !reported && i.open && <Act id={i.id} what="restore" label="Nothing wrong, give it back" hint="Only if what was written clearly describes something else. Not being recognised is not a reason." />}
@@ -88,6 +93,7 @@ export default async function IncidentPage({ params, searchParams }: { params: P
         {(!reported || i.report.test) && <Act id={i.id} what="filed" label="I reported it myself" field="NCMEC’s report number" hint="If it could not be sent from here: file it at report.cybertip.org, or call 1-800-843-5678." />}
         {i.account.state !== 'suspended' && i.account.state !== 'suspending' && <Act id={i.id} what="suspend" label="Suspend the account" danger hint="Not just because someone said so." />}
         {!known && ['suspended', 'sharing_paused'].includes(i.account.state) && <Act id={i.id} what="unsuspend" label="Lift restrictions" hint="The account can sign in and share again." />}
+        {known && near && ['suspended', 'sharing_paused'].includes(i.account.state) && <Act id={i.id} what="unsuspend" label="Let them share again" field="Why the near match was a mistake" hint="Only for a near match you are sure was wrong (for example, confirmed by the Canadian Centre for Child Protection). The material stays taken down. An exact match can never be lifted." />}
         <Act id={i.id} what={i.evidence.legalHold ? 'release' : 'hold'} label={i.evidence.legalHold ? 'End the legal hold' : 'Put on legal hold'} hint="When the police or a court asks you to keep it: nothing is destroyed until you end the hold." />
         {i.open && <Act id={i.id} what="close" label="Close" hint="Once everything is decided. Evidence is kept as long as it has to be." />}
         {i.evidence.state === 'quarantined' && !whyKeep(i, Date.now()) && <Act id={i.id} what="destroy" label="Destroy the evidence" danger field="Type why" hint="It no longer has to be kept. This cannot be undone." />}

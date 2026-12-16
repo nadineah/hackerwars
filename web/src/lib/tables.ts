@@ -595,7 +595,7 @@ export interface CheckRun {
   /** Kept with the record itself, so that a crash before the decision cannot lose it: a child-safety category was flagged... */
   childSafety?: boolean;
   /** ...or a trusted provider recognised known material (its reference: only ever read for the restricted incident). */
-  known?: { ref: string; provider: string; classification?: string; test?: boolean } | null;
+  known?: { ref: string; provider: string; classification?: string; test?: boolean; matchType?: 'exact' | 'near' | null } | null;
   /** The known-material check: one record per picture scanned (never the picture, never a way to it). */
   scans?: ScanRecord[];
 }

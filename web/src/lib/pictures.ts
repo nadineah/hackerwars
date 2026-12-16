@@ -14,6 +14,7 @@ import { AppError } from './validation';
 export async function acceptPicture(db: Db, userId: string, file: Buffer, kind: PictureKind, check: (webp: Buffer, kind: PictureKind) => Promise<Verdict> = (webp, k) => checkPicture(webp, k), from: { ip?: string; services?: Detector[] } = {}): Promise<{ id: string; hash: string; mayBePrivate: boolean }> {
   await requireSharing(db, await db.get('people', userId));
   await enforceRateLimit(db, `upload:user:${userId}`, POLICY.upload.limit, POLICY.upload.windowMs);
+  await enforceRateLimit(db, `upload:user-day:${userId}`, POLICY.uploadDay.limit, POLICY.uploadDay.windowMs);
   await enforceRateLimit(db, 'upload:all', POLICY.uploadAll.limit, POLICY.uploadAll.windowMs);
   const img = await processImage(file, kind);
   const hash = createHash('sha256').update(img.data).digest('hex');

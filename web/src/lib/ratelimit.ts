@@ -40,8 +40,12 @@ export const POLICY = {
   download: { limit: 20, windowMs: 60_000 },
   downloadDay: { limit: 200, windowMs: 86_400_000 },
   draftSave: { limit: 120, windowMs: 3600_000 },
-  /** Pictures a person may upload in an hour (each at most MAX_UPLOAD_BYTES). */
-  upload: { limit: 15, windowMs: 3600_000 },
+  /**
+   * Pictures a person may upload (each at most MAX_UPLOAD_BYTES), in an hour and in a day. One theme alone can bring
+   * 6 painted pictures and 8 screenshots, and people re-share and swap screenshots: room for that, not for a script.
+   */
+  upload: { limit: 60, windowMs: 3600_000 },
+  uploadDay: { limit: 200, windowMs: 86_400_000 },
   /** Themes one person may have checked in a day, and refused ones they may ask about. */
   check: { limit: 20, windowMs: 86_400_000 },
   appeal: { limit: 3, windowMs: 86_400_000 },

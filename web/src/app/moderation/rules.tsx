@@ -74,7 +74,7 @@ export function UploadRules({ settings }: { settings: ModerationSettings }) {
         <p className="muted small" style={{ margin: 0 }}>Screenshots, pictures used in a theme, avatars. In this order, and it stops at the first problem:</p>
         <ol className="stack" style={{ margin: 0 }}>
           <li><strong>May they share?</strong> Until public sharing is opened, only admins and invited testers. An account whose sharing is paused is refused.</li>
-          <li><strong>Limits:</strong> {perHour(POLICY.upload)} for each person; {POLICY.uploadAll.limit.toLocaleString()} a day for everyone together.</li>
+          <li><strong>Limits:</strong> {perHour(POLICY.upload)} and {perDay(POLICY.uploadDay)} for each person (one theme can bring 6 painted pictures and 8 screenshots); {POLICY.uploadAll.limit.toLocaleString()} a day for everyone together.</li>
           <li><strong>Still pictures only:</strong> PNG, JPEG or WebP, at most {MAX_UPLOAD_BYTES / 1024 / 1024} MB. Videos, animated or multi-page pictures and SVG files are refused. What is kept is a fresh WebP copy, its hidden data removed.</li>
           <li><strong>Refused before?</strong> The same picture is refused again without being looked at again.</li>
           <li><strong>Arachnid Shield</strong> compares it with known child sexual abuse material, before anything else sees it. A match is refused and opens an incident (the table below). If Shield can’t be asked, the upload is refused with “try again”: nothing is kept unscreened.</li>

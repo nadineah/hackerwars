@@ -18,6 +18,7 @@ import { submitTheme, acceptTerms, withdrawSubmission } from '../web/src/lib/rev
 import * as review from '../web/src/lib/review/admin';
 import { bringIn, fetchPictures, forSharing } from '../src/community/pictures';
 import { validateCommunityCss } from '../theme-core/src';
+import { POLICY } from '../web/src/lib/ratelimit';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -64,8 +65,8 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   ok('...and they cannot share until someone has looked', !!(await db.get('people', ann.id))!.sharingPaused);
   await db.put('people', { ...(await db.get('people', ann.id))!, sharingPaused: null });
   let n = 0;
-  while (!(await why(async () => acceptPicture(db, ann.id, await png('#00' + (1000 + n).toString(16).padStart(4, '0')), 'avatar', check(fine)))) && n < 40) n++;
-  ok('only so many an hour', n > 5 && n < 16, n);
+  while (!(await why(async () => acceptPicture(db, ann.id, await png('#00' + (1000 + n).toString(16).padStart(4, '0')), 'avatar', check(fine)))) && n < POLICY.upload.limit + 5) n++;
+  ok('only so many an hour (room for a whole theme: 6 pictures and 8 screenshots)', n >= 14 && n < POLICY.upload.limit, n);
   await db.drop('counts');
 
   // ---- sharing

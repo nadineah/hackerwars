@@ -65,7 +65,7 @@ export const CARDS: Record<string, { site: string; level?: string; note?: string
     { site: 'Spotify', note: 'Always dark' },
   ],
   panda: [{ site: 'Google Calendar', level: 'Subtle' }, { site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Bold' }, { site: 'YouTube', level: 'Ultra' }],
-  night: [{ site: 'YouTube', level: 'Subtle' }, { site: 'Twitch', level: 'Themed' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Ultra' }],
+  night: [{ site: 'YouTube', level: 'Subtle' }, { site: 'Wikipedia', level: 'Themed' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Ultra' }],
   kawaii: [{ site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Themed' }, { site: 'Pinterest', level: 'Ultra' }, { site: 'Roblox', level: 'Subtle' }],
   storybook: [{ site: 'Google Calendar', level: 'Themed' }, { site: 'Twitch', level: 'Ultra' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Subtle' }],
 };

@@ -159,9 +159,12 @@
 /* (as big as two rows of two can be, in the room under its menu) */
 /* (two rows of 16:9 pictures and three even gaps fill the height: w × 9/16 × 2 + 3 gaps, plus the captions on the plain look) */
 .cards { --g: max(14px, 4cqh); --cap: 0px; --w: min(44cqw, (100cqh - 54px - 3 * var(--g) - 2 * var(--cap)) * .888); position: absolute; inset: 54px 0 0; z-index: 1; display: grid; grid-template-columns: repeat(2, var(--w)); place-content: center; gap: var(--g) calc(var(--g) * 1.5); }
-[data-look='plain'] .cards { --cap: 30px; }
 .cap { display: none; }
-[data-look='plain'] .cap:not(:empty) { display: block; padding: 7px 12px 8px; font: 500 .8rem/1.2 var(--font); color: var(--m-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the word on each card of the websites as they usually are: only once the card is pointed at, over the bottom of its picture */
+[data-look='plain'] .cap:not(:empty) { display: block; position: absolute; inset: auto 0 0; z-index: 1; padding: 9px 14px 10px; font: 500 .82rem/1.2 var(--font); color: var(--m-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--m-card) 78%, transparent); -webkit-backdrop-filter: blur(12px) saturate(1.5); backdrop-filter: blur(12px) saturate(1.5); opacity: 0; translate: 0 8px; transition: opacity .35s var(--ease), translate .35s var(--ease); }
+[data-look='plain'] .cap:not(:empty) { border-radius: 0 0 max(0px, var(--m-round) - var(--m-border)) max(0px, var(--m-round) - var(--m-border)); }
+[data-rounded] [data-look='plain'] .cap:not(:empty) { border-radius: 0 0 max(0px, var(--round) * .75 - var(--m-border)) max(0px, var(--round) * .75 - var(--m-border)); }
+.mock[data-look='plain']:not(.editing) .card:is(:hover, :focus-visible) .cap { opacity: 1; translate: 0 0; }
 @container mock (max-height: 500px) { .mock-decor { zoom: .8; } }
 @container mock (max-height: 380px) { .mock-decor { zoom: .6; } }
 .card { position: relative; display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: var(--m-ink); background: var(--m-card); border: var(--m-border) solid var(--m-edge); border-radius: var(--m-round); box-shadow: var(--m-shadow); overflow: hidden; cursor: pointer; }
@@ -176,7 +179,6 @@
 /* (Chrome doesn't clip a backdrop blur to the card's rounded corners, so the glass is rounded like the inside of the card) */
 .glass { position: absolute; inset: 0 0 auto; aspect-ratio: 16 / 9; display: grid; place-items: center; pointer-events: none; border-radius: max(0px, var(--m-round) - var(--m-border)); background: rgba(24, 22, 32, .1); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); transition: opacity .45s var(--ease), backdrop-filter .45s var(--ease); }
 [data-rounded] .glass { border-radius: max(0px, var(--round) * .75 - var(--m-border)); }
-@media (min-width: 641px) { [data-look='plain'] .card:has(> .cap:not(:empty)) .glass { border-bottom-left-radius: 0; border-bottom-right-radius: 0; } }
 .glass-tile { display: grid; place-items: center; color: #fff; font: 600 1.05rem/1 var(--font); letter-spacing: -.01em; text-shadow: 0 1px 8px rgba(0, 0, 0, .35); transition: transform .45s var(--ease); }
 .glass-tile svg { width: 58px; height: 58px; overflow: visible; filter: drop-shadow(0 0 .6px rgba(255, 255, 255, .9)) drop-shadow(0 6px 14px rgba(0, 0, 0, .28)); }
 .mock:not(.editing) .card:is(:hover, :focus-visible) .glass { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); }

@@ -18,5 +18,6 @@ export const LOGOS: Record<string, string> = {
   Spotify: glass('spotify', keep('<circle cx="12" cy="12" r="11"/>') + '<g fill="none" stroke="#000" stroke-linecap="round"><path d="M6.3 9.1c3.9-1.2 8.2-.8 11.5 1.1" stroke-width="2"/><path d="M7 12.6c3.2-.9 6.6-.6 9.4 1" stroke-width="1.7"/><path d="M7.7 15.9c2.6-.6 5.1-.4 7.3.8" stroke-width="1.4"/></g>'),
   Roblox: glass('roblox', keep('<path d="M6.2 1.6 22.4 6.2 17.8 22.4 1.6 17.8z"/>') + cut('<path d="M10.6 9.1 14.9 10.3 13.7 14.6 9.4 13.4z"/>')),
   Pinterest: glass('pinterest', keep('<circle cx="12" cy="12" r="11"/>') + cut('<text x="12.4" y="17.6" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="16">P</text>')),
+  Wikipedia: glass('wikipedia', keep('<circle cx="12" cy="12" r="11"/>') + cut('<text x="12" y="16.6" text-anchor="middle" font-family="\'Linux Libertine\', Georgia, \'Times New Roman\', serif" font-size="13">W</text>')),
   'Google Calendar': glass('calendar', keep('<rect x="2" y="2" width="20" height="20" rx="4"/>') + cut('<rect x="2" y="6.6" width="20" height="1.3"/>') + cut('<text x="12" y="18.6" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="9.5">31</text>')),
 };

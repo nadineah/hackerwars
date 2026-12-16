@@ -71,6 +71,7 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 <div class="mock" id="mock" data-look="plain">
 <div class="mock-behind" id="mock-behind" data-edit="Page background"></div>
 <div class="mock-bar" data-edit="Menu bar"><span class="mock-home" data-edit="Logo"></span><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><span class="mock-search" data-edit="Search bar"></span><span class="mock-face" data-edit="Profile picture"></span></div>
+<div class="mock-decor back" id="mock-decor-back" aria-hidden="true"></div>
 <div class="cards" id="cards"></div>
 <div class="mock-decor" id="mock-decor" aria-hidden="true"></div>
 </div>

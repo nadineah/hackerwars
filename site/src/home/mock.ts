@@ -123,9 +123,15 @@ export function wear(theme: Theme | null, pictures: boolean): void {
   }
   void cover(layer, drawn);
 
+  // in front of the cards, or behind them
   const decor = $('mock-decor');
-  pop(decor.children);
-  if (theme && pictures) decor.append(...fit(theme).mockSprites.map(sprite));
+  const back = $('mock-decor-back');
+  pop([...decor.children, ...back.children]);
+  if (theme && pictures) {
+    const sprites = fit(theme).mockSprites.map((s, i) => ({ s, box: sprite(s, i) }));
+    decor.append(...sprites.filter((x) => !x.s.behind).map((x) => x.box));
+    back.append(...sprites.filter((x) => x.s.behind).map((x) => x.box));
+  }
 }
 
 /** Light or dark was picked: with no theme on, the pretend website follows. */

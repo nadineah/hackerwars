@@ -145,6 +145,7 @@
 .mock-sky.on { opacity: 1; }
 .mock-scene { width: 100%; height: 100%; object-fit: cover; }
 .mock-decor { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.mock-decor.back { z-index: 0; }
 .mock [data-edit] { transition: background-color .5s, color .5s, border-color .5s, border-radius .5s, box-shadow .4s, transform .3s var(--ease); }
 .mock-bar { position: relative; z-index: 3; display: flex; align-items: center; gap: 16px; padding: 9px 24px; background: var(--m-bar); color: var(--m-bar-ink); border-bottom: var(--m-border) solid var(--m-edge); font-size: .95rem; }
 .mock-home { width: 30px; height: 30px; border-radius: var(--m-pill); background: var(--m-accent); flex: none; display: grid; place-items: center; color: var(--m-on); }

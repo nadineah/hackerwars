@@ -12,6 +12,8 @@ export interface Sprite {
   flip?: boolean;
   /** Fast asleep: z's float up from it. */
   asleep?: boolean;
+  /** On the pretend website: behind its cards, not in front. */
+  behind?: boolean;
 }
 
 /** On a phone: a simpler picture of it, wherever it is shown, and only a few decorations. */
@@ -124,7 +126,7 @@ export const THEMES: Theme[] = [
     backdrop: 'radial-gradient(70% 70% at 50% 108%, #fff1bf 0%, #fbc988 34%, transparent 72%), linear-gradient(#8ea5d2, #d9b3bd 52%, #f9cf9c)',
     mock: { '--m-page': '#fbe9cb', '--m-bar': '#26335f', '--m-bar-ink': '#ffe7b0', '--m-card': '#fff8e8', '--m-ink': '#26305a', '--m-soft': '#615b7d', '--m-edge': '#d9a441', '--m-border': '2px', '--m-accent': '#b3462f', '--m-on': '#fff3d6', '--m-chip': '#f6e2b8', '--m-round': '10px', '--m-pill': '10px', '--m-shadow': '0 10px 26px rgba(60,50,90,.28), inset 0 0 0 4px #fff8e8, inset 0 0 0 5px rgba(217,164,65,.6)', '--m-glow': 'rgba(255,196,86,.9)', '--m-font': SERIF, '--m-head': SERIF, '--m-a': '#f8d79a', '--m-b': '#c98f9a', '--m-c': '#6b7bb4' },
     mockSprites: [
-      { src: w('storybook-balloon'), at: { top: '74px', left: '46.5%', width: '70px' }, move: 'float' },
+      { src: w('storybook-balloon'), at: { top: '74px', left: '46.5%', width: '70px' }, move: 'float', behind: true },
       { src: w('storybook-flourish'), at: { bottom: '10px', left: '10px', width: '62px', rotate: '-90deg' }, move: 'still' },
       { src: w('storybook-flourish'), at: { bottom: '10px', right: '10px', width: '62px', rotate: '180deg' }, move: 'still' },
     ],
@@ -135,7 +137,7 @@ export const THEMES: Theme[] = [
       { src: w('storybook-cloud'), at: { right: '-60px', bottom: '760px', width: '340px' }, move: 'float' },
     ],
     phone: {
-      mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '37%', left: '7%', width: '42px' }, move: 'float' }],
+      mockSprites: [{ src: w('storybook-balloon'), at: { bottom: '37%', left: '7%', width: '42px' }, move: 'float', behind: true }],
       perch: [{ src: w('storybook-balloon2'), at: { right: '10%', width: '25px', bottom: '10px' }, move: 'float' }],
       around: [{ src: w('storybook-balloon2'), at: { left: '9%', bottom: '120px', width: '54px' }, move: 'float' }],
     },
@@ -208,7 +210,7 @@ export const THEMES: Theme[] = [
     mock: { '--m-page': '#1a1448', '--m-bar': '#120d38', '--m-bar-ink': '#e9e2ff', '--m-card': '#221b5cee', '--m-ink': '#f1ecff', '--m-soft': '#b6adde', '--m-edge': '#7c6bff', '--m-border': '1px', '--m-accent': '#58e0d8', '--m-on': '#0f1238', '--m-chip': '#312877', '--m-round': '16px', '--m-pill': '999px', '--m-shadow': '0 0 22px rgba(124,107,255,.45)', '--m-glow': 'rgba(150,120,255,.95)', '--m-font': 'Figtree, sans-serif', '--m-head': SERIF, '--m-a': '#3a2f8f', '--m-b': '#1c6f8c', '--m-c': '#b16bff' },
     mockSprites: [
       { src: w('night-vine'), at: { top: '54px', right: '-26px', width: '104px' }, move: 'sway', flip: true },
-      { src: w('night-butterfly'), at: { top: '90px', left: '46%', width: '84px' }, move: 'flutter' },
+      { src: w('night-butterfly'), at: { top: '90px', left: '46%', width: '84px' }, move: 'flutter', behind: true },
       { src: w('night-flowers'), at: { bottom: '0', right: '0', width: '140px' }, move: 'breathe' },
     ],
     page: { '--t-1': '#9a6bff', '--t-2': '#35cfd0', '--t-mid': '#4fbce8', '--t-3': '#6aa8ff', '--t-glow': 'rgba(150,120,255,.7)', '--t-sky': '#2b1d66', '--t-ink': '#f4efff', '--t-soft': '#c9c0ee', '--t-frame': 'rgba(24,18,66,.9)', '--t-edge': '#7c6bff', '--t-accent': '#58e0d8', '--t-round': '22px', '--t-trim': 'linear-gradient(90deg, transparent, #58e0d8 20%, #b592ff 50%, #ff9fe0 80%, transparent)' },
@@ -225,7 +227,7 @@ export const THEMES: Theme[] = [
       { src: w('night-flowers'), at: { right: '-40px', bottom: '-6px', width: '340px' }, move: 'breathe', flip: true },
     ],
     phone: {
-      mockSprites: [{ src: w('night-butterfly'), at: { bottom: '42%', left: '15%', width: '44px' }, move: 'flutter' }],
+      mockSprites: [{ src: w('night-butterfly'), at: { bottom: '42%', left: '15%', width: '44px' }, move: 'flutter', behind: true }],
       perch: [{ src: w('night-owl'), at: { right: '9%', width: '34px', bottom: '-2px' }, move: 'breathe' }],
       around: [{ src: w('night-firefly'), at: { right: '20%', bottom: '150px', width: '34px' }, move: 'float' }],
     },

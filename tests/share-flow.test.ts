@@ -17,6 +17,7 @@ import { publishViaReview } from './support/review';
 import { submitTheme, acceptTerms, withdrawSubmission } from '../web/src/lib/review/pipeline';
 import * as review from '../web/src/lib/review/admin';
 import { bringIn, fetchPictures, forSharing } from '../src/community/pictures';
+import { validateCommunityCss } from '../theme-core/src';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -141,6 +142,15 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   ok('a design’s painted picture is sent along', out.pictures.length === 1 && out.css.includes(T));
   const gone = forSharing(`a{background:url("${T}")}`, new Map());
   ok('one that is gone becomes nothing', gone.pictures.length === 0 && !gone.css.includes('ww-asset'));
+  const shapes = [`a{background:url("${T}")}`, `a{background:url('${T}')}`, `a{background:url(${T})}`];
+  ok('...and the maker is told why', gone.left.length === 1 && /missing/.test(gone.left[0]) && out.left.length === 0);
+  const tooBig = `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns='http://www.w3.org/2000/svg'>${'<rect width="1" height="1"/>'.repeat(1500)}</svg>`).toString('base64')}`;
+  const big = forSharing(`a{background:url("${T}")}`, new Map([[T, { data: tooBig, w: 1, h: 1, prompt: '' }]]));
+  ok('a drawing too detailed to share is left out, saying so', /too detailed/.test(big.left[0] ?? '') && !big.css.includes('ww-asset'));
+  const moving = `data:image/svg+xml;base64,${Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><circle r='3'><animate attributeName='r' values='3;6;3' dur='3s'/></circle><style>@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style></svg>").toString('base64')}`;
+  const keptMoving = forSharing(`a{background:url(${T})}`, new Map([[T, { data: moving, w: 1, h: 1, prompt: '' }]]));
+  ok('a moving drawing with its style comes along', keptMoving.left.length === 0 && keptMoving.css.includes(moving) && validateCommunityCss(keptMoving.css).ok);
+  ok('...and the CSS still passes the check, however url() was written', shapes.every((c) => validateCommunityCss(forSharing(c, new Map()).css).ok));
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

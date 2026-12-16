@@ -41,7 +41,7 @@ export function validateUsername(input: unknown, opts: { allowReserved?: boolean
 
 export function validateDisplayName(input: unknown): string {
   const n = cleanText(input, 40);
-  if (n.length < 1) throw new AppError(400, 'Please enter a display name (up to 40 characters).', 'displayName');
+  if (n.length < 1) throw new AppError(400, 'Please enter your name (up to 40 characters).', 'displayName');
   return n;
 }
 

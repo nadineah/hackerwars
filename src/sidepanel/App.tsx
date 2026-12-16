@@ -114,6 +114,17 @@ function saveChatMemory(m: Record<string, string>): void {
 
 type View = 'chat' | 'page' | 'library' | 'history';
 
+/** Is this tab Web Whimsy's upload page (where Share sends a design)? */
+function onUploadPage(url: string | undefined): boolean {
+  try {
+    const u = new URL(url ?? '');
+    const ours = u.origin === new URL(SITE_URL).origin || u.hostname === 'webwhimsy.com' || u.hostname === 'www.webwhimsy.com';
+    return ours && u.pathname.replace(/\/+$/, '') === '/publish';
+  } catch {
+    return false;
+  }
+}
+
 /** A message being worked on in the background. Several can run at once (one per chat), each tied to the tab it came from. */
 interface Job {
   requestId: string;
@@ -351,6 +362,8 @@ export function App() {
   jobsRef.current = jobs;
   const [notices, setNotices] = useState<Notice[]>([]);
   const [view, setView] = useState<View>('chat');
+  /** The name of the design last sent to Web Whimsy's upload page (Share), shown while that page is open. */
+  const [sharingName, setSharingName] = useState<string | null>(null);
   const [favicons, setFavicons] = useState<Record<string, string>>({});
   const [libQuery, setLibQuery] = useState('');
   const [histQuery, setHistQuery] = useState('');
@@ -1864,7 +1877,7 @@ export function App() {
       clearChat: (d) => void clearChatOf(d),
       undoClearChat: (d) => void undoClearChat(d),
       canUndoClear,
-      share: (d) => void run(d.host, { action: 'exportDraft', id: d.id }),
+      share: (d) => (setSharingName(d.name), void run(d.host, { action: 'exportDraft', id: d.id })),
       rename: (d) => void rename(d),
       remove: (d) => void removeDesign(d),
       openChat: (c) => void openConvo(c),
@@ -1878,6 +1891,10 @@ export function App() {
       {!host ? (
         <div className="empty-note">
           <strong>No website open</strong>Open a website to see its designs here.
+        </div>
+      ) : onUploadPage(tab?.url) ? (
+        <div className="empty-note">
+          <strong>Publishing {sharingName ? `“${sharingName}”` : 'your theme'} on Web Whimsy</strong>
         </div>
       ) : (
         <section className="group">

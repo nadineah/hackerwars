@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { approvalProblems, submissionDetail } from '@/lib/review/admin';
 import { assetChanges, cssChanges, metaChanges } from '@/lib/review/diff';
 import { CHECKS, REJECTION_CATEGORIES, checkName, guidelineOf } from '@/lib/review/policy';
+import { drawingsOf, isAnimated } from '@/lib/safety/drawings';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
 import type { CheckResult } from '@/lib/tables';
@@ -18,8 +19,8 @@ const COLOR: Record<CheckResult, string> = { PASSED: '#2e7d32', FLAGGED: '#b26a0
 const Result = ({ r }: { r: CheckResult }) => <span className="badge" style={{ color: '#fff', background: COLOR[r] }}>{r.replace('_', ' ')}</span>;
 
 /**
- * One submission. Nothing submitted is ever run here: pictures are shown as images re-made on the server (never the SVG
- * itself), and CSS and words are shown as text. Every button posts to an action that checks again that you are an admin.
+ * One submission. Nothing submitted is ever run here: pictures are shown as images re-made on the server (moving drawings
+ * also as the SVG itself, but only inside an img, where it cannot run or load anything), and CSS and words are shown as text. Every button posts to an action that checks again that you are an admin.
  */
 export default async function ReviewSubmission({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; problem?: string }> }) {
   const user = await currentUser();
@@ -37,6 +38,7 @@ export default async function ReviewSubmission({ params, searchParams }: { param
   const css = d.previous ? cssChanges(d.previous.css, d.css) : null;
   const meta = d.previous ? metaChanges(d.previous.meta, sub.meta) : [];
   const count = (k: string) => sub.assets.filter((a) => a.kind === k).length;
+  const moving = drawingsOf(d.css ?? '').filter(isAnimated);
 
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -106,6 +108,18 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                   ))}
                   {d.assets.length === 0 && <span className="muted small">None (see the assets check).</span>}
                 </div>
+                {moving.length > 0 && (
+                  <>
+                    <h3 style={{ margin: '8px 0 0' }}>Moving drawings, as people see them ({moving.length})</h3>
+                    <p className="muted small" style={{ margin: 0 }}>The rendered pictures above show every part at once. Watch these for anything that only appears while they move. Shown as images, so a drawing cannot run anything here.</p>
+                    <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                      {moving.map((svg, i) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img key={i} src={`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`} alt={`Moving drawing ${i + 1}`} style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 6, background: '#fff', border: '1px solid #ddd' }} />
+                      ))}
+                    </div>
+                  </>
+                )}
                 {d.previous?.meta && sub.type === 'update' && (
                   <>
                     <h3 style={{ margin: '8px 0 0' }}>Published now (v{d.previous.version})</h3>

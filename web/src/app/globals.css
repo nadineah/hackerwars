@@ -151,6 +151,15 @@ a.badge:hover { border-color: var(--accent); }
 .steps li { counter-increment: step; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
 .steps li::before { content: counter(step); display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 0.85rem; margin-bottom: 10px; }
 .steps strong { display: block; margin-bottom: 4px; }
+/* the stepper at the top of a theme's edit page: Save changes, then Submit for review */
+.stepper { display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+.stepper li { flex: 1 1 200px; }
+.stepper a, .stepper .stepper-here { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.stepper a:hover { border-color: var(--accent); color: var(--ink); }
+.stepper li.current .stepper-here { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); }
+.stepper-num { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 1px solid var(--line); font-size: 0.85rem; }
+.stepper li.current .stepper-num, .stepper li.done .stepper-num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.step-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 
 /* ---------- theme cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }

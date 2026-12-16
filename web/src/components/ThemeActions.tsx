@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction, withdrawAction } from '@/app/actions';
 
@@ -43,13 +43,13 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
         <input id="alt" name="alt" maxLength={160} placeholder={`${siteName} with this theme`} />
       </div>
       <div className="alert warn">
-        <strong>Everyone will see this picture.</strong> Screenshots often show more than you think: your name, messages, email, address, what you bought, or other people’s faces. Look it over, and crop out anything private.
+        <strong>Everyone will see this picture.</strong>
       </div>
       <label className="check">
         <input type="checkbox" name="checked" required />
-        <span>I checked, and it shows nothing private about me or anyone else.</span>
+        <span>I checked: there is no personal information in this screenshot or the theme.</span>
       </label>
-      <p className="hint">PNG, JPEG or WebP, up to 4 MB. We check every picture automatically before it is kept.</p>
+      <p className="hint">PNG, JPEG or WebP, up to 4 MB.</p>
       <Msg s={state} />
       <div>
         <button className="btn secondary" disabled={pending}>
@@ -73,7 +73,10 @@ export function RemovePreview({ themeId, previewId, label }: { themeId: string; 
 /** "Submit for review": every public theme, and every change to one, is looked at by a person before it is published. */
 export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { themeId: string; problems: string[]; isUpdate: boolean; termsAccepted: boolean }) {
   const [state, action, pending] = useActionState(publishAction, null);
+  const [permission, setPermission] = useState(false);
+  const [terms, setTerms] = useState(termsAccepted);
   if (state?.ok) return <Msg s={state} />;
+  const ready = problems.length === 0 && permission && terms;
   return (
     <form action={action} className="stack">
       <input type="hidden" name="themeId" value={themeId} />
@@ -88,23 +91,25 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
         </div>
       )}
       <label className="check">
-        <input type="checkbox" name="permission" required />
-        <span>I made this theme and its screenshots or have the right to share them, they contain no personal information, and I accept the community guidelines. Once shared, anyone may copy, change and share it, no credit needed.</span>
+        <input type="checkbox" name="permission" required checked={permission} onChange={(e) => setPermission(e.target.checked)} />
+        <span>I made this theme and its screenshots, or have the right to share them.</span>
       </label>
       {!termsAccepted && (
         <label className="check">
-          <input type="checkbox" name="terms" required />
+          <input type="checkbox" name="terms" required checked={terms} onChange={(e) => setTerms(e.target.checked)} />
           <span>
-            I have read and accept the <Link href="/terms#publishing">public theme submission terms</Link> and the <Link href="/community-guidelines">Community Guidelines</Link>. Publishing is a privilege Web Whimsy may grant or take back; it is not part of any plan or purchase.
+            I accept the <Link href="/terms#publishing">terms</Link> and <Link href="/community-guidelines">Community Guidelines</Link>.
           </span>
         </label>
       )}
       <p className="hint">
-        A person reviews every public theme {isUpdate ? 'and every update ' : ''}before it is published. Until then it stays private{isUpdate ? ', and the version that is published now stays as it is' : ''}. We can’t promise how long a review takes.
+        {isUpdate
+          ? 'We review every update before it goes live. Until then, the current version stays as it is.'
+          : 'We review every theme before it goes live. It stays private until it’s approved.'}
       </p>
       <Msg s={state} />
       <div>
-        <button className="btn" disabled={pending || problems.length > 0}>
+        <button className="btn" disabled={pending || !ready}>
           {pending ? 'Submitting…' : isUpdate ? 'Submit update for review' : 'Submit for review'}
         </button>
       </div>

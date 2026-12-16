@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { sniffImage } from '../media';
+import { forReview } from './drawings';
 import { QUALIFYING, SHIELD_NAME, shieldFrom, type ShieldClient, type ShieldScan } from './shield';
 
 /**
@@ -122,7 +123,7 @@ export async function detect(input: Buffer, services: Detector[] = detectors(), 
   let picture = input;
   if (!sniffImage(picture) && isSvg(picture)) {
     try {
-      picture = await rasterize(picture);
+      picture = await rasterize(Buffer.from(forReview(picture.toString('utf8'))));
     } catch (e) {
       return services.slice(0, 1).map((s) => failed(s.name, new Error(`the drawing could not be drawn: ${e instanceof Error ? e.message : String(e)}`)));
     }

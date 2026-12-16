@@ -8,7 +8,7 @@ import { RUN, realFiles, type Deps } from './checks';
 import { hashProviderFrom } from './hash';
 import { moderatorFrom } from './openai';
 import { manifest, packageHash } from './package';
-import { CHECKS, POLICY_VERSION, TERMS_VERSION, checkName, moderationSettings } from './policy';
+import { CHECKS, POLICY_VERSION, TERMS_VERSION, checkName, moderationSettings, rejectionLabel } from './policy';
 import { audit, notify, restrictionOf } from './records';
 
 /**
@@ -300,7 +300,7 @@ export async function processWaiting(db: Db, deps: Deps = realDeps(), most = 10)
 // ------------------------------------------------------------------------------------------ what the maker sees
 
 export interface ReviewState {
-  submission: { id: string; status: SubmissionStatus; versionNumber: number; createdAt: number; userText: string } | null;
+  submission: { id: string; status: SubmissionStatus; versionNumber: number; createdAt: number; userText: string; reason: string } | null;
   liveVersion: number | null;
   restricted: { until: number | null } | null;
   termsAccepted: boolean;
@@ -316,7 +316,7 @@ export async function reviewStateFor(db: Reads, userId: string, themeId: string)
   // (the maker sees "under review" for every state before a decision, and nothing of a safety hold)
   const shown: SubmissionStatus | null = !s ? null : s.status === 'QUARANTINED' ? 'PENDING_REVIEW' : s.status;
   return {
-    submission: s && shown ? { id: s.id, status: shown, versionNumber: s.versionNumber, createdAt: s.createdAt, userText: s.decision?.userText ?? '' } : null,
+    submission: s && shown ? { id: s.id, status: shown, versionNumber: s.versionNumber, createdAt: s.createdAt, userText: s.decision?.userText ?? '', reason: shown === 'REJECTED' && s.decision?.category ? rejectionLabel(s.decision.category) : '' } : null,
     liveVersion: t.status === 'published' ? t.version : null,
     restricted: r ? { until: r.until } : null,
     termsAccepted: await hasAcceptedTerms(db, userId),

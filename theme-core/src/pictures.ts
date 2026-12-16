@@ -22,8 +22,16 @@ export function drawingProblem(svg: string): string {
   if (!/^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(svg)) return 'is not a plain SVG drawing';
   // written another way, the checks below could not see what it says
   if (/&#|&(?!amp;|lt;|gt;|quot;|apos;)\w+;|<!|<\?(?!xml\s)|\\/i.test(svg.replace(/^\s*<!--[\s\S]*?-->/, ''))) return 'uses codes or declarations that hide what it draws';
-  if (/<\s*(?:[\w.-]+:)?(?:image|feimage|foreignobject|script|style|iframe|embed|object|video|audio|canvas|font|glyph|font-face|handler|set|animate\w*)\b/i.test(svg)) return 'contains something other than simple shapes';
+  if (/<\s*(?:[\w.-]+:)?(?:image|feimage|foreignobject|script|iframe|embed|object|video|audio|canvas|font|glyph|font-face|handler)\b/i.test(svg)) return 'contains something other than simple shapes';
   if (/\son\w+\s*=/i.test(svg)) return 'contains a script';
+  // CSS inside it may style and animate its shapes, never bring anything in (url() and data: are checked below)
+  for (const m of svg.matchAll(/<\s*(?:[\w.-]+:)?style\b[^>]*>([\s\S]*?)<\s*\/\s*(?:[\w.-]+:)?style\s*>/gi)) {
+    if (/@import|@font-face|@namespace|image-set|cross-fade|\belement\s*\(|\bimage\s*\(/i.test(m[1])) return 'has CSS that loads something';
+  }
+  // animation may move, fade, resize and recolour its shapes, but never change a link (it could point somewhere else)
+  for (const m of svg.matchAll(/<\s*(?:[\w.-]+:)?(?:animate\w*|set)\b([^>]*)>/gi)) {
+    if (/\battributeName\s*=\s*["'][^"']*href/i.test(m[1])) return 'animates a link';
+  }
   // a link may only point inside the drawing
   if (/(?:href|src)\s*=\s*(?!["']#[\w-]+["'])/i.test(svg) || /url\(\s*(?!["']?#)/i.test(svg) || /data:|https?:(?!\/\/www\.w3\.org\/)/i.test(svg)) return 'loads or contains another picture';
   return '';

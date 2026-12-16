@@ -5,6 +5,7 @@ import { contact } from '@/lib/contact';
 import { reviewStateFor } from '@/lib/review/pipeline';
 import ThemeForm from '@/components/ThemeForm';
 import { CounterNoticeForm } from '@/components/CounterNotice';
+import { Stepper } from '@/components/Stepper';
 import { casesForMaker } from '@/lib/repo/copyright';
 import { scopeToForm } from '@/lib/theme-form';
 import { publishChecks, getOwnedThemeBySlug } from '@/lib/repo/themes';
@@ -14,8 +15,9 @@ import { requireUserOrRedirect } from '@/lib/session';
 export const metadata: Metadata = { title: 'Edit theme', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
-export default async function EditTheme({ params }: { params: Promise<{ slug: string }> }) {
+export default async function EditTheme({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ step?: string }> }) {
   const { slug } = await params;
+  const step = (await searchParams).step === '2' ? 2 : 1;
   const user = await requireUserOrRedirect(`/themes/${slug}/edit`);
   // Throws 404/403 for anyone who does not own it: drafts are never visible to other people.
   const t = await getOwnedThemeBySlug(db(), user.id, slug);
@@ -31,6 +33,41 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
   const cases = t.forCopyright ? await casesForMaker(db(), user.id, t.id) : [];
   const day = (ms: number) => new Date(ms).toUTCString().slice(0, 16);
   void extensionIds;
+  const saved = t.draft ? t.draft.validationStatus !== 'invalid' : !!t.current;
+  const edit = `/themes/${t.slug}/edit`;
+
+  const designCheck = (
+    <section className="card-surface stack" aria-labelledby="validation">
+      <h2 id="validation">Design check</h2>
+      {!t.draft ? (
+        <p className="muted small">{t.current ? 'The published version passed validation. Edit the CSS and save to start a new version.' : 'Save the form to validate your CSS.'}</p>
+      ) : report.errors.length === 0 ? (
+        <div className="alert ok">Your design passed the safety check{report.warnings.length ? ` with ${report.warnings.length} warning(s)` : ''}.</div>
+      ) : (
+        <div className="alert error" role="alert">
+          <strong>{report.errors.length} problem(s) to fix:</strong>
+          <ul>
+            {report.errors.map((e, i) => (
+              <li key={i}>
+                {e.line ? `Line ${e.line}: ` : ''}
+                {e.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {report.warnings.length > 0 && (
+        <ul className="small muted">
+          {report.warnings.map((w, i) => (
+            <li key={i}>
+              {w.line ? `Line ${w.line}: ` : ''}
+              {w.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 
   return (
     <div className="stack" style={{ gap: 28 }}>
@@ -74,9 +111,19 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
         </div>
       )}
 
-      <div className="two-col">
+      <Stepper
+        current={step - 1}
+        steps={[
+          { label: 'Save changes', href: edit, done: saved },
+          { label: 'Submit for review', href: `${edit}?step=2` },
+        ]}
+      />
+
+      {step === 1 ? (
         <div className="stack" style={{ gap: 22 }}>
+          {t.draft && report.errors.length > 0 && designCheck}
           <ThemeForm
+            next={{ href: `${edit}?step=2`, label: 'Next: Submit for review' }}
             themeId={t.id}
             lockHostname
             initial={{
@@ -92,38 +139,9 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
             }}
           />
         </div>
-
-        <aside className="stack" style={{ gap: 18 }}>
-          <section className="card-surface stack" aria-labelledby="validation">
-            <h2 id="validation">Design check</h2>
-            {!t.draft ? (
-              <p className="muted small">{t.current ? 'The published version passed validation. Edit the CSS and save to start a new version.' : 'Save the form to validate your CSS.'}</p>
-            ) : report.errors.length === 0 ? (
-              <div className="alert ok">Your design passed the safety check{report.warnings.length ? ` with ${report.warnings.length} warning(s)` : ''}.</div>
-            ) : (
-              <div className="alert error" role="alert">
-                <strong>{report.errors.length} problem(s) to fix:</strong>
-                <ul>
-                  {report.errors.map((e, i) => (
-                    <li key={i}>
-                      {e.line ? `Line ${e.line}: ` : ''}
-                      {e.message}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {report.warnings.length > 0 && (
-              <ul className="small muted">
-                {report.warnings.map((w, i) => (
-                  <li key={i}>
-                    {w.line ? `Line ${w.line}: ` : ''}
-                    {w.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+      ) : (
+        <div className="stack" style={{ gap: 22 }}>
+          {designCheck}
 
           <section className="card-surface stack" aria-labelledby="shots">
             <h2 id="shots">Screenshots</h2>
@@ -163,13 +181,21 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
               ) : (
                 <>
                   {sub?.status === 'CHANGES_REQUESTED' && <div className="alert warn" role="status"><strong>Changes requested for version {sub.versionNumber}.</strong> {sub.userText}</div>}
-                  {sub?.status === 'REJECTED' && <div className="alert error" role="status"><strong>Version {sub.versionNumber} was not approved.</strong> {sub.userText}{review.liveVersion ? ` Version ${review.liveVersion} stays published.` : ''}</div>}
+                  {sub?.status === 'REJECTED' && <div className="alert error" role="status"><strong>Version {sub.versionNumber} was not approved{sub.reason ? `: ${sub.reason}` : ""}.</strong> {sub.userText}{review.liveVersion ? ` Version ${review.liveVersion} stays published.` : ''}</div>}
                   {sub?.status === 'WITHDRAWN' && <p className="muted small">You withdrew version {sub.versionNumber}.</p>}
                   {isUpdate && !hasChanges ? <p className="muted small">There are no unpublished changes. Edit and save the form to prepare a new version.</p> : <PublishForm themeId={t.id} problems={checks.problems} isUpdate={isUpdate} termsAccepted={review.termsAccepted} />}
                 </>
               )}
             </section>
           ) : null}
+
+          <div className="step-nav">
+            <Link className="btn secondary" href={edit}>
+              ← Back: Save changes
+            </Link>
+          </div>
+        </div>
+      )}
 
           {t.versions.length > 0 && (
             <section className="card-surface stack" aria-labelledby="versions">
@@ -189,8 +215,6 @@ export default async function EditTheme({ params }: { params: Promise<{ slug: st
           <section className="card-surface">
             <DeleteThemeForm themeId={t.id} />
           </section>
-        </aside>
-      </div>
     </div>
   );
 }

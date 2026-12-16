@@ -136,6 +136,7 @@ function scopeFields(fd: FormData) {
 
 export async function createDraftAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   let newSlug: string | null = null;
+  let nextStep = '';
   const state = await guard(async () => {
     const user = await requireUserOrThrow();
     await requireSharing(db(), await db().get('people', user.id));
@@ -149,9 +150,11 @@ export async function createDraftAction(_prev: ActionState, fd: FormData): Promi
       { css, pathScope: scopeFields(fd), changeNotes: str(fd, 'changeNotes') },
     );
     newSlug = t.slug;
+    nextStep = t.draft?.validationStatus === 'invalid' ? '' : '?step=2';
   });
   if (state?.error) return state;
-  redirect(`/themes/${newSlug}/edit`);
+  // saved: on to screenshots and review, unless the design has problems to fix first
+  redirect(`/themes/${newSlug}/edit${nextStep}`);
 }
 
 export async function saveThemeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {

@@ -94,7 +94,7 @@ export function UploadRules({ settings }: { settings: ModerationSettings }) {
               <tr><td>Validation</td><td>The package is intact and theirs; the listing, sizes and counts are within limits</td><td>Can never be approved</td></tr>
               <tr><td>Security</td><td>CSS only, no outside addresses, safe drawings, no hidden characters (links in the words are a warning)</td><td>Can never be approved</td></tr>
               <tr><td>Assets</td><td>Makes clean copies of every picture and drawing, for review</td><td>Can never be approved</td></tr>
-              <tr><td>Arachnid Shield</td><td>Every picture, and every drawing turned into a picture, must come back “no match”</td><td>Can never be approved. A match stops everything else (the table below)</td></tr>
+              <tr><td>Arachnid Shield</td><td>Every picture, and every drawing turned into a picture, must come back “no match”. A moving drawing is turned into a picture with its animation taken out and every part fully visible, so nothing it only shows later is missed (admins can also watch it move on the review page)</td><td>Can never be approved. A match stops everything else (the table below)</td></tr>
               <tr><td>OpenAI text</td><td>Title, description, tags, notes, picture descriptions</td><td>Approve only with a written reason</td></tr>
               <tr><td>OpenAI pictures</td><td>Only after Shield found no match for every picture</td><td>Approve only with a written reason</td></tr>
               <tr><td>Technical</td><td>Speed and usability warnings (contrast is for you to judge from the screenshots)</td><td>Approve only with a written reason</td></tr>

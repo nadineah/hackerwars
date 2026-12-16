@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import ThemeForm from '@/components/ThemeForm';
+import { Stepper } from '@/components/Stepper';
 import { extensionIds } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
 
@@ -16,8 +17,9 @@ export default async function Publish({ searchParams }: { searchParams: Promise<
       <h1>Share a theme</h1>
       {draft ? (
         <>
+          <Stepper current={0} steps={[{ label: 'Save changes' }, { label: 'Submit for review' }]} />
           <p className="muted">
-            Add a name and a few details, then a screenshot. Nothing is public until you publish. Please read the <Link href="/community-guidelines">community guidelines</Link> first.
+            Add a name and a few details, and save. Next you add screenshots and submit it for review. Nothing is public until it is approved. Please read the <Link href="/community-guidelines">community guidelines</Link> first.
           </p>
           <ThemeForm importDraftId={draft} extensionIds={extensionIds()} />
         </>

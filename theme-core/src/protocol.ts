@@ -88,6 +88,8 @@ export interface ExportedDraft {
   appearance?: Appearance;
   /** Its pictures, to be taken in by the website: where `token` is in the CSS goes the name it gives each. */
   pictures?: { token: string; data: string }[];
+  /** Pictures that could not come along (left blank in the CSS), each with why, in plain words, for the maker. */
+  left?: string[];
 }
 export type GetDraftResponse = { ok: true; draft: ExportedDraft };
 

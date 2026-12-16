@@ -23,7 +23,8 @@ export default async function Privacy() {
       <ul className="stack">
         <li>
           <strong>Your account.</strong> Your email address (kept private, never shown on profiles), how you signed in (Google or an emailed
-          link), a display name, a unique public username, an optional bio and avatar, and the themes you saved.
+          link), your name (kept private, never shown on profiles or themes), a unique public username, an optional bio and avatar, and the
+          themes you saved.
         </li>
         <li>
           <strong>Themes you share.</strong> The style sheet, title, description, pictures, screenshots and version history. Published themes

@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const first = t.previews.find((p) => p.role === 'after') ?? t.previews[0];
   return {
     title: `${t.title} for ${t.siteName}`,
-    description: t.description || `A ${t.appearance} theme for ${t.siteName} by ${t.creator.displayName}.`,
+    description: t.description || `A ${t.appearance} theme for ${t.siteName} by @${t.creator.username}.`,
     openGraph: { title: t.title, images: first ? [`${siteUrl()}/media/${first.mediaId}`] : undefined },
   };
 }
@@ -50,7 +50,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
           <p className="muted small" style={{ margin: 0 }}><Link href="/explore">Themes</Link> / <Link href={`/explore?site=${theme.hostname}`}>{theme.siteName}</Link></p>
           <h1 style={{ margin: '6px 0' }}>{theme.title}</h1>
           <p className="muted" style={{ margin: 0 }}>
-            by <Link href={`/creators/${theme.creator.username}`}>{theme.creator.displayName}</Link>
+            by <Link href={`/creators/${theme.creator.username}`}>@{theme.creator.username}</Link>
             {theme.creator.official && <span className="badge official" style={{ marginLeft: 8 }}>Official</span>}
           </p>
         </div>

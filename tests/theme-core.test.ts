@@ -90,7 +90,9 @@ const accepts = (name: string, css: string) => {
   const as64 = (t: string) => `a{background:url("data:image/svg+xml;base64,${Buffer.from(t).toString('base64')}")}`;
   const hidden: [string, string][] = [
     ['a photo', svg("<image href='data:image/png;base64,AAAA'/>")], ['one by its old name', svg("<image xlink:href='https://x.example/a.png'/>")], ['in a filter', svg("<filter><feImage href='#a'/></filter>")],
-    ['a web page', svg('<foreignObject><p/></foreignObject>')], ['a style sheet', svg('<style>a{}</style>')], ['a prefixed tag', svg("<s:image href='#a'/>")], ['an outside link', svg("<use href='https://x.example/a.svg#b'/>")],
+    ['a web page', svg('<foreignObject><p/></foreignObject>')], ['a style sheet that imports', svg("<style>@import 'x.css';</style>")], ['a style sheet with a font', svg("<style>@font-face{font-family:a}</style>")],
+    ['a style sheet with an outside picture', svg('<style>rect{fill:url(https://x.example/a)}</style>')], ['a style sheet with an image set', svg("<style>rect{fill:image-set('a.png' 1x)}</style>")], ['a style sheet with an escape', svg('<style>rect{fill:u\\72l(x)}</style>')],
+    ['an animated link', svg("<use href='#a'><animate attributeName='href' to='#b'/></use>")], ['a link set later', svg("<use href='#a'><set attributeName='xlink:href' to='#b'/></use>")],['a prefixed tag', svg("<s:image href='#a'/>")], ['an outside link', svg("<use href='https://x.example/a.svg#b'/>")],
     ['an outside fill', svg("<rect fill='url(https://x.example/a)'/>")], ['a coded address', svg("<rect a='&#100;ata:x'/>")], ['an entity', '<!DOCTYPE svg [<!ENTITY a "b">]>' + svg('')], ['a font', svg('<font><glyph/></font>')], ['a script', svg("<rect onclick='a()'/>")], ['not a drawing at all', 'hello'],
   ];
   for (const [what, t] of hidden) {
@@ -99,7 +101,12 @@ const accepts = (name: string, css: string) => {
   }
   rejects('a drawing that cannot be read is rejected', 'a{background:url("data:image/svg+xml;base64,!!!!")}', 'embedded-file');
   rejects('one hidden in a variable is found too', 'a{--x:url("data:image/png;base64,AAAA");background:var(--x)}', 'embedded-file');
-  accepts('an ordinary drawing, with gradients inside it', as64(svg("<defs><linearGradient id='g'><stop offset='0'/></linearGradient></defs><rect fill='url(#g)' width='4' height='4'/><use href='#g'/>")));
+  // what the extension's drawing cleaner makes: its own reduced-motion rule, CSS and SMIL animation
+  const STILL = '<style>@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}</style>';
+  accepts('a drawing with the extension’s reduced-motion style', as64(svg(`<symbol id='frog'><ellipse rx='4' ry='3'/></symbol><use href='#frog'/>${STILL}`)));
+  accepts('a drawing with its own CSS animation', as64(svg("<style>@keyframes bob{to{transform:translateY(2px)}}.f{animation:bob 2s infinite alternate;fill:url(#g)}</style><circle class='f' r='3'/>")));
+  accepts('a drawing with SMIL animation (ripples, bobbing, colour)', as64(svg("<circle r='3'><animate attributeName='r' values='3;6;3' dur='3s' repeatCount='indefinite'/><animate attributeName='opacity' from='1' to='0' dur='3s'/></circle><g><animateTransform attributeName='transform' type='translate' values='0 0;0 2;0 0' dur='2s'/><rect width='2' height='2'/></g><path d='M0 0h1'><set attributeName='fill' to='pink'/></path>")));
+  accepts('an ordinary drawing, with gradients inside it',as64(svg("<defs><linearGradient id='g'><stop offset='0'/></linearGradient></defs><rect fill='url(#g)' width='4' height='4'/><use href='#g'/>")));
   accepts('embedded SVG (data URI) background', `a{background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='2' height='2'/></svg>")}`);
   rejects('an embedded font is rejected (its letters can be drawn as anything)', '@font-face{font-family:Inline;src:url("data:font/woff2;base64,d09GMgABAAAAAA==") format("woff2")}', 'embedded-file');
   accepts('local() font source', '@font-face{font-family:X;src:local("Georgia")}');

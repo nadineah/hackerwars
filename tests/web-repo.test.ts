@@ -423,6 +423,11 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   const delFiles = (await themes.deleteTheme(db, bob.id, gh.id));
   ok('deleting a theme removes it and its previews, returning files to clean up', (await themes.getPublishedThemeBySlug(db, gh.slug)) === null && delFiles.length === 1 && (await db.get('media', delFiles[0])) === null && (await none('versions', 'themeId', gh.id)));
   ok('a theme\'s saves disappear with it', await none('saves', 'themeId', gh.id));
+  const neverShared = await themes.createDraft(db, bob.id, meta({ title: 'Never shared' }), ver({ css: 'body{color:#333}' }));
+  const draftShot = await storeMedia(db, bob.id, await processImage(await png(), 'preview'));
+  await themes.addPreview(db, bob.id, neverShared.id, draftShot.id, 'after', '');
+  const draftFiles = await themes.deleteTheme(db, bob.id, neverShared.id);
+  ok('deleting a theme that was never published removes the draft, its versions, its name and its screenshots', (await db.get('themes', neverShared.id)) === null && (await none('versions', 'themeId', neverShared.id)) && (await db.get('slugs', neverShared.slug)) === null && draftFiles.includes(draftShot.id) && (await db.get('media', draftShot.id)) === null);
 
   // =================================================================== rate limiting
   const t0 = 1_000_000_000_000;

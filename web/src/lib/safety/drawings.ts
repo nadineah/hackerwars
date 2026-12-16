@@ -19,6 +19,27 @@ export function drawingsOf(css: string): string[] {
     .filter((s): s is string => s !== null && !drawingProblem(s));
 }
 
+/** Moves in it: SMIL elements, or CSS animation and transitions. */
+export const isAnimated = (svg: string): boolean =>
+  /<\s*(?:[\w.-]+:)?(?:animate\w*|set)\b|@keyframes|\banimation\s*:|\btransition\s*:/i.test(
+    // (the extension adds a rule to every drawing that stops motion for people who ask for less; it moves nothing)
+    svg.replace('@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}', ''),
+  );
+
+/**
+ * A drawing as the checks look at it. A still picture sees one moment, so a moving drawing could fade something in later:
+ * its animation is taken out and every part is made fully visible, so whatever it can ever show is in the one picture.
+ * (Admins also see it moving on the review page.)
+ */
+export function forReview(svg: string): string {
+  if (!isAnimated(svg)) return svg;
+  const still = svg
+    .replace(/<\s*((?:[\w.-]+:)?(?:animate\w*|set))\b[^>]*\/\s*>/gi, '')
+    .replace(/<\s*((?:[\w.-]+:)?(?:animate\w*|set))\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+  const show = '<style>*{opacity:1!important;fill-opacity:1!important;stroke-opacity:1!important;visibility:visible!important;animation:none!important;transition:none!important}</style>';
+  return still.replace(/<\s*\/\s*(?:[\w.-]+:)?svg\s*>\s*$/i, `${show}$&`);
+}
+
 export async function drawingsPicture(css: string): Promise<Buffer | null> {
   const svgs = [...new Set([...css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3]))]
     .map((u) => drawingIn(unescapeUrl(u)))
@@ -28,7 +49,7 @@ export async function drawingsPicture(css: string): Promise<Buffer | null> {
   const tiles: Buffer[] = [];
   for (const s of svgs) {
     try {
-      tiles.push(await sharp(Buffer.from(s), { limitInputPixels: 40_000_000 }).resize(EDGE, EDGE, { fit: 'contain', background: '#ffffff' }).flatten({ background: '#ffffff' }).png().toBuffer());
+      tiles.push(await sharp(Buffer.from(forReview(s)), { limitInputPixels: 40_000_000 }).resize(EDGE, EDGE, { fit: 'contain', background: '#ffffff' }).flatten({ background: '#ffffff' }).png().toBuffer());
     } catch {
       /* one that cannot be drawn shows nothing in a browser either */
     }

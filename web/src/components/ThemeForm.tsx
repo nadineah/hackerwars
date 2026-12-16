@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { createDraftAction, saveThemeAction } from '@/app/actions';
 import { detectExtension, sendToExtension, isExtError } from '@/lib/extension-client';
@@ -15,12 +16,21 @@ interface Props {
   importDraftId?: string;
   extensionIds?: string[];
   lockHostname?: boolean;
+  /** The next step, offered once everything is saved. */
+  next?: { href: string; label: string };
 }
 
-export default function ThemeForm({ themeId, initial, importDraftId, extensionIds = [], lockHostname }: Props) {
+export default function ThemeForm({ themeId, initial, importDraftId, extensionIds = [], lockHostname, next }: Props) {
   const [v, setV] = useState<ThemeFormValues>({ ...EMPTY_VALUES, ...initial });
   const [state, action, pending] = useActionState(themeId ? saveThemeAction : createDraftAction, null);
-  const [importMsg, setImportMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(importDraftId ? { kind: 'info', text: 'Fetching your theme from the extension…' } : null);
+  // what was last saved, so the next step waits until nothing would be lost
+  const [savedV, setSavedV] = useState(v);
+  const lastSent = useRef(v);
+  useEffect(() => {
+    if (state?.ok || state?.error?.startsWith('Saved')) setSavedV(lastSent.current);
+  }, [state]);
+  const unsaved = JSON.stringify(v) !== JSON.stringify(savedV);
+  const [importMsg, setImportMsg] = useState<{ kind: 'info' | 'warn' | 'error'; text: string; items?: string[] } | null>(importDraftId ? { kind: 'info', text: 'Fetching your theme from the extension…' } : null);
   const imported = useRef(false);
   const set = <K extends keyof ThemeFormValues>(k: K, val: ThemeFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
   const bad = (f: string) => state?.field === f;
@@ -54,7 +64,14 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
           css = css.split(p.token).join(`ww-pic:${answer.hash}`);
         }
         setV((x) => ({ ...x, title: d.title.slice(0, LIMITS.titleChars), hostname: 'hostname' in target ? target.hostname : '', css, appearance: d.appearance ?? x.appearance, ...scopeToForm(d.pathScope) }));
-        setImportMsg('problem' in target ? { kind: 'error', text: `Imported your design, but it was made on “${d.hostname}”. ${target.problem}` } : { kind: 'info', text: 'Imported from your extension. Review the details before saving: nothing has been published.' });
+        const left = (Array.isArray(d.left) ? d.left : []).filter((x): x is string => typeof x === 'string').slice(0, 10).map((x) => x.slice(0, 200));
+        setImportMsg(
+          'problem' in target
+            ? { kind: 'error', text: `Imported your design, but it was made on “${d.hostname}”. ${target.problem}` }
+            : left.length
+              ? { kind: 'warn', text: `Imported your design, but ${left.length === 1 ? 'one picture' : `${left.length} pictures`} could not be included and will be blank:`, items: left }
+              : { kind: 'info', text: 'Imported from your extension. Review the details before saving: nothing has been published.' },
+        );
         return;
       }
       setImportMsg({ kind: 'error', text: isExtError(r) && r.code === 'not-found' ? 'That share link has expired or was already used. Press Share in the extension again.' : `The extension answered but could not hand over your design (${'message' in r ? r.message : 'unknown problem'}). Press Share again.` });
@@ -69,11 +86,18 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
   }
 
   return (
-    <form action={action} className="stack" style={{ gap: 22 }}>
+    <form action={action} onSubmit={() => (lastSent.current = v)} className="stack" style={{ gap: 22 }}>
       {themeId && <input type="hidden" name="themeId" value={themeId} />}
       {importMsg && (
-        <div className={`alert ${importMsg.kind === 'error' ? 'error' : 'info'}`} role="status">
+        <div className={`alert ${importMsg.kind}`} role="status">
           {importMsg.text}
+          {importMsg.items && (
+            <ul>
+              {importMsg.items.map((x, i) => (
+                <li key={i}>{x}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -163,16 +187,16 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
 
       <fieldset className="card-surface stack">
         <legend>4 · Your design</legend>
-        <input type="hidden" name="css" value={v.css} />
         {v.css ? (
           <div className="alert ok" role="status">
-            {themeId ? 'Your design is attached.' : 'Your design came from the Web Whimsy extension and is attached.'} It is checked for safety when you save.
+            Your design is attached. It gets a safety check when you save.
           </div>
         ) : (
           <div className="alert warn" role="alert">
             No design attached yet. Open the Web Whimsy extension on the website you restyled and press <strong>Share</strong> next to your design.
           </div>
         )}
+        <input type="hidden" name="css" value={v.css} />
         {themeId && (
           <details>
             <summary>Advanced: edit the design code</summary>
@@ -203,7 +227,20 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
         <button className="btn" disabled={pending || !v.css}>
           {pending ? 'Saving…' : themeId ? 'Save changes' : 'Save draft and continue'}
         </button>
-        {!themeId && <span className="hint">Next you add preview screenshots and publish. Nothing is public until you publish.</span>}
+        {!themeId && <span className="hint">Next you add screenshots and submit it for review. Nothing is public until it is approved.</span>}
+        {next &&
+          (unsaved || pending ? (
+            <>
+              <button type="button" className="btn secondary" disabled>
+                {next.label} →
+              </button>
+              <span className="hint">Save your changes first.</span>
+            </>
+          ) : (
+            <Link className="btn secondary" href={next.href}>
+              {next.label} →
+            </Link>
+          ))}
       </div>
     </form>
   );

@@ -2,7 +2,7 @@ import sharp from 'sharp';
 import { LIMITS, MAX_PICTURES, drawingProblem, validateCommunityCss, validatePathScope, versionHash } from '../../../../theme-core/src';
 import { newId, type Db } from '../db';
 import { getFile, putFile } from '../files';
-import { drawingsOf } from '../safety/drawings';
+import { drawingsOf, forReview as drawingForReview } from '../safety/drawings';
 import { rasterize } from '../safety/detect';
 import type { CheckFinding, CheckResult, CheckRun, CheckType, ModerationSettings, ReviewAsset, ScanRecord, SubmittedAsset, Submission, Version } from '../tables';
 import { cleanChangeNotes, cleanCompatNotes, cleanDescription, normalizeTags, validateTitle } from '../validation';
@@ -153,7 +153,7 @@ async function assets(c: Ctx): Promise<Outcome> {
     try {
       if (a.kind === 'drawing') {
         const svg = drawings.get(a.ref);
-        data = svg ? await render(svg) : null;
+        data = svg ? await render(drawingForReview(svg)) : null;
       } else {
         const m = await c.db.get('media', a.ref);
         // (a picture held by a safety incident is not looked at here, by anyone)
@@ -205,7 +205,7 @@ async function scanTargets(c: Ctx): Promise<{ kind: SubmittedAsset['kind']; ref:
     try {
       if (a.kind === 'drawing') {
         const svg = drawings.get(a.ref);
-        out.push({ kind: a.kind, ref: a.ref, data: svg ? await rasterize(Buffer.from(svg)) : null, type: 'image/png', error: svg ? '' : 'The drawing could not be found.' });
+        out.push({ kind: a.kind, ref: a.ref, data: svg ? await rasterize(Buffer.from(drawingForReview(svg))) : null, type: 'image/png', error: svg ? '' : 'The drawing could not be found.' });
       } else {
         const m = await c.db.get('media', a.ref);
         const data = await c.deps.files.get(a.ref);

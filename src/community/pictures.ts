@@ -4,21 +4,38 @@ import { artKey, isArtDataUrl, newArtToken, tokensIn, type ArtRecord } from '../
 /** Pictures travelling with shared themes: out with a theme being shared, and in with one being installed. */
 
 const MAX_BYTES = 1_500_000;
-/** Nothing at all, in place of a picture that cannot come along. */
-const NOTHING = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+/** Nothing at all, in place of a picture that cannot come along. No quotes or spaces: it must fit url(...) written any way. */
+const NOTHING = 'data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27/%3E';
 
 /** A design's CSS to share, and the pictures the website is to take in for it (named by their tokens until it has). */
-export function forSharing(css: string, art: Map<string, ArtRecord>): { css: string; pictures: { token: string; data: string }[] } {
+export function forSharing(css: string, art: Map<string, ArtRecord>): { css: string; pictures: { token: string; data: string }[]; left: string[] } {
   const pictures: { token: string; data: string }[] = [];
+  const left: string[] = [];
   let out = css;
   for (const token of tokensIn(css)) {
     const data = art.get(token)?.data ?? '';
     const drawing = drawingIn(data);
     const photo = /^data:image\/(webp|png|jpeg);base64,/.test(data);
-    if (photo && pictures.length < MAX_PICTURES) pictures.push({ token, data });
-    else out = out.split(token).join(drawing !== null && !drawingProblem(drawing) && data.length <= LIMITS.dataUriChars ? data : NOTHING);
+    if (photo && pictures.length < MAX_PICTURES) {
+      pictures.push({ token, data });
+      continue;
+    }
+    const problem = drawing === null ? null : drawingProblem(drawing);
+    const why = !data
+      ? 'A picture is missing from the extension (it may have been deleted).'
+      : photo
+        ? `A painted picture was left out: a theme can have up to ${MAX_PICTURES}.`
+        : problem === null
+          ? 'A picture was left out: only painted pictures and drawings can be shared.'
+          : problem
+            ? `A drawing was left out: it ${problem}.`
+            : data.length > LIMITS.dataUriChars
+              ? `A drawing was left out: it is too detailed to share (${Math.round(data.length / 1000)} KB, the limit is ${LIMITS.dataUriChars / 1000} KB).`
+              : '';
+    if (why) left.push(why);
+    out = out.split(token).join(why ? NOTHING : data);
   }
-  return { css: out, pictures };
+  return { css: out, pictures, left };
 }
 
 const hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');

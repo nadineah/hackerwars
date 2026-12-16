@@ -39,7 +39,8 @@ export interface ThemeCard {
   tags: string[];
   appearance: Appearance;
   status: ThemeStatus;
-  creator: { userId: string; username: string; displayName: string; official: boolean };
+  /** (never their name: that is private, only the username is public) */
+  creator: { userId: string; username: string; official: boolean };
   previewMediaId: string | null;
   saveCount: number;
   version: number | null;
@@ -106,7 +107,7 @@ const toCard = (t: Theme, by: Person): ThemeCard => ({
   tags: t.tags,
   appearance: t.appearance,
   status: t.status,
-  creator: { userId: by.id, username: by.username, displayName: by.displayName, official: by.official },
+  creator: { userId: by.id, username: by.username, official: by.official },
   previewMediaId: cardPreview(t),
   saveCount: t.saves,
   version: t.versions.find((v) => v.id === t.currentVersionId)?.version ?? null,
@@ -155,7 +156,7 @@ export async function listPublishedThemes(db: Db, opts: ListOptions = {}): Promi
       (!tag || t.tags.includes(tag)) &&
       (!kind || t.tags.includes(kind)) &&
       // Also match the friendly site name ("wiki" -> en.wikipedia.org), not just the hostname.
-      (!q || [t.title, t.description, t.tags.join(' '), t.hostname, by.displayName, siteName(t.hostname)].some((x) => x.toLowerCase().includes(q))),
+      (!q || [t.title, t.description, t.tags.join(' '), t.hostname, by.username, siteName(t.hostname)].some((x) => x.toLowerCase().includes(q))),
   );
   // most saved: our curation first (Theme.rank), then real saves
   found.sort((a, b) => (opts.sort === 'saved' ? byRank(a.theme, b.theme) || b.theme.saves - a.theme.saves : 0) || newestFirst(a.theme, b.theme));
@@ -608,7 +609,8 @@ export async function getVersionPayload(db: Reads, themeId: string, versionId?: 
     version: v.version,
     slug: t.slug,
     title: t.title,
-    creator: { username: creator.username, displayName: creator.displayName },
+    // (the format has a display name; it carries the public username, as a name is private)
+    creator: { username: creator.username, displayName: `@${creator.username}` },
     appearance: t.appearance,
     license: t.license,
     hostname: v.hostname,

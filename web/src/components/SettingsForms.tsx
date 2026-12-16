@@ -25,14 +25,14 @@ export function ProfileForm({ username, displayName, bio }: { username: string; 
   return (
     <form action={action} className="stack">
       <div className="field">
-        <label htmlFor="displayName">Display name</label>
+        <label htmlFor="displayName">Name (not shown publicly)</label>
         <input id="displayName" name="displayName" defaultValue={displayName} required maxLength={40} aria-invalid={state?.field === 'displayName'} />
       </div>
       <div className="field">
         <label htmlFor="username">Public username</label>
         <input id="username" name="username" defaultValue={username} required maxLength={24} pattern="[A-Za-z0-9_\-]{3,24}" aria-describedby="username-hint" aria-invalid={state?.field === 'username'} />
         <p className="hint" id="username-hint">
-          3 to 24 letters, numbers, dashes or underscores. Your profile address is /creators/username.
+          Shown on your themes and your profile. 3 to 24 letters, numbers, dashes or underscores.
         </p>
       </div>
       <div className="field">

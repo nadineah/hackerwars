@@ -13,7 +13,7 @@ import * as moderation from '../web/src/lib/repo/moderation';
 import * as themes from '../web/src/lib/repo/themes';
 import { fileXml, reportXml, sendTip, type Tip } from '../web/src/lib/safety/cybertip';
 import { detect, outcome, photoDna, type Detector } from '../web/src/lib/safety/detect';
-import { drawingsPicture } from '../web/src/lib/safety/drawings';
+import { drawingsPicture, forReview, isAnimated } from '../web/src/lib/safety/drawings';
 import * as evidence from '../web/src/lib/safety/evidence';
 import * as incidents from '../web/src/lib/safety/incidents';
 import { readiness } from '../web/src/lib/safety/ready';
@@ -313,7 +313,13 @@ const DAY = 86_400_000;
   // ---- drawings in the CSS
   const big = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'>${"<circle cx='5' cy='5' r='3' fill='red'/>".repeat(50)}</svg>`;
   const css = `a{background:url("data:image/svg+xml,${encodeURIComponent(big)}")}`;
-  ok('detailed drawings are looked at as a picture', (await sharp((await drawingsPicture(css))!).metadata()).format === 'webp' && (await drawingsPicture('a{color:red}')) === null);
+  // a moving drawing could fade something in after the one moment a still picture sees: the checks see every part at once
+  const fadeIn = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='red' opacity='0'><animate attributeName='opacity' to='1' begin='5s' dur='1s' fill='freeze'/></rect></svg>";
+  const shown = async (svg: string) => (await sharp(Buffer.from(svg)).stats()).channels[3].mean; // how much of it is drawn (alpha)
+  ok('a part a moving drawing fades in later is visible to the checks', (await shown(fadeIn)) < 5 && (await shown(forReview(fadeIn))) > 250 && isAnimated(fadeIn));
+  const still = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='4' height='4'/><style>@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}</style></svg>";
+  ok('...and a still drawing (with the extension’s reduced-motion rule) is looked at as it is', !isAnimated(still) && forReview(still) === still);
+  ok('detailed drawings are looked at as a picture',(await sharp((await drawingsPicture(css))!).metadata()).format === 'webp' && (await drawingsPicture('a{color:red}')) === null);
   ok('(nothing ever went to ordinary places)', (await db.find('incidents', null)).every((x: Incident) => !JSON.stringify(x).includes('data:image')));
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

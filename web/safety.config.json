@@ -1,8 +1,8 @@
 {
   "//": "Child safety: what is set up (docs/child-safety.md, docs/owner-actions-shield-ncmec.md). `secrets` are names of secrets in Google Secret Manager, never their values. ncmec: off, mock (local only), test (drills only) or live. ncmecAutomatic: in live mode, send known-CSAM reports without an admin pressing Send (keep false until validated).",
   "secrets": ["RESEND_API_KEY", "ARACHNID_SHIELD_USERNAME", "ARACHNID_SHIELD_PASSWORD", "NCMEC_PROD_USERNAME", "NCMEC_PROD_PASSWORD", "NCMEC_REPORTER"],
-  "ncmec": "off",
+  "ncmec": "live",
   "ncmecAutomatic": false,
   "evidenceBucket": "web-whimsy-safety-evidence",
-  "workerAccount": ""
+  "workerAccount": "safety-worker@web-whimsy.iam.gserviceaccount.com"
 }

@@ -86,10 +86,10 @@ A user-reported theme is scanned by Shield where it is. It is copied to the buck
 
 | Mode | What is sent | Use |
 |---|---|---|
-| `off` (**now**) | Nothing. Known CSAM is marked "file it by hand", and the admins get an urgent email every day until a report number is recorded. | Until the integration is validated |
+| `off` | Nothing. Known CSAM is marked "file it by hand", and the admins get an urgent email every day until a report number is recorded. | Until the integration is validated |
 | `mock` | Drills only, to a built-in pretend NCMEC that runs in memory (`cybertip-mock.ts`) | Local development. Refused on the deployed website |
-| `test` | Drills only, to `exttest.cybertip.org` with `NCMEC_TEST_*` | Once NCMEC grants test access |
-| `live` | Real incidents only, to `report.cybertip.org` with `NCMEC_PROD_*` | After validation |
+| `test` | Drills only, to `exttest.cybertip.org` with `NCMEC_TEST_*` | Once NCMEC grants test access (switch to it for drills, then back to `live`: in `test`, real incidents are filed by hand) |
+| `live` (**now, since 2026-12-16**) | Real incidents only, to `report.cybertip.org` with `NCMEC_PROD_*`. Each report waits for an admin's **Send to NCMEC now** (`ncmecAutomatic` is false); known harmful material always does. | Switched on by the owner before the NCMEC test drills, which are still to do |
 
 In every mode:
 - **Real incidents only ever go to production.** Drills never do.
@@ -178,7 +178,7 @@ node scripts/run-tests.mjs                # everything
    The REPORT Act (2024) asks for one year after a report. Note that the retention policy also stops "Destroy the evidence" before a year has passed; the worker logs that.
 
    **Decided 2026-12-16: not locked for now.** Unlocked, nothing can delete a file before it is a year old, but the project owner can still shorten or remove the policy on purpose to clean up a mistake (then put it back). Locked, that is impossible for anyone, junk included, and the bucket and the project can't be deleted while it holds files under a year old. Look again once reporting is live and proven, or if counsel or NCMEC advise locking. The audit logs (5) record any change to the policy and any deletion.
-4. **Dedicated worker account** (`child-safety.md` step 3). The bucket currently allows project Owners and Editors. Viewers were removed. The website's default service account is an Editor, so for full isolation:
+4. **Dedicated worker account: done 2026-12-16.** The `safety` function runs as `safety-worker@web-whimsy.iam.gserviceaccount.com`, which has Cloud Datastore User, Firebase Authentication Admin and Logs Writer on the project, Storage Object Admin on the evidence bucket and on `web-whimsy.firebasestorage.app` (pictures), and read access to exactly the secrets it binds. The evidence bucket allows only project Owners (you), the safety worker, and the website's account as **Storage Object Creator** (it locks away a recognised upload itself: it can add files, never read, list or delete them). `projectEditor` was removed from the bucket (the Editor role alone gives no access to objects). Only the safety worker can read `NCMEC_PROD_USERNAME`, `NCMEC_PROD_PASSWORD` and `NCMEC_REPORTER` (the website's access, granted by earlier deploys, was removed). What it replaced:
    - create a `safety-worker` service account;
    - give it the Firestore, Secret Manager, Firebase Auth and Storage access it needs, and the bucket;
    - remove the `projectEditor` bindings from the bucket;
@@ -231,10 +231,8 @@ That exercises the real Shield end to end safely.
    - Should Shield-recognised files carry an `industryClassification`? We don't set one, as nobody here views the files.
    - Do they confirm the incident type we use, "Child Pornography (possession, manufacture, and distribution)", and the wording in `additionalInfo`?
    - When do they want automated (`ncmecAutomatic`) reports, as opposed to reports sent by a person?
-3. **Go live:**
-   - set `"ncmec": "live"` (still one admin click for each report) and deploy;
-   - later, only once validated and confirmed, set `"ncmecAutomatic": true`.
-4. **Until then:** for any Known CSAM incident, file it by hand at https://report.cybertip.org (or call 1-800-843-5678), then record the number with **I reported it myself** on the incident. The daily urgent email stops once a number is recorded.
+3. **Go live: done 2026-12-16** (`"ncmec": "live"`, one admin click for each report). Later, only once validated and confirmed, set `"ncmecAutomatic": true` (known CSAM only: known harmful material always waits for an admin).
+4. **If sending ever fails:** file it by hand at https://report.cybertip.org (or call 1-800-843-5678), then record the number with **I reported it myself** on the incident. The daily urgent email stops once a number is recorded.
 
 ### Safe testing ideas used, and the gaps left
 

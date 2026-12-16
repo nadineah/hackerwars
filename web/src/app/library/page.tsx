@@ -49,11 +49,11 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       )}
 
       <section aria-labelledby="saved">
-        <h2 id="saved">Saved themes</h2>
-        <p className="muted small">Themes you want to find again. To use one, open it and press Apply.</p>
+        <h2 id="saved">Liked themes</h2>
+        <p className="muted small">Themes you liked, to find again. To use one, open it and press Apply.</p>
         {saved.length === 0 ? (
           <div className="empty">
-            <p>Nothing saved yet.</p>
+            <p>Nothing liked yet. Press the heart on a theme you like.</p>
             <Link className="btn secondary" href="/explore">
               Explore themes
             </Link>
@@ -67,7 +67,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                   <InstalledBadge themeId={t.id} currentVersion={t.version} extensionIds={ids} />
                   <form action={toggleSaveAction.bind(null, t.id, t.slug, false)}>
                     <button className="btn secondary small" type="submit">
-                      Remove from saved
+                      Unlike
                     </button>
                   </form>
                 </div>

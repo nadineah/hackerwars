@@ -35,7 +35,7 @@ export default function ThemeCard({ theme, first }: { theme: Card; first?: boole
             @{theme.creator.username}
             {theme.creator.official && <span className="badge official" style={{ marginLeft: 6 }}>Official</span>}
           </Link>
-          {theme.saveCount > 0 && <span>{theme.saveCount} {theme.saveCount === 1 ? 'save' : 'saves'}</span>}
+          {theme.saveCount > 0 && <span>{theme.saveCount} {theme.saveCount === 1 ? 'like' : 'likes'}</span>}
         </div>
       </div>
     </article>

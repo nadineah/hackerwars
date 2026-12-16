@@ -59,7 +59,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
           {user ? (
             <SaveButton themeId={theme.id} slug={theme.slug} saved={saved} />
           ) : (
-            <Link className="btn secondary small" href={`/sign-in?next=${encodeURIComponent(`/themes/${theme.slug}`)}`}>Sign in to save</Link>
+            <Link className="btn secondary small" href={`/sign-in?next=${encodeURIComponent(`/themes/${theme.slug}`)}`}>Sign in to like</Link>
           )}
         </div>
       </div>
@@ -105,7 +105,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               <dt>Look</dt><dd>{theme.appearance === 'mixed' ? 'Light & dark' : theme.appearance === 'dark' ? 'Dark' : 'Light'}</dd>
               <dt>Version</dt><dd>{theme.current.version}{theme.current.publishedAt && <span className="muted small"> · {new Date(theme.current.publishedAt).toLocaleDateString()}</span>}</dd>
               <dt>License</dt><dd>{LICENSE_SHORT} <span className="muted">· <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer" title={LICENSE_LONG}>CC0</a></span></dd>
-              {theme.saveCount > 0 && (<><dt>Saved by</dt><dd>{theme.saveCount} {theme.saveCount === 1 ? 'person' : 'people'}</dd></>)}
+              {theme.saveCount > 0 && (<><dt>Liked by</dt><dd>{theme.saveCount} {theme.saveCount === 1 ? 'person' : 'people'}</dd></>)}
             </dl>
             {theme.tags.length > 0 && <div className="chips" style={{ marginTop: 12 }}>{theme.tags.map((t) => <Link key={t} className="badge" href={`/explore?tag=${encodeURIComponent(t)}`}>{t}</Link>)}</div>}
             {theme.current.changeNotes && <p className="small" style={{ marginTop: 12 }}><strong>What is new:</strong> {theme.current.changeNotes}</p>}

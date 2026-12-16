@@ -42,7 +42,7 @@ export default function DeleteAccount({ hasPlan }: { hasPlan: boolean }) {
           <form action={action} className="stack">
             {hasPlan && <p className="muted small">Step 2 of 2</p>}
             <h2 id="delete-title">Delete your account?</h2>
-            <p>Your profile, the themes you shared, their pictures and your saved themes are removed for good. Themes other people already downloaded keep working for them.</p>
+            <p>Your profile, the themes you shared, their pictures and your likes are removed for good. Themes other people already downloaded keep working for them.</p>
             {hasPlan && <input type="hidden" name="cancelPlan" value="on" />}
             <div className="field">
               <label htmlFor="confirm">Type “delete” to confirm</label>

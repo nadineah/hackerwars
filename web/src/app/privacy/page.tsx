@@ -24,7 +24,7 @@ export default async function Privacy() {
         <li>
           <strong>Your account.</strong> Your email address (kept private, never shown on profiles), how you signed in (Google or an emailed
           link), your name (kept private, never shown on profiles or themes), a unique public username, an optional bio and avatar, and the
-          themes you saved.
+          themes you liked.
         </li>
         <li>
           <strong>Themes you share.</strong> The style sheet, title, description, pictures, screenshots and version history. Published themes
@@ -136,7 +136,7 @@ export default async function Privacy() {
       <ul className="stack">
         <li>You can edit your profile, unpublish or delete your themes, and delete your account at any time in Settings.</li>
         <li>
-          Deleting your account cancels your plan and removes your account, profile, saved themes, themes, screenshots, uploaded files and
+          Deleting your account cancels your plan and removes your account, profile, likes, themes, screenshots, uploaded files and
           credit history. Pictures our AI made that we kept stay, linked to nobody.
         </li>
         <li>

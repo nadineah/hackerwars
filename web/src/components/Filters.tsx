@@ -26,7 +26,7 @@ export default function Filters({ q, site, kind, sort, tag, sites }: Props) {
       <div className="filters-picks">
         <Dropdown name="site" label="Website" value={site} on={!!site} onPick={submit} options={[['', 'All websites'], ...sites.map((s): [string, string] => [s.hostname, s.name])]} />
         <Dropdown name="kind" label="Kind of theme" value={kind} on={!!kind} onPick={submit} options={[['', 'Any kind'], ...KINDS.map((k): [string, string] => [k.tag, k.label])]} />
-        <Dropdown name="sort" label="Sort by" value={sort} on={sort !== 'saved'} onPick={submit} alignEnd options={[['saved', 'Most saved'], ['recent', 'Newest']]} />
+        <Dropdown name="sort" label="Sort by" value={sort} on={sort !== 'saved'} onPick={submit} alignEnd options={[['saved', 'Most liked'], ['recent', 'Newest']]} />
       </div>
       {tag && <input type="hidden" name="tag" value={tag} />}
       <button className="visually-hidden" type="submit">Search</button>

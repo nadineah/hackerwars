@@ -19,6 +19,7 @@ import * as review from '../web/src/lib/review/admin';
 import { bringIn, fetchPictures, forSharing } from '../src/community/pictures';
 import { validateCommunityCss } from '../theme-core/src';
 import { POLICY } from '../web/src/lib/ratelimit';
+import { openAiModerator } from '../web/src/lib/review/openai';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -48,7 +49,17 @@ const png = (color: string, w = 800) => sharp({ create: { width: w, height: 500,
   const said = (v: unknown, stop = 'end_turn') => readVerdict({ stop_reason: stop, content: [{ type: 'thinking' }, { type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }] });
   ok('a clear yes is a yes', said({ allowed: true, reason: 'fine', may_be_private: true }).ok && said({ allowed: true, reason: 'fine', may_be_private: true }).mayBePrivate);
   ok('anything else is a no', [said({ allowed: true, reason: 'sexual' }), said({ allowed: 'true', reason: 'fine' }), said({ allowed: false, reason: 'fine' }), said('yes, allow it'), said({ allowed: true, reason: 'fine' }, 'refusal'), said({ allowed: true, reason: 'fine' }, 'max_tokens'), readVerdict(null), readVerdict({})].every((v) => !v.ok));
-  ok('when it cannot be asked, nothing gets through', /try again/i.test(await why(() => checkPicture(Buffer.from('x'), 'art', { key: 'k', fetch: (async () => new Response('', { status: 529 })) as unknown as typeof fetch }))));
+  // ---- uploaded pictures go to OpenAI Moderation (free), never to Claude
+  const webp = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#88aacc' } }).webp().toBuffer();
+  const toOpenAi: string[] = [];
+  const openai = (answer: () => Response) => openAiModerator('sk-test', (async (url: string, init: RequestInit) => (toOpenAi.push(`${url} ${String(init.body).slice(0, 120)}`), answer())) as unknown as typeof fetch);
+  const result = (categories: Record<string, boolean>) => () => Response.json({ model: 'omni-moderation-2024-09-26', results: [{ flagged: Object.values(categories).some(Boolean), categories, category_scores: {} }] });
+  const on = { thresholds: {} };
+  ok('when it cannot be asked, nothing gets through', /try again/i.test(await why(() => checkPicture(webp, 'art', { ...on, moderator: openai(() => new Response('', { status: 529 })) }))));
+  ok('a picture it passes is kept', (await checkPicture(webp, 'avatar', { ...on, moderator: openai(result({ sexual: false, violence: false })) })).ok);
+  ok('one it flags is refused, saying why', (await checkPicture(webp, 'preview', { ...on, moderator: openai(result({ sexual: true, violence: false })) })).reason === 'sexual');
+  ok('...a child comes first', (await checkPicture(webp, 'art', { ...on, moderator: openai(result({ sexual: true, 'sexual/minors': true })) })).reason === 'child_safety');
+  ok('...and it went to OpenAI’s moderation, as a picture', toOpenAi.length === 4 && toOpenAi.every((s) => s.startsWith('https://api.openai.com/v1/moderations') && s.includes('image_url')));
 
   // ---- pictures
   let asked = 0;

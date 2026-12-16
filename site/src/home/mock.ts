@@ -1,4 +1,5 @@
 import { $, all, dress, el, picture, ready, wait } from './dom';
+import { LOGOS } from './logos';
 import { labels, note, shot, SIMPLE, SITES } from './showcase';
 import { fit, onPhone, plain, type Theme } from './themes';
 import { paintAll, pic, tintCss, tintProps } from './tint';
@@ -13,7 +14,9 @@ export function buildCards(open: (index: number) => void): void {
     ...SITES.slice(0, onPhone.matches ? 2 : undefined).map((s, i) => {
       const frame = el('span', { cls: 'shot' });
       frame.innerHTML = onPhone.matches ? SIMPLE[i] : s.draw; // (our own drawing: showcase.ts)
-      return el('button', { cls: 'card', attrs: { type: 'button', 'data-edit': 'Card' }, on: () => open(i) }, frame, el('span', { cls: 'cap' }));
+      // frosted glass over the picture, with the website's mark: it clears when the card is pointed at
+      const glass = el('span', { cls: 'glass', attrs: { 'aria-hidden': 'true' } }, el('span', { cls: 'glass-tile' }));
+      return el('button', { cls: 'card', attrs: { type: 'button', 'data-edit': 'Card' }, on: () => open(i) }, frame, glass, el('span', { cls: 'cap' }));
     }),
   );
   label();
@@ -24,6 +27,9 @@ function label(): void {
     const [name, about] = labels(worn.theme, i);
     card.setAttribute('aria-label', `${name}, ${about}. See it larger`);
     card.querySelector('.cap')!.textContent = note(worn.theme, i);
+    const tile = card.querySelector('.glass-tile')!;
+    tile.innerHTML = LOGOS[name] ?? '';
+    tile.append(el('span', { text: name }));
     // a real picture of it fades in over the drawing
     const src = shot(worn.theme, i);
     const frame = card.querySelector<HTMLElement>('.shot')!;

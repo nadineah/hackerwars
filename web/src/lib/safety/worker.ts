@@ -73,7 +73,7 @@ export async function tellOfNotices(db: Db, deps: Pick<Deps, 'mail' | 'warn' | '
       const theme = await db.get('themes', r.themeId);
       if (r.claim) await deps.mail(`Copyright notice about ${theme?.title ?? 'a theme'}`, [`Someone sent a copyright notice about “${theme?.title ?? r.themeId}”.`, theme?.status === 'published' ? 'It was NOT hidden.' : 'It is hidden until you decide.', '', `What they wrote: ${r.claim?.work ?? ''}`, '', `Look at it: ${deps.siteUrl}/moderation`].join('\n'), 'copyright');
       // (no picture, and no link to one: the moderation page shows it to admins)
-      else await deps.mail(`Theme hidden after a report: ${theme?.title ?? 'a theme'}`, [`Someone reported “${theme?.title ?? r.themeId}” for nudity or sexual content, and it is hidden until you decide.`, '', `What they wrote: ${r.detail}`, '', 'If it involves a child, use “It involves a child” on the report: never download or forward it.', '', `Look at it: ${deps.siteUrl}/moderation?status=open`].join('\n'), 'safety');
+      else await deps.mail(`Theme hidden after a report (${r.hideKind === 'violent' ? 'violent, hateful or disturbing' : 'sexual content'}): ${theme?.title ?? 'a theme'}`, [`Someone reported “${theme?.title ?? r.themeId}” for ${r.hideKind === 'violent' ? 'violent, hateful or disturbing content' : 'nudity or sexual content'}, and it is hidden until you decide.`, '', `What they wrote: ${r.detail}`, '', 'If it involves a child, use “It involves a child” on the report: never download or forward it.', '', `Look at it: ${deps.siteUrl}/moderation?status=open`].join('\n'), 'safety');
       await db.tx(async (t) => {
         const last = await t.get('reports', r.id);
         if (last) t.set('reports', { ...last, tell: false });

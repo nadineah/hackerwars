@@ -85,8 +85,9 @@ export default async function Guidelines() {
 
       <h2>What we do</h2>
       <p>
-        Most reports don’t hide a theme by themselves: a person looks at it, and can hide the theme at once while they do. Reports of sexual
-        content, of anything that sexualizes a child, and copyright notices hide it right away until a person has looked. Depending on how serious
+        Most reports don’t hide a theme by themselves: a person looks at it, and can hide the theme at once while they do. Reports of sexual,
+        violent or hateful content, of anything that sexualizes a child, and copyright notices hide it right away until a person
+        has looked. Depending on how serious
         it is and what happened before, we may reject a submission, ask for changes, remove a theme or picture, stop someone from publishing
         public themes for a while or for good, or suspend or close the account. Serious violations can mean removal at once, without warning.
         Unpublished themes can no longer be installed. Themes people already installed aren’t changed remotely: they can switch them off in

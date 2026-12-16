@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { escalateReportAction, moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
 import { suspendAction } from './themes/actions';
-import { listModerationLog, listReports } from '@/lib/repo/moderation';
+import { HIDES_PER_DAY, listModerationLog, listReports } from '@/lib/repo/moderation';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
 import { moderationSettings, reportLabel } from '@/lib/review/policy';
@@ -106,7 +106,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
               {r.detail && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.detail}</p>}
               {r.status === 'open' && r.whyNotHidden && (
                 <p className="muted small" style={{ margin: 0 }}>
-                  A report of sexual content that did not hide it: {{ cleared: 'this version was cleared after an earlier review', distrusted: 'this person’s earlier hiding reports were dismissed too often', allowance: 'this person’s reports already hid the most themes allowed today' }[r.whyNotHidden]}.
+                  A report of {r.hideKind === 'violent' ? 'violent, hateful or disturbing' : 'sexual'} content that did not hide it: {{ cleared: 'this version was cleared after an earlier review', distrusted: 'this person’s earlier hiding reports were dismissed too often', allowance: `this person’s reports of this kind already hid the most themes allowed today (${r.hideKind === 'violent' ? HIDES_PER_DAY.violent : HIDES_PER_DAY.sexual})` }[r.whyNotHidden]}.
                 </p>
               )}
               {r.status === 'open' && r.previewMediaId && (

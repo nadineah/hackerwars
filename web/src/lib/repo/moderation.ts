@@ -1,7 +1,7 @@
 import { newId, type Db, type Reads, type Tx } from '../db';
 import type { CopyrightClaim, Report } from '../tables';
 import { AppError, cleanText, notFound, validateReportReason } from '../validation';
-import { requireModerator, requireUser } from './accounts';
+import { isAdmin, requireModerator, requireUser } from './accounts';
 import { openFromForm } from './copyright';
 import { holdsOn } from './holds';
 import { cardPreview, hideForCopyright, hideForReview, restoreAfterReview, unpublishByModerator } from './themes';
@@ -24,7 +24,8 @@ export interface ReportView {
   reason: string;
   detail: string;
   claim: CopyrightClaim | null;
-  /** A report of sexual content that did not hide the theme, and why. */
+  /** A report that may hide a theme at once (sexual, or violent and hateful content), and why it did not. */
+  hideKind: Report['hideKind'];
   whyNotHidden: Report['whyNotHidden'];
   status: Report['status'];
   createdAt: number;
@@ -34,24 +35,28 @@ export interface ReportView {
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
-/** Themes one person's reports of sexual content may hide in a day; past that, their reports still go to the queue. */
-export const HIDES_PER_DAY = 10;
-/** After this many of a person's hiding reports were dismissed in 30 days, their reports no longer hide anything. */
+export type HideKind = 'sexual' | 'violent';
+/**
+ * Themes one person's reports may hide in a day, for each kind; past that, their reports still go to the queue. Lower
+ * for violent or hateful content: more a matter of judgement, and easier to turn against a theme someone dislikes.
+ */
+export const HIDES_PER_DAY: Record<HideKind, number> = { sexual: 10, violent: 3 };
+/** After this many of a person's hiding reports (of either kind) were dismissed in 30 days, their reports no longer hide anything. */
 export const DISMISSED_BEFORE_DISTRUST = 3;
 
 /**
  * A signed-in person reports a PUBLISHED theme: the exact version they saw is recorded, and it goes to the moderation
  * queue. Most reports hide nothing by themselves (that could be turned against any theme): an admin decides, and can
- * suspend or remove a theme at once (lib/review/admin.ts). A report of sexual content (`sexual`) hides the theme at once,
- * until an admin has looked, except:
+ * suspend or remove a theme at once (lib/review/admin.ts). A report of sexual content, or of violent, hateful or
+ * disturbing content (`hide`), hides the theme at once, until an admin has looked, except:
  *   - this very version was cleared after an earlier review (restoreAfterReview);
- *   - the reporter's earlier hiding reports were dismissed DISMISSED_BEFORE_DISTRUST times in 30 days;
- *   - the reporter's reports already hid HIDES_PER_DAY themes today.
+ *   - the reporter's earlier hiding reports (either kind) were dismissed DISMISSED_BEFORE_DISTRUST times in 30 days;
+ *   - the reporter's reports of that kind already hid HIDES_PER_DAY[kind] themes today.
  * Then it only goes to the queue (whyNotHidden says why). The admins are emailed about every theme a report hid (worker:
  * tellOfNotices). Child safety and copyright notices have their own paths, and always hide. A person's repeat report of
  * the same theme is the same report; each person has a daily limit.
  */
-export async function createReport(db: Db, reporterId: string | null, themeId: string, reasonInput: unknown, detailInput: unknown, now = Date.now(), opts: { sexual?: boolean } = {}): Promise<{ id: string; duplicate: boolean; hidden?: boolean }> {
+export async function createReport(db: Db, reporterId: string | null, themeId: string, reasonInput: unknown, detailInput: unknown, now = Date.now(), opts: { hide?: HideKind | null } = {}): Promise<{ id: string; duplicate: boolean; hidden?: boolean }> {
   if (!reporterId) throw new AppError(401, 'Please sign in to report a theme.');
   const reason = validateReportReason(reasonInput);
   const detail = cleanText(detailInput, 600);
@@ -62,21 +67,24 @@ export async function createReport(db: Db, reporterId: string | null, themeId: s
     const open = (await t.find('reports', ['themeId', '==', themeId])).filter((r) => r.status === 'open' && r.reporterId === reporterId);
     if (open.length) return { id: open[0].id, duplicate: true };
     const theirs = await t.find('reports', ['reporterId', '==', reporterId]);
-    if (theirs.filter((r) => r.createdAt > now - DAY).length >= perDay) throw new AppError(429, 'You have sent a lot of reports today. Please try again tomorrow.');
+    // an admin's report has no limits, and always hides what that kind of report hides (they could hide it anyway)
+    const admin = await isAdmin(t, (await t.get('people', reporterId))?.email ?? '');
+    if (!admin && theirs.filter((r) => r.createdAt > now - DAY).length >= perDay) throw new AppError(429, 'You have sent a lot of reports today. Please try again tomorrow.');
+    const kind = opts.hide ?? null;
     let whyNotHidden: Report['whyNotHidden'] = null;
-    if (opts.sexual) {
+    if (kind && !admin) {
       // (only this path's own hiding reports count: a child safety report or a copyright notice is its own matter)
       const hiding = theirs.filter((r) => r.hid === true && !r.claim && !r.incidentId);
       if (theme.clearedVersionId && theme.clearedVersionId === theme.currentVersionId) whyNotHidden = 'cleared';
       else if (hiding.filter((r) => r.status === 'dismissed' && (r.resolvedAt ?? 0) > now - 30 * DAY).length >= DISMISSED_BEFORE_DISTRUST) whyNotHidden = 'distrusted';
-      else if (hiding.filter((r) => r.createdAt > now - DAY).length >= HIDES_PER_DAY) whyNotHidden = 'allowance';
+      else if (hiding.filter((r) => (r.hideKind ?? 'sexual') === kind && r.createdAt > now - DAY).length >= HIDES_PER_DAY[kind]) whyNotHidden = 'allowance';
     }
-    const hid = !!opts.sexual && !whyNotHidden;
+    const hid = !!kind && !whyNotHidden;
     const id = newId();
-    t.set('reports', { id, themeId, reporterId, reason, detail, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, hid, tell: hid, whyNotHidden, versionId: theme.currentVersionId });
+    t.set('reports', { id, themeId, reporterId, reason, detail, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, hid, tell: hid, hideKind: kind, whyNotHidden, versionId: theme.currentVersionId });
     if (hid) {
       hideForReview(t, theme, now);
-      log(t, reporterId, 'hide (reported: sexual content)', themeId, '', now);
+      log(t, reporterId, `hide (reported: ${kind === 'sexual' ? 'sexual content' : 'violent, hateful or disturbing content'})`, themeId, '', now);
     }
     return { id, duplicate: false, hidden: hid };
   });
@@ -127,7 +135,7 @@ export async function listReports(db: Reads, moderatorId: string | null, status:
     return [{
       id: r.id, themeId: t.id, themeTitle: t.title, themeSlug: t.slug, themeStatus: t.status, hidden: t.hiddenAt !== null, css: versions.get(t.currentVersionId ?? '')?.css ?? '', previewMediaId: cardPreview(t),
       ownerUsername: people.get(t.ownerId)?.username ?? '', reporter: people.get(r.reporterId ?? '')?.username ?? null,
-      reason: r.reason, detail: r.detail, claim: r.claim ?? null, whyNotHidden: r.whyNotHidden ?? null, status: r.status, createdAt: r.createdAt, resolvedAt: r.resolvedAt, resolutionNote: r.resolutionNote,
+      reason: r.reason, detail: r.detail, claim: r.claim ?? null, hideKind: r.hideKind ?? null, whyNotHidden: r.whyNotHidden ?? null, status: r.status, createdAt: r.createdAt, resolvedAt: r.resolvedAt, resolutionNote: r.resolutionNote,
     }];
   });
 }

@@ -24,7 +24,7 @@ import { startDrill } from '@/lib/safety/worker';
 import { requireSharing } from '@/lib/safety/ready';
 import { note } from '@/lib/stats';
 import { requireUserOrThrow } from '@/lib/session';
-import { AppError, SEXUAL_CONTENT, validateReportDetail } from '@/lib/validation';
+import { AppError, SEXUAL_CONTENT, VIOLENT_CONTENT, validateReportDetail } from '@/lib/validation';
 
 // ------------------------------------------------------------------------------------------ saving
 
@@ -43,9 +43,12 @@ export async function toggleSaveAction(themeId: string, slug: string, save: bool
 export async function reportThemeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const user = await requireUserOrThrow();
-    const bucket = `report:user:${user.id}`;
-    await enforceRateLimit(db(), bucket, POLICY.report.limit, POLICY.report.windowMs);
-    await enforceRateLimit(db(), `${bucket}:day`, POLICY.reportDay.limit, POLICY.reportDay.windowMs);
+    // (admins report without limits: repo/moderation.ts createReport says the same for what their reports hide)
+    if (user.role !== 'moderator') {
+      const bucket = `report:user:${user.id}`;
+      await enforceRateLimit(db(), bucket, POLICY.report.limit, POLICY.report.windowMs);
+      await enforceRateLimit(db(), `${bucket}:day`, POLICY.reportDay.limit, POLICY.reportDay.windowMs);
+    }
     if (str(fd, 'reason') === 'child-safety') {
       await reportChildSafety(db(), user.id, str(fd, 'themeId'), str(fd, 'explanation'), str(fd, 'asset'));
       await note(db(), 'reported');
@@ -58,9 +61,10 @@ export async function reportThemeAction(_prev: ActionState, fd: FormData): Promi
     }
     // "how" is the follow-up answer some reasons ask for (such as how a theme is sexual or inappropriate)
     const detail = [str(fd, 'how').trim().slice(0, 80), validateReportDetail(str(fd, 'detail'))].filter(Boolean).join(': ');
-    // sexual content hides the theme at once (within the reporter's allowance: repo/moderation.ts createReport)
-    const sexual = str(fd, 'reason') === 'inappropriate' && str(fd, 'how') === SEXUAL_CONTENT;
-    const r = await createReport(db(), user.id, str(fd, 'themeId'), str(fd, 'reason'), detail, Date.now(), { sexual });
+    // sexual, and violent or hateful, content hide the theme at once (within the reporter's allowance: repo/moderation.ts createReport)
+    const how = str(fd, 'reason') === 'inappropriate' ? str(fd, 'how') : '';
+    const hide = how === SEXUAL_CONTENT ? 'sexual' : how === VIOLENT_CONTENT ? 'violent' : null;
+    const r = await createReport(db(), user.id, str(fd, 'themeId'), str(fd, 'reason'), detail, Date.now(), { hide });
     if (!r.duplicate) await note(db(), 'reported');
     if (r.hidden) return { ok: 'Thanks. This theme is hidden until we have looked at it.' };
     return { ok: r.duplicate ? 'You already reported this theme. A moderator will take a look.' : 'Thanks. A moderator will review this report.' };

@@ -234,7 +234,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
 
   // =================================================================== a report of sexual content hides at once, within limits
   {
-    const sexual = (who: string, id: string) => moderation.createReport(db, who, id, 'inappropriate', 'Nudity or sexual content: in the header picture', Date.now(), { sexual: true });
+    const sexual = (who: string, id: string) => moderation.createReport(db, who, id, 'inappropriate', 'Nudity or sexual content: in the header picture', Date.now(), { hide: 'sexual' });
     const again = await sexual(bob.id, d.id);
     ok('sexual content, on a version an admin cleared after review: not hidden again, and the queue says why', !again.hidden && (await visible()) && (await db.get('reports', again.id))?.whyNotHidden === 'cleared');
     await db.drop('reports');
@@ -243,15 +243,16 @@ async function png(w = 800, h = 500, color = '#ffffff') {
     await publishViaReview(db, alice.id, hot.id, { permissionConfirmed: true });
     const shown = async () => (await themes.getPublishedThemeBySlug(db, 'hot-header')) !== null;
     // someone whose reports already hid the most themes allowed today, or whose hiding reports were dismissed too often
-    const past = (who: string, n: number, over: Partial<Report>) => Promise.all(Array.from({ length: n }, (_, k) => db.put('reports', { id: `past-${who}-${k}`, themeId: 'elsewhere', reporterId: who, reason: 'inappropriate', detail: '', status: 'open', createdAt: Date.now() - 3600_000, resolvedBy: null, resolvedAt: null, resolutionNote: null, hid: true, ...over })));
-    await past(mod.id, moderation.HIDES_PER_DAY, {});
-    const busy = await sexual(mod.id, hot.id);
+    const past = (who: string, n: number, over: Partial<Report>) => Promise.all(Array.from({ length: n }, (_, k) => db.put('reports', { id: `past-${who}-${over.hideKind ?? 'any'}-${over.status ?? 'open'}-${k}`, themeId: 'elsewhere', reporterId: who, reason: 'inappropriate', detail: '', status: 'open', createdAt: Date.now() - 3600_000, resolvedBy: null, resolvedAt: null, resolutionNote: null, hid: true, ...over })));
+    const carol = await accounts.createUser(db, { email: 'carol@example.com' });
+    await past(carol.id, moderation.HIDES_PER_DAY.sexual, {});
+    const busy = await sexual(carol.id, hot.id);
     ok('...past their hiding allowance for the day: the report goes to the queue, the theme stays', !busy.hidden && (await shown()) && (await db.get('reports', busy.id))?.whyNotHidden === 'allowance');
     await past(alice.id, moderation.DISMISSED_BEFORE_DISTRUST, { status: 'dismissed', resolvedAt: Date.now() - DAY, createdAt: Date.now() - 2 * DAY });
-    const doubted = await moderation.createReport(db, alice.id, hot.id, 'inappropriate', 'Nudity or sexual content: everywhere', Date.now(), { sexual: true });
-    ok('...after too many dismissed hiding reports: the report goes to the queue, the theme stays', !doubted.hidden && (await shown()) && (await db.get('reports', doubted.id))?.whyNotHidden === 'distrusted');
-    const other = await moderation.createReport(db, bob.id, hot.id, 'inappropriate', 'Violent, hateful or disturbing: the banner', Date.now(), { sexual: false });
-    ok('other inappropriate content goes to the queue without hiding', !other.hidden && (await shown()));
+    const doubted = await moderation.createReport(db, alice.id, hot.id, 'inappropriate', 'Violent, hateful or disturbing: everywhere', Date.now(), { hide: 'violent' });
+    ok('...after too many dismissed hiding reports (of either kind): the report goes to the queue, the theme stays', !doubted.hidden && (await shown()) && (await db.get('reports', doubted.id))?.whyNotHidden === 'distrusted');
+    const other = await moderation.createReport(db, bob.id, hot.id, 'inappropriate', 'Not suitable for everyone in some other way: the banner', Date.now(), { hide: null });
+    ok('content "not suitable in some other way" goes to the queue without hiding', !other.hidden && (await shown()));
     await db.drop('reports');
     const hid = await sexual(bob.id, hot.id);
     const rec = await db.get('reports', hid.id);
@@ -268,6 +269,34 @@ async function png(w = 800, h = 500, color = '#ffffff') {
     ok('...reported to NCMEC only on an admin’s say', i.report.state === 'assessment');
     await throwsStatus('...and it cannot be moved twice', 409, () => escalateReport(db, mod.id, hid.id, ''));
     ok('a child safety report of a theme already hidden by a report still opens its incident', !!(await reportChildSafety(db, bob.id, hot.id, 'It shows a child in a sexual way', null)).incidentId);
+    // violent, hateful or disturbing content: hides too, with its own, lower allowance
+    await db.drop('reports');
+    await db.put('media', { ...(await db.get('media', ownMedia.id))!, heldBy: null }); // (the screenshot again, held above)
+    const grim = await themes.createDraft(db, alice.id, meta({ title: 'Grim Banner' }), ver({ css: 'body{background:#2b2b2b;color:#eaeaea}' }));
+    await themes.addPreview(db, alice.id, grim.id, ownMedia.id, 'after', '');
+    await publishViaReview(db, alice.id, grim.id, { permissionConfirmed: true });
+    const grimShown = async () => (await themes.getPublishedThemeBySlug(db, 'grim-banner')) !== null;
+    const violent = (who: string) => moderation.createReport(db, who, grim.id, 'inappropriate', 'Violent, hateful or disturbing: the banner', Date.now(), { hide: 'violent' });
+    await past(bob.id, moderation.HIDES_PER_DAY.violent, { hideKind: 'violent' });
+    const capped = await violent(bob.id);
+    ok(`violent or hateful content, past the reporter's ${moderation.HIDES_PER_DAY.violent} a day: the report goes to the queue, the theme stays`, !capped.hidden && (await grimShown()) && (await db.get('reports', capped.id))?.whyNotHidden === 'allowance');
+    // (carol used up today's allowance for sexual content, and has hidden one less than hers for violent content)
+    await past(carol.id, moderation.HIDES_PER_DAY.sexual, {});
+    await past(carol.id, moderation.HIDES_PER_DAY.violent - 1, { hideKind: 'violent' });
+    const v = await violent(carol.id);
+    const vr = await db.get('reports', v.id);
+    ok('...within it: hidden at once, the admins to be emailed (each kind has its own allowance)', !!v.hidden && !(await grimShown()) && vr?.hid === true && vr?.hideKind === 'violent' && vr?.tell === true);
+    const vq = (await moderation.listReports(db, mod.id)).find((r) => r.id === capped.id);
+    ok('...the queue says which kind did not hide it, and why', vq?.hideKind === 'violent' && vq?.whyNotHidden === 'allowance');
+    await moderation.resolveReport(db, mod.id, v.id, 'dismiss', 'Not violent');
+    ok('...found fine, it is back (and that version is cleared)', await grimShown());
+    // an admin: no limits, and their report hides even a cleared version
+    await past(mod.id, moderation.HIDES_PER_DAY.violent, { hideKind: 'violent' });
+    await past(mod.id, moderation.DISMISSED_BEFORE_DISTRUST, { hideKind: 'violent', status: 'dismissed', resolvedAt: Date.now() - DAY });
+    await past(mod.id, 60, { hid: false, reason: 'other' });
+    const byAdmin = await violent(mod.id);
+    ok('an admin’s report has no limits, and hides at once even a cleared version, past any allowance', !!byAdmin.hidden && !(await grimShown()) && !(await db.get('reports', byAdmin.id))?.whyNotHidden);
+    await themes.deleteTheme(db, alice.id, grim.id);
     // (cleaned up, for the tests below: as an admin's "Nothing wrong, give it back" would, but left unpublished)
     await db.put('media', { ...(await db.get('media', ownMedia.id))!, heldBy: null });
     await db.put('themes', { ...(await db.get('themes', hot.id))!, heldBy: null, hiddenAt: null });

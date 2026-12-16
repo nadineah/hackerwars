@@ -29,8 +29,13 @@ export function ReportRules({ settings }: { settings: ModerationSettings }) {
               </tr>
               <tr>
                 <td>Nudity or sexual content</td>
-                <td><strong>Yes</strong>, except: this version was cleared after an earlier review; the reporter’s reports already hid {HIDES_PER_DAY} themes today; or {DISMISSED_BEFORE_DISTRUST} of their hiding reports were dismissed in 30 days. Then it only goes to the queue, which says why.</td>
+                <td><strong>Yes</strong>, up to {HIDES_PER_DAY.sexual} themes a day for each reporter. Not hidden if: this version was cleared after an earlier review; the reporter used up today’s allowance; or {DISMISSED_BEFORE_DISTRUST} of their hiding reports (either kind) were dismissed in 30 days. Then it only goes to the queue, which says why.</td>
                 <td>The report queue below, and an email to the safety address. <strong>Remove theme</strong>, <strong>Nothing wrong, restore it</strong> (that version is then cleared), or <strong>It involves a child</strong>, which moves it to a child safety incident.</td>
+              </tr>
+              <tr>
+                <td>Violent, hateful or disturbing</td>
+                <td><strong>Yes</strong>, up to {HIDES_PER_DAY.violent} themes a day for each reporter (lower: more a matter of judgement). The same exceptions as above.</td>
+                <td>The report queue below, and an email to the safety address. The same choices.</td>
               </tr>
               <tr>
                 <td>Copyright notice (the sworn DMCA form)</td>
@@ -38,7 +43,7 @@ export function ReportRules({ settings }: { settings: ModerationSettings }) {
                 <td>A copyright case above, and an email to the copyright address. Confirm the takedown, ask the claimant for what is missing, or dismiss it. A counter-notice puts it back between the 10th and 14th business day, unless the claimant went to court.</td>
               </tr>
               <tr>
-                <td>Violent, hateful or disturbing; not suitable in another way; a security concern; misleading; broken; something else</td>
+                <td>Not suitable for everyone in another way; a security concern; misleading; broken; something else</td>
                 <td>No</td>
                 <td>The report queue below. <strong>Hide while I look</strong>, <strong>Remove theme</strong>, or <strong>Nothing wrong</strong>.</td>
               </tr>
@@ -48,6 +53,7 @@ export function ReportRules({ settings }: { settings: ModerationSettings }) {
         <ul className="stack" style={{ margin: 0 }}>
           <li><strong>Limits for each account, every kind of report together:</strong> {perHour(POLICY.report)}, {perDay(POLICY.reportDay)}; ordinary reports at most {settings.reportsPerDay} a day (Theme moderation settings). Enough to report a whole wave of bad themes, not enough for a script. The same person reporting the same theme again is the same report.</li>
           <li><strong>What a report can hide is limited separately</strong> (above), so that nobody can take down many themes just by reporting them. Their reports still reach you.</li>
+          <li><strong>Admins have no limits:</strong> an admin’s report always goes through and always hides what its kind hides, even a cleared version. Hiding a theme, restricting someone’s publishing (Theme moderation → people) and suspending an account (the admin dashboard → Accounts) have no limits either.</li>
           <li>A report needs a few words (at least 10 characters), and records the exact version that was reported.</li>
           <li>A theme comes back only when nothing else holds it: another open report, a copyright case or a child safety hold each keep it hidden.</li>
           <li>Pictures recognised by Arachnid Shield never reach this queue: they are stopped on upload or submission (How uploads and submissions are checked).</li>

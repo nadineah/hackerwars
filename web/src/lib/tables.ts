@@ -168,9 +168,11 @@ export interface Report {
   claim?: CopyrightClaim;
   /** Whether this report hid the theme: it then holds it until it is answered (repo/holds.ts). Older ones: assumed so. */
   hid?: boolean;
+  /** What kind of report may hide a theme at once (repo/moderation.ts createReport). Older hiding reports: sexual. */
+  hideKind?: 'sexual' | 'violent' | null;
   /**
-   * A report of sexual content that did not hide the theme, and why: this version was cleared after an earlier review,
-   * the reporter's earlier hiding reports were dismissed too often, or they used up today's hiding allowance.
+   * Such a report that did not hide the theme, and why: this version was cleared after an earlier review, the reporter's
+   * earlier hiding reports were dismissed too often, or they used up today's hiding allowance for that kind.
    */
   whyNotHidden?: 'cleared' | 'distrusted' | 'allowance' | null;
   tell?: boolean;

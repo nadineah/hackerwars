@@ -11,7 +11,7 @@ import { requireSharing } from './safety/ready';
 import { AppError } from './validation';
 
 /** Takes an uploaded picture: limited, compared with known child abuse material, cleaned, looked at by AI, and only then kept. */
-export async function acceptPicture(db: Db, userId: string, file: Buffer, kind: PictureKind, check: (webp: Buffer, kind: PictureKind) => Promise<Verdict> = (webp, k) => checkPicture(webp, k), from: { ip?: string; services?: Detector[] } = {}): Promise<{ id: string; hash: string; mayBePrivate: boolean }> {
+export async function acceptPicture(db: Db, userId: string, file: Buffer, kind: PictureKind, check: (webp: Buffer, kind: PictureKind) => Promise<Verdict> = (webp, k) => checkPicture(webp, k), from: { ip?: string; services?: Detector[] } = {}): Promise<{ id: string; hash: string }> {
   await requireSharing(db, await db.get('people', userId));
   await enforceRateLimit(db, `upload:user:${userId}`, POLICY.upload.limit, POLICY.upload.windowMs);
   await enforceRateLimit(db, `upload:user-day:${userId}`, POLICY.uploadDay.limit, POLICY.uploadDay.windowMs);
@@ -39,7 +39,7 @@ export async function acceptPicture(db: Db, userId: string, file: Buffer, kind: 
     throw new AppError(422, refusal(verdict.reason));
   }
   const { id } = await storeMedia(db, userId, img, kind === 'art' ? hash : null);
-  return { id, hash, mayBePrivate: verdict.mayBePrivate };
+  return { id, hash };
 }
 
 /** The pictures a theme's CSS names that we do not have (nothing gets in that was not looked at). */

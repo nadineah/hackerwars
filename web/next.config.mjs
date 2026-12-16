@@ -8,7 +8,7 @@ const nextConfig = {
   // (the largest a form may be: a picture of MAX_UPLOAD_BYTES and the rest of the form)
   experimental: { externalDir: true, serverActions: { bodySizeLimit: '5mb', allowedOrigins: ['web-whimsy.web.app', 'web-whimsy.firebaseapp.com', 'webwhimsy.com', 'www.webwhimsy.com'] } },
   // Node-only; kept out of the bundler.
-  serverExternalPackages: ['sharp', 'firebase-admin'],
+  serverExternalPackages: ['sharp', 'firebase-admin', '@resvg/resvg-js'],
   poweredByHeader: false,
   outputFileTracingRoot: path.join(here, '..'),
   webpack(config) {

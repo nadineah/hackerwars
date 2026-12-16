@@ -174,6 +174,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   ok('8. rerunning keeps the old results and adds new ones, publishing nothing', s5b.status === 'PENDING_REVIEW' && (await db.find('checkRuns', ['submissionId', '==', s5.id])).filter((r) => r.check === 'text').length === 2 && !(await live('quiet-notes')));
   const unconfigured = openAiModerator(undefined);
   ok('without an API key, moderation says NOT_CONFIGURED (never a pass)', (await unconfigured.moderate({ kind: 'text', text: 'hi', label: 'x' }, {})).result === 'NOT_CONFIGURED');
+  ok('an answer with no categories, or odd ones, is never a pass', readModeration({ results: [{ flagged: false, categories: {} }] }, 'x', {}).result === 'ERROR' && readModeration({ results: [{ flagged: false, categories: { sexual: 'no' } }] }, 'x', {}).result === 'ERROR');
   ok('a provider answer is read strictly', readModeration({}, 'x', {}).result === 'ERROR' && readModeration({ results: [{ flagged: false, categories: { sexual: false }, category_scores: { sexual: 0.6 } }] }, 'x', { sexual: 0.5 }).result === 'FLAGGED');
 
   // ---- 11. security failures cannot be approved past

@@ -187,10 +187,11 @@ export async function uploadPreviewAction(_prev: ActionState, fd: FormData): Pro
     await themes.getThemeForOwner(db(), user.id, themeId);
     await requireFineWords('a few words about a picture', str(fd, 'alt'));
     if (str(fd, 'checked') !== 'on') throw new AppError(400, 'Confirm that the picture shows nothing private.');
-    const { id, mayBePrivate } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'preview', undefined, { ip: await clientIp() });
+    const { id } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'preview', undefined, { ip: await clientIp() });
     await themes.addPreview(db(), user.id, themeId, id, role as 'before' | 'after' | 'extra', str(fd, 'alt'));
     revalidatePath('/themes/[slug]/edit', 'page');
-    return mayBePrivate ? { error: 'Added, but look again: this picture seems to show private information, such as messages, an address or an email. Remove it if it does. Everyone can see it once you publish.' } : { ok: 'Image added.' };
+    // (no automatic check can tell what is private, so every screenshot gets the reminder)
+    return { ok: 'Image added. Look it over once more for anything private, such as messages, an address or an email: everyone can see it once it is published.' };
   });
 }
 

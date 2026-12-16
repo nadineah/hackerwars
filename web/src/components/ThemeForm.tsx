@@ -86,7 +86,7 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
   }
 
   return (
-    <form action={action} onSubmit={() => (lastSent.current = v)} className="stack" style={{ gap: 22 }}>
+    <form action={action} onSubmit={() => (lastSent.current = v)} data-unsaved={unsaved || pending ? 'true' : undefined} className="stack" style={{ gap: 22 }}>
       {themeId && <input type="hidden" name="themeId" value={themeId} />}
       {importMsg && (
         <div className={`alert ${importMsg.kind}`} role="status">

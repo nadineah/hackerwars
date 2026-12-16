@@ -22,7 +22,7 @@ for (const f of files) {
     platform: 'node',
     format: 'cjs',
     jsx: 'automatic',
-    external: ['jsdom', 'sharp', 'firebase-admin'],
+    external: ['jsdom', 'sharp', 'firebase-admin', '@resvg/resvg-js'],
     define: { 'process.env.NODE_ENV': '"production"' },
     loader: { '.css': 'empty' },
     logLevel: 'error',

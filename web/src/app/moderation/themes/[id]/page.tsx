@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { approvalProblems, submissionDetail } from '@/lib/review/admin';
 import { assetChanges, cssChanges, metaChanges } from '@/lib/review/diff';
 import { CHECKS, REJECTION_CATEGORIES, checkName, guidelineOf } from '@/lib/review/policy';
-import { drawingsOf, isAnimated } from '@/lib/safety/drawings';
+import { drawingsOf, isAnimated, spread } from '@/lib/safety/drawings';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
 import type { CheckResult } from '@/lib/tables';
@@ -115,7 +115,11 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                     <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
                       {moving.map((svg, i) => (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img key={i} src={`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`} alt={`Moving drawing ${i + 1}`} style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 6, background: '#fff', border: '1px solid #ddd' }} />
+                        <figure key={i} style={{ margin: 0 }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`} alt={`Moving drawing ${i + 1}`} style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 6, background: '#fff', border: '1px solid #ddd' }} />
+                          {spread(svg) > 2 && <figcaption className="small" style={{ color: '#b26a00', maxWidth: 200 }}>Draws far outside its frame ({spread(svg).toFixed(1)}× its size): watch what moves in.</figcaption>}
+                        </figure>
                       ))}
                     </div>
                   </>

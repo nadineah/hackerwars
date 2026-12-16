@@ -1,3 +1,4 @@
+import { Resvg } from '@resvg/resvg-js';
 import sharp from 'sharp';
 import { drawingIn, drawingProblem } from '../../../../theme-core/src';
 
@@ -28,7 +29,8 @@ export const isAnimated = (svg: string): boolean =>
 
 /**
  * A drawing as the checks look at it. A still picture sees one moment, so a moving drawing could fade something in later:
- * its animation is taken out and every part is made fully visible, so whatever it can ever show is in the one picture.
+ * its animation is taken out, every part is made fully visible, and its frame is widened to everything it draws (wholeDrawing),
+ * so what it can show later, faded in or slid in from outside, is in the one picture.
  * (Admins also see it moving on the review page.)
  */
 export function forReview(svg: string): string {
@@ -37,7 +39,52 @@ export function forReview(svg: string): string {
     .replace(/<\s*((?:[\w.-]+:)?(?:animate\w*|set))\b[^>]*\/\s*>/gi, '')
     .replace(/<\s*((?:[\w.-]+:)?(?:animate\w*|set))\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
   const show = '<style>*{opacity:1!important;fill-opacity:1!important;stroke-opacity:1!important;visibility:visible!important;animation:none!important;transition:none!important}</style>';
-  return still.replace(/<\s*\/\s*(?:[\w.-]+:)?svg\s*>\s*$/i, `${show}$&`);
+  return wholeDrawing(still.replace(/<\s*\/\s*(?:[\w.-]+:)?svg\s*>\s*$/i, `${show}$&`));
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Its visible frame (viewBox, else width and height), and the box around everything it draws, wherever that is. */
+export function extent(svg: string): { frame: Box | null; whole: Box | null } {
+  const root = svg.match(/<\s*(?:[\w.-]+:)?svg\b[^>]*>/i)?.[0] ?? '';
+  const attr = (n: string) => root.match(new RegExp(`\\s${n}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1];
+  const vb = attr('viewBox')?.trim().split(/[\s,]+/).map(Number);
+  const [w, h] = [parseFloat(attr('width') ?? ''), parseFloat(attr('height') ?? '')];
+  const frame = vb?.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0 ? { x: vb[0], y: vb[1], w: vb[2], h: vb[3] } : w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
+  let whole: Box | null = null;
+  try {
+    const b = new Resvg(svg, { font: { loadSystemFonts: false } }).getBBox();
+    if (b && b.width > 0 && b.height > 0) whole = { x: b.x, y: b.y, w: b.width, h: b.height };
+  } catch {
+    /* one that cannot be measured is drawn as it is */
+  }
+  return { frame, whole };
+}
+
+/** How much bigger than its frame everything it draws is (1 when it all fits): far outside is worth a look. */
+export function spread(svg: string): number {
+  const { frame, whole } = extent(svg);
+  if (!frame || !whole) return 1;
+  const x0 = Math.min(frame.x, whole.x), y0 = Math.min(frame.y, whole.y);
+  const x1 = Math.max(frame.x + frame.w, whole.x + whole.w), y1 = Math.max(frame.y + frame.h, whole.y + whole.h);
+  return Math.max((x1 - x0) / frame.w, (y1 - y0) / frame.h);
+}
+
+/**
+ * The drawing with its frame widened to show everything it draws: a moving drawing can keep shapes outside its frame
+ * and slide them in later, and the still picture the checks see must have them too.
+ */
+export function wholeDrawing(svg: string): string {
+  const { frame, whole } = extent(svg);
+  if (!whole) return svg;
+  const f = frame ?? whole;
+  const x0 = Math.min(f.x, whole.x), y0 = Math.min(f.y, whole.y);
+  const w = Math.max(f.x + f.w, whole.x + whole.w) - x0, h = Math.max(f.y + f.h, whole.y + whole.h) - y0;
+  if (frame && x0 === frame.x && y0 === frame.y && w === frame.w && h === frame.h) return svg;
+  const scale = 1024 / Math.max(w, h);
+  return svg.replace(/<\s*((?:[\w.-]+:)?svg)\b([^>]*)>/i, (_m, tag: string, attrs: string) =>
+    `<${tag}${attrs.replace(/\s(?:viewBox|width|height|preserveAspectRatio)\s*=\s*("[^"]*"|'[^']*')/gi, '')} viewBox="${x0} ${y0} ${w} ${h}" width="${Math.round(w * scale)}" height="${Math.round(h * scale)}">`,
+  );
 }
 
 export async function drawingsPicture(css: string): Promise<Buffer | null> {

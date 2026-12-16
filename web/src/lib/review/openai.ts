@@ -31,9 +31,11 @@ export function readModeration(body: unknown, label: string, thresholds: Record<
   const b = (body ?? {}) as { model?: unknown; results?: { flagged?: unknown; categories?: Record<string, unknown>; category_scores?: Record<string, unknown> }[] };
   const r = Array.isArray(b.results) ? b.results[0] : undefined;
   const model = typeof b.model === 'string' ? b.model : OPENAI_MODEL;
-  if (!r || typeof r.flagged !== 'boolean' || typeof r.categories !== 'object' || !r.categories) return { result: 'ERROR', categories: [], model, error: 'The moderation answer was not in the expected form.' };
+  // (an answer with no categories, or one that is not a plain yes or no, says nothing was looked at: never a pass)
+  const named = r && typeof r.categories === 'object' && r.categories ? Object.values(r.categories) : [];
+  if (!r || typeof r.flagged !== 'boolean' || named.length === 0 || !named.every((v) => typeof v === 'boolean')) return { result: 'ERROR', categories: [], model, error: 'The moderation answer was not in the expected form.' };
   const scores = r.category_scores ?? {};
-  const categories = Object.keys(r.categories).map((name) => {
+  const categories = Object.keys(r.categories ?? {}).map((name) => {
     const score = typeof scores[name] === 'number' ? (scores[name] as number) : null;
     const flagged = r.categories![name] === true || (score !== null && thresholds[name] !== undefined && score >= thresholds[name]);
     return { name, flagged, score, input: label };

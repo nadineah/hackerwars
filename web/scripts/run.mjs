@@ -16,7 +16,7 @@ await build({
   platform: 'node',
   format: 'cjs',
   target: 'node24',
-  external: ['sharp', 'playwright'],
+  external: ['sharp', 'playwright', '@resvg/resvg-js'],
   logLevel: 'error',
 });
 const r = spawnSync(process.execPath, ['--no-warnings', out, ...args], { stdio: 'inherit' });

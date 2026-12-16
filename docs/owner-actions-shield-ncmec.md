@@ -170,12 +170,20 @@ node scripts/run-tests.mjs                # everything
    ```
 
    The REPORT Act (2024) asks for one year after a report. Note that the retention policy also stops "Destroy the evidence" before a year has passed; the worker logs that.
+
+   **Decided 2026-12-16: not locked for now.** Unlocked, nothing can delete a file before it is a year old, but the project owner can still shorten or remove the policy on purpose to clean up a mistake (then put it back). Locked, that is impossible for anyone, junk included, and the bucket and the project can't be deleted while it holds files under a year old. Look again once reporting is live and proven, or if counsel or NCMEC advise locking. The audit logs (5) record any change to the policy and any deletion.
 4. **Dedicated worker account** (`child-safety.md` step 3). The bucket currently allows project Owners and Editors. Viewers were removed. The website's default service account is an Editor, so for full isolation:
    - create a `safety-worker` service account;
    - give it the Firestore, Secret Manager, Firebase Auth and Storage access it needs, and the bucket;
    - remove the `projectEditor` bindings from the bucket;
    - set `"workerAccount"` in `safety.config.json`.
-5. **Audit logs.** Turn on Data Access audit logs for Cloud Storage, so every read of the evidence bucket is logged (IAM & Admin → Audit Logs → Google Cloud Storage → Data Read and Data Write).
+5. **Audit logs. Done 2026-12-16.** Every read, write and deletion in the evidence bucket is logged, with who did it, and kept 400 days:
+   - Cloud Storage data-access audit logs (Admin Read, Data Read, Data Write) are on for the project (IAM & Admin → Audit Logs);
+   - the log sink `safety-evidence-audit` copies every audit log of `web-whimsy-safety-evidence` to the log bucket `safety-audit` (400 days; not locked);
+   - the `_Default` sink's exclusion `storage-reads-except-evidence` drops the data-access logs of every other bucket (ordinary pictures), which nobody needs and which would cost money;
+   - changes to the bucket itself, its retention policy and its permissions were always logged (Admin Activity, kept 400 days in `_Required`).
+
+   To look: Logs Explorer → Refine scope → Log bucket `safety-audit`, or `gcloud logging read "resource.type=gcs_bucket" --bucket=safety-audit --location=global --view=_AllLogs`. Checked: listing the bucket showed up as `storage.objects.list` by the owner account.
 
 ### Deploying
 

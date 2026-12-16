@@ -21,6 +21,20 @@ const CARDS = {
   storybook: ['storybook-sunrise-themed-calendar', 'storybook-sunrise-ultra-twitch', 'storybook-sunrise-bold-roblox', 'storybook-sunrise-subtle-spotify'],
 };
 
+/**
+ * How wide the scrollbar at the right of a screenshot is: Chrome's is 12px of a 1440px-wide window (24 in a 2x screenshot).
+ * It is there when the column at its left edge is clearly unlike the one next to it (Spotify and Calendar scroll inside the
+ * page, and have none): then 0 is kept of it.
+ */
+async function scrollbar(file, width) {
+  const bar = Math.round((width * 12) / 1440);
+  const height = Math.round((width * 9) / 16);
+  const { data, info } = await sharp(file).extract({ left: width - bar - 1, top: 0, width: 2, height }).raw().toBuffer({ resolveWithObject: true });
+  let step = 0;
+  for (let y = 0; y < height; y++) for (let c = 0; c < 3; c++) step += Math.abs(data[(y * 2 + 1) * info.channels + c] - data[y * 2 * info.channels + c]);
+  return step / height > 8 ? bar : 0;
+}
+
 const folders = themeFolders();
 let made = 0;
 for (const [look, cards] of Object.entries(CARDS)) {
@@ -30,7 +44,9 @@ for (const [look, cards] of Object.entries(CARDS)) {
     const file = path.join(folders.get(id) ?? '', 'screenshots', `${role}.png`);
     const out = path.join(OUT, look, `${i}.webp`);
     if (!fs.existsSync(file)) { console.log('missing', look, i, id, role); fs.rmSync(out, { force: true }); continue; }
-    const { width } = await sharp(file).metadata();
+    const { width: whole } = await sharp(file).metadata();
+    // the page's scrollbar is cut off, or the picture looks like something that scrolls
+    const width = whole - (await scrollbar(file, whole));
     await sharp(file).extract({ left: 0, top: 0, width, height: Math.round((width * 9) / 16) }).resize({ width: 1280 }).webp({ quality: 82 }).toFile(out);
     made++;
   }

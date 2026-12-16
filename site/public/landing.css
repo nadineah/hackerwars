@@ -181,7 +181,7 @@
 .glass-tile svg { width: 58px; height: 58px; overflow: visible; filter: drop-shadow(0 0 .6px rgba(255, 255, 255, .9)) drop-shadow(0 6px 14px rgba(0, 0, 0, .28)); }
 .mock:not(.editing) .card:is(:hover, :focus-visible) .glass { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); }
 .mock:not(.editing) .card:is(:hover, :focus-visible) .glass-tile { transform: scale(.92); }
-@media (max-width: 640px) { .glass-tile { font-size: .8rem; } .glass-tile svg { width: 36px; height: 36px; } :root:not([data-rounded]) .mock .card .glass { border-radius: max(0px, min(var(--m-round), 12px) - 2px); } .lightbox-nav { width: 38px; height: 38px; } .lightbox-nav.prev { left: 8px; } .lightbox-nav.next { right: 8px; } }
+@media (max-width: 640px) { .glass-tile { font-size: .8rem; } .glass-tile svg { width: 36px; height: 36px; } :root:not([data-rounded]) .mock .card .glass { border-radius: max(0px, min(var(--m-round), 12px) - 2px); } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: rgba(60, 58, 72, .78); } }
 .v-bar { fill: var(--m-bar); } .v-on { fill: var(--m-bar-ink); } .v-field { fill: var(--m-chip); } .v-accent { fill: var(--m-accent); } .v-play { fill: var(--m-card); } .v-ink { fill: var(--m-ink); } .v-soft { fill: var(--m-soft); opacity: .55; } .v-a { fill: var(--m-a); } .v-b { fill: var(--m-b); } .v-c { fill: var(--m-c); } .v-chip { fill: var(--m-chip); } .v-panel { fill: var(--m-card); } .v-none { fill: none; }
 .v-pic { opacity: 0; clip-path: inset(0 round 6px); transition: opacity .6s; }
@@ -272,16 +272,19 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
 .ed-slide output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---- a card, larger */
-.lightbox { width: min(1180px, 94vw); height: fit-content; margin: auto; padding: 0; border: 0; border-radius: 22px; background: var(--n-bg); color: var(--n-ink); overflow: hidden; box-shadow: 0 30px 120px rgba(0, 0, 0, .5); }
-.lightbox[open] { animation: arrive .35s var(--ease); }
+/* a clear frame: the picture's card in the middle, the chevrons outside it on either side */
+.lightbox { width: min(1304px, 100vw - 40px); height: fit-content; margin: auto; padding: 0; border: 0; background: none; color: var(--n-ink); overflow: visible; }
+.lightbox[open] { display: grid; grid-template: 'prev card next' / 46px minmax(0, 1fr) 46px; align-items: center; gap: 16px; animation: arrive .35s var(--ease); }
+.lightbox-card { grid-area: card; border-radius: 22px; background: var(--n-bg); overflow: hidden; box-shadow: 0 30px 120px rgba(0, 0, 0, .5); }
 .lightbox::backdrop { background: rgba(10, 8, 20, .66); }
 .lightbox-foot { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 12px 22px; font-weight: 600; }
-.lightbox .lightbox-stage { position: relative; display: block; }
-.lightbox-nav { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 8px 24px rgba(0, 0, 0, .2); color: #111; cursor: pointer; transition: background .2s, scale .2s var(--ease); }
+.lightbox-nav { width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 8px 24px rgba(0, 0, 0, .2); color: #111; cursor: pointer; transition: background .2s, scale .2s var(--ease); }
 .lightbox-nav:hover { background: rgba(255, 255, 255, .85); scale: 1.06; }
 .lightbox-nav:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.lightbox-nav.prev { left: 14px; }
-.lightbox-nav.next { right: 14px; }
+.lightbox-nav.prev { grid-area: prev; }
+.lightbox-nav.next { grid-area: next; }
+/* no room beside it on a phone: under it */
+@media (max-width: 640px) { .lightbox[open] { grid-template: 'card card' auto 'prev next' auto / 1fr 1fr; gap: 14px 18px; } .lightbox-nav.prev { justify-self: end; } .lightbox-nav.next { justify-self: start; } }
 .lightbox-note { display: block; margin-top: 2px; font-weight: 400; font-size: .92em; color: var(--n-soft); }
 
 /* ---- what it does */
@@ -360,7 +363,7 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
 [data-world='kawaii'] .home .site-footer { background: var(--n-bg); color: var(--n-soft); border-color: var(--n-line); }
 
 /* ---- the corners slider in "Make it yours" rounds the whole page (0 to 44px): big things more, small ones less */
-[data-rounded] :is(.feature, .stage-in, .lightbox) { border-radius: var(--round) !important; }
+[data-rounded] :is(.feature, .stage-in, .lightbox-card) { border-radius: var(--round) !important; }
 [data-rounded] .feature { transition: background-color 1s 1s, color 1s 1s, border-color 1s 1s, box-shadow 1s 1s; }
 [data-rounded] :is(.demo, .card, .p-body, .dream-site) { border-radius: calc(var(--round) * .75) !important; }
 [data-rounded] .mock [data-edit] { transition: background-color .5s, color .5s, border-color .5s, box-shadow .4s, transform .3s var(--ease); }

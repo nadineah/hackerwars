@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import ThemeCard from '@/components/ThemeCard';
+import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
 import { listFeatured, listPublishedThemes } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
 
@@ -34,7 +34,7 @@ export default async function Home() {
           {total > 0 && <Link href="/explore">See all {total}</Link>}
         </div>
         {featured.length > 0 ? (
-          <div className="grid">{featured.map((t) => <ThemeCard key={t.id} theme={t} />)}</div>
+          <div className="grid">{featured.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>
         ) : (
           <div className="empty">
             <h2>No themes yet</h2>

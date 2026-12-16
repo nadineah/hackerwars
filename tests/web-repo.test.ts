@@ -301,6 +301,20 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   (await themes.saveTheme(db, alice.id, hn2.id));
   const bySaved = (await themes.listPublishedThemes(db, { sort: 'saved' })).items;
   ok('"most saved" uses real counts (3, then 1)', bySaved[0].title === 'Terminal Green' && bySaved[0].saveCount === 3 && bySaved[1].title === 'Sunday Edition' && bySaved[1].saveCount === 1, bySaved.map((t) => [t.title, t.saveCount]));
+  // our curation (Theme.rank) comes before saves in "most saved", and changes nothing else
+  const rank = async (id: string, r: number | null) => {
+    await db.put('themes', { ...(await db.get('themes', id))!, rank: r });
+    await db.put('gallery', { id: 'rev', to: `rank-${id}-${r}` }); // (as setting a rank in production does: the gallery changed)
+  };
+  await rank(gh.id, 1);
+  await rank(hn2.id, 2);
+  const curated = (await themes.listPublishedThemes(db, { sort: 'saved' })).items;
+  ok('"most saved" puts ranked themes first, lowest rank first, then real saves', curated.map((t) => t.title).slice(0, 3).join() === '100% Contrast_Mode,Sunday Edition,Terminal Green' && curated[0].saveCount === 0, curated.map((t) => [t.title, t.saveCount]));
+  ok('a rank is never shown on a card', !curated.some((t) => 'rank' in t));
+  const newest = (await themes.listPublishedThemes(db, { sort: 'recent', pageSize: 100 })).items;
+  ok('"newest" ignores the rank', newest.every((t, i) => i === 0 || newest[i - 1].publishedAt! >= t.publishedAt!), newest.map((t) => t.title));
+  await rank(gh.id, null);
+  await rank(hn2.id, null);
   ok('"recently added" is newest first', (await themes.listPublishedThemes(db, { sort: 'recent', pageSize: 100 })).items[0].publishedAt! >= (await themes.listPublishedThemes(db, { sort: 'recent', pageSize: 100 })).items.at(-1)!.publishedAt!);
   for (let i = 0; i < 14; i++) await pubTheme(bob, { title: `Filler ${i}`, hostname: 'github.com' });
   const pg1 = (await themes.listPublishedThemes(db, { pageSize: 5, page: 1 }));

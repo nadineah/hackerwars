@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import Filters from '@/components/Filters';
-import ThemeCard from '@/components/ThemeCard';
+import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
 import { galleryFacets, listPublishedThemes } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
 import { kindOf } from '@/lib/tags';
@@ -23,7 +23,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const hostname = sp.site ? (normalizeHostname(sp.site) ?? undefined) : undefined;
   const kind = kindOf(sp.kind)?.tag;
-  const sort = sp.sort === 'saved' ? 'saved' : 'recent';
+  const sort = sp.sort === 'recent' ? 'recent' : 'saved';
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
   const result = await listPublishedThemes(db(), { q: sp.q, hostname, tag: sp.tag, kind, sort, page, pageSize: 12 });
   const facets = await galleryFacets(db());
@@ -58,7 +58,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
       </p>
 
       {result.items.length > 0 ? (
-        <div className="grid">{result.items.map((t) => <ThemeCard key={t.id} theme={t} />)}</div>
+        <div className="grid">{result.items.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>
       ) : (
         <div className="empty">
           <h2>{filtered ? 'Nothing matches those filters' : 'No themes have been published yet'}</h2>

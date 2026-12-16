@@ -80,6 +80,11 @@ export interface Theme {
   versions: { id: string; version: number; state: VersionState; publishedAt: number | null; changeNotes: string; cssHash: string; pictures: string[] }[];
   previews: Preview[];
   saves: number;
+  /**
+   * Curation, set by us: in the library's "most saved" order (its first), themes with a rank come before the rest, lowest
+   * first, and then by saves. Never shown, so it says nothing to anyone about how popular a theme is. Null or missing: none.
+   */
+  rank?: number | null;
   check: ThemeCheck | null;
   createdAt: number;
   updatedAt: number;

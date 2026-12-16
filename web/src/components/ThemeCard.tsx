@@ -2,12 +2,15 @@ import Link from 'next/link';
 import type { ThemeCard as Card } from '@/lib/repo/themes';
 import PreviewZoom from './PreviewZoom';
 
-export default function ThemeCard({ theme }: { theme: Card }) {
+/** How many cards make up a list's first row (the grid has three or four across): their pictures come first. */
+export const FIRST_ROW = 4;
+
+export default function ThemeCard({ theme, first }: { theme: Card; first?: boolean }) {
   return (
     <article className="theme-card">
       <div className="thumb">
         {theme.previewMediaId ? (
-          <PreviewZoom mediaId={theme.previewMediaId} alt={`Preview of the ${theme.title} theme on ${theme.siteName}`} title={theme.title} href={`/themes/${theme.slug}`} />
+          <PreviewZoom mediaId={theme.previewMediaId} alt={`Preview of the ${theme.title} theme on ${theme.siteName}`} title={theme.title} href={`/themes/${theme.slug}`} first={first} />
         ) : (
           <div className="noimg">No preview</div>
         )}

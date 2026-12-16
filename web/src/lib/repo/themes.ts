@@ -138,6 +138,8 @@ export interface ListOptions {
 }
 
 const newestFirst = (a: Theme, b: Theme) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0);
+/** Ranked themes first, lowest rank first; unranked ones after them, all alike. */
+const byRank = (a: Theme, b: Theme) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER);
 
 /** Public gallery listing. ONLY published themes ever appear here. */
 export async function listPublishedThemes(db: Db, opts: ListOptions = {}): Promise<{ items: ThemeCard[]; total: number; page: number; pages: number; pageSize: number }> {
@@ -155,7 +157,8 @@ export async function listPublishedThemes(db: Db, opts: ListOptions = {}): Promi
       // Also match the friendly site name ("wiki" -> en.wikipedia.org), not just the hostname.
       (!q || [t.title, t.description, t.tags.join(' '), t.hostname, by.displayName, siteName(t.hostname)].some((x) => x.toLowerCase().includes(q))),
   );
-  found.sort((a, b) => (opts.sort === 'saved' ? b.theme.saves - a.theme.saves : 0) || newestFirst(a.theme, b.theme));
+  // most saved: our curation first (Theme.rank), then real saves
+  found.sort((a, b) => (opts.sort === 'saved' ? byRank(a.theme, b.theme) || b.theme.saves - a.theme.saves : 0) || newestFirst(a.theme, b.theme));
   return { items: found.slice((page - 1) * pageSize, page * pageSize).map((x) => toCard(x.theme, x.by)), total: found.length, page, pages: Math.max(1, Math.ceil(found.length / pageSize)), pageSize };
 }
 

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import ThemeCard from '@/components/ThemeCard';
+import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
 import { getProfileByUsername } from '@/lib/repo/accounts';
 import { listThemesByCreator } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
@@ -40,7 +40,7 @@ export default async function Creator({ params }: { params: Promise<Params> }) {
       </div>
       <h2>{published.length === 1 ? '1 theme' : `${published.length} themes`}</h2>
       {published.length > 0 ? (
-        <div className="grid">{published.map((t) => <ThemeCard key={t.id} theme={t} />)}</div>
+        <div className="grid">{published.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>
       ) : (
         <div className="empty"><p>{profile.displayName} has not published any themes yet.</p></div>
       )}

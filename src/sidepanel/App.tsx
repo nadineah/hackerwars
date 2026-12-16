@@ -1894,7 +1894,15 @@ export function App() {
         </div>
       ) : onUploadPage(tab?.url) ? (
         <div className="empty-note">
-          <strong>Publishing {sharingName ? `“${sharingName}”` : 'your theme'} on Web Whimsy</strong>
+          {sharingName ? (
+            <>
+              <strong>Sharing “{sharingName}” to Web Whimsy</strong>Finish the steps on the page. Nothing is public until it’s approved.
+            </>
+          ) : (
+            <>
+              <strong>Web Whimsy’s sharing page</strong>To share a design, open the website you restyled and press Share next to it.
+            </>
+          )}
         </div>
       ) : (
         <section className="group">

@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
+import { escalateReportAction, moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
 import { suspendAction } from './themes/actions';
 import { listModerationLog, listReports } from '@/lib/repo/moderation';
 import { db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
-import { reportLabel } from '@/lib/review/policy';
+import { moderationSettings, reportLabel } from '@/lib/review/policy';
+import { ReportRules, UploadRules } from './rules';
 import { listCases } from '@/lib/repo/copyright';
 import { listTasks } from '@/lib/repo/tasks';
 import { listInbox } from '@/lib/repo/inbox';
@@ -42,6 +43,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
     { label: 'Unread business mail', n: unreadMail, note: '', href: '/moderation/inbox', urgent: false },
   ];
   const reason = reportLabel;
+  const settings = await moderationSettings(db());
 
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -59,6 +61,10 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
         ))}
       </ul>
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
+      <section className="stack" aria-label="The rules" style={{ gap: 10 }}>
+        <ReportRules settings={settings} />
+        <UploadRules settings={settings} />
+      </section>
       <TasksSection tasks={tasks.open} now={now} />
       <CopyrightSection cases={cases} />
       <nav className="row" aria-label="Report status" id="reports">
@@ -98,6 +104,11 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
                 </div>
               )}
               {r.detail && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.detail}</p>}
+              {r.status === 'open' && r.whyNotHidden && (
+                <p className="muted small" style={{ margin: 0 }}>
+                  A report of sexual content that did not hide it: {{ cleared: 'this version was cleared after an earlier review', distrusted: 'this person’s earlier hiding reports were dismissed too often', allowance: 'this person’s reports already hid the most themes allowed today' }[r.whyNotHidden]}.
+                </p>
+              )}
               {r.status === 'open' && r.previewMediaId && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/media/${r.previewMediaId}`} alt={`Preview of ${r.themeTitle}`} style={{ maxWidth: 420, borderRadius: 9 }} />
@@ -122,8 +133,16 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
                   </div>
                 </form>
               ) : null}
+              {r.status === 'open' && !r.claim && (
+                // it turns out to involve a child: the child safety path (pictures held from everyone; NCMEC on an admin's say)
+                <form action={escalateReportAction} className="row" style={{ alignItems: 'flex-end' }}>
+                  <input type="hidden" name="reportId" value={r.id} />
+                  <div className="field grow"><label htmlFor={`child-${r.id}`}>Note (kept in the incident’s log)</label><input id={`child-${r.id}`} name="note" maxLength={300} /></div>
+                  <button className="btn danger small">It involves a child</button>
+                </form>
+              )}
               {r.status === 'open' && !r.claim && r.themeStatus === 'published' && (
-                // a report never hides a theme by itself: an admin can, at once, while looking into it
+                // most reports never hide a theme by themselves: an admin can, at once, while looking into it
                 <form action={suspendAction} className="row" style={{ alignItems: 'flex-end' }}>
                   <input type="hidden" name="themeId" value={r.themeId} />
                   <input type="hidden" name="back" value="/moderation?status=open" />

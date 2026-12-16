@@ -65,13 +65,15 @@ export async function checkHealth(db: Db, deps: Pick<Deps, 'health' | 'now'>, fo
   await db.tx(async (t) => t.set('config', { id: 'safetyHealth', checks: Object.fromEntries(Object.entries(found).map(([k, v]) => [k, { ok: v.ok, detail: v.detail.slice(0, 300), at }])) }));
 }
 
-/** Copyright notices wait for someone to look at them: they are told. */
+/** Copyright notices, and themes a report of sexual content hid, wait for someone to look at them: they are told. */
 export async function tellOfNotices(db: Db, deps: Pick<Deps, 'mail' | 'warn' | 'siteUrl'>): Promise<void> {
   if (!deps.mail) return;
   for (const r of await db.find('reports', ['tell', '==', true], { limit: 50 })) {
     try {
       const theme = await db.get('themes', r.themeId);
-      await deps.mail(`Copyright notice about ${theme?.title ?? 'a theme'}`, [`Someone sent a copyright notice about “${theme?.title ?? r.themeId}”.`, theme?.status === 'published' ? 'It was NOT hidden.' : 'It is hidden until you decide.', '', `What they wrote: ${r.claim?.work ?? ''}`, '', `Look at it: ${deps.siteUrl}/moderation`].join('\n'), 'copyright');
+      if (r.claim) await deps.mail(`Copyright notice about ${theme?.title ?? 'a theme'}`, [`Someone sent a copyright notice about “${theme?.title ?? r.themeId}”.`, theme?.status === 'published' ? 'It was NOT hidden.' : 'It is hidden until you decide.', '', `What they wrote: ${r.claim?.work ?? ''}`, '', `Look at it: ${deps.siteUrl}/moderation`].join('\n'), 'copyright');
+      // (no picture, and no link to one: the moderation page shows it to admins)
+      else await deps.mail(`Theme hidden after a report: ${theme?.title ?? 'a theme'}`, [`Someone reported “${theme?.title ?? r.themeId}” for nudity or sexual content, and it is hidden until you decide.`, '', `What they wrote: ${r.detail}`, '', 'If it involves a child, use “It involves a child” on the report: never download or forward it.', '', `Look at it: ${deps.siteUrl}/moderation?status=open`].join('\n'), 'safety');
       await db.tx(async (t) => {
         const last = await t.get('reports', r.id);
         if (last) t.set('reports', { ...last, tell: false });

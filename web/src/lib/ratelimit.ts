@@ -48,9 +48,12 @@ export const POLICY = {
   /** Pictures everyone together may upload in a day (each is looked at by AI, which costs a little). */
   uploadAll: { limit: 3000, windowMs: 86_400_000 },
   pictureDownload: { limit: 60, windowMs: 60_000 },
-  /** Reports by one person. */
-  report: { limit: 5, windowMs: 3600_000 },
-  reportDay: { limit: 10, windowMs: 86_400_000 },
+  /**
+   * Reports by one person, of every kind (signed in only): enough to report a whole wave of bad themes, not enough for a
+   * script. What a report can hide has its own, lower allowance (repo/moderation.ts HIDES_PER_DAY).
+   */
+  report: { limit: 20, windowMs: 3600_000 },
+  reportDay: { limit: 60, windowMs: 86_400_000 },
   signInEmail: { limit: 5, windowMs: 900_000 },
   signInEmailSender: { limit: 10, windowMs: 3600_000 },
   signInEmailAll: { limit: 300, windowMs: 3600_000 },

@@ -85,6 +85,9 @@ export const REPORT_REASONS = [
   { id: 'broken', label: 'Broken theme (it does not work, or breaks the website)' },
   { id: 'other', label: 'Something else against the Community Guidelines' },
 ] as const;
+/** How a theme is inappropriate: the next step after picking that reason (a child has its own form). The first hides it at once. */
+export const SEXUAL_CONTENT = 'Nudity or sexual content';
+export const INAPPROPRIATE_HOW = [SEXUAL_CONTENT, 'Violent, hateful or disturbing', 'Not suitable for everyone in some other way'] as const;
 /** How long a report's own description may be: a few words at least (keeps out empty, one-click spam), a short paragraph at most. */
 export const REPORT_DETAIL = { min: 10, max: 500 } as const;
 export function validateReportDetail(input: unknown): string {

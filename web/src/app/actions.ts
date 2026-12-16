@@ -19,12 +19,12 @@ import * as copyright from '@/lib/repo/copyright';
 import * as inbox from '@/lib/repo/inbox';
 import { fromLocal } from '@/lib/business-days';
 import { db, siteUrl } from '@/lib/server';
-import { decide, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
+import { decide, escalateReport, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
 import { startDrill } from '@/lib/safety/worker';
 import { requireSharing } from '@/lib/safety/ready';
 import { note } from '@/lib/stats';
 import { requireUserOrThrow } from '@/lib/session';
-import { AppError, validateReportDetail } from '@/lib/validation';
+import { AppError, SEXUAL_CONTENT, validateReportDetail } from '@/lib/validation';
 
 // ------------------------------------------------------------------------------------------ saving
 
@@ -58,7 +58,9 @@ export async function reportThemeAction(_prev: ActionState, fd: FormData): Promi
     }
     // "how" is the follow-up answer some reasons ask for (such as how a theme is sexual or inappropriate)
     const detail = [str(fd, 'how').trim().slice(0, 80), validateReportDetail(str(fd, 'detail'))].filter(Boolean).join(': ');
-    const r = await createReport(db(), user.id, str(fd, 'themeId'), str(fd, 'reason'), detail);
+    // sexual content hides the theme at once (within the reporter's allowance: repo/moderation.ts createReport)
+    const sexual = str(fd, 'reason') === 'inappropriate' && str(fd, 'how') === SEXUAL_CONTENT;
+    const r = await createReport(db(), user.id, str(fd, 'themeId'), str(fd, 'reason'), detail, Date.now(), { sexual });
     if (!r.duplicate) await note(db(), 'reported');
     if (r.hidden) return { ok: 'Thanks. This theme is hidden until we have looked at it.' };
     return { ok: r.duplicate ? 'You already reported this theme. A moderator will take a look.' : 'Thanks. A moderator will review this report.' };
@@ -254,6 +256,15 @@ export async function resolveReportAction(fd: FormData): Promise<void> {
   const action = str(fd, 'action') === 'unpublish' ? 'unpublish' : 'dismiss';
   await resolveReport(db(), user.id, str(fd, 'reportId'), action, str(fd, 'note'));
   revalidatePath('/moderation');
+}
+
+/** A report that turns out to involve a child: it becomes a child safety incident (held from everyone; NCMEC on an admin's say). */
+export async function escalateReportAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  let incidentId = '';
+  const r = await guard(async () => void ({ incidentId } = await escalateReport(db(), user.id, str(fd, 'reportId'), str(fd, 'note'))));
+  if (incidentId) redirect(`/moderation/incidents/${encodeURIComponent(incidentId)}`);
+  redirect(`/moderation?status=open${r?.error ? `&problem=${encodeURIComponent(r.error)}` : ''}`);
 }
 
 export async function incidentAction(fd: FormData): Promise<void> {

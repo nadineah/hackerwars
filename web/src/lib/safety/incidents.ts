@@ -207,22 +207,54 @@ export async function reportChildSafety(db: Db, reporterId: string, themeId: str
   await requireUser(db, reporterId);
   return db.tx(async (t) => {
     const theme = await t.get('themes', themeId);
-    // (one that is hidden already can still be reported: it is the same incident)
-    if (!theme || (theme.status !== 'published' && !theme.heldBy)) throw notFound('That theme');
-    const id = hashOf('sha256', Buffer.from(`theme|${themeId}|${theme.currentVersionId}`)).slice(0, 32);
-    const had = await t.get('incidents', id);
-    // this very version was looked into before, and given back: it is not taken away again, but someone is told
-    const cleared = had?.access === 'restored';
+    // (one that is hidden already, by this or by an ordinary report, can still be reported: it is held from then on)
+    if (!theme || (theme.status !== 'published' && !theme.heldBy && theme.hiddenAt === null)) throw notFound('That theme');
+    const id = await holdForChildSafety(t, theme, reporterId, now);
     const asset = theme.previews.some((p) => p.mediaId === assetInput) ? String(assetInput) : null;
-    if (theme.status === 'published' && !cleared) {
-      await holdPictures(t, theme, id, true);
-      putTheme(t, { ...theme, status: 'unpublished', unpublishedBy: 'moderation', hiddenAt: now, heldBy: id, updatedAt: now });
-      touchGallery(t);
-    }
-    const i = had ?? fresh({ id, source: 'user_report', classification: 'allegation', uid: theme.ownerId, themeId, versionId: theme.currentVersionId, access: 'restricted' }, now);
-    t.set('incidents', { ...i, busy: true, reports: i.reports + 1 });
     t.set('reports', { id: newId(), themeId, reporterId, reason: 'child-safety', detail: explanation, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, incidentId: id, asset });
-    logIncident(t, id, reporterId, cleared ? 'Reported by a user (this version was cleared before: not hidden again)' : 'Reported by a user: theme hidden');
+    return { incidentId: id };
+  });
+}
+
+/**
+ * The incident for a theme someone says shows a child (one per version: the same version reported again is the same
+ * incident), and its pictures held from everyone at once, admins too. A version that was looked into and given back is
+ * not taken away again, but someone is told. (Searches before it writes, as a transaction must.)
+ */
+async function holdForChildSafety(t: Tx, theme: Theme, by: string, now: number, how = 'Reported by a user'): Promise<string> {
+  const id = hashOf('sha256', Buffer.from(`theme|${theme.id}|${theme.currentVersionId}`)).slice(0, 32);
+  const had = await t.get('incidents', id);
+  const cleared = had?.access === 'restored';
+  if (!cleared && !theme.heldBy) {
+    await holdPictures(t, theme, id, true);
+    putTheme(t, { ...theme, status: 'unpublished', unpublishedBy: 'moderation', hiddenAt: theme.hiddenAt ?? now, heldBy: id, updatedAt: now });
+    touchGallery(t);
+  }
+  const i = had ?? fresh({ id, source: 'user_report', classification: 'allegation', uid: theme.ownerId, themeId: theme.id, versionId: theme.currentVersionId, access: 'restricted' }, now);
+  t.set('incidents', { ...i, busy: true, reports: i.reports + 1 });
+  logIncident(t, id, by, cleared ? `${how} (this version was cleared before: not hidden again)` : `${how}: theme hidden, its pictures held`);
+  return id;
+}
+
+/**
+ * An admin looking at an ordinary report (say, of sexual content) finds that it involves a child: it becomes a child
+ * safety incident. The theme and its pictures are held from everyone, the report leaves the ordinary queue, and the
+ * incident page takes it from there (reporting to NCMEC only on an admin's say).
+ */
+export async function escalateReport(db: Db, adminId: string, reportId: string, noteInput: unknown, now = Date.now()): Promise<{ incidentId: string }> {
+  const admin = await requireModerator(db, adminId);
+  const note = cleanText(noteInput, 500);
+  return db.tx(async (t) => {
+    const r = await t.get('reports', reportId);
+    if (!r) throw notFound('That report');
+    if (r.status !== 'open' || r.incidentId || r.claim) throw new AppError(409, 'Only an open, ordinary report can be moved to child safety.');
+    const theme = await t.get('themes', r.themeId);
+    if (!theme) throw notFound('That theme');
+    // every other open ordinary report on it goes with it (the incident holds the theme from now on)
+    const others = (await t.find('reports', ['themeId', '==', theme.id])).filter((x) => x.status === 'open' && !x.incidentId && !x.claim && x.id !== r.id);
+    const id = await holdForChildSafety(t, theme, admin.email, now, `Moved from an ordinary report (${r.reason}) by an admin${note ? `: ${note}` : ''}`);
+    for (const x of [r, ...others]) t.set('reports', { ...x, status: 'actioned', incidentId: id, resolvedBy: adminId, resolvedAt: now, resolutionNote: 'Moved to child safety' });
+    t.set('modLog', { id: newId(), actorId: adminId, action: 'moved to child safety', themeId: theme.id, note: '', createdAt: now });
     return { incidentId: id };
   });
 }

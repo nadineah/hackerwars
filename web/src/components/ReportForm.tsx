@@ -2,7 +2,7 @@
 
 import { useActionState, useState, type ReactNode } from 'react';
 import { reportThemeAction } from '@/app/actions';
-import { REPORT_DETAIL, REPORT_REASONS } from '@/lib/validation';
+import { INAPPROPRIATE_HOW, REPORT_DETAIL, REPORT_REASONS } from '@/lib/validation';
 
 /** A required text box that shows how much is left, and how much is still needed, as people type. */
 function Counted({ id, name, min = REPORT_DETAIL.min, max, height = 100, placeholder, autoFocus }: { id: string; name: string; min?: number; max: number; height?: number; placeholder?: string; autoFocus?: boolean }) {
@@ -16,8 +16,6 @@ function Counted({ id, name, min = REPORT_DETAIL.min, max, height = 100, placeho
   );
 }
 
-/** How a theme is inappropriate: the next step after picking that reason (a child has its own form). */
-const INAPPROPRIATE = ['Nudity or sexual content', 'Violent, hateful or disturbing', 'Not suitable for everyone in some other way'];
 
 /**
  * Report as steps in one panel: each step replaces the last (nothing grows down the page), and every step after the
@@ -66,7 +64,7 @@ export default function ReportForm({ themeId, pictures }: { themeId: string; pic
       <div className="card-surface report-menu">
         {backTo({ at: 'reasons' })}
         <p><strong>How is it inappropriate?</strong></p>
-        {INAPPROPRIATE.map((how) => option(how, { at: 'describe', reason: 'inappropriate', how, from: 'how' }))}
+        {INAPPROPRIATE_HOW.map((how) => option(how, { at: 'describe', reason: 'inappropriate', how, from: 'how' }))}
         {option('It sexualizes a child', { at: 'child' }, true)}
       </div>
     );

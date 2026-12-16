@@ -168,6 +168,11 @@ export interface Report {
   claim?: CopyrightClaim;
   /** Whether this report hid the theme: it then holds it until it is answered (repo/holds.ts). Older ones: assumed so. */
   hid?: boolean;
+  /**
+   * A report of sexual content that did not hide the theme, and why: this version was cleared after an earlier review,
+   * the reporter's earlier hiding reports were dismissed too often, or they used up today's hiding allowance.
+   */
+  whyNotHidden?: 'cleared' | 'distrusted' | 'allowance' | null;
   tell?: boolean;
   /** The exact version that was reported (the published one at the time). */
   versionId?: string | null;

@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS: ModerationSettings = {
   // (always: a picture that was not screened for known material is never published)
   requireHashMatching: true,
   thresholds: {},
-  reportsPerDay: 10,
+  reportsPerDay: 50,
   notifyByEmail: true,
   retentionDays: 90,
 };

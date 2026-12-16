@@ -28,8 +28,9 @@ function label(): void {
     card.setAttribute('aria-label', `${name}, ${about}. See it larger`);
     card.querySelector('.cap')!.textContent = note(worn.theme, i);
     const tile = card.querySelector('.glass-tile')!;
+    // the website's mark alone; in words only where there is no mark
     tile.innerHTML = LOGOS[name] ?? '';
-    tile.append(el('span', { text: name }));
+    if (!LOGOS[name]) tile.append(el('span', { text: name }));
     // a real picture of it fades in over the drawing
     const src = shot(worn.theme, i);
     const frame = card.querySelector<HTMLElement>('.shot')!;

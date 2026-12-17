@@ -16,13 +16,13 @@ export const dynamic = 'force-dynamic';
 type Waiting = number | null;
 const WAITING = ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'];
 
-function Row({ t, ids, actions, waiting = null }: { t: Card; ids: string[]; actions: React.ReactNode; waiting?: Waiting }) {
+function Row({ t, ids, actions, waiting = null, changes = false }: { t: Card; ids: string[]; actions: React.ReactNode; waiting?: Waiting; changes?: boolean }) {
   return (
     <li className="card-surface spread" style={{ padding: 14 }}>
       <div>
         <strong>{t.title}</strong> <span className="muted small">· {t.siteName}</span>
         <div className="row small muted" style={{ marginTop: 4 }}>
-          <span className="badge">{t.status === 'draft' ? (waiting ? 'Awaiting review' : 'Draft') : t.status === 'published' ? `Published${t.version ? ` · v${t.version}` : ''}` : 'Unpublished'}</span>
+          <span className="badge">{t.status === 'draft' ? (waiting ? 'Awaiting review' : changes ? 'Changes requested' : 'Draft') : t.status === 'published' ? `Published${t.version ? ` · v${t.version}` : ''}` : 'Unpublished'}</span>
           {waiting && t.status !== 'draft' && <span className="badge">Update v{waiting} awaiting review</span>}
           <InstalledBadge themeId={t.id} currentVersion={t.version} extensionIds={ids} />
         </div>
@@ -38,10 +38,12 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const saved = await listSaved(db(), user.id);
   const own = await listOwnThemes(db(), user.id);
   // what is waiting for review: said as such, not as a draft
+  const changesAsked = new Set<string>();
   const pending = new Map(
     await Promise.all(
       own.map(async (t) => {
         const s = (await reviewStateFor(db(), user.id, t.id)).submission;
+        if (s?.status === 'CHANGES_REQUESTED') changesAsked.add(t.id);
         return [t.id, s && WAITING.includes(s.status) ? { version: s.versionNumber, id: s.id } : null] as const;
       }),
     ),
@@ -167,6 +169,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                 key={t.id}
                 t={t}
                 ids={ids}
+                changes={changesAsked.has(t.id)}
                 actions={
                   <>
                     <Link className="btn small" href={`/themes/${t.slug}/edit`}>

@@ -5,7 +5,7 @@ import type { ContentState, Design } from '../shared/types';
 import { createDraft, decide, handleExternal, originsFromMatches, summary, windowClosed, type Deps, type Draft, type Req } from './external';
 import type { ExportedDraft } from '../../theme-core/src';
 
-import { downloadCss, finishSignIn, mayTakeTheme } from '../background/account';
+import { downloadCss, downloadReview, finishSignIn, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
 export { SITE_URL };
 
@@ -40,6 +40,7 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   signIn: finishSignIn,
   mayTake: mayTakeTheme,
   downloadCss,
+  downloadReview,
   openPreview,
   fetchPictures: (hashes, origin) => fetchPictures(hashes, origin, (...a) => fetch(...a)),
   withPictures: (css, pictures) =>

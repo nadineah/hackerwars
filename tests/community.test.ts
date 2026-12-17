@@ -40,6 +40,7 @@ let failOpen = false;
 let closedWindows: number[] = [];
 let tabs: { id: number; url: string }[] = [];
 let applied = new Set<string>();
+let reviewAnswer: { json: unknown } | { whyNot: string } = { whyNot: 'not set' };
 
 const taken: string[] = [];
 let limit = '';
@@ -71,6 +72,7 @@ const deps: Deps = {
   closeWindow: async (id) => void closedWindows.push(id),
   communityDesigns: getCommunityDesigns,
   ownDesigns: async () => (await getAllDesigns()).filter((d) => !d.community),
+  downloadReview: async () => reviewAnswer,
   draftOf: async (d) => ({ title: d.name, hostname: d.host, pathScope: { mode: 'all' }, css: d.css }),
   install: (d) => installCommunityDesign(d),
   remove: (h, id) => removeDesign(h, id),
@@ -279,6 +281,17 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   ok('...with nothing installed, counted or left waiting', (await getAllDesigns()).length === 0 && taken.length === 0 && opened.length === 0 && Object.keys(sessionReqs).length === 0);
   respond = () => ({ body: { ...good, css: '@import "x";' } });
   ok('it is checked like any other', (await preview()).code === 'invalid-theme' && previews.length === 1);
+
+  // a moderator trying a submitted version
+  const SUB = '11111111-2222-4333-8444-555555555555';
+  const review = (submissionId: unknown = SUB) => call({ type: 'whimsyweb:review-preview', protocol: P, submissionId }) as Promise<any>;
+  reviewAnswer = { json: { payload: await payload(), pictures: [] } };
+  const before = previews.length;
+  ok('a moderator can try a submitted version: it opens like a preview, from the review page', (await review()).previewing === true && previews.length === before + 1 && previews.at(-1)!.page === `${ORIGIN}/moderation/themes/${SUB}`);
+  reviewAnswer = { json: { payload: { ...(await payload()), css: 'body{color:blue}' }, pictures: [] } };
+  ok('...checked like any theme: changed CSS fails its hash', (await review()).code === 'integrity' && previews.length === before + 1);
+  reviewAnswer = { whyNot: 'Not found, or not a moderator.' };
+  ok('...and refused when the server says no', (await review()).code === 'failed' && (await review('../x')).code === 'bad-request');
   ok('...and only our website may ask', (await handleExternal({ type: 'whimsyweb:preview', protocol: P, themeId: TID }, { origin: 'https://evil.example' }, deps) as any).code === 'forbidden-origin' && (await preview({ themeId: '../x' })).code === 'bad-request');
 
   // pictures that cannot be downloaded

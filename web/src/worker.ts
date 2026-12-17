@@ -57,7 +57,10 @@ export async function run(): Promise<void> {
   const canMail = !!process.env.RESEND_API_KEY;
   await runWorker(db(), { now: Date.now, detectors: detectors(), setSignIn, ncmec: ncmecFrom(process.env), reporter: reporterFrom(process.env.NCMEC_REPORTER), health, siteUrl: siteUrl(), mail: canMail ? mail : null, warn });
   // theme review: checks not finished yet, emails about submissions, old review pictures (lib/review)
-  await runReview(db(), { siteUrl: siteUrl(), send: canMail ? sendMail : null, remove: removeFiles, warn });
+  // (from our own address, as every other email: Resend's default sender only reaches the account's owner)
+  const support = (await contact(db())).support;
+  const notify = async (m: Parameters<typeof sendMail>[0]) => sendMail({ ...m, from: m.from ?? `Web Whimsy <${support}>` }).catch((e: unknown) => (warn(`review notice: ${String(e).slice(0, 300)}`), Promise.reject(e)));
+  await runReview(db(), { siteUrl: siteUrl(), send: canMail ? notify : null, remove: removeFiles, warn });
   // the business inbox, read only (lib/inbox): only once Zoho is set up (its secrets), else nothing is read
   const zoho = zohoFrom(process.env);
   if (zoho) {

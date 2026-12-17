@@ -149,6 +149,23 @@ export async function downloadCss(origin: string, themeId: string, versionId: st
   return { whyNot: 'The theme could not be downloaded. Try again in a moment.' };
 }
 
+/** A submitted version, for a moderator's review preview (as the person signed in to the extension). */
+export async function downloadReview(origin: string, submissionId: string): Promise<{ json: unknown } | { whyNot: string }> {
+  const ours = origin === new URL(SITE_URL).origin || origin === 'https://webwhimsy.com';
+  if (!ours) return { whyNot: 'Only Web Whimsy itself can ask for that.' };
+  try {
+    const token = ACCOUNT.api ? await serverPass() : null;
+    if (!token) return { whyNot: 'Sign in to the extension first (Settings, Account), with your moderator account.' };
+    const res = await fetch(`${origin}/api/v1/review/${submissionId}`, { method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000), headers: { authorization: `Bearer ${token}` } });
+    if (res.status === 401) return { whyNot: 'Sign in to the extension first (Settings, Account), with your moderator account.' };
+    if (res.status === 404) return { whyNot: 'Not found, or the account signed in to the extension is not a moderator.' };
+    if (res.ok) return { json: await res.json() };
+  } catch {
+    /* said below */
+  }
+  return { whyNot: 'The theme could not be downloaded. Try again in a moment.' };
+}
+
 /** Opens Stripe's page to pay or manage the plan. */
 export type BillingPage = 'subscribe' | 'topup5' | 'topup10' | 'manage';
 const PAGES: readonly unknown[] = ['subscribe', 'topup5', 'topup10', 'manage'] satisfies BillingPage[];

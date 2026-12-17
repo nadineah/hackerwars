@@ -74,6 +74,7 @@ export async function overview(db: Reads, adminId: string, deps: Pick<Deps, 'mod
     { label: 'Flagged', n: waiting.filter((s) => s.flagged).length, href: '/moderation/themes?flagged=1', urgent: true },
     { label: 'Check errors', n: waiting.filter((s) => s.status === 'CHECK_ERROR' || s.checkErrors).length, href: '/moderation/themes?status=CHECK_ERROR', urgent: true },
     { label: 'Approved', n: subs.filter((s) => s.status === 'APPROVED' || s.status === 'PUBLISHED').length, href: '/moderation/themes?status=PUBLISHED' },
+    { label: 'Changes requested', n: subs.filter((s) => s.status === 'CHANGES_REQUESTED').length, href: '/moderation/themes?status=CHANGES_REQUESTED' },
     { label: 'Rejected', n: subs.filter((s) => s.status === 'REJECTED').length, href: '/moderation/themes?status=REJECTED' },
     { label: 'Open user reports', n: reports.length, href: '/moderation#reports' },
     { label: 'Users who may not publish', n: restricted.length, href: '/moderation/themes/users' },

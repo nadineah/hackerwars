@@ -62,6 +62,23 @@ export async function fetchPictures(hashes: string[], origin: string, get: typeo
   return pictures;
 }
 
+/** Pictures sent with a theme (base64), each checked as a downloaded one is: size, and that it is the picture its hash names. */
+export async function readPictures(given: { hash?: unknown; data?: unknown }[]): Promise<Pictures> {
+  if (given.length > MAX_PICTURES) throw new Error('too many pictures');
+  const pictures: Pictures = new Map();
+  for (const g of given) {
+    if (typeof g.hash !== 'string' || !/^[0-9a-f]{64}$/.test(g.hash) || typeof g.data !== 'string' || g.data.length > (MAX_BYTES * 4) / 3 + 4) throw new Error('a picture could not be read');
+    const bin = atob(g.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (bytes.length > MAX_BYTES || (await hex(bytes)) !== g.hash) throw new Error('a picture is not the one that was submitted');
+    const data = `data:image/webp;base64,${g.data}`;
+    if (!isArtDataUrl(data)) throw new Error('a picture could not be read');
+    pictures.set(g.hash, { data, w: 0, h: 0, prompt: 'A picture that came with a submitted theme' });
+  }
+  return pictures;
+}
+
 /** A theme's CSS naming its pictures as this browser does, and those pictures by that name. */
 export function placePictures(css: string, pictures: Pictures): { css: string; art: Map<string, ArtRecord> } {
   const tokens = new Map<string, string>();

@@ -22,7 +22,7 @@ import {
   type ThemeVersionSummary,
 } from '../../theme-core/src';
 import type { Design } from '../shared/types';
-import { placePictures, type Pictures } from './pictures';
+import { placePictures, readPictures, type Pictures } from './pictures';
 
 /**
  * The extension's side of the website integration. It answers ONLY the documented messages, only from the
@@ -71,6 +71,8 @@ export interface Deps {
   ownDesigns: () => Promise<Design[]>;
   /** A design as it goes to the website for sharing (its pictures with it). */
   draftOf: (design: Design) => Promise<ExportedDraft>;
+  /** A submitted version and its pictures, for a moderator signed in to the extension (the server decides). */
+  downloadReview: (origin: string, submissionId: string) => Promise<{ json: unknown } | { whyNot: string }>;
   install: (design: Design) => Promise<{ displacedIds: string[] }>;
   remove: (host: string, id: string) => Promise<void>;
   /** Open tabs on the exact hostname, with their URLs. */
@@ -122,7 +124,7 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
 
   switch (msg.type) {
     case 'whimsyweb:ping':
-      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export', 'my-designs'] };
+      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export', 'my-designs', 'review-preview'] };
     case 'whimsyweb:install':
       return install(msg, origin, deps);
     case 'whimsyweb:preview':
@@ -139,6 +141,8 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
       return myDesigns(deps);
     case 'whimsyweb:share-design':
       return shareDesign(msg, origin, deps);
+    case 'whimsyweb:review-preview':
+      return reviewPreview(msg, origin, deps);
     case 'whimsyweb:sign-in':
       return (await deps.signIn(String(msg.state), typeof msg.refreshToken === 'string' ? { refreshToken: msg.refreshToken } : { token: String(msg.token) })) ? { ok: true, signedIn: true } : err('declined', 'That sign-in has expired. Click “Sign in” in the extension again.');
     default:
@@ -279,6 +283,34 @@ async function preview(msg: Record<string, unknown>, origin: string, deps: Deps)
     await deps.openPreview({ url: `https://${p.hostname}${path}`, design: designFor(p, css, origin, deps), art: Object.fromEntries([...art].map(([token, picture]) => [token, picture.data])), page: `${origin}/themes/${encodeURIComponent(p.slug)}` });
   } catch {
     return err('network', 'The preview could not be opened.');
+  }
+  return { ok: true, previewing: true };
+}
+
+/**
+ * A moderator trying a submitted version: the same checks as any theme (format, CSS rules, integrity hash, every picture
+ * by its hash), then shown like a preview. Nothing is kept. Only the server can say who is a moderator.
+ */
+async function reviewPreview(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
+  if (typeof msg.submissionId !== 'string' || !UUID.test(msg.submissionId)) return err('bad-request', 'Bad submission id.');
+  const got = await deps.downloadReview(origin, msg.submissionId);
+  if ('whyNot' in got) return err('failed', got.whyNot);
+  const body = (got.json ?? {}) as { payload?: Record<string, unknown>; pictures?: unknown };
+  const payload = body.payload;
+  if (!payload || typeof payload.css !== 'string' || !Array.isArray(body.pictures)) return err('invalid-theme', 'The theme data is malformed.');
+  const { css, ...rest } = payload as { css: string } & Record<string, unknown>;
+  const v = validateSummary({ ...rest, cssBytes: css.length, pictures: pictureHashes(css) }, { themeId: String(rest.themeId) }, deps.extensionVersion());
+  if (!v.ok) return v;
+  const problem = await cssProblem(css, v.payload);
+  if (problem) return problem;
+  try {
+    const pictures = await readPictures(body.pictures as { hash?: unknown; data?: unknown }[]);
+    const placed = placePictures(css, pictures);
+    const p = v.payload;
+    const path = p.pathScope.mode === 'all' ? '/' : p.pathScope.paths[0];
+    await deps.openPreview({ url: `https://${p.hostname}${path}`, design: designFor(p, placed.css, origin, deps), art: Object.fromEntries([...placed.art].map(([token, picture]) => [token, picture.data])), page: `${origin}/moderation/themes/${encodeURIComponent(msg.submissionId)}` });
+  } catch (e) {
+    return err('invalid-theme', e instanceof Error ? e.message : 'The preview could not be opened.');
   }
   return { ok: true, previewing: true };
 }

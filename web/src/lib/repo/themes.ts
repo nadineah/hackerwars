@@ -598,6 +598,11 @@ export async function getVersionPayload(db: Reads, themeId: string, versionId?: 
   const known = t.versions.find((v) => v.id === (versionId ?? t.currentVersionId) && isReleased(v.state));
   const v = known && (await db.get('versions', known.id));
   if (!v || v.themeId !== themeId || v.validationStatus !== 'valid') return null;
+  return payloadOf(db, t, v, known.publishedAt ?? v.createdAt);
+}
+
+/** A version as the extension takes it, whatever its state (the callers decide who may have it). */
+export async function payloadOf(db: Reads, t: Theme, v: Version, publishedAt: number): Promise<ThemeVersionPayload | null> {
   const recomputed = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion });
   if (recomputed !== v.hash) throw new AppError(500, 'Stored theme failed its integrity check.');
   const creator = await db.get('people', t.ownerId);
@@ -618,7 +623,7 @@ export async function getVersionPayload(db: Reads, themeId: string, versionId?: 
     css: v.css,
     hash: v.hash,
     minExtensionVersion: v.minExtensionVersion ?? undefined,
-    publishedAt: new Date(known.publishedAt ?? v.createdAt).toISOString(),
+    publishedAt: new Date(publishedAt).toISOString(),
   };
 }
 

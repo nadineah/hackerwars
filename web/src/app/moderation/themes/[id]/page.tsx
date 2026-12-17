@@ -6,7 +6,8 @@ import { assetChanges, cssChanges, metaChanges, readableCss } from '@/lib/review
 import RefreshWhile from '@/components/RefreshWhile';
 import { CHECKS, REJECTION_CATEGORIES, checkName, guidelineOf } from '@/lib/review/policy';
 import { drawingsOf, isAnimated, spread } from '@/lib/safety/drawings';
-import { db } from '@/lib/server';
+import { db, extensionIds } from '@/lib/server';
+import TryForReview from '@/components/TryForReview';
 import { currentUser } from '@/lib/session';
 import type { CheckResult } from '@/lib/tables';
 import { AppError } from '@/lib/validation';
@@ -51,6 +52,7 @@ export default async function ReviewSubmission({ params, searchParams }: { param
           <p className="muted" style={{ margin: 0 }}><span className="badge">{sub.status.replace('_', ' ')}</span> {sub.type === 'new' ? 'New theme' : `Update: v${sub.versionNumber} to replace v${sub.previousVersionNumber}`}</p>
         </div>
       </div>
+      {d.theme?.hostname && <TryForReview extensionIds={extensionIds()} submissionId={sub.id} hostname={d.theme.hostname} />}
       {sp.done && <div className="alert ok" role="status">{sp.done}</div>}
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       {sub.status === 'APPROVED' && sub.publishError && (

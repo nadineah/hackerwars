@@ -8,7 +8,7 @@ import { INTEGRATION_PROTOCOL_VERSION, type Appearance, type PathScope } from '.
  */
 export const PROTOCOL = INTEGRATION_PROTOCOL_VERSION;
 
-export type ExtCapability = 'install-theme' | 'preview-theme' | 'installed-list' | 'draft-export' | 'my-designs';
+export type ExtCapability = 'install-theme' | 'preview-theme' | 'installed-list' | 'draft-export' | 'my-designs' | 'review-preview';
 
 export type PingRequest = { type: 'whimsyweb:ping'; protocol: number };
 export type InstallRequest = {
@@ -28,10 +28,12 @@ export type UninstallRequest = { type: 'whimsyweb:uninstall'; protocol: number; 
 export type MyDesignsRequest = { type: 'whimsyweb:my-designs'; protocol: number };
 /** Prepares one of them for sharing, as the panel's Share does: answers with a draft id for get-draft. */
 export type ShareDesignRequest = { type: 'whimsyweb:share-design'; protocol: number; designId: string };
+/** For moderators: shows a submitted (not yet public) version on its website in a new tab, like a preview. The server checks they are one. */
+export type ReviewPreviewRequest = { type: 'whimsyweb:review-preview'; protocol: number; submissionId: string };
 
 /** Signs the extension in as the person signed in on the website. `state` is what the extension sent them there with. */
 export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string } & ({ token: string } | { refreshToken: string });
-export type ExtRequest = SignInRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest | MyDesignsRequest | ShareDesignRequest;
+export type ExtRequest = SignInRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest | MyDesignsRequest | ShareDesignRequest | ReviewPreviewRequest;
 
 export type ErrorCode =
   | 'bad-request'

@@ -132,7 +132,7 @@ node scripts/ncmec-xsd-check.mjs <ncmec.xsd> <folder with xmllint-wasm>
 |---|---|---|
 | `ARACHNID_SHIELD_USERNAME`, `ARACHNID_SHIELD_PASSWORD` | yes (uploads, review) | yes |
 | `NCMEC_PROD_USERNAME`, `NCMEC_PROD_PASSWORD` | **no** | yes |
-| `NCMEC_TEST_USERNAME`, `NCMEC_TEST_PASSWORD` (not set yet) | **no** | yes, when set |
+| `NCMEC_TEST_USERNAME`, `NCMEC_TEST_PASSWORD` (set 2026-12-17: copies of the production ones, which NCMEC enabled on the test system) | **no** | yes, when set |
 | `NCMEC_REPORTER` (JSON: company, name, email, phone) | **no** | yes |
 | `OPENAI_MODERATION_KEY` (its own OpenAI project) | yes | yes |
 
@@ -221,11 +221,12 @@ That exercises the real Shield end to end safely.
 
 ### NCMEC: getting to live reporting
 
-1. **Test access.** The production credentials are refused by `exttest.cybertip.org` (403), as expected. Ask NCMEC for test credentials. Then:
-   - `firebase functions:secrets:set NCMEC_TEST_USERNAME` (and `NCMEC_TEST_PASSWORD`);
+1. **Test access: done 2026-12-17.** NCMEC enabled the existing account on `exttest.cybertip.org` (`GET /status` answers 0, remote user WebWhimsy). Two drills went through the whole sequence (submit, upload, file details, finish): test reports **228118385** and **228118388**, 2026-12-17 04:41 and 04:43 UTC, then reporting was switched back to `live`. To drill again:
+   - the `NCMEC_TEST_*` secrets already exist (to change them: `firebase functions:secrets:set NCMEC_TEST_USERNAME`, and the password);
    - add both names to `secrets` and set `"ncmec": "test"` in `safety.config.json`;
    - deploy;
-   - press **Run a reporting drill** a few times. Each sends a plain-colour picture and a made-up account marked "TEST DRILL, NOT A REAL REPORT" to the test system, and should come back with a report number.
+   - press **Run a reporting drill** a few times. Each sends a plain-colour picture and a made-up account marked "TEST DRILL, NOT A REAL REPORT" to the test system, and should come back with a report number;
+   - switch back: `"ncmec": "live"`, remove the two names from `secrets`, deploy (in `test` mode, real incidents cannot be sent from the site).
 2. **Questions for NCMEC**, ideally answered in writing:
    - Is the `companyTemplate` element expected for your account? We don't send it.
    - Should Shield-recognised files carry an `industryClassification`? We don't set one, as nobody here views the files.

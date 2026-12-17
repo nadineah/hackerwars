@@ -85,21 +85,21 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
   const [state, action, pending] = useActionState(publishAction, null);
   const [permission, setPermission] = useState(false);
   const [terms, setTerms] = useState(termsAccepted);
+  // what is missing is said when Submit is pressed (a greyed-out button says nothing about why)
+  const [tried, setTried] = useState(false);
   if (state?.ok) return <Msg s={state} />;
-  const ready = problems.length === 0 && permission && terms;
+  const missing = [...problems, ...(permission ? [] : ['Tick “I made this theme and its screenshots, or have the right to share them.”']), ...(terms ? [] : ['Tick “I accept the terms and Community Guidelines.”'])];
   return (
-    <form action={action} className="stack">
+    <form
+      action={action}
+      className="stack"
+      noValidate
+      onSubmit={(e) => {
+        setTried(true);
+        if (missing.length) e.preventDefault();
+      }}
+    >
       <input type="hidden" name="themeId" value={themeId} />
-      {problems.length > 0 && (
-        <div className="alert warn problems">
-          <strong>Before you can submit:</strong>
-          <ul>
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       <label className="check">
         <input type="checkbox" name="permission" required checked={permission} onChange={(e) => setPermission(e.target.checked)} />
         <span>I made this theme and its screenshots, or have the right to share them.</span>
@@ -118,8 +118,18 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
           : 'We review every theme before it goes live. It stays private until it’s approved.'}
       </p>
       <Msg s={state} />
+      {tried && missing.length > 0 && (
+        <div className="alert error problems" role="alert">
+          <strong>It could not be submitted yet:</strong>
+          <ul>
+            {missing.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div>
-        <button className="btn" disabled={pending || !ready}>
+        <button className="btn" disabled={pending}>
           {pending ? 'Submitting…' : isUpdate ? 'Submit update for review' : 'Submit for review'}
         </button>
       </div>

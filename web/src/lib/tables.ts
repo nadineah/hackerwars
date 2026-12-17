@@ -686,6 +686,8 @@ export interface Notice {
   themeId: string | null;
   title: string;
   text: string;
+  /** What the moderator wrote to the maker, shown in its own space (older notices have it inside text). */
+  message?: string;
   at: number;
   read: boolean;
   mail: 'pending' | 'sent' | 'failed' | 'off';

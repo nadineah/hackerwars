@@ -351,16 +351,16 @@ export async function rejectSubmission(db: Db, adminId: string, id: string, inpu
   if (!category) throw new AppError(400, 'Choose a rejection category.');
   const internal = reason(input.internal, 'an internal explanation');
   const userText = reason(input.userText, 'what the maker should be told');
-  await decide(db, adminId, id, 'REJECTED', { action: 'reject', by: adminId, at: now, category, internal, userText }, now, (sub) => ({ kind: 'rejected', title: `“${sub.meta.title}” was not approved`, text: `${rejectionLabel(category)}. ${userText}${sub.type === 'update' ? ' The version that was already published stays published.' : ''}` }));
+  await decide(db, adminId, id, 'REJECTED', { action: 'reject', by: adminId, at: now, category, internal, userText }, now, (sub) => ({ kind: 'rejected', title: `“${sub.meta.title}” was not approved`, text: `${rejectionLabel(category)}.${sub.type === 'update' ? ' The version that was already published stays published.' : ''}`, message: userText }));
 }
 
 export async function requestChanges(db: Db, adminId: string, id: string, input: { internal?: unknown; userText: unknown }, now = Date.now()): Promise<void> {
   await requireModerator(db, adminId);
   const userText = reason(input.userText, 'the changes you are asking for');
-  await decide(db, adminId, id, 'CHANGES_REQUESTED', { action: 'changes', by: adminId, at: now, category: '', internal: cleanText(input.internal, 2000), userText }, now, (sub) => ({ kind: 'changes', title: `Changes requested for “${sub.meta.title}”`, text: `${userText} Make the changes, then submit it again.` }));
+  await decide(db, adminId, id, 'CHANGES_REQUESTED', { action: 'changes', by: adminId, at: now, category: '', internal: cleanText(input.internal, 2000), userText }, now, (sub) => ({ kind: 'changes', title: `Changes requested for “${sub.meta.title}”`, text: 'Make the changes, then submit it again.', message: userText }));
 }
 
-async function decide(db: Db, adminId: string, id: string, status: 'REJECTED' | 'CHANGES_REQUESTED', decision: NonNullable<Submission['decision']>, now: number, tell: (s: Submission) => { kind: 'rejected' | 'changes'; title: string; text: string }): Promise<void> {
+async function decide(db: Db, adminId: string, id: string, status: 'REJECTED' | 'CHANGES_REQUESTED', decision: NonNullable<Submission['decision']>, now: number, tell: (s: Submission) => { kind: 'rejected' | 'changes'; title: string; text: string; message: string }): Promise<void> {
   await db.tx(async (t) => {
     const sub = await t.get('submissions', id);
     if (!sub) throw notFound('That submission');

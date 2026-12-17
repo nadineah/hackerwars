@@ -142,7 +142,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   ok('rejecting needs a category and both explanations', (await status(() => admin.rejectSubmission(db, boss.id, s2.id, { category: 'quality', internal: '', userText: 'Not quite' }))) === 400);
   await admin.rejectSubmission(db, boss.id, s2.id, { category: 'quality', internal: 'Muddy contrast on links', userText: 'The links are hard to read on the new background.' });
   ok('5. rejecting an update keeps the published version as it was', (await live('paper-trail'))?.title === 'Paper Trail' && (await themes.getVersionPayload(db, t1.id))?.versionId === s1.versionId && (await db.get('submissions', s2.id))?.status === 'REJECTED');
-  ok('...the maker is told why (not the internal note)', (await db.find('notices', ['userId', '==', sam.id])).some((x) => x.kind === 'rejected' && x.text.includes('hard to read') && !x.text.includes('Muddy')));
+  ok('...the maker is told why (not the internal note)', (await db.find('notices', ['userId', '==', sam.id])).some((x) => x.kind === 'rejected' && (x.message ?? '').includes('hard to read') && !(x.message ?? '').includes('Muddy') && !x.text.includes('Muddy')));
   // 6. a new update, approved: exactly that version, and its listing as submitted
   await themes.updateMeta(db, sam.id, t1.id, { title: 'Paper Trail Night', description: 'Dark and calm.', tags: ['paper'], appearance: 'dark' });
   const s3 = await pipeline.submitTheme(db, sam.id, t1.id, yes);

@@ -14,9 +14,10 @@ export async function sendNotices(db: Db, siteUrl: string, send: ((m: MailMessag
     const person = await db.get('people', notice.userId);
     let mail: 'sent' | 'failed' | 'off' = 'off';
     if (send && person) {
-      const text = `${notice.text}\n\n${siteUrl}/account#themes\n\nWeb Whimsy`;
+      const said = notice.message ? `\n\nMessage from the moderator:\n${notice.message}` : '';
+      const text = `${notice.text}${said}\n\n${siteUrl}/account#themes\n\nWeb Whimsy`;
       try {
-        await send({ to: person.email, subject: notice.title, text, html: `<p>${esc(notice.text)}</p><p><a href="${esc(`${siteUrl}/account#themes`)}">Your themes</a></p><p>Web Whimsy</p>` });
+        await send({ to: person.email, subject: notice.title, text, html: `<p>${esc(notice.text)}</p>${notice.message ? `<p><strong>Message from the moderator:</strong><br>${esc(notice.message)}</p>` : ''}<p><a href="${esc(`${siteUrl}/account#themes`)}">Your themes</a></p><p>Web Whimsy</p>` });
         mail = 'sent';
         n++;
       } catch {

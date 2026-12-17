@@ -690,6 +690,8 @@ export interface Notice {
   message?: string;
   at: number;
   read: boolean;
+  /** Closed by its person (the × in the Notification Center): no longer shown. */
+  dismissed?: boolean;
   mail: 'pending' | 'sent' | 'failed' | 'off';
 }
 

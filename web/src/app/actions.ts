@@ -228,6 +228,16 @@ export async function withdrawAction(fd: FormData): Promise<void> {
   revalidatePath('/library');
 }
 
+/** One notice closed with its ×: not shown again. */
+export async function dismissNoticeAction(id: string): Promise<void> {
+  const user = await requireUserOrThrow();
+  await db().tx(async (t) => {
+    const n = await t.get('notices', id);
+    if (n && n.userId === user.id) t.set('notices', { ...n, read: true, dismissed: true });
+  });
+  revalidatePath('/account');
+}
+
 /** Marks someone's notices about their themes as read. */
 export async function readNoticesAction(): Promise<void> {
   const user = await requireUserOrThrow();

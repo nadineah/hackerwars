@@ -173,7 +173,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                 actions={
                   <>
                     <Link className="btn small" href={`/themes/${t.slug}/edit`}>
-                      Continue editing
+                      {changesAsked.has(t.id) ? 'Make requested changes' : 'Continue editing'}
                     </Link>
                     <DeleteThemeButton themeId={t.id} draft />
                   </>

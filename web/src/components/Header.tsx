@@ -2,13 +2,14 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { currentUser } from '@/lib/session';
 import { db } from '@/lib/server';
+import { isAlert } from '@/lib/notices';
 import Nav from './Nav';
 import ThemePick from './ThemePick';
 
 export default async function Header() {
   const user = await currentUser();
-  // what the moderators have said that has not been seen yet: shown on Account until it is opened
-  const unread = user ? (await db().find('notices', ['userId', '==', user.id])).filter((n) => !n.read).length : 0;
+  // decisions about their themes not seen yet: counted on Account until the Notification Center is looked at
+  const unread = user ? (await db().find('notices', ['userId', '==', user.id])).filter(isAlert).length : 0;
   return (
     <header className="site-header">
       <div className="container">

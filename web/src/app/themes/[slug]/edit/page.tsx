@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { DeleteThemeForm, NothingPrivateCheck, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons, WithdrawForm } from '@/components/ThemeActions';
+import { NothingPrivateCheck, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons, WithdrawForm } from '@/components/ThemeActions';
 import { contact } from '@/lib/contact';
 import { reviewStateFor } from '@/lib/review/pipeline';
 import ThemeForm from '@/components/ThemeForm';
@@ -246,10 +246,6 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
               </ul>
             </section>
           )}
-
-          <section className="card-surface">
-            <DeleteThemeForm themeId={t.id} />
-          </section>
     </div>
   );
 }

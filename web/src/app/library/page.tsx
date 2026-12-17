@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { toggleSaveAction } from '@/app/actions';
+import { DeleteThemeButton, WithdrawButton } from '@/components/ThemeActions';
 import InstalledBadge from '@/components/InstalledBadge';
 import ThemeCard from '@/components/ThemeCard';
 import { listOwnThemes, listSaved, type ThemeCard as Card } from '@/lib/repo/themes';
@@ -37,14 +38,15 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const saved = await listSaved(db(), user.id);
   const own = await listOwnThemes(db(), user.id);
   // what is waiting for review: said as such, not as a draft
-  const waitingOf = new Map<string, Waiting>(
+  const pending = new Map(
     await Promise.all(
-      own.map(async (t): Promise<[string, Waiting]> => {
+      own.map(async (t) => {
         const s = (await reviewStateFor(db(), user.id, t.id)).submission;
-        return [t.id, s && WAITING.includes(s.status) ? s.versionNumber : null];
+        return [t.id, s && WAITING.includes(s.status) ? { version: s.versionNumber, id: s.id } : null] as const;
       }),
     ),
   );
+  const waitingOf = new Map<string, Waiting>([...pending].map(([id, p]) => [id, p?.version ?? null]));
   const inReview = own.filter((t) => t.status === 'draft' && waitingOf.get(t.id));
   const drafts = own.filter((t) => t.status === 'draft' && !waitingOf.get(t.id));
   const published = own.filter((t) => t.status !== 'draft');
@@ -115,6 +117,8 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                     <Link className="btn secondary small" href={`/themes/${t.slug}/edit`}>
                       Manage
                     </Link>
+                    {pending.get(t.id) && <WithdrawButton submissionId={pending.get(t.id)!.id} />}
+                    <DeleteThemeButton themeId={t.id} draft={false} />
                   </>
                 }
               />
@@ -142,6 +146,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                     <Link className="btn small" href={`/themes/${t.slug}/edit`}>
                       Make a new version
                     </Link>
+                    <WithdrawButton submissionId={pending.get(t.id)!.id} />
                   </>
                 }
               />
@@ -163,9 +168,12 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                 t={t}
                 ids={ids}
                 actions={
-                  <Link className="btn small" href={`/themes/${t.slug}/edit`}>
-                    Continue editing
-                  </Link>
+                  <>
+                    <Link className="btn small" href={`/themes/${t.slug}/edit`}>
+                      Continue editing
+                    </Link>
+                    <DeleteThemeButton themeId={t.id} draft />
+                  </>
                 }
               />
             ))}

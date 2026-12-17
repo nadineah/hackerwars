@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import ConfirmButton from './ConfirmButton';
 import { deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction, withdrawAction } from '@/app/actions';
 
 const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
@@ -162,13 +163,32 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
 
 /** Takes back a submission that is still waiting (its content is not changed: a new one can be sent after editing). */
 export function WithdrawForm({ submissionId }: { submissionId: string }) {
-  return (
-    <form action={withdrawAction}>
-      <input type="hidden" name="submissionId" value={submissionId} />
-      <button className="btn secondary small" type="submit">Withdraw submission</button>
-    </form>
-  );
+  return <WithdrawButton submissionId={submissionId} />;
 }
+
+export const WithdrawButton = ({ submissionId }: { submissionId: string }) => (
+  <ConfirmButton
+    label="Withdraw submission"
+    title="Withdraw this submission?"
+    body="It will not be reviewed, and nothing is published. The theme stays as a draft that you can change and send again."
+    confirmLabel="Withdraw"
+    action={withdrawAction}
+    fields={{ submissionId }}
+  />
+);
+
+/** "Delete draft" or "Delete theme": everything about it goes, after an are-you-sure. */
+export const DeleteThemeButton = ({ themeId, draft }: { themeId: string; draft: boolean }) => (
+  <ConfirmButton
+    label={draft ? 'Delete draft' : 'Delete theme'}
+    title={draft ? 'Delete this draft?' : 'Delete this theme?'}
+    body={draft ? 'The draft and its screenshots are removed for good. The design in your extension is not touched.' : 'The theme, all its versions and screenshots are removed for good. People who already applied it keep their copy in their own browsers.'}
+    confirmLabel={draft ? 'Delete draft' : 'Delete theme'}
+    action={deleteThemeAction.bind(null, null)}
+    fields={{ themeId, confirm: 'delete' }}
+    danger
+  />
+);
 
 export function VisibilityButtons({ themeId, status, byModerator }: { themeId: string; status: string; byModerator: boolean }) {
   if (status === 'published')
@@ -190,25 +210,3 @@ export function VisibilityButtons({ themeId, status, byModerator }: { themeId: s
   return null;
 }
 
-export function DeleteThemeForm({ themeId }: { themeId: string }) {
-  const [state, action, pending] = useActionState(deleteThemeAction, null);
-  return (
-    <details>
-      <summary>Delete this theme</summary>
-      <form action={action} className="stack" style={{ marginTop: 12 }}>
-        <input type="hidden" name="themeId" value={themeId} />
-        <p>This permanently removes the theme, all versions and screenshots. People who already installed it keep their copy in their own browsers.</p>
-        <div className="field">
-          <label htmlFor="del">Type “delete” to confirm</label>
-          <input id="del" name="confirm" autoComplete="off" required />
-        </div>
-        <Msg s={state} />
-        <div>
-          <button className="btn danger" disabled={pending}>
-            Delete theme permanently
-          </button>
-        </div>
-      </form>
-    </details>
-  );
-}

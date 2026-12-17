@@ -340,21 +340,34 @@ async function install(msg: Record<string, unknown>, origin: string, deps: Deps,
 
   // The exact same version is already installed and switched on: nothing to confirm, and nothing to claim falsely.
   if (mine?.enabled && mine.community!.versionId === payload.versionId) {
-    reqs[requestId] = { ...base, state: 'applied', designId: mine.id, message: 'This version was already installed and is active.' };
-    await deps.saveRequests(reqs);
+    await inTurn(async () => {
+      const now = await load(deps);
+      now[requestId] = { ...base, state: 'applied', designId: mine.id, message: 'This version was already installed and is active.' };
+      await deps.saveRequests(now);
+    });
     return { ok: true, requestId };
   }
 
   const key = deps.randomId();
-  // (the tab is known before the confirmation is shown there: taken away at once, it still counts as a no)
-  reqs[requestId] = { ...base, key, ...(tabId !== undefined ? { tabId } : {}) };
-  await deps.saveRequests(reqs);
+  // (checked again and saved in one turn: two requests at once cannot both get past "another one is waiting", nor save
+  // over each other; the tab is known before the confirmation is shown there: taken away at once, it is still a no)
+  const taken = await inTurn(async () => {
+    const now = await load(deps);
+    if (Object.values(now).some((r) => r.state === 'awaiting-confirmation')) return false;
+    now[requestId] = { ...base, key, ...(tabId !== undefined ? { tabId } : {}) };
+    await deps.saveRequests(now);
+    return true;
+  });
+  if (!taken) return err('busy', 'Another theme is waiting for your confirmation.');
   try {
     const windowId = await deps.openConfirm(requestId, key, tabId);
     if (windowId !== undefined) await inWindow(requestId, windowId, deps);
   } catch {
-    delete reqs[requestId];
-    await deps.saveRequests(reqs);
+    await inTurn(async () => {
+      const now = await load(deps);
+      delete now[requestId];
+      await deps.saveRequests(now);
+    });
     return err('failed', 'The extension could not open its confirmation window.');
   }
   return { ok: true, requestId };

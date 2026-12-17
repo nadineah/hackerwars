@@ -311,6 +311,10 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   await windowClosed(sessionReqs[q3.requestId].windowId!, deps);
   ok('closing it while the yes is being carried out does not undo the yes', (await answering).ok && sessionReqs[q3.requestId].state === 'applied');
   // at the same moment
+  reset(); respond = () => ({ body: good });
+  const both: any[] = await Promise.all([call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage), call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage)]);
+  const waitingNow = Object.values(sessionReqs).filter((r) => r.state === 'awaiting-confirmation');
+  ok('two installs at once: one waits for an answer, the other is told another is waiting (neither lost)', both.filter((r) => r.ok).length === 1 && both.filter((r) => r.code === 'busy').length === 1 && waitingNow.length === 1 && waitingNow[0].requestId === both.find((r) => r.ok).requestId, { both, waitingNow });
   clock += 60_000; // (the fake reuses window numbers; real ones never repeat)
   reset(); respond = () => ({ body: good });
   const c1: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);

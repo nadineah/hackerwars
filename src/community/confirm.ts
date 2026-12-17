@@ -60,16 +60,24 @@ function onlyWhenSeen(watched: HTMLElement[], button: HTMLButtonElement, hint: H
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const seen = () => hidden.size === 0 && performance.now() - lastHidden >= STEADY_MS;
+  let cannotTell = false;
   const set = () => {
-    button.disabled = busy || !seen();
-    hint.hidden = hidden.size === 0;
+    button.disabled = cannotTell || busy || !seen();
+    hint.hidden = !cannotTell && hidden.size === 0;
+  };
+  /** This browser cannot say whether something lies over the dialog: Apply stays off, and the window is the way. */
+  const unsure = () => {
+    cannotTell = true;
+    hint.textContent = 'This browser cannot confirm this box is fully visible. Please use “Confirm in a separate window” below.';
   };
   try {
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries as (IntersectionObserverEntry & { isVisible?: boolean })[]) {
-          // wholly on screen (not scrolled partly out of view) and, where the browser can tell, with nothing over it
-          if (e.intersectionRatio >= 0.99 && e.isVisible !== false) hidden.delete(e.target);
+          // wholly on screen (not scrolled partly out of view) and with nothing over it: a browser that cannot tell (no
+          // isVisible) never turns Apply on here, and the separate window is offered instead
+          if (typeof e.isVisible !== 'boolean') unsure();
+          else if (e.intersectionRatio >= 0.99 && e.isVisible) hidden.delete(e.target);
           else hidden.add(e.target);
         }
         if (hidden.size) lastHidden = performance.now();
@@ -81,8 +89,7 @@ function onlyWhenSeen(watched: HTMLElement[], button: HTMLButtonElement, hint: H
     );
     for (const w of watched) io.observe(w);
   } catch {
-    hidden.clear();
-    timer = setTimeout(set, STEADY_MS + 20);
+    unsure();
   }
   set();
   return {
@@ -92,7 +99,7 @@ function onlyWhenSeen(watched: HTMLElement[], button: HTMLButtonElement, hint: H
     },
     clickCounts: async (at) => {
       await new Promise((r) => setTimeout(r, 250));
-      return hidden.size === 0 && lastHidden <= at - STEADY_MS;
+      return !cannotTell && hidden.size === 0 && lastHidden <= at - STEADY_MS;
     },
   };
 }

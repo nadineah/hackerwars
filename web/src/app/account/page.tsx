@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import DeleteAccount from '@/components/DeleteAccount';
+import Flash from '@/components/Flash';
 import PlanCard from '@/components/PlanCard';
 import { AvatarForm, ProfileForm } from '@/components/SettingsForms';
 import { contact } from '@/lib/contact';
@@ -42,7 +43,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         <h1 style={{ marginBottom: 4 }}>Account</h1>
         <p className="muted" style={{ margin: 0 }}>{user.email}</p>
       </div>
-      {paid && <div className="alert ok" role="status">Thank you! It can take a few seconds to show here and in the extension.</div>}
+      {paid && <Flash param="paid">Thank you! It can take a few seconds to show here and in the extension.</Flash>}
       <section className="card-surface stack" id="plan" aria-labelledby="plan-h">
         <h2 id="plan-h">Plan and credits</h2>
         <PlanCard />

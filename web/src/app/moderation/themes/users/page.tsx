@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Flash from '@/components/Flash';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { listRestricted } from '@/lib/review/admin';
@@ -23,7 +24,7 @@ export default async function Restrictions({ searchParams }: { searchParams: Pro
     <div className="stack" style={{ gap: 22 }}>
       <p className="muted small" style={{ margin: 0 }}><Link href="/moderation">Moderation</Link> / <Link href="/moderation/themes">Themes</Link> / Publishing restrictions</p>
       <h1 style={{ margin: 0 }}>Publishing restrictions</h1>
-      {sp.done && <div className="alert ok" role="status">{sp.done}</div>}
+      {sp.done && <Flash key={sp.done} param="done">{sp.done}</Flash>}
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       <p className="muted small" style={{ margin: 0 }}>A restriction stops someone submitting new public themes or updates, and stops their waiting submissions being approved. It does not remove their published themes, their private themes, or anything they paid for. Suspending a whole account is a separate step, in the admin dashboard.</p>
 

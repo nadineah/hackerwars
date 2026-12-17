@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Flash from '@/components/Flash';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { approvalProblems, submissionDetail } from '@/lib/review/admin';
@@ -53,7 +54,7 @@ export default async function ReviewSubmission({ params, searchParams }: { param
         </div>
       </div>
       {d.theme?.hostname && <TryForReview extensionIds={extensionIds()} submissionId={sub.id} hostname={d.theme.hostname} />}
-      {sp.done && <div className="alert ok" role="status">{sp.done}</div>}
+      {sp.done && <Flash key={sp.done} param="done">{sp.done}</Flash>}
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       {sub.status === 'APPROVED' && sub.publishError && (
         <form action={retryPublishAction} className="alert error stack" role="alert">

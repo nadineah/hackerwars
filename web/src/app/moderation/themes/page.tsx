@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Flash from '@/components/Flash';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { listQueue, overview, type QueueFilter } from '@/lib/review/admin';
@@ -29,7 +30,7 @@ export default async function ThemeModeration({ searchParams }: { searchParams: 
         <h1 style={{ margin: 0 }}>Theme moderation</h1>
         <div className="row"><Link className="btn secondary small" href="/moderation/themes/users">Publishing restrictions</Link><Link className="btn secondary small" href="/moderation/themes/settings">Settings</Link></div>
       </div>
-      {sp.done && <div className="alert ok" role="status">{sp.done}</div>}
+      {sp.done && <Flash key={sp.done} param="done">{sp.done}</Flash>}
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       <p className="muted small" style={{ margin: 0 }}>Every public theme, and every update to one, waits here for your decision. Automated checks help; they never publish anything.</p>
 

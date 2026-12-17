@@ -411,3 +411,5 @@ summary:not(.btn) { padding-block: 9px; cursor: pointer; }
 .notice-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .notice-x:hover { background: var(--surface-2); color: var(--ink); }
 .notice .nav-count:empty { min-width: 10px; width: 10px; height: 10px; padding: 0; }
+.alert.flash { position: relative; padding-right: 44px; }
+.alert.flash .notice-x { top: 50%; transform: translateY(-50%); }

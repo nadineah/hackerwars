@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Flash from '@/components/Flash';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { isOwnerRole } from '@/lib/review/admin';
@@ -31,7 +32,7 @@ export default async function ReviewSettings({ searchParams }: { searchParams: P
     <div className="stack" style={{ gap: 22 }}>
       <p className="muted small" style={{ margin: 0 }}><Link href="/moderation">Moderation</Link> / <Link href="/moderation/themes">Themes</Link> / Settings</p>
       <h1 style={{ margin: 0 }}>Theme review settings</h1>
-      {sp.done && <div className="alert ok" role="status">{sp.done}</div>}
+      {sp.done && <Flash key={sp.done} param="done">{sp.done}</Flash>}
       {sp.problem && <div className="alert error" role="alert">{sp.problem}</div>}
       <p className="muted small" style={{ margin: 0 }}>Every public theme and update needs your approval: that cannot be switched off. Policy {POLICY_VERSION}; submission terms {TERMS_VERSION} (changed in the code, with the Terms page). Provider keys are set as server secrets (see docs/owner-actions-theme-review.md).</p>
       <form action={settingsAction} className="stack card-surface">

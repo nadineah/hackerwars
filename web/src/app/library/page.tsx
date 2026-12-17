@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { toggleSaveAction } from '@/app/actions';
 import { DeleteThemeButton, VisibilityButtons, WithdrawButton } from '@/components/ThemeActions';
+import Flash from '@/components/Flash';
 import InstalledBadge from '@/components/InstalledBadge';
 import ThemeCard from '@/components/ThemeCard';
 import { listOwnThemes, listSaved, type ThemeCard as Card } from '@/lib/repo/themes';
@@ -64,11 +65,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           Share a theme
         </Link>
       </div>
-      {sp.deleted && (
-        <div className="alert ok" role="status">
-          Theme deleted.
-        </div>
-      )}
+      {sp.deleted && <Flash param="deleted">Theme deleted.</Flash>}
 
       <section aria-labelledby="saved">
         <h2 id="saved">Liked themes</h2>

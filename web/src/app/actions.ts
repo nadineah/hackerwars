@@ -8,9 +8,8 @@ import { clientIp, guard, str, type ActionState } from '@/lib/action-utils';
 import { closeAccount } from '@/lib/close-account';
 import { removeFiles } from '@/lib/files';
 import { acceptPicture } from '@/lib/pictures';
-import { after } from 'next/server';
 import { requireFineWords } from '@/lib/share';
-import { processSubmission, requirePublishing, submitTheme, withdrawSubmission } from '@/lib/review/pipeline';
+import { requirePublishing, submitTheme, withdrawSubmission } from '@/lib/review/pipeline';
 import { requireModerator, setAvatar, updateProfile } from '@/lib/repo/accounts';
 import { createReport, moderatorUnpublish, reportCopyright, resolveReport } from '@/lib/repo/moderation';
 import * as themes from '@/lib/repo/themes';
@@ -201,7 +200,7 @@ export async function removePreviewAction(themeId: string, previewId: string): P
   revalidatePath('/themes/[slug]/edit', 'page');
 }
 
-/** "Submit for review": nothing is published here (lib/review). The checks start right after the answer is sent. */
+/** "Submit for review": nothing is published here (lib/review). The worker runs the checks, within a minute. */
 export async function publishAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   let slug = '';
   const state = await guard(async () => {
@@ -210,9 +209,8 @@ export async function publishAction(_prev: ActionState, fd: FormData): Promise<A
     if (str(fd, 'private') !== 'on') throw new AppError(400, 'Confirm there is no personal information in the screenshots or the theme.');
     await enforceRateLimit(db(), `publish:user:${user.id}`, POLICY.publish.limit, POLICY.publish.windowMs);
     slug = (await themes.getThemeForOwner(db(), user.id, str(fd, 'themeId'))).slug;
-    const sub = await submitTheme(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on', acceptTerms: str(fd, 'terms') === 'on' });
-    // (the worker picks it up too, if this does not finish)
-    after(() => processSubmission(db(), sub.id).then(() => undefined, (e: unknown) => console.error('[review]', e)));
+    await submitTheme(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on', acceptTerms: str(fd, 'terms') === 'on' });
+    // (the checks are run by the worker, within a minute: not here, where the CPU is slowed once the page is answered)
     revalidatePath('/themes/[slug]/edit', 'page');
     revalidatePath('/library');
   });

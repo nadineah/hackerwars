@@ -2,10 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
 import { guard, str } from '@/lib/action-utils';
 import * as admin from '@/lib/review/admin';
-import { processSubmission } from '@/lib/review/pipeline';
 import { CHECKS } from '@/lib/review/policy';
 import { db } from '@/lib/server';
 import { requireUserOrThrow } from '@/lib/session';
@@ -63,8 +61,8 @@ export async function rerunAction(fd: FormData): Promise<void> {
   const which = str(fd, 'check');
   const checks = which === 'all' ? CHECKS.map((c) => c.type) : [which as CheckType];
   const r = await guard(() => admin.rerunChecks(db(), user.id, id, checks));
-  if (!r?.error) after(() => processSubmission(db(), id).then(() => undefined, (e: unknown) => console.error('[review]', e)));
-  back(subPage(id), r, 'Checks queued to run again. Reload in a moment.');
+  // (run by the worker within a minute, at full speed; the page follows along by itself)
+  back(subPage(id), r, 'Checks queued to run again: they start within a minute.');
 }
 
 export async function restrictAction(fd: FormData): Promise<void> {

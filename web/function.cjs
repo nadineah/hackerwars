@@ -50,11 +50,12 @@ exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, ST
 });
 
 /**
- * What has to be done about child safety incidents. One at a time; it alone can report, and read evidence. (The NCMEC
+ * What has to be done about child safety incidents, and the automated checks of submitted themes (every minute, so a
+ * submission is looked at soon: the website itself does not run them, as its CPU is slowed once a page is answered). One at a time; it alone can report, and read evidence. (The NCMEC
  * credentials and the reporting contact are bound here only: the website never has them.)
  */
 exports.safety = onSchedule(
-  { schedule: 'every 5 minutes', region: 'us-central1', secrets: [OPENAI_MODERATION_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD', 'NCMEC_PROD_USERNAME', 'NCMEC_PROD_PASSWORD', 'NCMEC_TEST_USERNAME', 'NCMEC_TEST_PASSWORD', 'NCMEC_REPORTER', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
+  { schedule: 'every 1 minutes', region: 'us-central1', secrets: [OPENAI_MODERATION_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD', 'NCMEC_PROD_USERNAME', 'NCMEC_PROD_PASSWORD', 'NCMEC_TEST_USERNAME', 'NCMEC_TEST_PASSWORD', 'NCMEC_REPORTER', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
   () => {
     process.env.OPENAI_MODERATION_KEY = OPENAI_MODERATION_KEY.value();
     return require('./worker.cjs').run();

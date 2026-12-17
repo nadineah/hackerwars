@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { approvalProblems, submissionDetail } from '@/lib/review/admin';
-import { assetChanges, cssChanges, metaChanges } from '@/lib/review/diff';
+import { assetChanges, cssChanges, metaChanges, readableCss } from '@/lib/review/diff';
+import RefreshWhile from '@/components/RefreshWhile';
 import { CHECKS, REJECTION_CATEGORIES, checkName, guidelineOf } from '@/lib/review/policy';
 import { drawingsOf, isAnimated, spread } from '@/lib/safety/drawings';
 import { db } from '@/lib/server';
@@ -42,6 +43,7 @@ export default async function ReviewSubmission({ params, searchParams }: { param
 
   return (
     <div className="stack" style={{ gap: 24 }}>
+      {['SUBMITTED', 'PROCESSING'].includes(sub.status) && <RefreshWhile seconds={5} note="Checks are running: this page updates by itself." />}
       <p className="muted small" style={{ margin: 0 }}><Link href="/moderation">Moderation</Link> / <Link href="/moderation/themes">Themes</Link> / {sub.meta.title}</p>
       <div className="spread">
         <div>
@@ -180,7 +182,7 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                       </table></div>
                     </details>
                   )}
-                  {older.length > 0 && <details className="small"><summary>Earlier runs ({older.length})</summary><ul style={{ margin: 0 }}>{older.map((x) => <li key={x.id}>run {x.run}: {x.result} · {when(x.startedAt)}{x.error ? ` · ${x.error}` : ''}</li>)}</ul></details>}
+                  {older.length > 0 && <details className="small"><summary>Earlier runs ({older.length})</summary><ul style={{ margin: 0 }}>{older.map((x) => <li key={x.id}>run {x.run}: {x.result === 'RUNNING' ? 'STOPPED (did not finish; a later run replaced it)' : x.result} · {when(x.startedAt)}{x.error ? ` · ${x.error}` : ''}</li>)}</ul></details>}
                 </div>
               );
             })}
@@ -194,13 +196,13 @@ export default async function ReviewSubmission({ params, searchParams }: { param
               <>
                 {meta.length ? <ul className="small" style={{ margin: 0 }}>{meta.map((m) => <li key={m.field}><strong>{m.field}</strong>: <del>{m.before || '(empty)'}</del> → <ins>{m.after || '(empty)'}</ins></li>)}</ul> : <p className="small muted" style={{ margin: 0 }}>The listing did not change.</p>}
                 {css && <p className="small" style={{ margin: 0 }}>CSS: {css.added.length} rules added or changed, {css.removed.length} removed or changed.</p>}
-                {css && css.added.length > 0 && <details className="source small"><summary>Rules added or changed</summary><pre>{css.added.join('\n')}</pre></details>}
-                {css && css.removed.length > 0 && <details className="source small"><summary>Rules removed or changed</summary><pre>{css.removed.join('\n')}</pre></details>}
+                {css && css.added.length > 0 && <details className="source small"><summary>Rules added or changed</summary><pre className="css">{readableCss(css.added.join('\n'))}</pre></details>}
+                {css && css.removed.length > 0 && <details className="source small"><summary>Rules removed or changed</summary><pre className="css">{readableCss(css.removed.join('\n'))}</pre></details>}
               </>
             )}
             <p className="small" style={{ margin: 0 }}>{count('preview')} screenshots, {count('picture')} uploaded pictures, {count('drawing')} drawings.{d.previousAssets ? ` Compared with v${d.previous?.version}: ${assetChanges(d.previousAssets, sub.assets).added.length} added, ${assetChanges(d.previousAssets, sub.assets).removed.length} removed.` : ''}</p>
-            <details className="source small"><summary>The submitted CSS ({d.css.length.toLocaleString()} characters)</summary><pre>{d.css}</pre></details>
-            {d.previous && <details className="source small"><summary>The published CSS (v{d.previous.version})</summary><pre>{d.previous.css}</pre></details>}
+            <details className="source small"><summary>The submitted CSS ({d.css.length.toLocaleString()} characters)</summary><pre className="css">{readableCss(d.css)}</pre></details>
+            {d.previous && <details className="source small"><summary>The published CSS (v{d.previous.version})</summary><pre className="css">{readableCss(d.previous.css)}</pre></details>}
           </section>
 
           <section className="card-surface stack" aria-labelledby="history">

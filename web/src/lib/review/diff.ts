@@ -27,3 +27,44 @@ export function assetChanges(before: SubmittedAsset[], after: SubmittedAsset[]):
     modified: after.filter((a) => was.has(key(a)) && was.get(key(a))!.sha256 !== a.sha256),
   };
 }
+
+/**
+ * Stored CSS is one long line; for reading it, each rule and declaration goes on its own line, indented by nesting.
+ * Only whitespace is added, never inside a string or brackets (a url() with a drawing in it stays whole).
+ */
+export function readableCss(css: string): string {
+  let out = '';
+  let depth = 0;
+  let paren = 0;
+  let quote = '';
+  const line = () => '\n' + '  '.repeat(depth);
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (quote) {
+      out += c;
+      if (c === '\\') out += css[++i] ?? '';
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '(') paren++;
+    else if (c === ')') paren = Math.max(0, paren - 1);
+    if (paren > 0 || quote) {
+      out += c;
+      continue;
+    }
+    if (c === '{') {
+      depth++;
+      out = out.trimEnd() + ' {' + line();
+    } else if (c === ';') {
+      out += ';' + line();
+    } else if (c === '}') {
+      depth = Math.max(0, depth - 1);
+      out = out.trimEnd() + line() + '}' + line();
+      if (depth === 0) out += '\n';
+    } else if (/\s/.test(c) && /\s$/.test(out)) {
+      continue;
+    } else out += c;
+  }
+  return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}

@@ -66,7 +66,11 @@ export function validateCommunityCss(input: unknown): CssReport {
     return result(); // do not even parse something huge
   }
   if (/\0/.test(src)) fail('nul', 'The CSS contains a NUL character.');
-  if (/<\s*\/?\s*(style|script)\b|<!--|-->|<\s*\/?\s*[a-z][^>]*>/i.test(src.replace(/(["'])(?:(?!\1)[^\\]|\\.)*\1/g, ''))) {
+  // (a small SVG drawing written into the CSS without quotes, as the extension writes them, is not markup in the CSS: the
+  // drawing checks look at it. One that could close a style element or hide a comment still is.)
+  const drawingUrls = (s: string) =>
+    s.replace(/url\(\s*data:image\/svg\+xml(?:\\.|[^)\\])*\)/gi, (u) => (/<\s*\/?\s*(style|script)\b|<!--|-->/i.test(u) ? u : 'url()'));
+  if (/<\s*\/?\s*(style|script)\b|<!--|-->|<\s*\/?\s*[a-z][^>]*>/i.test(drawingUrls(src.replace(/(["'])(?:(?!\1)[^\\]|\\.)*\1/g, '')))) {
     fail('html', 'The CSS contains HTML-like markup (for example "<style>" or "<!--"). Themes are CSS only.');
   }
   if (errors.length) return result();

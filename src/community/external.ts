@@ -41,6 +41,12 @@ export interface Req {
   /** An earlier version of the same theme that is already installed. */
   installed?: { version: number; versionId: string; enabled: boolean };
   windowId?: number;
+  /** The tab whose page shows the confirmation (instead of a window of its own). */
+  tabId?: number;
+  /** Only the confirmation the extension opened knows it: a website that frames the confirmation page itself cannot use it. */
+  key?: string;
+  /** Moving from over the page to a window of its own: the page letting go of it meanwhile is not a no. */
+  popping?: boolean;
   createdAt: number;
   message?: string;
   code?: ErrorCode;
@@ -63,8 +69,10 @@ export interface Deps {
   saveRequests: (r: Record<string, Req>) => Promise<void>;
   loadDrafts: () => Promise<Record<string, Draft>>;
   saveDrafts: (d: Record<string, Draft>) => Promise<void>;
-  /** Opens the confirmation window; resolves with its window id. */
-  openConfirm: (requestId: string) => Promise<number | undefined>;
+  /** Opens the confirmation: over the page that asked (tabId) when it can, else in a window of its own (resolves with its id). */
+  openConfirm: (requestId: string, key: string, tabId?: number) => Promise<number | undefined>;
+  /** Takes the confirmation off a page again. */
+  closeInPage?: (tabId: number) => Promise<void>;
   closeWindow: (id: number) => Promise<void>;
   communityDesigns: () => Promise<Design[]>;
   /** Every design the person made themselves (not themes taken from the library). */
@@ -113,7 +121,7 @@ export const originsFromMatches = (matches: string[] | undefined): string[] =>
 
 // ------------------------------------------------------------------------------------------ main entry
 
-export async function handleExternal(raw: unknown, sender: { origin?: string; id?: string; url?: string }, deps: Deps): Promise<ExtResponse> {
+export async function handleExternal(raw: unknown, sender: { origin?: string; id?: string; url?: string; tab?: { id?: number }; frameId?: number }, deps: Deps): Promise<ExtResponse> {
   // Only web pages from the allowed origins. Other extensions have `sender.id`; they are refused.
   const origin = sender.origin ?? (sender.url ? safeOrigin(sender.url) : undefined);
   if (sender.id || !origin || !deps.allowedOrigins().includes(origin)) return err('forbidden-origin', 'This website is not allowed to talk to the extension.');
@@ -126,7 +134,7 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
     case 'whimsyweb:ping':
       return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export', 'my-designs', 'review-preview'] };
     case 'whimsyweb:install':
-      return install(msg, origin, deps);
+      return install(msg, origin, deps, sender.frameId === 0 ? sender.tab?.id : undefined);
     case 'whimsyweb:preview':
       return preview(msg, origin, deps);
     case 'whimsyweb:status':
@@ -169,6 +177,7 @@ async function load(deps: Deps): Promise<Record<string, Req>> {
     if (r.state === 'awaiting-confirmation' && now - r.createdAt > REQUEST_TTL_MS) {
       all[id] = { ...r, state: 'declined', message: 'The confirmation window was not answered in time.' };
       if (r.windowId !== undefined) void deps.closeWindow(r.windowId).catch(() => undefined);
+      if (r.tabId !== undefined) void deps.closeInPage?.(r.tabId).catch(() => undefined);
       changed = true;
     }
     if (now - r.createdAt > RETAIN_MS) {
@@ -315,7 +324,7 @@ async function reviewPreview(msg: Record<string, unknown>, origin: string, deps:
   return { ok: true, previewing: true };
 }
 
-async function install(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
+async function install(msg: Record<string, unknown>, origin: string, deps: Deps, tabId?: number): Promise<ExtResponse> {
   const bad = badIds(msg);
   if (bad) return bad;
   const reqs = await load(deps);
@@ -336,12 +345,13 @@ async function install(msg: Record<string, unknown>, origin: string, deps: Deps)
     return { ok: true, requestId };
   }
 
-  reqs[requestId] = base;
+  const key = deps.randomId();
+  // (the tab is known before the confirmation is shown there: taken away at once, it still counts as a no)
+  reqs[requestId] = { ...base, key, ...(tabId !== undefined ? { tabId } : {}) };
   await deps.saveRequests(reqs);
   try {
-    const windowId = await deps.openConfirm(requestId);
-    reqs[requestId] = { ...base, windowId };
-    await deps.saveRequests(reqs);
+    const windowId = await deps.openConfirm(requestId, key, tabId);
+    if (windowId !== undefined) await inWindow(requestId, windowId, deps);
   } catch {
     delete reqs[requestId];
     await deps.saveRequests(reqs);
@@ -459,6 +469,32 @@ export async function summary(requestId: string, deps: Deps): Promise<ConfirmSum
 
 /** Called by the confirmation window. Only then is anything stored or applied. */
 export async function decide(requestId: string, approve: boolean, deps: Deps): Promise<{ ok: boolean; message?: string }> {
+  // (while it is answered, the confirmation going away is not a no; taken in turn with that, so one or the other wins)
+  const mine = await inTurn(async () => {
+    if (answering.has(requestId)) return false;
+    if ((await load(deps))[requestId]?.state !== 'awaiting-confirmation') return false;
+    answering.add(requestId);
+    return true;
+  });
+  if (!mine) return { ok: false, message: 'This request is no longer waiting.' };
+  try {
+    return await answer(requestId, approve, deps);
+  } catch {
+    // (something unexpected: it ends here, rather than waiting on an answer already given)
+    await inTurn(async () => {
+      const reqs = await load(deps);
+      if (reqs[requestId]?.state === 'awaiting-confirmation') {
+        reqs[requestId] = { ...reqs[requestId], state: 'failed', code: 'failed', message: 'The extension could not install the theme.' };
+        await deps.saveRequests(reqs);
+      }
+    });
+    return { ok: false, message: 'The extension could not install the theme.' };
+  } finally {
+    answering.delete(requestId);
+  }
+}
+
+async function answer(requestId: string, approve: boolean, deps: Deps): Promise<{ ok: boolean; message?: string }> {
   const reqs = await load(deps);
   const r = reqs[requestId];
   if (!r || r.state !== 'awaiting-confirmation') return { ok: false, message: 'This request is no longer waiting.' };
@@ -505,17 +541,106 @@ export async function decide(requestId: string, approve: boolean, deps: Deps): P
   return { ok: reqs[requestId].state === 'applied', message: reqs[requestId].message };
 }
 
+// What this worker saw happen meanwhile (lost when it restarts; a request then just expires).
+const answering = new Set<string>();
+/** The steps that react to a confirmation coming and going take turns, so none saves over what another just saved. */
+let turn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const run = turn.then(job, job);
+  turn = run.catch(() => undefined);
+  return run;
+}
+const closedEarly = new Map<number, number>(); // window id: when it closed
+const EARLY_MS = 30_000;
+const closedJustNow = (windowId: number, deps: Deps) => deps.now() - (closedEarly.get(windowId) ?? -Infinity) < EARLY_MS;
+
+/** The confirmation went to a window of its own: noted (read again, it may have been answered or closed meanwhile). */
+function inWindow(requestId: string, windowId: number, deps: Deps): Promise<boolean> {
+  return inTurn(() => noteWindow(requestId, windowId, deps));
+}
+async function noteWindow(requestId: string, windowId: number, deps: Deps): Promise<boolean> {
+  const reqs = await load(deps);
+  const r = reqs[requestId];
+  if (r?.state !== 'awaiting-confirmation') {
+    void deps.closeWindow(windowId).catch(() => undefined);
+    return false;
+  }
+  const { tabId: _page, popping: _p, ...rest } = r;
+  const closed = closedJustNow(windowId, deps);
+  reqs[requestId] = closed
+    ? { ...rest, state: 'declined', code: 'declined', message: 'The confirmation window was closed.' }
+    : { ...rest, windowId };
+  await deps.saveRequests(reqs);
+  return !closed;
+}
+
+/** Whether a confirmation page holds the key of the request it shows. */
+export async function keyMatches(requestId: string, key: string, deps: Deps): Promise<boolean> {
+  const r = (await deps.loadRequests())[requestId];
+  return !!r && typeof r.key === 'string' && r.key === key;
+}
+
+/** The confirmation shown over a page went away without an answer (closed, or the page moved on). */
+export function confirmGone(requestId: string, deps: Deps): Promise<void> {
+  return inTurn(() => gone(requestId, deps));
+}
+async function gone(requestId: string, deps: Deps): Promise<void> {
+  const reqs = await load(deps);
+  const r = reqs[requestId];
+  if (!r || r.state !== 'awaiting-confirmation' || r.windowId !== undefined || r.popping || answering.has(requestId)) return;
+  reqs[requestId] = { ...r, state: 'declined', code: 'declined', message: 'The confirmation was closed.' };
+  await deps.saveRequests(reqs);
+}
+
+/** The confirmation over the page moves to a window of its own (asked for from the confirmation itself). */
+export async function popOut(requestId: string, deps: Deps): Promise<boolean> {
+  const key = await inTurn(async () => {
+    const reqs = await load(deps);
+    const r = reqs[requestId];
+    if (!r || r.state !== 'awaiting-confirmation' || r.windowId !== undefined || r.popping || !r.key || answering.has(requestId)) return null;
+    reqs[requestId] = { ...r, popping: true };
+    await deps.saveRequests(reqs);
+    return r.key;
+  });
+  if (!key) return false;
+  let windowId: number | undefined;
+  try {
+    windowId = await deps.openConfirm(requestId, key);
+  } finally {
+    if (windowId === undefined)
+      await inTurn(async () => {
+        const again = await load(deps);
+        if (again[requestId]) {
+          const { popping: _p, ...rest } = again[requestId];
+          again[requestId] = rest;
+          await deps.saveRequests(again);
+        }
+      });
+  }
+  return windowId !== undefined && inWindow(requestId, windowId, deps);
+}
+
 /** The confirmation window was closed without an answer. */
-export async function windowClosed(windowId: number, deps: Deps): Promise<void> {
+export function windowClosed(windowId: number, deps: Deps): Promise<void> {
+  return inTurn(() => closedWindow(windowId, deps));
+}
+async function closedWindow(windowId: number, deps: Deps): Promise<void> {
   const reqs = await load(deps);
   let changed = false;
+  let found = false;
   for (const [id, r] of Object.entries(reqs)) {
-    if (r.windowId === windowId && r.state === 'awaiting-confirmation') {
+    if (r.windowId === windowId) found = true;
+    if (r.windowId === windowId && r.state === 'awaiting-confirmation' && !answering.has(id)) {
       reqs[id] = { ...r, state: 'declined', code: 'declined', message: 'The confirmation window was closed.' };
       changed = true;
     }
   }
   if (changed) await deps.saveRequests(reqs);
+  // (closed before its request knew it: remembered for a moment; any window closing passes here, so only a few)
+  if (!found) {
+    closedEarly.set(windowId, deps.now());
+    if (closedEarly.size > 20) closedEarly.delete(closedEarly.keys().next().value!);
+  }
 }
 
 // ------------------------------------------------------------------------------------------ draft export

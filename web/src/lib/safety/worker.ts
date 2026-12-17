@@ -223,7 +223,7 @@ async function lookForKnown(db: Db, i: Incident, deps: Deps): Promise<void> {
   const found = outcome(results);
   if (found !== 'match') {
     const state = found === 'error' ? 'error' : 'done';
-    return void (await change(db, i.id, (x) => ({ ...x, scan: { state, results } }), state === 'done' ? `Nothing known was recognised in ${pictures.length} pictures (which does not mean the report is wrong)` : 'The services that recognise known material could not be asked; trying again'));
+    return void (await change(db, i.id, (x) => ({ ...x, scan: { state, results } }), state === 'done' ? `Nothing known was recognised in ${pictures.length === 1 ? '1 picture' : `${pictures.length} pictures`} (which does not mean the report is wrong)` : 'The services that recognise known material could not be asked; trying again'));
   }
   await db.tx(async (t) => {
     const x = (await t.get('incidents', i.id))!;

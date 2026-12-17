@@ -5,7 +5,8 @@ import { isAdmin, requireModerator, requireUser } from './accounts';
 import { openFromForm } from './copyright';
 import { holdsOn } from './holds';
 import { cardPreview, hideForCopyright, hideForReview, restoreAfterReview, unpublishByModerator } from './themes';
-import { moderationSettings } from '../review/policy';
+import { moderationSettings, settingsFrom } from '../review/policy';
+import { notify } from '../review/records';
 
 
 export interface ReportView {
@@ -54,7 +55,7 @@ export const DISMISSED_BEFORE_DISTRUST = 3;
  *   - the reporter's reports of that kind already hid HIDES_PER_DAY[kind] themes today.
  * Then it only goes to the queue (whyNotHidden says why). The admins are emailed about every theme a report hid (worker:
  * tellOfNotices). Child safety and copyright notices have their own paths, and always hide. A person's repeat report of
- * the same theme is the same report; each person has a daily limit.
+ * the same theme for the same thing is the same report; each person has a daily limit.
  */
 export async function createReport(db: Db, reporterId: string | null, themeId: string, reasonInput: unknown, detailInput: unknown, now = Date.now(), opts: { hide?: HideKind | null } = {}): Promise<{ id: string; duplicate: boolean; hidden?: boolean }> {
   if (!reporterId) throw new AppError(401, 'Please sign in to report a theme.');
@@ -64,13 +65,15 @@ export async function createReport(db: Db, reporterId: string | null, themeId: s
   return db.tx(async (t) => {
     const theme = await t.get('themes', themeId);
     if (theme?.status !== 'published') throw notFound('That theme');
-    const open = (await t.find('reports', ['themeId', '==', themeId])).filter((r) => r.status === 'open' && r.reporterId === reporterId);
+    // (the same thing again is the same report; something else about it is a report of its own: a theme first reported
+    // as broken, then for sexual content, is still hidden)
+    const kind = opts.hide ?? null;
+    const open = (await t.find('reports', ['themeId', '==', themeId])).filter((r) => r.status === 'open' && r.reporterId === reporterId && r.reason === reason && (r.hideKind ?? null) === kind);
     if (open.length) return { id: open[0].id, duplicate: true };
     const theirs = await t.find('reports', ['reporterId', '==', reporterId]);
     // an admin's report has no limits, and always hides what that kind of report hides (they could hide it anyway)
     const admin = await isAdmin(t, (await t.get('people', reporterId))?.email ?? '');
     if (!admin && theirs.filter((r) => r.createdAt > now - DAY).length >= perDay) throw new AppError(429, 'You have sent a lot of reports today. Please try again tomorrow.');
-    const kind = opts.hide ?? null;
     let whyNotHidden: Report['whyNotHidden'] = null;
     if (kind && !admin) {
       // (only this path's own hiding reports count: a child safety report or a copyright notice is its own matter)
@@ -159,8 +162,14 @@ export async function resolveReport(db: Db, moderatorId: string, reportId: strin
     const open = (await t.find('reports', ['themeId', '==', theme.id])).filter((r) => r.status === 'open' && !r.incidentId && !r.claim);
     // (put back only when nothing else holds it: a copyright case, a child safety hold: holds.ts)
     const others = action === 'dismiss' ? await holdsOn(t, theme, { reportIds: open.map((r) => r.id) }) : [];
+    // (read before anything is written, as a transaction must)
+    const settings = settingsFrom((await t.get('config', 'moderation'))?.moderation);
     const now = Date.now();
-    if (action === 'unpublish') unpublishByModerator(t, theme, now);
+    if (action === 'unpublish') {
+      unpublishByModerator(t, theme, now);
+      // the maker is told, as when it is removed from its review page (the admin's note stays internal)
+      notify(t, { userId: theme.ownerId, kind: 'removed', themeId: theme.id, title: `“${theme.title}” was removed from the public library`, text: 'It was removed after a report. People can no longer get it from Web Whimsy. Copies people already applied stay in their browsers.' }, settings.notifyByEmail, now);
+    }
     else if (!others.length) restoreAfterReview(t, theme);
     for (const r of open) t.set('reports', { ...r, status: action === 'unpublish' ? 'actioned' : 'dismissed', resolvedBy: moderatorId, resolvedAt: now, resolutionNote: note });
     log(t, moderatorId, action, theme.id, note, now);

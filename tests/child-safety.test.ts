@@ -235,8 +235,9 @@ const DAY = 86_400_000;
   ok('it cannot be closed undecided', (await why(() => settle(incidentId, 'close'))) !== '');
   await settle(incidentId, 'restore', 'It is a cartoon cat');
   ok('found to be nothing: all of it is back', (await seen(t1)).every(Boolean) && (await the(incidentId)).access === 'restored', await seen(t1));
-  await incidents.reportChildSafety(db, fan.id, t1.id, 'Reporting the very same thing again', '', clock);
+  const again = await incidents.reportChildSafety(db, fan.id, t1.id, 'Reporting the very same thing again', '', clock);
   ok('that version reported again: someone is told, but it is not hidden again', (await live(t1.slug)) && (await the(incidentId)).reports === 3 && (await the(incidentId)).busy);
+  ok('...the reporter is not told it is hidden, and the incident waits for an admin again', !again.hidden && (await the(incidentId)).open, again);
 
   // ---- an allegation that turns out to be known
   const t2 = await theme('Second Theme');

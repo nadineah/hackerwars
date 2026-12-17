@@ -11,7 +11,7 @@ const mem: Record<string, any> = {};
   },
 };
 
-import { DRAFT_TTL_MS, REQUEST_TTL_MS, createDraft, decide, handleExternal, originsFromMatches, summary, windowClosed, type Deps, type Draft, type Req } from '../src/community/external';
+import { DRAFT_TTL_MS, REQUEST_TTL_MS, confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from '../src/community/external';
 import { getAllDesigns, getCommunityDesigns, getDesignsForHost, installCommunityDesign, removeDesign, upsertDesign } from '../src/shared/storage';
 import { appliesOn, appliesTo } from '../src/shared/scope';
 import type { Design } from '../src/shared/types';
@@ -38,6 +38,8 @@ let respond: (url: string) => { status?: number; body?: unknown; throws?: boolea
 let opened: string[] = [];
 let failOpen = false;
 let closedWindows: number[] = [];
+let closedPages: number[] = [];
+let duringOpen: ((id: string, windowId: number) => Promise<void>) | null = null;
 let tabs: { id: number; url: string }[] = [];
 let applied = new Set<string>();
 let reviewAnswer: { json: unknown } | { whyNot: string } = { whyNot: 'not set' };
@@ -64,11 +66,13 @@ const deps: Deps = {
   saveRequests: async (r) => void (sessionReqs = JSON.parse(JSON.stringify(r))),
   loadDrafts: async () => JSON.parse(JSON.stringify(sessionDrafts)),
   saveDrafts: async (d) => void (sessionDrafts = JSON.parse(JSON.stringify(d))),
-  openConfirm: async (id) => {
+  openConfirm: async (id, _key, tabId) => {
     if (failOpen) throw new Error('no window');
     opened.push(id);
-    return 500 + opened.length;
+    await duringOpen?.(id, 500 + opened.length);
+    return tabId !== undefined ? undefined : 500 + opened.length; // (over the page that asked: no window)
   },
+  closeInPage: async (tabId) => void closedPages.push(tabId),
   closeWindow: async (id) => void closedWindows.push(id),
   communityDesigns: getCommunityDesigns,
   ownDesigns: async () => (await getAllDesigns()).filter((d) => !d.community),
@@ -272,6 +276,54 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   failOpen = true;
   ok('if the confirmation window cannot open, the request fails cleanly', ((await install()) as any).code === 'failed' && Object.values(sessionReqs).every((x) => x.state !== 'awaiting-confirmation'));
   failOpen = false;
+
+  // shown over the page that asked
+  reset(); closedPages = []; respond = () => ({ body: good });
+  const inPage = { ...WEB, tab: { id: 42 }, frameId: 0 };
+  const p1: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
+  const pr = sessionReqs[p1.requestId];
+  ok('a request from a page is confirmed over that page, with a key of its own', p1.ok && pr.tabId === 42 && pr.windowId === undefined && typeof pr.key === 'string' && pr.key.length > 0, pr);
+  ok('only the confirmation with that key is answered (a page that frames it itself has none)', (await keyMatches(p1.requestId, pr.key!, deps)) && !(await keyMatches(p1.requestId, '', deps)) && !(await keyMatches(p1.requestId, 'guess', deps)) && !(await keyMatches('nope', pr.key!, deps)));
+  const sub: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, { ...WEB, tab: { id: 43 }, frameId: 3 });
+  ok('a frame inside the page does not get it over itself', sub.code === 'busy');
+  await confirmGone(p1.requestId, deps);
+  ok('closing it over the page (or the page moving on) counts as declining', sessionReqs[p1.requestId].state === 'declined' && (await getAllDesigns()).length === 0);
+  const p2: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
+  ok('it can move to a window of its own', (await popOut(p2.requestId, deps)) && sessionReqs[p2.requestId].windowId !== undefined && sessionReqs[p2.requestId].tabId === undefined);
+  await confirmGone(p2.requestId, deps);
+  ok('...and the page letting go of it then is not a no', sessionReqs[p2.requestId].state === 'awaiting-confirmation' && !(await popOut(p2.requestId, deps)));
+  ok('...and it is answered there', (await decide(p2.requestId, true, deps)).ok);
+  reset(); closedPages = []; respond = () => ({ body: good });
+  // taken away (or closed) while it was still opening
+  reset(); respond = () => ({ body: good });
+  duringOpen = (id) => confirmGone(id, deps);
+  const q1: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
+  ok('taken off the page before it loaded: a no, not stuck waiting', sessionReqs[q1.requestId].state === 'declined');
+  duringOpen = (_id, wid) => windowClosed(wid, deps);
+  const q2: any = await install();
+  ok('a window closed before its request knew it: a no, not stuck waiting', sessionReqs[q2.requestId].state === 'declined');
+  duringOpen = null;
+  const q3: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
+  duringOpen = (id) => confirmGone(id, deps);
+  ok('moving to a window: the page letting go meanwhile is not a no', (await popOut(q3.requestId, deps)) && sessionReqs[q3.requestId].state === 'awaiting-confirmation');
+  duringOpen = null;
+  const answering = decide(q3.requestId, true, deps);
+  await windowClosed(sessionReqs[q3.requestId].windowId!, deps);
+  ok('closing it while the yes is being carried out does not undo the yes', (await answering).ok && sessionReqs[q3.requestId].state === 'applied');
+  // at the same moment
+  clock += 60_000; // (the fake reuses window numbers; real ones never repeat)
+  reset(); respond = () => ({ body: good });
+  const c1: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
+  const [moved] = await Promise.all([popOut(c1.requestId, deps), confirmGone(c1.requestId, deps)]);
+  ok('moving to a window and the page letting go at once: it moves, it is not a no', moved && sessionReqs[c1.requestId].state === 'awaiting-confirmation' && sessionReqs[c1.requestId].windowId !== undefined, { moved, r: sessionReqs[c1.requestId], c1 });
+  reset(); respond = () => ({ body: good });
+  const c2: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
+  const [yes] = await Promise.all([decide(c2.requestId, true, deps), confirmGone(c2.requestId, deps)]);
+  ok('a yes and the page letting go at once: the yes stands', yes.ok && sessionReqs[c2.requestId].state === 'applied');
+  reset(); closedPages = []; respond = () => ({ body: good });
+  const p3b: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
+  clock += REQUEST_TTL_MS + 1000;
+  ok('one left unanswered over a page expires and is taken off the page', ((await call({ type: 'whimsyweb:status', protocol: P, requestId: p3b.requestId })) as any).state === 'declined' && closedPages.includes(42));
 
   // previewing
   reset(); respond = () => ({ body: good });

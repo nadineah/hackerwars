@@ -231,8 +231,8 @@ export default function ThemeForm({ themeId, initial, importDraftId, importFor =
           </select>
         </div>
         <div className="field">
-          <label htmlFor="compatNotes">Compatibility notes</label>
-          <textarea id="compatNotes" name="compatNotes" value={v.compatNotes} onChange={(e) => set('compatNotes', e.target.value)} maxLength={400} style={{ minHeight: 70 }} placeholder="Which pages you tested, and anything that does not look right." />
+          <label htmlFor="compatNotes">Notes for the moderator <span className="muted small">(optional, not shown on the theme page)</span></label>
+          <textarea id="compatNotes" name="compatNotes" value={v.compatNotes} onChange={(e) => set('compatNotes', e.target.value)} maxLength={400} style={{ minHeight: 70 }} placeholder="Which pages you tried it on, and anything that does not look right yet." />
         </div>
       </fieldset>
 

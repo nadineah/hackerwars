@@ -77,11 +77,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
 
           {theme.description && <section><h2>About this theme</h2><p style={{ whiteSpace: 'pre-wrap' }}>{theme.description}</p></section>}
 
-          <section>
-            <h2>Compatibility</h2>
-            {theme.compatNotes && <p style={{ whiteSpace: 'pre-wrap' }}><strong>Creator notes:</strong> {theme.compatNotes}</p>}
-            <p className="muted small">Themes change how a page looks; they cannot read your data. They never run on sign-in, security or payment pages.</p>
-          </section>
+          <p className="muted small">Themes change how a page looks; they cannot read your data. They never run on sign-in, security or payment pages.</p>
 
         </div>
 

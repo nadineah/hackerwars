@@ -26,7 +26,7 @@ export default async function Terms() {
       <p>
         Web Whimsy changes how websites look in your own browser. Nobody else sees your design, and nothing on the website itself changes.
         Websites aren’t affiliated with Web Whimsy, and you must still follow their own terms. Websites change, so a design or theme may
-        stop working or look different. Compatibility notes on each theme describe what was checked. You can turn a design off at any time.
+        stop working or look different. You can turn a design off at any time.
       </p>
 
       <h2>3. Designing with AI</h2>

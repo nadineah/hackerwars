@@ -33,7 +33,7 @@ const FRIENDLY: Record<string, string> = {
   'too-old': 'Your extension is too old for this theme. Please update it.',
   network: 'The extension could not download the theme. Check your connection and try again.',
   'unsupported-target': 'Your extension cannot use themes on this website. Try updating it.',
-  busy: 'Another theme request is waiting for your confirmation in the extension window.',
+  busy: 'Another theme request is waiting for your confirmation. Answer it in the Web Whimsy dialog first.',
   declined: 'You declined the request, so nothing changed.',
   timeout: 'The extension did not answer in time. Is it enabled?',
 };
@@ -84,7 +84,7 @@ export default function ApplyPanel(p: Props) {
     poll.current = setInterval(async () => {
       if (Date.now() - started > 5 * 60_000) {
         stopPolling();
-        return setPhase({ t: 'failed', code: 'timeout', message: 'No answer yet. If a confirmation window is open in your browser, finish it there, then try again.' });
+        return setPhase({ t: 'failed', code: 'timeout', message: 'No answer yet. If the Web Whimsy confirmation is still open, answer it, then try again.' });
       }
       const s = await sendToExtension(extensionId, { type: 'whimsyweb:status', protocol: PROTOCOL, requestId }, 3000);
       if (!s.ok || !('state' in s)) return; // transient: keep polling until the deadline
@@ -144,7 +144,7 @@ export default function ApplyPanel(p: Props) {
 
       {phase.t === 'sent' && (
         <div className="alert info status-line">
-          <strong>Waiting for your confirmation.</strong> A small Web Whimsy window opened in your browser. Review it and choose <em>Apply</em>. Nothing has changed yet.
+          <strong>Waiting for your confirmation.</strong> Web Whimsy is asking you on this page (older versions of the extension open a small window instead). Review it and choose <em>Apply theme</em>. Nothing has changed yet.
         </div>
       )}
 

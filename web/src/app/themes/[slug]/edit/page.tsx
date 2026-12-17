@@ -43,13 +43,26 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
   const edit = `/themes/${t.slug}/edit`;
   const canSubmit = !!t.draft && !review.restricted && !waiting && !(isUpdate && !hasChanges) && !(t.status === 'unpublished' && t.unpublishedBy === 'moderation');
 
+  // the same warning on many lines is said once, with its lines
+  const warnings = [...report.warnings.reduce((m, w) => m.set(w.message, [...(m.get(w.message) ?? []), ...(w.line ? [w.line] : [])]), new Map<string, number[]>())];
+  const lines = (ns: number[]) => {
+    const each = [...new Set(ns)];
+    return each.length ? `${each.length === 1 ? 'Line' : 'Lines'} ${each.join(', ')}: ` : '';
+  };
+  // (CSS a moderator took down cannot be submitted again: said here at once, not only when it is submitted)
+  const takenDown = t.draft ? checks.problems.find((p) => p.startsWith('A moderator took this CSS down')) : undefined;
+
   const designCheck = (
     <section className="card-surface stack" aria-labelledby="validation">
       <h2 id="validation">Design check</h2>
       {!t.draft ? (
         <p className="muted small">{t.current ? 'The published version passed validation. Edit the CSS and save to start a new version.' : 'Save the form to validate your CSS.'}</p>
+      ) : takenDown ? (
+        <div className="alert error" role="alert">
+          <strong>{takenDown}</strong> Change the design and save it again.
+        </div>
       ) : report.errors.length === 0 ? (
-        <div className="alert ok">Your design passed the safety check{report.warnings.length ? ` with ${report.warnings.length} warning(s)` : ''}.</div>
+        <div className="alert ok">Your design passed the safety check{warnings.length ? ` with ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}` : ''}.</div>
       ) : (
         <div className="alert error" role="alert">
           <strong>{report.errors.length} problem(s) to fix:</strong>
@@ -63,12 +76,12 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
           </ul>
         </div>
       )}
-      {report.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <ul className="small muted">
-          {report.warnings.map((w, i) => (
-            <li key={i}>
-              {w.line ? `Line ${w.line}: ` : ''}
-              {w.message}
+          {warnings.map(([message, ns]) => (
+            <li key={message}>
+              {lines(ns)}
+              {message}
             </li>
           ))}
         </ul>
@@ -193,14 +206,14 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
                     <span className="row">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={`/media/${p.mediaId}`} alt={p.alt || `${p.role} screenshot`} width={96} style={{ borderRadius: 8 }} />
-                      <span className="small">{p.role === 'before' ? 'Before' : p.role === 'after' ? 'After' : 'Extra'}</span>
+                      <span className="small">{p.role === 'before' ? 'Before' : p.role === 'after' ? 'After' : 'More'}</span>
                     </span>
                     <RemovePreview themeId={t.id} previewId={p.id} label={p.role} />
                   </li>
                 ))}
               </ul>
             )}
-            <PreviewUpload themeId={t.id} siteName={t.siteName} />
+            <PreviewUpload themeId={t.id} siteName={t.siteName} has={t.previews.map((p) => p.role)} />
             {canSubmit && <NothingPrivateCheck />}
           </section>
 

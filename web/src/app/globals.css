@@ -245,6 +245,18 @@ a.badge:hover { border-color: var(--accent); }
 /* a quiet caption under the picture, never on it */
 .shot-label { margin-top: 8px; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .ba .shot { transition: none; } .ba .shot:hover { transform: none; } }
+/* more pictures than two: a small stack of cards behind the second (PreviewGallery) */
+.ba.stacked { padding-top: 16px; padding-right: 18px; }
+.shot-pile { position: relative; }
+.shot-pile .shot { position: relative; z-index: 2; background: var(--card); }
+.shot-card { position: absolute; inset: 0; z-index: 1; border: 1.5px solid color-mix(in srgb, var(--ink) 28%, transparent); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--card) 82%, var(--ink) 18%); box-shadow: 0 4px 14px var(--shadow); pointer-events: none; transition: transform .15s ease; }
+.shot-card.c1 { transform: translate(9px, -8px) rotate(1.4deg); }
+.shot-card.c2 { z-index: 0; transform: translate(18px, -16px) rotate(2.8deg); opacity: .7; }
+.shot-stack:hover .shot-card.c1 { transform: translate(10px, -9px) rotate(2deg); }
+.shot-stack:hover .shot-card.c2 { transform: translate(19px, -16px) rotate(3.4deg); }
+.shot-more { position: absolute; right: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(16, 11, 24, .78); color: #fff; font-size: .8rem; font-weight: 700; }
+.shot-count { text-transform: none; letter-spacing: 0; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .shot-card { transition: none; } }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: 0.93rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; word-break: break-word; }

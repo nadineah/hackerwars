@@ -14,3 +14,11 @@ button { font: inherit; border-radius: 10px; border: 1px solid var(--line); back
 button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 button:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
 .error { color: #b3261e; margin: 0; }
+/* shown over the website's page: a card of its own */
+.in-page, .in-page body { background: transparent; }
+.in-page main { background: var(--bg); border-radius: 16px; min-height: 100vh; max-width: none; }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+button.link { border: 0; padding: 0; color: var(--muted); text-decoration: underline; align-self: flex-start; font-size: 13px; }
+button:disabled { opacity: .55; cursor: default; }
+.in-page main { padding: 18px 20px; gap: 10px; }
+.in-page dl { gap: 4px 12px; }

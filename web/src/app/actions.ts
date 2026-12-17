@@ -53,9 +53,10 @@ export async function reportThemeAction(_prev: ActionState, fd: FormData): Promi
       await enforceRateLimit(db(), `${bucket}:day`, POLICY.reportDay.limit, POLICY.reportDay.windowMs);
     }
     if (str(fd, 'reason') === 'child-safety') {
-      await reportChildSafety(db(), user.id, str(fd, 'themeId'), str(fd, 'explanation'), str(fd, 'asset'));
+      const { hidden } = await reportChildSafety(db(), user.id, str(fd, 'themeId'), str(fd, 'explanation'), str(fd, 'asset'));
       await note(db(), 'reported');
-      return { ok: 'Thank you. This theme is hidden, and we’ll look into it.' };
+      // (a version an admin already looked into and gave back stays up: the report still reaches them)
+      return { ok: hidden ? 'Thank you. This theme is hidden, and we’ll look into it.' : 'Thank you. We’ll look into it.' };
     }
     if (str(fd, 'reason') === 'copyright-notice') {
       const { hidden } = await reportCopyright(db(), user.id, str(fd, 'themeId'), { work: str(fd, 'work'), name: str(fd, 'name'), email: str(fd, 'email'), contact: str(fd, 'contact'), signature: str(fd, 'signature'), goodFaith: str(fd, 'goodFaith') === 'on', perjury: str(fd, 'perjury') === 'on' });

@@ -22,7 +22,9 @@ const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
 );
 
 /** A screenshot is uploaded, and checked automatically, as soon as it is chosen: describe it first, then choose the file. */
-export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName: string }) {
+export function PreviewUpload({ themeId, siteName, has = [] }: { themeId: string; siteName: string; has?: string[] }) {
+  // the next one it is likely to be: After first, then Before, then more (a second After would replace the first)
+  const next = !has.includes('after') ? 'after' : !has.includes('before') ? 'before' : 'extra';
   const [state, action, pending] = useActionState(uploadPreviewAction, null);
   const [chosen, setChosen] = useState('');
   const [big, setBig] = useState('');
@@ -32,10 +34,10 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <div className="field">
           <label htmlFor="role">Which screenshot</label>
-          <select id="role" name="role" defaultValue="after">
+          <select id="role" name="role" defaultValue={next} key={next}>
             <option value="before">Before (without the theme)</option>
             <option value="after">After (with the theme)</option>
-            <option value="extra">Extra</option>
+            <option value="extra">More (shown behind the After picture)</option>
           </select>
         </div>
         <div className="field grow">

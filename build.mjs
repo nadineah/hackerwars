@@ -87,6 +87,8 @@ async function copyStatic() {
   }
   const manifest = JSON.parse(await readFile(`${OUT}/manifest.json`, 'utf8'));
   manifest.externally_connectable = { matches: ORIGINS.map((o) => o + '/*') };
+  // The install confirmation is shown over the website's own page (only there): see src/community/confirm.ts.
+  manifest.web_accessible_resources = [{ resources: ['confirm.html', 'confirm.js', 'confirm.css'], matches: ORIGINS.map((o) => o + '/*') }];
   // (the store gives a published extension an id of its own)
   if (release) delete manifest.key;
   await writeFile(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2));

@@ -62,6 +62,9 @@ const accepts = (name: string, css: string) => {
   rejects('</style> breakout is rejected', 'a{color:red}</style><script>alert(1)</script>', 'html');
   rejects('HTML comment markers are rejected', '<!-- a{color:red} -->', 'html');
   rejects('stray HTML tags are rejected', 'a{color:red}<img src=x onerror=alert(1)>', 'html');
+  // a small drawing written into url() without quotes, as the extension writes them (its spaces escaped), is not markup
+  accepts('an unquoted SVG drawing in url() is not taken for markup', `a{background-image:url(data:image/svg+xml;utf8,<svg${BS} xmlns=${BS}'http://www.w3.org/2000/svg${BS}'${BS} viewBox=${BS}'0${BS} 0${BS} 10${BS} 10${BS}'><rect${BS} width=${BS}'10${BS}'${BS} height=${BS}'10${BS}'${BS} fill=${BS}'%236f9850${BS}'/></svg>)}`);
+  rejects('...but one that could close a style element still is', 'a{background:url(data:image/svg+xml;utf8,<svg></style><script>x</script></svg>)}', 'html');
   rejects('unparseable garbage is rejected, not silently dropped', 'a{color:red}}}}{{{ this is not css', 'parse');
   rejects('empty CSS is rejected', '   ', 'empty');
   rejects('non-string input is rejected', undefined as unknown as string, 'empty');

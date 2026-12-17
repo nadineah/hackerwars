@@ -2,7 +2,7 @@ import { tokensIn } from '../shared/art';
 import { getAllDesigns, getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, removeDesign } from '../shared/storage';
 import { bringIn, fetchPictures, forSharing } from './pictures';
 import type { ContentState, Design } from '../shared/types';
-import { createDraft, decide, handleExternal, originsFromMatches, summary, windowClosed, type Deps, type Draft, type Req } from './external';
+import { confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from './external';
 import type { ExportedDraft } from '../../theme-core/src';
 
 import { downloadCss, downloadReview, finishSignIn, mayTakeTheme } from '../background/account';
@@ -22,10 +22,21 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   saveRequests: (r) => chrome.storage.session.set({ [REQ_KEY]: r }),
   loadDrafts: async () => ((await chrome.storage.session.get(DRAFT_KEY))[DRAFT_KEY] as Record<string, Draft> | undefined) ?? {},
   saveDrafts: (d) => chrome.storage.session.set({ [DRAFT_KEY]: d }),
-  openConfirm: async (requestId) => {
-    const w = await chrome.windows.create({ url: chrome.runtime.getURL(`confirm.html?r=${encodeURIComponent(requestId)}`), type: 'popup', width: 480, height: 680, focused: true });
+  openConfirm: async (requestId, key, tabId) => {
+    const query = `r=${encodeURIComponent(requestId)}&k=${encodeURIComponent(key)}`;
+    // Over the page that asked, where the person is looking. (A page that cannot take it: a window of its own.)
+    if (tabId !== undefined) {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: showConfirm, args: [chrome.runtime.getURL(`confirm.html?${query}&in=page`), requestId] });
+        return undefined;
+      } catch {
+        /* on to the window */
+      }
+    }
+    const w = await chrome.windows.create({ url: chrome.runtime.getURL(`confirm.html?${query}`), type: 'popup', width: 480, height: 680, focused: true });
     return w?.id;
   },
+  closeInPage,
   closeWindow: (id) => chrome.windows.remove(id),
   communityDesigns: getCommunityDesigns,
   ownDesigns: async () => (await getAllDesigns()).filter((d) => !d.community),
@@ -71,7 +82,13 @@ async function openPreview({ url, ...preview }: Parameters<Deps['openPreview']>[
   })().catch(() => undefined);
 }
 
-type ConfirmMessage = { type: 'ww:community:get'; requestId: string } | { type: 'ww:community:decide'; requestId: string; approve: boolean };
+type ConfirmMessage =
+  | { type: 'ww:community:get'; requestId: string; key: string }
+  | { type: 'ww:community:decide'; requestId: string; key: string; approve: boolean }
+  | { type: 'ww:community:close'; requestId: string; key: string }
+  | { type: 'ww:community:popout'; requestId: string; key: string };
+const CONFIRM_TYPES = new Set(['ww:community:get', 'ww:community:decide', 'ww:community:close', 'ww:community:popout']);
+const PORT = 'ww-confirm:';
 
 export function initCommunity(enqueue: <T>(job: () => Promise<T>) => Promise<T>): Deps {
   const deps = productionDeps(enqueue);
@@ -85,16 +102,121 @@ export function initCommunity(enqueue: <T>(job: () => Promise<T>) => Promise<T>)
   });
 
   // Messages from the confirmation window (an extension page; never a content script or web page).
-  chrome.runtime.onMessage.addListener((msg: ConfirmMessage, sender, sendResponse) => {
-    if (!msg || (msg.type !== 'ww:community:get' && msg.type !== 'ww:community:decide')) return;
-    if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
-    const run = msg.type === 'ww:community:get' ? summary(String(msg.requestId), deps) : decide(String(msg.requestId), msg.approve === true, deps);
-    run.then(sendResponse).catch(() => sendResponse(null));
+  // (It may be shown over a page: it holds the key of its request, which that page never sees.)
+  const fromConfirm = (s: { id?: string; url?: string }) => s.id === chrome.runtime.id && !!s.url?.startsWith(chrome.runtime.getURL('confirm.html'));
+  chrome.runtime.onMessage.addListener((msg: ConfirmMessage | { type: 'ww:community:page-closed'; requestId: string }, sender, sendResponse) => {
+    // From the page the confirmation was shown over (the extension's own script there): it went away. Only ever a no.
+    if (msg?.type === 'ww:community:page-closed') {
+      if (sender.id !== chrome.runtime.id || sender.tab?.id === undefined || sender.frameId !== 0) return;
+      const tabId = sender.tab.id;
+      void (async () => {
+        const r = (await deps.loadRequests())[String(msg.requestId)];
+        if (r?.tabId === tabId) await confirmGone(r.requestId, deps);
+      })().catch(() => undefined);
+      return;
+    }
+    if (!msg || !CONFIRM_TYPES.has(msg.type)) return;
+    if (!fromConfirm(sender)) return;
+    const requestId = String(msg.requestId);
+    const run = async () => {
+      if (!(await keyMatches(requestId, String(msg.key), deps))) return null;
+      const tabId = sender.tab?.id;
+      switch (msg.type) {
+        case 'ww:community:get':
+          return summary(requestId, deps);
+        case 'ww:community:decide':
+          return decide(requestId, msg.approve === true, deps);
+        case 'ww:community:close':
+          if (tabId !== undefined) await closeInPage(tabId);
+          return true;
+        case 'ww:community:popout': {
+          const moved = await popOut(requestId, deps);
+          if (moved && tabId !== undefined) await closeInPage(tabId);
+          return moved;
+        }
+      }
+    };
+    run().then(sendResponse).catch(() => sendResponse(null));
     return true;
+  });
+
+  // The confirmation over a page keeps a line open: when it goes (closed, or the page moved on) unanswered, that is a no.
+  chrome.runtime.onConnect.addListener((port) => {
+    if (!port.name.startsWith(PORT) || !port.sender || !fromConfirm(port.sender)) return;
+    const [requestId, key] = port.name.slice(PORT.length).split(':');
+    port.onDisconnect.addListener(() => {
+      void (async () => {
+        if (await keyMatches(requestId, key, deps)) await confirmGone(requestId, deps);
+      })().catch(() => undefined);
+    });
   });
 
   chrome.windows.onRemoved.addListener((id) => void windowClosed(id, deps).catch(() => undefined));
   return deps;
+}
+
+/**
+ * Runs in the page (the extension's own isolated world, not the page's scripts): lays the extension's confirmation page over
+ * it. The page cannot see into it (a closed shadow root, and the confirmation is another origin), cannot click it for the
+ * person (its clicks are not trusted), and its own styles cannot reach in; what it can still do (cover it, make it see-through,
+ * take it away) the confirmation notices: Apply only works while it is plainly visible, and taken away is a no.
+ */
+function showConfirm(src: string, requestId: string): void {
+  const w = window as unknown as { __wwConfirmClose?: () => void };
+  w.__wwConfirmClose?.();
+  const host = document.createElement('ww-confirm');
+  host.setAttribute(
+    'style',
+    'all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; display: block !important; opacity: 1 !important; visibility: visible !important; filter: none !important; transform: none !important; pointer-events: auto !important;',
+  );
+  const root = host.attachShadow({ mode: 'closed' });
+  const style = document.createElement('style');
+  style.textContent =
+    '.back{position:fixed;inset:0;background:rgba(12,14,18,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}' +
+    'iframe{display:block;width:min(480px,100%);height:min(720px,100%);border:0;border-radius:16px;background:transparent;box-shadow:0 24px 70px rgba(0,0,0,.4)}';
+  const back = document.createElement('div');
+  back.className = 'back';
+  const frame = document.createElement('iframe');
+  frame.src = src;
+  frame.title = 'Web Whimsy: confirm this theme';
+  back.append(frame);
+  root.append(style, back);
+  const was = document.documentElement.style.overflow;
+  let gone = false;
+  const close = () => {
+    if (gone) return;
+    gone = true;
+    watch.disconnect();
+    host.remove();
+    document.removeEventListener('keydown', esc, true);
+    document.documentElement.style.overflow = was;
+    if (w.__wwConfirmClose === close) delete w.__wwConfirmClose;
+    // (also when it goes before the confirmation inside it has loaded: unanswered, that is a no)
+    void chrome.runtime.sendMessage({ type: 'ww:community:page-closed', requestId }).catch(() => undefined);
+  };
+  // the page taking it away
+  const watch = new MutationObserver(() => {
+    if (!host.isConnected) close();
+  });
+  const esc = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && e.isTrusted) close();
+  };
+  back.addEventListener('click', (e) => {
+    if (e.target === back && e.isTrusted) close();
+  });
+  document.addEventListener('keydown', esc, true);
+  w.__wwConfirmClose = close;
+  document.documentElement.style.overflow = 'hidden';
+  document.documentElement.append(host);
+  watch.observe(document.documentElement, { childList: true });
+  frame.addEventListener('load', () => frame.focus(), { once: true });
+}
+
+async function closeInPage(tabId: number): Promise<void> {
+  await chrome.scripting.executeScript({
+    target: { tabId, frameIds: [0] },
+    func: () => (window as unknown as { __wwConfirmClose?: () => void }).__wwConfirmClose?.(),
+  });
 }
 
 /** A design as it goes to the website for sharing: its CSS, with its pictures. */

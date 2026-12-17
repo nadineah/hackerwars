@@ -201,7 +201,7 @@ async function holdPictures(t: Tx, theme: Theme, incidentId: string, hold: boole
 }
 
 /** Someone says a theme shows a child being sexually abused. It is out of sight at once. */
-export async function reportChildSafety(db: Db, reporterId: string, themeId: string, explanationInput: unknown, assetInput: unknown, now = Date.now()): Promise<{ incidentId: string }> {
+export async function reportChildSafety(db: Db, reporterId: string, themeId: string, explanationInput: unknown, assetInput: unknown, now = Date.now()): Promise<{ incidentId: string; hidden: boolean }> {
   const explanation = cleanText(explanationInput, 1000);
   if (explanation.length < 10) throw new AppError(400, 'Please say in a few words what you saw.', 'explanation');
   await requireUser(db, reporterId);
@@ -209,10 +209,10 @@ export async function reportChildSafety(db: Db, reporterId: string, themeId: str
     const theme = await t.get('themes', themeId);
     // (one that is hidden already, by this or by an ordinary report, can still be reported: it is held from then on)
     if (!theme || (theme.status !== 'published' && !theme.heldBy && theme.hiddenAt === null)) throw notFound('That theme');
-    const id = await holdForChildSafety(t, theme, reporterId, now);
+    const { id, hidden } = await holdForChildSafety(t, theme, reporterId, now);
     const asset = theme.previews.some((p) => p.mediaId === assetInput) ? String(assetInput) : null;
     t.set('reports', { id: newId(), themeId, reporterId, reason: 'child-safety', detail: explanation, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null, resolutionNote: null, incidentId: id, asset });
-    return { incidentId: id };
+    return { incidentId: id, hidden };
   });
 }
 
@@ -221,7 +221,7 @@ export async function reportChildSafety(db: Db, reporterId: string, themeId: str
  * incident), and its pictures held from everyone at once, admins too. A version that was looked into and given back is
  * not taken away again, but someone is told. (Searches before it writes, as a transaction must.)
  */
-async function holdForChildSafety(t: Tx, theme: Theme, by: string, now: number, how = 'Reported by a user'): Promise<string> {
+async function holdForChildSafety(t: Tx, theme: Theme, by: string, now: number, how = 'Reported by a user'): Promise<{ id: string; hidden: boolean }> {
   const id = hashOf('sha256', Buffer.from(`theme|${theme.id}|${theme.currentVersionId}`)).slice(0, 32);
   const had = await t.get('incidents', id);
   const cleared = had?.access === 'restored';
@@ -231,9 +231,10 @@ async function holdForChildSafety(t: Tx, theme: Theme, by: string, now: number, 
     touchGallery(t);
   }
   const i = had ?? fresh({ id, source: 'user_report', classification: 'allegation', uid: theme.ownerId, themeId: theme.id, versionId: theme.currentVersionId, access: 'restricted' }, now);
-  t.set('incidents', { ...i, busy: true, reports: i.reports + 1 });
+  // (a closed one is open again: a new report waits for an admin, on the dashboard too, even when nothing is hidden again)
+  t.set('incidents', { ...i, open: true, busy: true, reports: i.reports + 1 });
   logIncident(t, id, by, cleared ? `${how} (this version was cleared before: not hidden again)` : `${how}: theme hidden, its pictures held`);
-  return id;
+  return { id, hidden: !cleared };
 }
 
 /**
@@ -252,7 +253,7 @@ export async function escalateReport(db: Db, adminId: string, reportId: string, 
     if (!theme) throw notFound('That theme');
     // every other open ordinary report on it goes with it (the incident holds the theme from now on)
     const others = (await t.find('reports', ['themeId', '==', theme.id])).filter((x) => x.status === 'open' && !x.incidentId && !x.claim && x.id !== r.id);
-    const id = await holdForChildSafety(t, theme, admin.email, now, `Moved from an ordinary report (${r.reason}) by an admin${note ? `: ${note}` : ''}`);
+    const { id } = await holdForChildSafety(t, theme, admin.email, now, `Moved from an ordinary report (${r.reason}) by an admin${note ? `: ${note}` : ''}`);
     for (const x of [r, ...others]) t.set('reports', { ...x, status: 'actioned', incidentId: id, resolvedBy: adminId, resolvedAt: now, resolutionNote: 'Moved to child safety' });
     t.set('modLog', { id: newId(), actorId: adminId, action: 'moved to child safety', themeId: theme.id, note: '', createdAt: now });
     return { incidentId: id };

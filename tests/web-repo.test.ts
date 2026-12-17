@@ -316,6 +316,8 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   const r1 = (await moderation.createReport(db, bob.id, d.id, 'security', 'It hides the nav'));
   const r1b = (await moderation.createReport(db, bob.id, d.id, 'security', 'again'));
   ok('a repeat open report by the same user is idempotent', r1.id === r1b.id && r1b.duplicate);
+  const r1c = await moderation.createReport(db, bob.id, d.id, 'misleading', 'Its screenshots are of another website');
+  ok('...but the same person reporting it for something else is a report of its own', !r1c.duplicate && r1c.id !== r1.id, r1c);
   const r2 = (await moderation.createReport(db, mod.id, d.id, 'broken', ''));
   ok('another person’s report is its own', !!r2.id && !r2.duplicate);
   await throwsStatus('regular users cannot list reports', 403, () => moderation.listReports(db, alice.id));
@@ -323,8 +325,10 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   await throwsStatus('regular users cannot resolve reports', 403, () => moderation.resolveReport(db, alice.id, r1.id, 'unpublish', ''));
   await throwsStatus('regular users cannot read the moderation log', 403, () => moderation.listModerationLog(db, bob.id));
   const open = (await moderation.listReports(db, mod.id));
-  ok('moderators see open reports with usernames and no emails', open.length === 2 && open[0].ownerUsername === 'alice_art' && !JSON.stringify(open).includes('@example.com'), open);
+  ok('moderators see open reports with usernames and no emails', open.length === 3 && open[0].ownerUsername === 'alice_art' && !JSON.stringify(open).includes('@example.com'), open);
   (await moderation.resolveReport(db, mod.id, r1.id, 'unpublish', 'Hides navigation'));
+  const removedNotice = (await db.find('notices', ['userId', '==', alice.id])).find((n) => n.kind === 'removed' && n.themeId === d.id);
+  ok('its maker is told it was removed, without the admin’s internal note', !!removedNotice && !JSON.stringify(removedNotice).includes('Hides navigation'), removedNotice);
   ok('actioning a report unpublishes the theme by moderation and closes every open report on it', (await themes.getThemeForOwner(db, alice.id, d.id)).status === 'unpublished' && (await themes.getThemeForOwner(db, alice.id, d.id)).unpublishedBy === 'moderation' && (await moderation.listReports(db, mod.id)).length === 0, (await moderation.listReports(db, mod.id, 'all')).map((r) => r.status));
   const modName = (await accounts.getProfile(db, mod.id))!.username;
   ok('the action is written to the audit log', (await moderation.listModerationLog(db, mod.id)).some((l) => l.action === 'unpublish' && l.themeTitle === 'Paper Trail' && l.note === 'Hides navigation' && l.actor === modName));

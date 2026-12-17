@@ -101,7 +101,7 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
       ...problems,
       ...(d.get('private') === 'on' ? [] : ['Tick “I checked: there is no personal information…” under the screenshots.']),
       ...(d.get('permission') === 'on' ? [] : ['Tick “I made this theme and its screenshots, or have the right to share them.”']),
-      ...(termsAccepted || d.get('terms') === 'on' ? [] : ['Tick “I accept the terms and Community Guidelines.”']),
+      ...(d.get('terms') === 'on' ? [] : ['Tick “I accept the terms and Community Guidelines.”']),
     ];
   };
   useEffect(() => {
@@ -128,14 +128,13 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
         <input type="checkbox" name="permission" />
         <span>I made this theme and its screenshots, or have the right to share them.</span>
       </label>
-      {!termsAccepted && (
-        <label className="check">
-          <input type="checkbox" name="terms" />
-          <span>
-            I accept the <Link href="/terms#publishing">terms</Link> and <Link href="/community-guidelines">Community Guidelines</Link>.
-          </span>
-        </label>
-      )}
+      {/* (asked on every submission, also when accepted before) */}
+      <label className="check">
+        <input type="checkbox" name="terms" />
+        <span>
+          I accept the <Link href="/terms#publishing">terms</Link> and <Link href="/community-guidelines">Community Guidelines</Link>.
+        </span>
+      </label>
       <p className="hint">
         {isUpdate
           ? 'We review every update before it goes live. Until then, the current version stays as it is.'

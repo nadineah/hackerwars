@@ -21,6 +21,7 @@ export default function ShareFromExtension({ extensionIds }: { extensionIds: str
   const [s, setS] = useState<State>({ at: 'checking' });
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [q, setQ] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -55,13 +56,20 @@ export default function ShareFromExtension({ extensionIds }: { extensionIds: str
           <p>Open any website, make a design in the Web Whimsy panel, and come back here: it will be listed for you to share.</p>
         </section>
       );
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = s.designs.filter((d) => words.every((w) => `${d.name} ${d.hostname} ${d.path ?? ''}`.toLowerCase().includes(w)));
     return (
       <section className="stack">
         <h2>Pick a design to share</h2>
         <p className="muted">These are the designs in your Web Whimsy extension. Only the one you choose is sent to us, and nothing is public until it is approved.</p>
         {error && <div className="alert error" role="alert">{error}</div>}
+        <div className="field">
+          <label htmlFor="share-search">Search your designs</label>
+          <input id="share-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or website, e.g. youtube" autoComplete="off" />
+        </div>
+        {shown.length === 0 && <p className="muted">No designs match “{q.trim()}”.</p>}
         <ul className="grid share-pick">
-          {s.designs.map((d) => (
+          {shown.map((d) => (
             <li key={d.id} className="theme-card">
               <div className="thumb">{d.thumb ? <img src={d.thumb} alt="" /> : <span className="share-pick-site">{d.hostname}</span>}</div>
               <div className="share-pick-body">

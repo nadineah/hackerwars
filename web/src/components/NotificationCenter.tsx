@@ -79,7 +79,10 @@ export default function NotificationCenter({ items, unseen, restricted }: { item
                 {n.isNew && <span className="nav-count" aria-label="new" />}
                 <strong>{n.title}</strong>
               </div>
-              <div className="muted small">{new Date(n.at).toUTCString().slice(5, 16)}</div>
+              <time className="muted small" dateTime={new Date(n.at).toISOString()} suppressHydrationWarning>
+                {/* (in the viewer's own time: the server renders it in UTC first) */}
+                {new Date(n.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+              </time>
               {n.text && <p className="small" style={{ margin: '6px 0 0' }}>{n.text}</p>}
               {n.message && (
                 <div className="notice-message">

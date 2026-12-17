@@ -129,7 +129,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
 
   // =================================================================== publish checklist
   let pc = (await themes.publishChecks(db, alice.id, d.id, false));
-  ok('publish is blocked without a preview and without the permission confirmation', !pc.ok && pc.problems.some((p) => /preview/i.test(p)) && pc.problems.some((p) => /right to share/i.test(p)), pc);
+  ok('publish is blocked without a preview and without the permission confirmation', !pc.ok && pc.problems.some((p) => /screenshot/i.test(p)) && pc.problems.some((p) => /right to share/i.test(p)), pc);
   await throwsStatus('server refuses to publish without a preview', 400, () => publishViaReview(db, alice.id, d.id, { permissionConfirmed: true }));
   (await themes.addPreview(db, alice.id, d.id, ownMedia.id, 'after', 'After'));
   await throwsStatus('server refuses to publish without confirming permission', 400, () => publishViaReview(db, alice.id, d.id, { permissionConfirmed: false }));

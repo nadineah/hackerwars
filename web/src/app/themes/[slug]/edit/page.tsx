@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { NothingPrivateCheck, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons, WithdrawForm } from '@/components/ThemeActions';
+import { NothingPrivateCheck, PreviewUpload, PublishForm, RemovePreview, WithdrawForm } from '@/components/ThemeActions';
 import { contact } from '@/lib/contact';
 import { reviewStateFor } from '@/lib/review/pipeline';
 import ThemeForm from '@/components/ThemeForm';
@@ -84,7 +84,6 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
             {t.status === 'published' && <Link href={`/themes/${t.slug}`}>View public page</Link>}
           </p>
         </div>
-        <VisibilityButtons themeId={t.id} status={t.status} byModerator={t.unpublishedBy === 'moderation'} />
       </div>
 
       {t.forCopyright && t.unpublishedBy === 'moderation' && (

@@ -190,22 +190,29 @@ export const DeleteThemeButton = ({ themeId, draft }: { themeId: string; draft: 
   />
 );
 
+/** Unpublish (hidden, kept: it can come back) or Republish, each after an are-you-sure that says how it differs from deleting. */
 export function VisibilityButtons({ themeId, status, byModerator }: { themeId: string; status: string; byModerator: boolean }) {
   if (status === 'published')
     return (
-      <form action={unpublishAction.bind(null, themeId)}>
-        <button className="btn secondary small" type="submit">
-          Unpublish
-        </button>
-      </form>
+      <ConfirmButton
+        label="Unpublish"
+        title="Take it out of the public library?"
+        body="Nobody new can find or apply it, and people who already applied it keep their copy. Unlike deleting, the theme stays here: you can republish this same version later without another review."
+        confirmLabel="Unpublish"
+        action={unpublishAction.bind(null, themeId)}
+        fields={{ themeId }}
+      />
     );
   if (status === 'unpublished' && !byModerator)
     return (
-      <form action={republishAction.bind(null, themeId)}>
-        <button className="btn secondary small" type="submit">
-          Republish
-        </button>
-      </form>
+      <ConfirmButton
+        label="Republish"
+        title="Put it back in the public library?"
+        body="The version that was approved before becomes public again, as it was."
+        confirmLabel="Republish"
+        action={republishAction.bind(null, themeId)}
+        fields={{ themeId }}
+      />
     );
   return null;
 }

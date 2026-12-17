@@ -15,6 +15,7 @@ import {
 } from '../../../../theme-core/src';
 import { createHash } from 'node:crypto';
 import { inParts, newId, type Db, type Reads, type Tx } from '../db';
+import { audit } from '../review/records';
 import { missingPictures } from '../pictures';
 import type { Issue, MetaSnapshot, Person, Preview, Submission, Theme, ThemeStatus, Version, VersionState } from '../tables';
 import { AppError, cleanChangeNotes, cleanCompatNotes, cleanDescription, forbidden, normalizeTags, notFound, slugify, validateAppearance, validateTitle } from '../validation';
@@ -520,6 +521,8 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
     for (const v of theme.versions) if (!keptVersions.has(v.id)) t.remove('versions', v.id);
     t.remove('slugs', theme.slug);
     t.remove('themes', themeId);
+    // (kept for the moderators' history: what it was, as nothing else of it is left)
+    audit(t, { adminId: userId, action: 'deleted by its maker', targetType: 'theme', targetId: themeId, before: `${theme.status} · ${theme.title} · ${theme.hostname}`, after: 'deleted', reason: '', userText: '' }, now);
     touchGallery(t);
     return gone;
   });

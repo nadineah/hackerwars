@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { toggleSaveAction } from '@/app/actions';
-import { DeleteThemeButton, WithdrawButton } from '@/components/ThemeActions';
+import { DeleteThemeButton, VisibilityButtons, WithdrawButton } from '@/components/ThemeActions';
 import InstalledBadge from '@/components/InstalledBadge';
 import ThemeCard from '@/components/ThemeCard';
 import { listOwnThemes, listSaved, type ThemeCard as Card } from '@/lib/repo/themes';
@@ -39,6 +39,8 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const own = await listOwnThemes(db(), user.id);
   // what is waiting for review: said as such, not as a draft
   const changesAsked = new Set<string>();
+  // (one a moderator took down cannot be put back by its maker)
+  const byModeration = new Set((await Promise.all(own.filter((t) => t.status === 'unpublished').map((t) => db().get('themes', t.id)))).filter((t) => t?.unpublishedBy === 'moderation').map((t) => t!.id));
   const pending = new Map(
     await Promise.all(
       own.map(async (t) => {
@@ -120,6 +122,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                       Manage
                     </Link>
                     {pending.get(t.id) && <WithdrawButton submissionId={pending.get(t.id)!.id} />}
+                    <VisibilityButtons themeId={t.id} status={t.status} byModerator={byModeration.has(t.id)} />
                     <DeleteThemeButton themeId={t.id} draft={false} />
                   </>
                 }

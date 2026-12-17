@@ -9,6 +9,7 @@ import { closeAccount } from '@/lib/close-account';
 import { removeFiles } from '@/lib/files';
 import { acceptPicture } from '@/lib/pictures';
 import { requireFineWords } from '@/lib/share';
+import { audit } from '@/lib/review/records';
 import { requirePublishing, submitTheme, withdrawSubmission } from '@/lib/review/pipeline';
 import { requireModerator, setAvatar, updateProfile } from '@/lib/repo/accounts';
 import { createReport, moderatorUnpublish, reportCopyright, resolveReport } from '@/lib/repo/moderation';
@@ -249,6 +250,7 @@ export async function readNoticesAction(): Promise<void> {
 export async function unpublishAction(themeId: string): Promise<void> {
   const user = await requireUserOrThrow();
   await themes.unpublishByOwner(db(), user.id, themeId);
+  await db().tx(async (t) => audit(t, { adminId: user.id, action: 'unpublished by its maker', targetType: 'theme', targetId: themeId, before: 'published', after: 'unpublished', reason: '', userText: '' }));
   revalidatePath('/library');
   revalidatePath('/themes/[slug]/edit', 'page');
 }
@@ -258,6 +260,7 @@ export async function republishAction(themeId: string): Promise<void> {
   // (its approved version comes back as it was; a restricted person cannot bring it back either)
   await requirePublishing(db(), user.id);
   await themes.republishByOwner(db(), user.id, themeId);
+  await db().tx(async (t) => audit(t, { adminId: user.id, action: 'republished by its maker', targetType: 'theme', targetId: themeId, before: 'unpublished', after: 'published', reason: '', userText: '' }));
   revalidatePath('/library');
   revalidatePath('/themes/[slug]/edit', 'page');
 }

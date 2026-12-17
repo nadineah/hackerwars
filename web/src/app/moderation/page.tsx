@@ -48,7 +48,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
-      <div className="row"><Link className="btn small" href="/moderation/themes">Theme moderation</Link><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/inbox">Inbox{unreadMail ? ` (${unreadMail} unread)` : ''}</Link></div>
+      <div className="row"><Link className="btn small" href="/moderation/themes">Theme moderation</Link><Link className="btn secondary small" href="/moderation/history">History</Link><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/inbox">Inbox{unreadMail ? ` (${unreadMail} unread)` : ''}</Link></div>
       <ul className="row" aria-label="Summary" style={{ listStyle: 'none', padding: 0, flexWrap: 'wrap', gap: 10 }}>
         {summary.map((c) => (
           <li key={c.label}>

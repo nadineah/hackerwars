@@ -1,5 +1,7 @@
 import type { Db } from '../db';
 import type { MailMessage } from '../mail';
+import { letter } from '../invites';
+import type { Notice } from '../tables';
 import { realDeps, processWaiting } from './pipeline';
 import { moderationSettings } from './policy';
 import type { Deps } from './checks';
@@ -14,10 +16,8 @@ export async function sendNotices(db: Db, siteUrl: string, send: ((m: MailMessag
     const person = await db.get('people', notice.userId);
     let mail: 'sent' | 'failed' | 'off' = 'off';
     if (send && person) {
-      const said = notice.message ? `\n\nMessage from the moderator:\n${notice.message}` : '';
-      const text = `${notice.text}${said}\n\n${siteUrl}/account#notifications\n\nWeb Whimsy`;
       try {
-        await send({ to: person.email, subject: notice.title, text, html: `<p>${esc(notice.text)}</p>${notice.message ? `<p><strong>Message from the moderator:</strong><br>${esc(notice.message)}</p>` : ''}<p><a href="${esc(`${siteUrl}/account#notifications`)}">Open your Notification Center</a></p><p>Web Whimsy</p>` });
+        await send({ to: person.email, ...noticeMail(notice, siteUrl) });
         mail = 'sent';
         n++;
       } catch {
@@ -30,6 +30,24 @@ export async function sendNotices(db: Db, siteUrl: string, send: ((m: MailMessag
     });
   }
   return n;
+}
+/** A notice as an email, in the same letter as the waitlist's, with a button to My library. */
+export function noticeMail(n: Notice, site: string): { subject: string; text: string; html: string } {
+  const library = `${site}/library`;
+  const label = n.kind === 'changes' ? 'Make the changes' : 'Open My library';
+  const what = n.kind === 'changes' ? 'Changes the moderator asked for' : 'Message from the moderator';
+  const text = [n.text, ...(n.message ? ['', `${what}:`, n.message] : []), '', `${label}: ${library}`, '', 'Web Whimsy'].join('\n');
+  const html = letter(
+    site,
+    esc(n.title),
+    `<p style="margin:0 0 20px;font-size:16px;line-height:1.55">${esc(n.text)}</p>` +
+      (n.message
+        ? `<div style="margin:0 0 24px;padding:14px 18px;border-left:3px solid #7a5ea8;background:#f4eef9;border-radius:0 12px 12px 0"><p style="margin:0 0 6px;font-size:13px;color:#6c6475">${what}</p><p style="margin:0;font-size:15px;line-height:1.55;white-space:pre-wrap">${esc(n.message)}</p></div>`
+        : '') +
+      `<p style="margin:0"><a href="${library}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#7a5ea8;color:#fff;font-size:16px;font-weight:bold;text-decoration:none">${label}</a></p>`,
+    `You get these emails about themes you share on ${esc(site.replace(/^https:\/\//, ''))}.`,
+  );
+  return { subject: n.title, text, html };
 }
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

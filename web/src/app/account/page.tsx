@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import DeleteAccount from '@/components/DeleteAccount';
 import Flash from '@/components/Flash';
 import PlanCard from '@/components/PlanCard';
-import { AvatarForm, ProfileForm } from '@/components/SettingsForms';
+import { AvatarForm, EmailForm, ProfileForm } from '@/components/SettingsForms';
 import { contact } from '@/lib/contact';
 import { hasPlan } from '@/lib/close-account';
 import { endSession } from '@/lib/auth';
@@ -25,8 +25,8 @@ async function signOutAction() {
   redirect('/explore');
 }
 
-export default async function Account({ searchParams }: { searchParams: Promise<{ paid?: string }> }) {
-  const { paid } = await searchParams;
+export default async function Account({ searchParams }: { searchParams: Promise<{ paid?: string; email?: string }> }) {
+  const { paid, email: changed } = await searchParams;
   const user = await requireUserOrRedirect('/account');
   const profile = (await getProfile(db(), user.id))!;
   const { support } = await contact(db());
@@ -43,6 +43,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         <h1 style={{ marginBottom: 4 }}>Account</h1>
         <p className="muted" style={{ margin: 0 }}>{user.email}</p>
       </div>
+      {changed === 'changed' && <Flash param="email">Your email address is changed. Sign in with {user.email} from now on.</Flash>}
       {paid && <Flash param="paid">Thank you! It can take a few seconds to show here and in the extension.</Flash>}
       <section className="card-surface stack" id="plan" aria-labelledby="plan-h">
         <h2 id="plan-h">Plan and credits</h2>
@@ -63,6 +64,10 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           </p>
         </div>
         <ProfileForm username={profile.username} displayName={profile.displayName} bio={profile.bio} />
+      </section>
+      <section className="card-surface stack" id="email" aria-labelledby="email-h">
+        <h2 id="email-h">Email address</h2>
+        <EmailForm current={user.email} />
       </section>
       <section className="card-surface stack" aria-labelledby="avatar-h">
         <h2 id="avatar-h">Avatar</h2>

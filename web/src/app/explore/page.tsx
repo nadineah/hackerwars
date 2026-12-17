@@ -46,8 +46,10 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
         </div>
       )}
 
+      {/* (with nothing found, the message below says so, once) */}
+      {result.total > 0 && (
       <p className="muted" role="status">
-        {result.total === 0 ? 'No themes match.' : `${result.total} ${result.total === 1 ? 'theme' : 'themes'}`}
+        {`${result.total} ${result.total === 1 ? 'theme' : 'themes'}`}
         {hostname && ` for ${siteName(hostname)}`}
         {filtered && (
           <>
@@ -56,11 +58,12 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
           </>
         )}
       </p>
+      )}
 
       {result.items.length > 0 ? (
         <div className="grid">{result.items.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>
       ) : (
-        <div className="empty">
+        <div className="empty plain" role="status">
           <h2>{filtered ? 'Nothing matches those filters' : 'No themes have been published yet'}</h2>
           <p>{filtered ? 'Try a different search or clear the filters.' : 'Check back soon, or publish the first one.'}</p>
           {filtered ? <Link className="btn secondary" href="/explore">Clear filters</Link> : <Link className="btn" href="/publish">Publish a theme</Link>}

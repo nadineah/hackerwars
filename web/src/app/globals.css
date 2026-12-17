@@ -413,3 +413,4 @@ summary:not(.btn) { padding-block: 9px; cursor: pointer; }
 .notice .nav-count:empty { min-width: 10px; width: 10px; height: 10px; padding: 0; }
 .alert.flash { position: relative; padding-right: 44px; }
 .alert.flash .notice-x { top: 50%; transform: translateY(-50%); }
+.empty.plain { border: 0; background: transparent; }

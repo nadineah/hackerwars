@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { removeAvatarAction, updateProfileAction, uploadAvatarAction } from '@/app/actions';
+import { confirmEmailChangeAction, removeAvatarAction, requestEmailChangeAction, updateProfileAction, uploadAvatarAction } from '@/app/actions';
 
 function Msg({ state }: { state: { error?: string; ok?: string } | null }) {
   return (
@@ -74,5 +74,46 @@ export function AvatarForm({ hasAvatar }: { hasAvatar: boolean }) {
         </form>
       )}
     </div>
+  );
+}
+
+/** A new email address: a link goes to it, and only opening that link makes the change. */
+export function EmailForm({ current }: { current: string }) {
+  const [state, action, pending] = useActionState(requestEmailChangeAction, null);
+  return (
+    <form action={action} className="stack">
+      <p className="small muted" style={{ margin: 0 }}>
+        You sign in with <strong>{current}</strong>. It is never shown publicly.
+      </p>
+      <div className="field">
+        <label htmlFor="new-email">New email address</label>
+        <input id="new-email" name="email" type="email" required autoComplete="email" aria-invalid={state?.field === 'email'} />
+      </div>
+      <Msg state={state} />
+      <div>
+        <button className="btn secondary" disabled={pending}>
+          {pending ? 'Sending…' : 'Send a confirmation link'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** On the page the link opens: the change is only made by pressing this. */
+export function ConfirmEmailForm({ secret, email }: { secret: string; email: string }) {
+  const [state, action, pending] = useActionState(confirmEmailChangeAction, null);
+  return (
+    <form action={action} className="stack">
+      <input type="hidden" name="k" value={secret} />
+      <p style={{ margin: 0 }}>
+        Use <strong>{email}</strong> for your Web Whimsy account? You then sign in again, with that address.
+      </p>
+      <Msg state={state} />
+      <div>
+        <button className="btn" disabled={pending}>
+          {pending ? 'Changing…' : 'Change my email address'}
+        </button>
+      </div>
+    </form>
   );
 }

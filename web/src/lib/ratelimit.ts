@@ -59,6 +59,7 @@ export const POLICY = {
   report: { limit: 20, windowMs: 3600_000 },
   reportDay: { limit: 60, windowMs: 86_400_000 },
   signInEmail: { limit: 5, windowMs: 900_000 },
+  emailChange: { limit: 5, windowMs: 86_400_000 },
   signInEmailSender: { limit: 10, windowMs: 3600_000 },
   signInEmailAll: { limit: 300, windowMs: 3600_000 },
   save: { limit: 300, windowMs: 3600_000 },

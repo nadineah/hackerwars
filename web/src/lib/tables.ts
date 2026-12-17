@@ -220,6 +220,15 @@ export interface Hit {
   uid: string;
 }
 /** Someone on the waitlist (the server's too), by the SHA-256 of their address. */
+/** A change of email address waiting for the new address to be confirmed (id: the hash of the link's secret). */
+export interface EmailChange {
+  id: string;
+  userId: string;
+  email: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export interface Waiting {
   id: string;
   email: string;

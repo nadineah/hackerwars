@@ -19,6 +19,9 @@ import * as copyright from '@/lib/repo/copyright';
 import * as inbox from '@/lib/repo/inbox';
 import { fromLocal } from '@/lib/business-days';
 import { db, siteUrl } from '@/lib/server';
+import { contact } from '@/lib/contact';
+import { sendMail } from '@/lib/mail';
+import { confirmEmailChange, requestEmailChange } from '@/lib/email-change';
 import { decide, escalateReport, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
 import { startDrill } from '@/lib/safety/worker';
 import { requireSharing } from '@/lib/safety/ready';
@@ -413,4 +416,40 @@ export async function inboxAction(fd: FormData): Promise<void> {
   const back = str(fd, 'back') || '/moderation/inbox';
   const safeBack = back.startsWith('/moderation/inbox') ? back : '/moderation/inbox';
   redirect(r?.error ? `/moderation/inbox?problem=${encodeURIComponent(r.error)}` : safeBack);
+}
+
+// ------------------------------------------------------------------------------------------ changing one's email
+
+async function emailChangeDeps() {
+  const { support } = await contact(db());
+  return {
+    taken: (email: string) => adminAuth().getUserByEmail(email).then(() => true, () => false),
+    send: sendMail,
+    site: siteUrl(),
+    from: support,
+    updateSignIn: async (uid: string, email: string) => void (await adminAuth().updateUser(uid, { email, emailVerified: true })),
+  };
+}
+
+/** Sends a confirmation link to the new address; nothing changes until it is opened. */
+export async function requestEmailChangeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const user = await requireUserOrThrow();
+    await enforceRateLimit(db(), `email-change:${user.id}`, POLICY.emailChange.limit, POLICY.emailChange.windowMs);
+    const email = await requestEmailChange(db(), user.id, str(fd, 'email'), await emailChangeDeps());
+    return { ok: `We sent a link to ${email}. Open it within an hour to finish the change. Until then, nothing changes.` };
+  });
+}
+
+/** From the link: the change is made (the button on the page, so a mail scanner opening the link changes nothing). */
+export async function confirmEmailChangeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const state = await guard(async () => {
+    const user = await requireUserOrThrow();
+    await confirmEmailChange(db(), user.id, str(fd, 'k'), await emailChangeDeps());
+    revalidatePath('/account');
+  });
+  if (state?.error) return state;
+  // (the sign-in still names the old address: signing in again with the new one makes everything agree)
+  await endSession();
+  redirect(`/sign-in?next=${encodeURIComponent('/account?email=changed')}`);
 }

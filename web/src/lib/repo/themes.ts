@@ -5,6 +5,8 @@ import {
   siteName,
   themeTarget,
   validateCommunityCss,
+  swapWebFonts,
+  webFontNote,
   validatePathScope,
   versionHash,
   type Appearance,
@@ -294,8 +296,11 @@ type Evaluated = Pick<Version, 'css' | 'pathScope' | 'hash' | 'validationStatus'
 
 /** Validates CSS + scope for a specific host. Returns what to store, even when invalid (so drafts can be saved). */
 async function evaluateVersion(hostname: string, input: VersionInput): Promise<Evaluated> {
-  const raw = typeof input.css === 'string' ? input.css : '';
+  // (fonts from Google Fonts are left out of a shared theme, with a close match instead: theme-core webfonts.ts)
+  const fonts = swapWebFonts(typeof input.css === 'string' ? input.css : '');
+  const raw = fonts.css;
   const report = validateCommunityCss(raw);
+  const fontNote = fonts.swapped.length ? [{ code: 'web-fonts', message: webFontNote(fonts.swapped) }] : [];
   const scopeIssues = validatePathScope(input.pathScope);
   const pathScope = scopeIssues.length === 0 ? (input.pathScope as PathScope) : ({ mode: 'all' } as PathScope);
   const errors = [...report.errors, ...scopeIssues.map((i) => ({ code: 'scope', message: i.message }))];
@@ -303,7 +308,7 @@ async function evaluateVersion(hostname: string, input: VersionInput): Promise<E
   const css = valid ? report.css : raw.slice(0, LIMITS.cssBytes * 2);
   // (as plain data, and not more of it than anyone reads)
   const plain = (issues: Issue[]): Issue[] => issues.slice(0, 50).map((i) => ({ code: i.code, message: i.message.slice(0, 500), ...(i.line === undefined ? {} : { line: i.line }) }));
-  return { css, pathScope, hash: await versionHash({ hostname, pathScope, css }), validationStatus: valid ? 'valid' : 'invalid', validationReport: { errors: plain(errors), warnings: plain(report.warnings) }, changeNotes: cleanChangeNotes(input.changeNotes) };
+  return { css, pathScope, hash: await versionHash({ hostname, pathScope, css }), validationStatus: valid ? 'valid' : 'invalid', validationReport: { errors: plain(errors), warnings: plain([...fontNote, ...report.warnings]) }, changeNotes: cleanChangeNotes(input.changeNotes) };
 }
 
 async function uniqueSlug(t: Tx, title: string): Promise<string> {

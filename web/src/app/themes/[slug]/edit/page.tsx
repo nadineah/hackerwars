@@ -44,7 +44,9 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
   const canSubmit = !!t.draft && !review.restricted && !waiting && !(isUpdate && !hasChanges) && !(t.status === 'unpublished' && t.unpublishedBy === 'moderation');
 
   // the same warning on many lines is said once, with its lines
-  const warnings = [...report.warnings.reduce((m, w) => m.set(w.message, [...(m.get(w.message) ?? []), ...(w.line ? [w.line] : [])]), new Map<string, number[]>())];
+  // (fonts swapped for sharing: a notice of its own, not one of the CSS warnings)
+  const fontNote = report.warnings.find((w) => w.code === 'web-fonts');
+  const warnings = [...report.warnings.filter((w) => w.code !== 'web-fonts').reduce((m, w) => m.set(w.message, [...(m.get(w.message) ?? []), ...(w.line ? [w.line] : [])]), new Map<string, number[]>())];
   const lines = (ns: number[]) => {
     const each = [...new Set(ns)];
     return each.length ? `${each.length === 1 ? 'Line' : 'Lines'} ${each.join(', ')}: ` : '';
@@ -74,6 +76,11 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {t.draft && fontNote && (
+        <div className="alert info" role="status">
+          <strong>Fonts:</strong> {fontNote.message}
         </div>
       )}
       {warnings.length > 0 && (

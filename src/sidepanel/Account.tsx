@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AccountState } from '../shared/types';
+import { SITE_URL } from '../shared/site';
 
 const ask = <T,>(type: string, more: object = {}): Promise<T | null> => chrome.runtime.sendMessage({ type, ...more }).catch(() => null);
 
@@ -63,6 +64,8 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add credits, $5</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add credits, $10</button>}
             {account.plan === 'plus' && <button onClick={() => void billing('manage')}>Manage plan</button>}
+            {/* (profile, email address, notifications and leaving are on the website) */}
+            <button onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/account` })}>Your account on Web Whimsy</button>
             <button onClick={() => void ask('ww:account:signOut')}>Sign out</button>
           </div>
         </>

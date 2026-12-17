@@ -691,7 +691,7 @@ export interface AdminNote {
 export interface Notice {
   id: string;
   userId: string;
-  kind: 'received' | 'published' | 'changes' | 'rejected' | 'removed' | 'restricted' | 'restored';
+  kind: 'received' | 'published' | 'changes' | 'rejected' | 'removed' | 'restricted' | 'restored' | 'deleted';
   themeId: string | null;
   title: string;
   text: string;

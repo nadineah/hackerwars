@@ -15,7 +15,7 @@ import {
 } from '../../../../theme-core/src';
 import { createHash } from 'node:crypto';
 import { inParts, newId, type Db, type Reads, type Tx } from '../db';
-import { audit } from '../review/records';
+import { audit, notify } from '../review/records';
 import { missingPictures } from '../pictures';
 import type { Issue, MetaSnapshot, Person, Preview, Submission, Theme, ThemeStatus, Version, VersionState } from '../tables';
 import { AppError, cleanChangeNotes, cleanCompatNotes, cleanDescription, forbidden, normalizeTags, notFound, slugify, validateAppearance, validateTitle } from '../validation';
@@ -523,6 +523,8 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
     t.remove('themes', themeId);
     // (kept for the moderators' history: what it was, as nothing else of it is left)
     audit(t, { adminId: userId, action: 'deleted by its maker', targetType: 'theme', targetId: themeId, before: `${theme.status} · ${theme.title} · ${theme.hostname}`, after: 'deleted', reason: '', userText: '' }, now);
+    // and in their own Notification Center (they did it: no count, no email)
+    notify(t, { userId, kind: 'deleted', themeId: null, title: `“${theme.title}” was deleted`, text: theme.status === 'published' ? 'It is no longer in the public library, and its versions and screenshots are gone. People who already applied it keep their copy.' : 'The draft and its screenshots are gone. The design in your extension is not touched.' }, false, now);
     touchGallery(t);
     return gone;
   });

@@ -416,7 +416,7 @@ export async function publishChecks(db: Reads, userId: string, themeId: string, 
   if (!t.draft && !t.current && !raw.versions.length) problems.push('There is no CSS to publish yet.');
   if (t.draft && t.draft.validationStatus !== 'valid') problems.push('The CSS has problems that must be fixed first.');
   if (t.draft && (await missingPictures(db, t.draft.css)).length) problems.push('A picture in this theme is missing. Share it again from the extension.');
-  if (t.previews.length === 0) problems.push('Add at least one preview image.');
+  if (t.previews.length === 0) problems.push('Add at least one screenshot: choose a file above, then press Add screenshot.');
   if (!permissionConfirmed) problems.push('Confirm that you have the right to share this theme and its screenshots.');
   if (t.status === 'unpublished' && t.unpublishedBy === 'moderation') problems.push('This theme was unpublished by a moderator and cannot be republished.');
   else if (t.draft && (await db.get('takenDown', takenDownId(userId, cssFingerprint(t.draft.css))))) problems.push('A moderator took this CSS down, so it cannot be published again.');

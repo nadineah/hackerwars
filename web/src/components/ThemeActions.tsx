@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction, withdrawAction } from '@/app/actions';
 
@@ -21,6 +21,11 @@ const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
 
 export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName: string }) {
   const [state, action, pending] = useActionState(uploadPreviewAction, null);
+  // a chosen file is not uploaded until Add screenshot is pressed: said plainly, or Submit seems stuck
+  const [chosen, setChosen] = useState('');
+  useEffect(() => {
+    if (state?.ok) setChosen('');
+  }, [state]);
   return (
     <form action={action} className="stack">
       <input type="hidden" name="themeId" value={themeId} />
@@ -35,7 +40,7 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
         </div>
         <div className="field grow">
           <label htmlFor="image">Image</label>
-          <input id="image" name="image" type="file" accept="image/png,image/jpeg,image/webp" required />
+          <input id="image" name="image" type="file" accept="image/png,image/jpeg,image/webp" required onChange={(e) => setChosen(e.target.files?.[0]?.name ?? '')} />
         </div>
       </div>
       <div className="field">
@@ -51,8 +56,13 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
       </label>
       <p className="hint">PNG, JPEG or WebP, up to 4 MB.</p>
       <Msg s={state} />
+      {chosen && !pending && (
+        <div className="alert info" role="status">
+          {chosen} is not added yet: press <strong>Add screenshot</strong> to upload it.
+        </div>
+      )}
       <div>
-        <button className="btn secondary" disabled={pending}>
+        <button className={chosen ? 'btn' : 'btn secondary'} disabled={pending}>
           {pending ? 'Uploading…' : 'Add screenshot'}
         </button>
       </div>

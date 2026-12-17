@@ -4,19 +4,25 @@ import { toggleSaveAction } from '@/app/actions';
 import InstalledBadge from '@/components/InstalledBadge';
 import ThemeCard from '@/components/ThemeCard';
 import { listOwnThemes, listSaved, type ThemeCard as Card } from '@/lib/repo/themes';
+import { reviewStateFor } from '@/lib/review/pipeline';
 import { db, extensionIds } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'My library' };
 export const dynamic = 'force-dynamic';
 
-function Row({ t, ids, actions }: { t: Card; ids: string[]; actions: React.ReactNode }) {
+/** A version sent for review and not decided yet (the number), else null. */
+type Waiting = number | null;
+const WAITING = ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'];
+
+function Row({ t, ids, actions, waiting = null }: { t: Card; ids: string[]; actions: React.ReactNode; waiting?: Waiting }) {
   return (
     <li className="card-surface spread" style={{ padding: 14 }}>
       <div>
         <strong>{t.title}</strong> <span className="muted small">· {t.siteName}</span>
         <div className="row small muted" style={{ marginTop: 4 }}>
-          <span className="badge">{t.status === 'draft' ? 'Draft' : t.status === 'published' ? `Published${t.version ? ` · v${t.version}` : ''}` : 'Unpublished'}</span>
+          <span className="badge">{t.status === 'draft' ? (waiting ? 'Awaiting review' : 'Draft') : t.status === 'published' ? `Published${t.version ? ` · v${t.version}` : ''}` : 'Unpublished'}</span>
+          {waiting && t.status !== 'draft' && <span className="badge">Update v{waiting} awaiting review</span>}
           <InstalledBadge themeId={t.id} currentVersion={t.version} extensionIds={ids} />
         </div>
       </div>
@@ -30,7 +36,17 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const saved = await listSaved(db(), user.id);
   const own = await listOwnThemes(db(), user.id);
-  const drafts = own.filter((t) => t.status === 'draft');
+  // what is waiting for review: said as such, not as a draft
+  const waitingOf = new Map<string, Waiting>(
+    await Promise.all(
+      own.map(async (t): Promise<[string, Waiting]> => {
+        const s = (await reviewStateFor(db(), user.id, t.id)).submission;
+        return [t.id, s && WAITING.includes(s.status) ? s.versionNumber : null];
+      }),
+    ),
+  );
+  const inReview = own.filter((t) => t.status === 'draft' && waitingOf.get(t.id));
+  const drafts = own.filter((t) => t.status === 'draft' && !waitingOf.get(t.id));
   const published = own.filter((t) => t.status !== 'draft');
   const ids = extensionIds();
 
@@ -88,6 +104,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                 key={t.id}
                 t={t}
                 ids={ids}
+                waiting={waitingOf.get(t.id) ?? null}
                 actions={
                   <>
                     {t.status === 'published' && (
@@ -105,6 +122,33 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           </ul>
         )}
       </section>
+
+      {inReview.length > 0 && (
+        <section aria-labelledby="in-review">
+          <h2 id="in-review">Awaiting review</h2>
+          <p className="muted small">Sent for review and private until approved. You can keep working on a new version in the meantime.</p>
+          <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+            {inReview.map((t) => (
+              <Row
+                key={t.id}
+                t={t}
+                ids={ids}
+                waiting={waitingOf.get(t.id) ?? null}
+                actions={
+                  <>
+                    <Link className="btn secondary small" href={`/themes/${t.slug}/edit?step=3`}>
+                      See submission
+                    </Link>
+                    <Link className="btn small" href={`/themes/${t.slug}/edit`}>
+                      Make a new version
+                    </Link>
+                  </>
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="drafts">
         <h2 id="drafts">Drafts</h2>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { DeleteThemeForm, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons, WithdrawForm } from '@/components/ThemeActions';
+import { DeleteThemeForm, NothingPrivateCheck, PreviewUpload, PublishForm, RemovePreview, VisibilityButtons, WithdrawForm } from '@/components/ThemeActions';
 import { contact } from '@/lib/contact';
 import { reviewStateFor } from '@/lib/review/pipeline';
 import ThemeForm from '@/components/ThemeForm';
@@ -17,7 +17,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function EditTheme({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ step?: string }> }) {
   const { slug } = await params;
-  const step = (await searchParams).step === '2' ? 2 : 1;
+  const asked = (await searchParams).step;
+  const step = asked === '3' ? 3 : asked === '2' ? 2 : 1;
   const user = await requireUserOrRedirect(`/themes/${slug}/edit`);
   // Throws 404/403 for anyone who does not own it: drafts are never visible to other people.
   const t = await getOwnedThemeBySlug(db(), user.id, slug);
@@ -35,6 +36,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
   void extensionIds;
   const saved = t.draft ? t.draft.validationStatus !== 'invalid' : !!t.current;
   const edit = `/themes/${t.slug}/edit`;
+  const canSubmit = !review.restricted && !waiting && !(isUpdate && !hasChanges) && !(t.status === 'unpublished' && t.unpublishedBy === 'moderation');
 
   const designCheck = (
     <section className="card-surface stack" aria-labelledby="validation">
@@ -115,7 +117,8 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
         current={step - 1}
         steps={[
           { label: 'Save changes', href: edit, done: saved },
-          { label: 'Submit for review', href: `${edit}?step=2` },
+          { label: 'Submit for review', href: `${edit}?step=2`, done: !!waiting },
+          { label: 'Sent for review', ...(waiting ? { href: `${edit}?step=3`, done: true } : {}) },
         ]}
       />
 
@@ -139,6 +142,37 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
             }}
           />
         </div>
+      ) : step === 3 ? (
+        <section className="card-surface stack" aria-labelledby="sent">
+          {waiting && sub ? (
+            <>
+              <h2 id="sent">{sub.status === 'APPROVED' ? 'Approved' : 'Sent for review'}</h2>
+              <div className="alert ok" role="status">
+                {review.liveVersion ? `Version ${review.liveVersion} is currently published. ` : ''}Version {sub.versionNumber} is {sub.status === 'APPROVED' ? 'approved and being published' : 'awaiting review'}. You can keep editing: your changes go into a new version, which you can submit after this one.
+              </div>
+              <p>You can leave this page now: nothing more is needed from you. The result shows up here, in My library and on your account page.</p>
+              <div className="row">
+                <Link className="btn" href="/library">
+                  Go to My library
+                </Link>
+                <Link className="btn secondary" href={edit}>
+                  Make a new version
+                </Link>
+                {sub.status !== 'APPROVED' && <WithdrawForm submissionId={sub.id} />}
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 id="sent">Nothing is waiting for review</h2>
+              <p className="muted">{sub?.status === 'WITHDRAWN' ? `You withdrew version ${sub.versionNumber}.` : sub ? 'The last submission has been decided: see Submit for review.' : 'This theme has not been sent for review yet.'}</p>
+              <div>
+                <Link className="btn secondary" href={`${edit}?step=2`}>
+                  ← Back: Submit for review
+                </Link>
+              </div>
+            </>
+          )}
+        </section>
       ) : (
         <div className="stack" style={{ gap: 22 }}>
           {designCheck}
@@ -162,6 +196,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
               </ul>
             )}
             <PreviewUpload themeId={t.id} siteName={t.siteName} />
+            {canSubmit && <NothingPrivateCheck />}
           </section>
 
           {t.status !== 'unpublished' || t.unpublishedBy !== 'moderation' ? (

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction, withdrawAction } from '@/app/actions';
 
@@ -19,13 +19,10 @@ const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
   </>
 );
 
+/** A screenshot is uploaded, and checked automatically, as soon as it is chosen: describe it first, then choose the file. */
 export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName: string }) {
   const [state, action, pending] = useActionState(uploadPreviewAction, null);
-  // a chosen file is not uploaded until Add screenshot is pressed: said plainly, or Submit seems stuck
   const [chosen, setChosen] = useState('');
-  useEffect(() => {
-    if (state?.ok) setChosen('');
-  }, [state]);
   return (
     <form action={action} className="stack">
       <input type="hidden" name="themeId" value={themeId} />
@@ -39,34 +36,45 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
           </select>
         </div>
         <div className="field grow">
-          <label htmlFor="image">Image</label>
-          <input id="image" name="image" type="file" accept="image/png,image/jpeg,image/webp" required onChange={(e) => setChosen(e.target.files?.[0]?.name ?? '')} />
+          <label htmlFor="alt">Describe it (alt text)</label>
+          <input id="alt" name="alt" maxLength={160} placeholder={`${siteName} with this theme`} />
         </div>
       </div>
       <div className="field">
-        <label htmlFor="alt">Describe the image (alt text)</label>
-        <input id="alt" name="alt" maxLength={160} placeholder={`${siteName} with this theme`} />
+        <label htmlFor="image">Add a screenshot</label>
+        <input
+          id="image"
+          name="image"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={pending}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            setChosen(file.name);
+            e.target.form?.requestSubmit();
+          }}
+        />
+        <p className="hint">PNG, JPEG or WebP, up to 4 MB. It is added and checked as soon as you choose it. Everyone will see it once the theme is published.</p>
       </div>
-      <div className="alert warn">
-        <strong>Everyone will see this picture.</strong>
-      </div>
-      <label className="check">
-        <input type="checkbox" name="checked" required />
-        <span>I checked: there is no personal information in this screenshot or the theme.</span>
-      </label>
-      <p className="hint">PNG, JPEG or WebP, up to 4 MB.</p>
-      <Msg s={state} />
-      {chosen && !pending && (
+      {pending ? (
         <div className="alert info" role="status">
-          {chosen} is not added yet: press <strong>Add screenshot</strong> to upload it.
+          Adding {chosen || 'your screenshot'} and checking it…
         </div>
+      ) : (
+        <Msg s={state} />
       )}
-      <div>
-        <button className={chosen ? 'btn' : 'btn secondary'} disabled={pending}>
-          {pending ? 'Uploading…' : 'Add screenshot'}
-        </button>
-      </div>
     </form>
+  );
+}
+
+/** Under the screenshots, but sent with Submit for review (form="publish-form"): said when the theme goes to people, not per picture. */
+export function NothingPrivateCheck() {
+  return (
+    <label className="check">
+      <input type="checkbox" name="private" form="publish-form" />
+      <span>I checked: there is no personal information in these screenshots or the theme.</span>
+    </label>
   );
 }
 
@@ -83,30 +91,45 @@ export function RemovePreview({ themeId, previewId, label }: { themeId: string; 
 /** "Submit for review": every public theme, and every change to one, is looked at by a person before it is published. */
 export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { themeId: string; problems: string[]; isUpdate: boolean; termsAccepted: boolean }) {
   const [state, action, pending] = useActionState(publishAction, null);
-  const [permission, setPermission] = useState(false);
-  const [terms, setTerms] = useState(termsAccepted);
-  // what is missing is said when Submit is pressed (a greyed-out button says nothing about why)
-  const [tried, setTried] = useState(false);
-  if (state?.ok) return <Msg s={state} />;
-  const missing = [...problems, ...(permission ? [] : ['Tick “I made this theme and its screenshots, or have the right to share them.”']), ...(terms ? [] : ['Tick “I accept the terms and Community Guidelines.”'])];
+  // what is missing is said when Submit is pressed (a greyed-out button says nothing about why), and kept up to date after
+  const [missing, setMissing] = useState<string[] | null>(null);
+  const ref = useRef<HTMLFormElement>(null);
+  const whatsMissing = (f: HTMLFormElement): string[] => {
+    const d = new FormData(f); // (with the box under the screenshots, which belongs to this form)
+    return [
+      ...problems,
+      ...(d.get('private') === 'on' ? [] : ['Tick “I checked: there is no personal information…” under the screenshots.']),
+      ...(d.get('permission') === 'on' ? [] : ['Tick “I made this theme and its screenshots, or have the right to share them.”']),
+      ...(termsAccepted || d.get('terms') === 'on' ? [] : ['Tick “I accept the terms and Community Guidelines.”']),
+    ];
+  };
+  useEffect(() => {
+    if (missing === null) return;
+    const again = () => ref.current && setMissing(whatsMissing(ref.current));
+    document.addEventListener('change', again);
+    return () => document.removeEventListener('change', again);
+  });
   return (
     <form
+      id="publish-form"
+      ref={ref}
       action={action}
       className="stack"
       noValidate
       onSubmit={(e) => {
-        setTried(true);
-        if (missing.length) e.preventDefault();
+        const m = whatsMissing(e.currentTarget);
+        setMissing(m);
+        if (m.length) e.preventDefault();
       }}
     >
       <input type="hidden" name="themeId" value={themeId} />
       <label className="check">
-        <input type="checkbox" name="permission" required checked={permission} onChange={(e) => setPermission(e.target.checked)} />
+        <input type="checkbox" name="permission" />
         <span>I made this theme and its screenshots, or have the right to share them.</span>
       </label>
       {!termsAccepted && (
         <label className="check">
-          <input type="checkbox" name="terms" required checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+          <input type="checkbox" name="terms" />
           <span>
             I accept the <Link href="/terms#publishing">terms</Link> and <Link href="/community-guidelines">Community Guidelines</Link>.
           </span>
@@ -118,7 +141,7 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
           : 'We review every theme before it goes live. It stays private until it’s approved.'}
       </p>
       <Msg s={state} />
-      {tried && missing.length > 0 && (
+      {missing && missing.length > 0 && (
         <div className="alert error problems" role="alert">
           <strong>It could not be submitted yet:</strong>
           <ul>

@@ -186,12 +186,12 @@ export async function uploadPreviewAction(_prev: ActionState, fd: FormData): Pro
     // Ownership is checked BEFORE spending effort on the image.
     await themes.getThemeForOwner(db(), user.id, themeId);
     await requireFineWords('a few words about a picture', str(fd, 'alt'));
-    if (str(fd, 'checked') !== 'on') throw new AppError(400, 'Confirm that the picture shows nothing private.');
+    // (checked by the automatic checks now; the maker confirms nothing private is in it when submitting: publishAction)
     const { id } = await acceptPicture(db(), user.id, Buffer.from(await file.arrayBuffer()), 'preview', undefined, { ip: await clientIp() });
     await themes.addPreview(db(), user.id, themeId, id, role as 'before' | 'after' | 'extra', str(fd, 'alt'));
     revalidatePath('/themes/[slug]/edit', 'page');
     // (no automatic check can tell what is private, so every screenshot gets the reminder)
-    return { ok: 'Image added. Look it over once more for anything private, such as messages, an address or an email: everyone can see it once it is published.' };
+    return { ok: 'Screenshot added.' };
   });
 }
 
@@ -203,16 +203,22 @@ export async function removePreviewAction(themeId: string, previewId: string): P
 
 /** "Submit for review": nothing is published here (lib/review). The checks start right after the answer is sent. */
 export async function publishAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return guard(async () => {
+  let slug = '';
+  const state = await guard(async () => {
     const user = await requireUserOrThrow();
+    // what everyone will see: no automatic check can tell what is private, so the maker says they looked
+    if (str(fd, 'private') !== 'on') throw new AppError(400, 'Confirm there is no personal information in the screenshots or the theme.');
     await enforceRateLimit(db(), `publish:user:${user.id}`, POLICY.publish.limit, POLICY.publish.windowMs);
+    slug = (await themes.getThemeForOwner(db(), user.id, str(fd, 'themeId'))).slug;
     const sub = await submitTheme(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on', acceptTerms: str(fd, 'terms') === 'on' });
     // (the worker picks it up too, if this does not finish)
     after(() => processSubmission(db(), sub.id).then(() => undefined, (e: unknown) => console.error('[review]', e)));
     revalidatePath('/themes/[slug]/edit', 'page');
     revalidatePath('/library');
-    return { ok: 'Submitted for review. You’ll see the result here, and on your account page.' };
   });
+  if (state?.error) return state;
+  // step 3: the confirmation
+  redirect(`/themes/${slug}/edit?step=3`);
 }
 
 /** The maker takes back a submission that is still waiting for review. */

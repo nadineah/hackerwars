@@ -25,9 +25,10 @@ export async function checkRateLimit(db: Db, bucket: string, limit: number, wind
 }
 
 /** Throws a 429 AppError when the limit is exceeded. */
-export async function enforceRateLimit(db: Db, bucket: string, limit: number, windowMs: number): Promise<void> {
+export async function enforceRateLimit(db: Db, bucket: string, limit: number, windowMs: number, why = 'You are doing that too quickly.'): Promise<void> {
   const r = await checkRateLimit(db, bucket, limit, windowMs);
-  if (!r.ok) throw new AppError(429, `You are doing that too quickly. Try again in ${wait(r.retryAfterMs)}.`);
+  // (`why`: what the limit is, where "too quickly" would not say it, as for one a day)
+  if (!r.ok) throw new AppError(429, `${why} Try again in ${wait(r.retryAfterMs)}.`);
 }
 const wait = (ms: number): string => (ms > 5_400_000 ? `${Math.ceil(ms / 3_600_000)} hours` : ms > 90_000 ? `${Math.ceil(ms / 60_000)} minutes` : `${Math.ceil(ms / 1000)} seconds`);
 

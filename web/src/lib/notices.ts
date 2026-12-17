@@ -1,7 +1,7 @@
 import type { Notice } from './tables';
 
 /** The notices that put a count on the Account tab and the Notification Center: a decision about one of their themes. */
-export const ALERTS: readonly Notice['kind'][] = ['published', 'rejected', 'changes'];
+export const ALERTS: readonly Notice['kind'][] = ['published', 'rejected', 'changes', 'removed'];
 export const isAlert = (n: Notice): boolean => ALERTS.includes(n.kind) && !n.read && !n.dismissed;
 
 const ASK = ' Make the changes, then submit it again.';

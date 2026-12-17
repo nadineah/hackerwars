@@ -17,13 +17,13 @@ export const dynamic = 'force-dynamic';
 type Waiting = number | null;
 const WAITING = ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'];
 
-function Row({ t, ids, actions, waiting = null, changes = false }: { t: Card; ids: string[]; actions: React.ReactNode; waiting?: Waiting; changes?: boolean }) {
+function Row({ t, ids, actions, waiting = null, changes = false, held = false }: { t: Card; ids: string[]; actions: React.ReactNode; waiting?: Waiting; changes?: boolean; held?: boolean }) {
   return (
     <li className="card-surface spread" style={{ padding: 14 }}>
       <div>
         <strong>{t.title}</strong> <span className="muted small">· {t.siteName}</span>
         <div className="row small muted" style={{ marginTop: 4 }}>
-          <span className="badge">{t.status === 'draft' ? (waiting ? 'Awaiting review' : changes ? 'Changes requested' : 'Draft') : t.status === 'published' ? `Published${t.version ? ` · v${t.version}` : ''}` : 'Unpublished'}</span>
+          <span className="badge">{t.status === 'draft' ? (waiting ? 'Awaiting review' : changes ? 'Changes requested' : 'Draft') : t.status === 'published' ? `Published${t.version ? ` · v${t.version}` : ''}` : held ? 'Hidden by a moderator' : 'Unpublished'}</span>
           {waiting && t.status !== 'draft' && <span className="badge">Update v{waiting} awaiting review</span>}
           <InstalledBadge themeId={t.id} currentVersion={t.version} extensionIds={ids} />
         </div>
@@ -108,6 +108,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                 t={t}
                 ids={ids}
                 waiting={waitingOf.get(t.id) ?? null}
+                held={byModeration.has(t.id)}
                 actions={
                   <>
                     {t.status === 'published' && (
@@ -115,9 +116,10 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                         View
                       </Link>
                     )}
-                    {/* (a published version is not changed: a new one starts from it) */}
+                    {/* (a published version is not changed: a new one starts from it; one a moderator took down cannot have one) */}
+                    {/* (one a moderator took down: its page says why, and how to dispute a copyright notice) */}
                     <Link className="btn secondary small" href={`/themes/${t.slug}/edit`}>
-                      Create v{(t.version ?? 0) + 1}
+                      {byModeration.has(t.id) ? 'Open' : `Create v${(t.version ?? 0) + 1}`}
                     </Link>
                     {pending.get(t.id) && <WithdrawButton submissionId={pending.get(t.id)!.id} />}
                     <VisibilityButtons themeId={t.id} status={t.status} byModerator={byModeration.has(t.id)} />

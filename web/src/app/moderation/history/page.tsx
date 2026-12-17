@@ -12,6 +12,10 @@ type Row = { at: number; kind: string; what: string; theme: string; href: string
 
 /** What each recorded action is called here, and which filter it belongs to. */
 function kindOf(action: string): string {
+  if (/^submitted/.test(action)) return 'submitted';
+  // (before 'published', which these contain)
+  if (/unpublish|republish|removed|restore|reinstat|suspend/.test(action)) return 'visibility';
+  if (/^deleted/.test(action)) return 'deleted';
   if (/^approved|published/.test(action)) return 'published';
   if (/^rejected/.test(action)) return 'rejected';
   if (/changes requested/.test(action)) return 'changes';
@@ -45,6 +49,9 @@ export default async function History({ searchParams }: { searchParams: Promise<
 
   const [actions, subs, log] = await Promise.all([db().find('adminActions', null, { limit: 2000 }), db().find('submissions', null, { limit: 2000 }), db().find('modLog', null, { limit: 1000 })]);
   const subOf = new Map(subs.map((s) => [s.id, s]));
+  // themes named by what was done to them (a deleted one is named in the record itself)
+  const themeIds = [...new Set(actions.filter((a) => a.targetType === 'theme').map((a) => a.targetId))];
+  const titleOf = new Map((await Promise.all(themeIds.map((id) => db().get('themes', id)))).filter((t) => !!t).map((t) => [t!.id, t!.title]));
   const people = new Map<string, string>();
   const nameOf = async (id: string | null): Promise<string> => {
     if (!id) return '';
@@ -53,11 +60,13 @@ export default async function History({ searchParams }: { searchParams: Promise<
   };
 
   const rows: Row[] = [];
-  for (const s of subs)
+  // (a submission is in the audit log already, when it was recorded there: not listed twice)
+  const audited = new Set(actions.filter((a) => a.action === 'submitted').map((a) => a.targetId));
+  for (const s of subs.filter((x) => !audited.has(x.id)))
     rows.push({ at: s.createdAt, kind: 'submitted', what: s.type === 'new' ? 'Submitted' : `Update submitted (v${s.versionNumber})`, theme: s.meta.title, href: `/moderation/themes/${s.id}`, who: await nameOf(s.submitterId), detail: '' });
   for (const a of actions) {
     const sub = a.targetType === 'submission' ? subOf.get(a.targetId) : undefined;
-    const theme = sub?.meta.title ?? (a.targetType === 'theme' ? a.before.split(' · ')[1] ?? '' : '');
+    const theme = sub?.meta.title ?? (a.targetType === 'theme' ? titleOf.get(a.targetId) ?? a.before.split(' · ')[1] ?? '' : '');
     rows.push({
       at: a.at,
       kind: kindOf(a.action),
@@ -65,7 +74,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
       theme,
       href: sub ? `/moderation/themes/${sub.id}` : null,
       who: await nameOf(a.adminId),
-      detail: [a.userText && `To the maker: ${a.userText}`, a.reason && a.reason !== 'Withdrawn by its maker' && `Note: ${a.reason}`].filter(Boolean).join(' · '),
+      detail: a.action === 'submitted' || a.action === 'published' ? a.reason : [a.userText && `To the maker: ${a.userText}`, a.reason && a.reason !== 'Withdrawn by its maker' && `Note: ${a.reason}`].filter(Boolean).join(' · '),
     });
   }
   for (const m of log) rows.push({ at: m.createdAt, kind: kindOf(m.action), what: m.action, theme: '', href: null, who: await nameOf(m.actorId), detail: m.note });

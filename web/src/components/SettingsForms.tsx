@@ -1,6 +1,7 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
+import { tooBig } from '@/lib/upload-limits';
 import { confirmEmailChangeAction, removeAvatarAction, requestEmailChangeAction, updateProfileAction, uploadAvatarAction } from '@/app/actions';
 
 function Msg({ state }: { state: { error?: string; ok?: string } | null }) {
@@ -51,15 +52,16 @@ export function ProfileForm({ username, displayName, bio }: { username: string; 
 
 export function AvatarForm({ hasAvatar }: { hasAvatar: boolean }) {
   const [state, action, pending] = useActionState(uploadAvatarAction, null);
+  const [big, setBig] = useState('');
   return (
     <div className="stack">
       <form action={action} className="stack">
         <div className="field">
           <label htmlFor="avatar">Avatar image</label>
-          <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required />
+          <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required onChange={(e) => { const f = e.target.files?.[0]; setBig(f ? tooBig(f) : ''); if (f && tooBig(f)) e.target.value = ''; }} />
           <p className="hint">PNG, JPEG or WebP, up to 4 MB. We check every picture automatically before anyone can see it.</p>
         </div>
-        <Msg state={state} />
+        {big ? <Msg state={{ error: big }} /> : <Msg state={state} />}
         <div className="row">
           <button className="btn secondary" disabled={pending}>
             {pending ? 'Uploading…' : 'Upload avatar'}
@@ -80,6 +82,8 @@ export function AvatarForm({ hasAvatar }: { hasAvatar: boolean }) {
 /** A new email address: a link goes to it, and only opening that link makes the change. */
 export function EmailForm({ current }: { current: string }) {
   const [state, action, pending] = useActionState(requestEmailChangeAction, null);
+  // (kept after an answer: a typo can be corrected rather than typed again)
+  const [typed, setTyped] = useState('');
   return (
     <form action={action} className="stack">
       <p className="small muted" style={{ margin: 0 }}>
@@ -87,7 +91,7 @@ export function EmailForm({ current }: { current: string }) {
       </p>
       <div className="field">
         <label htmlFor="new-email">New email address</label>
-        <input id="new-email" name="email" type="email" required autoComplete="email" aria-invalid={state?.field === 'email'} />
+        <input id="new-email" name="email" type="email" required autoComplete="email" value={typed} onChange={(e) => setTyped(e.target.value)} aria-invalid={state?.field === 'email'} />
       </div>
       <Msg state={state} />
       <div>

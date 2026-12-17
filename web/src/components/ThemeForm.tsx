@@ -14,13 +14,15 @@ interface Props {
   initial?: Partial<ThemeFormValues>;
   /** A draft the extension prepared; fetched from the extension, never from the URL. */
   importDraftId?: string;
+  /** Whose import it is: what is kept in the tab across a reload is kept for that account only. */
+  importFor?: string;
   extensionIds?: string[];
   lockHostname?: boolean;
   /** The next step, offered once everything is saved. */
   next?: { href: string; label: string };
 }
 
-export default function ThemeForm({ themeId, initial, importDraftId, extensionIds = [], lockHostname, next }: Props) {
+export default function ThemeForm({ themeId, initial, importDraftId, importFor = '', extensionIds = [], lockHostname, next }: Props) {
   const [v, setV] = useState<ThemeFormValues>({ ...EMPTY_VALUES, ...initial });
   const [state, action, pending] = useActionState(themeId ? saveThemeAction : createDraftAction, null);
   // what was last saved, so the next step waits until nothing would be lost
@@ -30,8 +32,13 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
     if (state?.ok || state?.error?.startsWith('Saved')) setSavedV(lastSent.current);
   }, [state]);
   const unsaved = JSON.stringify(v) !== JSON.stringify(savedV);
-  const [importMsg, setImportMsg] = useState<{ kind: 'info' | 'warn' | 'error'; text: string; items?: string[] } | null>(importDraftId ? { kind: 'info', text: 'Fetching your theme from the extension…' } : null);
+  const [importMsg, setImportMsg] = useState<{ kind: 'info' | 'warn' | 'error'; text: string; items?: string[]; again?: boolean } | null>(importDraftId ? { kind: 'info', text: 'Fetching your theme from the extension…' } : null);
   const imported = useRef(false);
+  // an import kept in this tab (for this account), so a reload neither loses it nor the changes made since
+  const keepKey = `ww-import:${importFor}:${importDraftId}`;
+  const keeping = useRef<NonNullable<typeof importMsg> | null>(null);
+  // (the render that restores a kept import still has the empty form: it is not written over the kept copy)
+  const restored = useRef(false);
   const set = <K extends keyof ThemeFormValues>(k: K, val: ThemeFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
   const bad = (f: string) => state?.field === f;
   const picked = tagsIn(v.tags);
@@ -41,6 +48,20 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
   useEffect(() => {
     if (!importDraftId || imported.current) return;
     imported.current = true;
+    // a draft link works once: what it brought is kept in this tab, so a reload does not lose it
+    const KEEP = keepKey;
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(KEEP) ?? 'null') as { v: Partial<ThemeFormValues>; msg: NonNullable<typeof importMsg> } | null;
+      if (kept?.v) {
+        setV((x) => ({ ...x, ...kept.v }));
+        setImportMsg(kept.msg);
+        keeping.current = kept.msg;
+        restored.current = true;
+        return;
+      }
+    } catch {
+      /* nothing kept */
+    }
     (async () => {
       const found = await detectExtension(extensionIds);
       if (!found.found) {
@@ -63,20 +84,39 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
           }
           css = css.split(p.token).join(`ww-pic:${answer.hash}`);
         }
-        setV((x) => ({ ...x, title: d.title.slice(0, LIMITS.titleChars), hostname: 'hostname' in target ? target.hostname : '', css, appearance: d.appearance ?? x.appearance, ...scopeToForm(d.pathScope) }));
+        const got: Partial<ThemeFormValues> = { title: d.title.slice(0, LIMITS.titleChars), hostname: 'hostname' in target ? target.hostname : '', css, ...(d.appearance ? { appearance: d.appearance } : {}), ...scopeToForm(d.pathScope) };
+        setV((x) => ({ ...x, ...got }));
         const left = (Array.isArray(d.left) ? d.left : []).filter((x): x is string => typeof x === 'string').slice(0, 10).map((x) => x.slice(0, 200));
-        setImportMsg(
+        const msg: NonNullable<typeof importMsg> =
           'problem' in target
             ? { kind: 'error', text: `Imported your design, but it was made on “${d.hostname}”. ${target.problem}` }
             : left.length
               ? { kind: 'warn', text: `Imported your design, but ${left.length === 1 ? 'one picture' : `${left.length} pictures`} could not be included and will be blank:`, items: left }
-              : { kind: 'info', text: 'Imported from your extension. Review the details before saving: nothing has been published.' },
-        );
+              : { kind: 'info', text: 'Imported from your extension. Review the details before saving: nothing has been published.' };
+        setImportMsg(msg);
+        keeping.current = msg;
+        try {
+          sessionStorage.setItem(KEEP, JSON.stringify({ v: got, msg }));
+        } catch {
+          /* (a reload then asks for it again) */
+        }
         return;
       }
-      setImportMsg({ kind: 'error', text: isExtError(r) && r.code === 'not-found' ? 'That share link has expired or was already used. Press Share in the extension again.' : `The extension answered but could not hand over your design (${'message' in r ? r.message : 'unknown problem'}). Press Share again.` });
+      setImportMsg({ kind: 'error', again: true, text: isExtError(r) && r.code === 'not-found' ? 'That share link has expired or was already used.' : `The extension answered but could not hand over your design (${'message' in r ? r.message : 'unknown problem'}). Press Share again.` });
     })();
   }, [importDraftId, extensionIds]);
+
+  // (once saved, the new theme's page clears what was kept: ClearImports; a save that failed keeps it here)
+  // what was typed since is kept too
+  useEffect(() => {
+    if (!importDraftId || !keeping.current) return;
+    if (restored.current) return void (restored.current = false);
+    try {
+      sessionStorage.setItem(keepKey, JSON.stringify({ v, msg: keeping.current }));
+    } catch {
+      /* nothing kept */
+    }
+  }, [v, importDraftId, keepKey]);
 
   async function readFile(f: File | undefined) {
     if (!f) return;
@@ -88,6 +128,7 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
   return (
     <form action={action} onSubmit={() => (lastSent.current = v)} data-unsaved={unsaved || pending ? 'true' : undefined} className="stack" style={{ gap: 22 }}>
       {themeId && <input type="hidden" name="themeId" value={themeId} />}
+      {importDraftId && <input type="hidden" name="importedFrom" value={importDraftId} />}
       {importMsg && (
         <div className={`alert ${importMsg.kind}`} role="status">
           {importMsg.text}
@@ -97,6 +138,12 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
                 <li key={i}>{x}</li>
               ))}
             </ul>
+          )}
+          {importMsg.again && (
+            <>
+              {' '}
+              <a href="/publish">Pick your design again</a>.
+            </>
           )}
         </div>
       )}
@@ -159,7 +206,11 @@ export default function ThemeForm({ themeId, initial, importDraftId, extensionId
         <div className="field">
           <label htmlFor="tags">Tags</label>
           <input id="tags" name="tags" value={v.tags} onChange={(e) => set('tags', e.target.value)} placeholder="cozy, serif, minimal" aria-describedby="tags-hint" />
-          <p className="hint" id="tags-hint">Comma separated, or pick below. Up to {LIMITS.tags} tags ({picked.length} used).</p>
+          <p className="hint" id="tags-hint">
+            Comma separated, or pick below. Up to {LIMITS.tags} tags ({Math.min(picked.length, LIMITS.tags)} used).
+            {picked.length > LIMITS.tags && <strong> Only the first {LIMITS.tags} are kept: {picked.slice(LIMITS.tags).join(', ')} will be left out.</strong>}
+            {picked.some((t) => t.length > LIMITS.tagChars) && <strong> A tag can be up to {LIMITS.tagChars} characters.</strong>}
+          </p>
           <div className="tag-picks">
             {SUGGESTED_TAGS.map((g) => (
               <div key={g.group} className="tag-group" role="group" aria-label={`${g.group} tags`}>

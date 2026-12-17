@@ -6,6 +6,7 @@ import { reviewStateFor } from '@/lib/review/pipeline';
 import ThemeForm from '@/components/ThemeForm';
 import { CounterNoticeForm } from '@/components/CounterNotice';
 import { Stepper } from '@/components/Stepper';
+import ClearImports from '@/components/ClearImports';
 import { casesForMaker } from '@/lib/repo/copyright';
 import { scopeToForm } from '@/lib/theme-form';
 import { publishChecks, getOwnedThemeBySlug } from '@/lib/repo/themes';
@@ -15,14 +16,17 @@ import { requireUserOrRedirect } from '@/lib/session';
 export const metadata: Metadata = { title: 'Edit theme', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
-export default async function EditTheme({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ step?: string }> }) {
+export default async function EditTheme({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ step?: string; imported?: string }> }) {
   const { slug } = await params;
-  const asked = (await searchParams).step;
+  const { step: asked, imported } = await searchParams;
   const step = asked === '3' ? 3 : asked === '2' ? 2 : 1;
   const user = await requireUserOrRedirect(`/themes/${slug}/edit`);
   // Throws 404/403 for anyone who does not own it: drafts are never visible to other people.
   const t = await getOwnedThemeBySlug(db(), user.id, slug);
-  const version = t.draft ?? t.current;
+  // a new version starts from the newest one there is: one under review (or turned down) is newer than the published one
+  const newest = [...t.versions].sort((a, b) => b.version - a.version)[0];
+  const later = !t.draft && newest && newest.id !== t.current?.id ? await db().get('versions', newest.id) : null;
+  const version = t.draft ?? (later && later.themeId === t.id ? { css: later.css, pathScope: later.pathScope } : t.current);
   const checks = await publishChecks(db(), user.id, t.id, true);
   const report = t.draft?.validationReport ?? { errors: [], warnings: [] };
   const review = await reviewStateFor(db(), user.id, t.id);
@@ -34,9 +38,10 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
   const cases = t.forCopyright ? await casesForMaker(db(), user.id, t.id) : [];
   const day = (ms: number) => new Date(ms).toUTCString().slice(0, 16);
   void extensionIds;
-  const saved = t.draft ? t.draft.validationStatus !== 'invalid' : !!t.current;
+  // (a version under review was saved too: it is just not a draft any more)
+  const saved = t.draft ? t.draft.validationStatus !== 'invalid' : !!t.current || !!waiting;
   const edit = `/themes/${t.slug}/edit`;
-  const canSubmit = !review.restricted && !waiting && !(isUpdate && !hasChanges) && !(t.status === 'unpublished' && t.unpublishedBy === 'moderation');
+  const canSubmit = !!t.draft && !review.restricted && !waiting && !(isUpdate && !hasChanges) && !(t.status === 'unpublished' && t.unpublishedBy === 'moderation');
 
   const designCheck = (
     <section className="card-surface stack" aria-labelledby="validation">
@@ -73,6 +78,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
 
   return (
     <div className="stack" style={{ gap: 28 }}>
+      {imported && <ClearImports draft={imported} />}
       <div className="spread">
         <div>
           <p className="muted small" style={{ margin: 0 }}>
@@ -165,8 +171,8 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
               <h2 id="sent">Nothing is waiting for review</h2>
               <p className="muted">{sub?.status === 'WITHDRAWN' ? `You withdrew version ${sub.versionNumber}.` : sub ? 'The last submission has been decided: see Submit for review.' : 'This theme has not been sent for review yet.'}</p>
               <div>
-                <Link className="btn secondary" href={`${edit}?step=2`}>
-                  ← Back: Submit for review
+                <Link className="btn secondary" href={t.draft ? `${edit}?step=2` : edit}>
+                  {t.draft ? '← Back: Submit for review' : 'Make a new version'}
                 </Link>
               </div>
             </>
@@ -214,10 +220,40 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
                 </div>
               ) : (
                 <>
-                  {sub?.status === 'CHANGES_REQUESTED' && <div className="alert warn" role="status"><strong>Changes requested for version {sub.versionNumber}.</strong> {sub.userText}</div>}
-                  {sub?.status === 'REJECTED' && <div className="alert error" role="status"><strong>Version {sub.versionNumber} was not approved{sub.reason ? `: ${sub.reason}` : ""}.</strong> {sub.userText}{review.liveVersion ? ` Version ${review.liveVersion} stays published.` : ''}</div>}
+                  {/* (what the moderator wrote, in its own space and with its line breaks, as in the Notification Center) */}
+                  {sub?.status === 'CHANGES_REQUESTED' && (
+                    <div className="alert warn" role="status">
+                      <strong>Changes requested for version {sub.versionNumber}.</strong>
+                      {sub.userText && (
+                        <div className="notice-message">
+                          <div className="small muted">Changes the moderator asked for</div>
+                          <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{sub.userText}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {sub?.status === 'REJECTED' && (
+                    <div className="alert error" role="status">
+                      <strong>Version {sub.versionNumber} was not approved{sub.reason ? `: ${sub.reason}` : ''}.</strong>
+                      {review.liveVersion ? ` Version ${review.liveVersion} stays published.` : ''}
+                      {sub.userText && (
+                        <div className="notice-message">
+                          <div className="small muted">Message from the moderator</div>
+                          <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{sub.userText}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {sub?.status === 'WITHDRAWN' && <p className="muted small">You withdrew version {sub.versionNumber}.</p>}
-                  {isUpdate && !hasChanges ? <p className="muted small">There are no unpublished changes. Edit and save the form to prepare a new version.</p> : <PublishForm themeId={t.id} problems={checks.problems} isUpdate={isUpdate} termsAccepted={review.termsAccepted} />}
+                  {!t.draft ? (
+                    // (a version that was sent stays as it was: what is sent next is saved anew, from it)
+                    <div className="stack">
+                      <p className="muted small" style={{ margin: 0 }}>{sub?.status === 'WITHDRAWN' || sub?.status === 'CHANGES_REQUESTED' || sub?.status === 'REJECTED' ? 'To send it again, save it once more in step 1 (with any changes): that makes the next version, ready to submit here.' : 'There are no unpublished changes. Edit and save the form to prepare a new version.'}</p>
+                      <div>
+                        <Link className="btn" href={edit}>Go to step 1: Save changes</Link>
+                      </div>
+                    </div>
+                  ) : isUpdate && !hasChanges ? <p className="muted small">There are no unpublished changes. Edit and save the form to prepare a new version.</p> : <PublishForm themeId={t.id} problems={checks.problems} isUpdate={isUpdate} termsAccepted={review.termsAccepted} />}
                 </>
               )}
             </section>
@@ -237,7 +273,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
               <ul className="small stack" style={{ listStyle: 'none', padding: 0 }}>
                 {t.versions.map((v) => (
                   <li key={v.id}>
-                    <strong>v{v.version}</strong> · {({ draft: 'draft', pending: 'under review', rejected: 'not published', withdrawn: 'withdrawn', published: 'published', retired: 'earlier version' } as Record<string, string>)[v.state] ?? v.state}
+                    <strong>v{v.version}</strong> · {v.version === sub?.versionNumber && sub.status === 'CHANGES_REQUESTED' ? 'changes requested' : (({ draft: 'draft', pending: 'under review', rejected: 'not published', withdrawn: 'withdrawn', published: 'published', retired: 'earlier version' } as Record<string, string>)[v.state] ?? v.state)}
                     {v.publishedAt ? ` · ${new Date(v.publishedAt).toISOString().slice(0, 10)}` : ''}
                     {v.changeNotes ? ` · ${v.changeNotes}` : ''}
                   </li>

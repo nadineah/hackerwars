@@ -28,7 +28,12 @@ export default function ConfirmButton({
   small?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [state, send, pending] = useActionState(async (_prev: State, fd: FormData) => (await action(fd)) ?? null, null);
+  const [state, send, pending] = useActionState(async (_prev: State, fd: FormData) => {
+    const r = (await action(fd)) ?? null;
+    // done: the dialog closes (the page can change under it, and must not then offer the opposite action)
+    if (!r?.error) ref.current?.close();
+    return r;
+  }, null);
   return (
     <>
       <button type="button" className={`btn ${danger ? 'danger' : 'secondary'}${small ? ' small' : ''}`} onClick={() => ref.current?.showModal()}>

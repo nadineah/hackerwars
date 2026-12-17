@@ -161,7 +161,10 @@ export async function listPublishedThemes(db: Db, opts: ListOptions = {}): Promi
   );
   // most saved: our curation first (Theme.rank), then real saves
   found.sort((a, b) => (opts.sort === 'saved' ? byRank(a.theme, b.theme) || b.theme.saves - a.theme.saves : 0) || newestFirst(a.theme, b.theme));
-  return { items: found.slice((page - 1) * pageSize, page * pageSize).map((x) => toCard(x.theme, x.by)), total: found.length, page, pages: Math.max(1, Math.ceil(found.length / pageSize)), pageSize };
+  // (a page past the end shows the last one, not an empty page that says nothing was published)
+  const pages = Math.max(1, Math.ceil(found.length / pageSize));
+  const shown = Math.min(page, pages);
+  return { items: found.slice((shown - 1) * pageSize, shown * pageSize).map((x) => toCard(x.theme, x.by)), total: found.length, page: shown, pages, pageSize };
 }
 
 export async function listFeatured(db: Db, limit = 6): Promise<ThemeCard[]> {
@@ -423,7 +426,7 @@ export async function publishChecks(db: Reads, userId: string, themeId: string, 
   else if (t.draft && (await db.get('takenDown', takenDownId(userId, cssFingerprint(t.draft.css))))) problems.push('A moderator took this CSS down, so it cannot be published again.');
   if (t.status === 'published' && !changed) problems.push('There are no unpublished changes to publish.');
   // An owner-unpublished theme with no pending edit has nothing new to publish: it is brought back with "Republish".
-  if (t.status === 'unpublished' && t.unpublishedBy !== 'moderation' && !changed) problems.push('Use "Republish" to bring back the published version, or edit it first to publish changes.');
+  if (t.status === 'unpublished' && t.unpublishedBy !== 'moderation' && !changed) problems.push('Use "Publish" in My library to bring back the published version, or edit it first to publish changes.');
   return { ok: problems.length === 0, problems };
 }
 
@@ -522,9 +525,9 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
     t.remove('slugs', theme.slug);
     t.remove('themes', themeId);
     // (kept for the moderators' history: what it was, as nothing else of it is left)
-    audit(t, { adminId: userId, action: 'deleted by its maker', targetType: 'theme', targetId: themeId, before: `${theme.status} · ${theme.title} · ${theme.hostname}`, after: 'deleted', reason: '', userText: '' }, now);
+    audit(t, { adminId: userId, action: 'deleted', targetType: 'theme', targetId: themeId, before: `${theme.status} · ${theme.title} · ${theme.hostname}`, after: 'deleted', reason: '', userText: '' }, now);
     // and in their own Notification Center (they did it: no count, no email)
-    notify(t, { userId, kind: 'deleted', themeId: null, title: `“${theme.title}” was deleted`, text: theme.status === 'published' ? 'It is no longer in the public library, and its versions and screenshots are gone. People who already applied it keep their copy.' : 'The draft and its screenshots are gone. The design in your extension is not touched.' }, false, now);
+    notify(t, { userId, kind: 'deleted', themeId: null, title: `“${theme.title}” was deleted`, text: theme.versions.some((v) => v.state === 'published' || v.state === 'retired') ? 'It is no longer in the public library, and its versions and screenshots are gone. People who already applied it keep their copy.' : 'The draft and its screenshots are gone. The design in your extension is not touched.' }, false, now);
     touchGallery(t);
     return gone;
   });

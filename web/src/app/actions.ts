@@ -144,7 +144,7 @@ export async function createDraftAction(_prev: ActionState, fd: FormData): Promi
     const user = await requireUserOrThrow();
     await requireSharing(db(), await db().get('people', user.id));
     await enforceRateLimit(db(), `draft:user:${user.id}`, POLICY.draftSave.limit, POLICY.draftSave.windowMs);
-    await enforceRateLimit(db(), `new-theme:user:${user.id}`, POLICY.newTheme.limit, POLICY.newTheme.windowMs);
+    await enforceRateLimit(db(), `new-theme:user:${user.id}`, POLICY.newTheme.limit, POLICY.newTheme.windowMs, `You can start up to ${POLICY.newTheme.limit} new themes a day.`);
     const css = str(fd, 'css');
     const t = await themes.createDraft(
       db(),
@@ -157,7 +157,10 @@ export async function createDraftAction(_prev: ActionState, fd: FormData): Promi
   });
   if (state?.error) return state;
   // saved: on to screenshots and review, unless the design has problems to fix first
-  redirect(`/themes/${newSlug}/edit${nextStep}`);
+  // (an import from the extension: its page then lets go of the copy kept for a reload, that one only)
+  const from = str(fd, 'importedFrom');
+  const imported = /^[A-Za-z0-9_-]{8,80}$/.test(from) ? `${nextStep ? '&' : '?'}imported=${from}` : '';
+  redirect(`/themes/${newSlug}/edit${nextStep}${imported}`);
 }
 
 export async function saveThemeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -253,7 +256,7 @@ export async function readNoticesAction(): Promise<void> {
 export async function unpublishAction(themeId: string): Promise<void> {
   const user = await requireUserOrThrow();
   await themes.unpublishByOwner(db(), user.id, themeId);
-  await db().tx(async (t) => audit(t, { adminId: user.id, action: 'unpublished by its maker', targetType: 'theme', targetId: themeId, before: 'published', after: 'unpublished', reason: '', userText: '' }));
+  await db().tx(async (t) => audit(t, { adminId: user.id, action: 'unpublished', targetType: 'theme', targetId: themeId, before: 'published', after: 'unpublished', reason: '', userText: '' }));
   revalidatePath('/library');
   revalidatePath('/themes/[slug]/edit', 'page');
 }
@@ -263,7 +266,7 @@ export async function republishAction(themeId: string): Promise<void> {
   // (its approved version comes back as it was; a restricted person cannot bring it back either)
   await requirePublishing(db(), user.id);
   await themes.republishByOwner(db(), user.id, themeId);
-  await db().tx(async (t) => audit(t, { adminId: user.id, action: 'republished by its maker', targetType: 'theme', targetId: themeId, before: 'unpublished', after: 'published', reason: '', userText: '' }));
+  await db().tx(async (t) => audit(t, { adminId: user.id, action: 'republished', targetType: 'theme', targetId: themeId, before: 'unpublished', after: 'published', reason: '', userText: '' }));
   revalidatePath('/library');
   revalidatePath('/themes/[slug]/edit', 'page');
 }

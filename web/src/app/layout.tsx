@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import ThemeSync from '@/components/ThemeSync';
 import '../../../src/shared/tokens.css';
 import './globals.css';
 import Footer from '@/components/Footer';
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <a href="#main" className="skip-link">Skip to content</a>
+        <ThemeSync />
         <Header />
         <main id="main" className="container page">{children}</main>
         <Footer />

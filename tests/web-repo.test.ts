@@ -187,14 +187,14 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   }
   (await themes.unpublishByOwner(db, bob.id, l1.id));
   const l1checks = (await themes.publishChecks(db, bob.id, l1.id, true));
-  ok('an owner-unpublished theme with no draft says to use Republish (no crash)', !l1checks.ok && l1checks.problems.some((p) => /Republish/i.test(p)), l1checks);
+  ok('an owner-unpublished theme with no draft says to use Publish in My library (no crash)', !l1checks.ok && l1checks.problems.some((p) => /"Publish" in My library/.test(p)), l1checks);
   await throwsStatus('publish() on it is a clean 400, not a TypeError/500', 400, () => publishViaReview(db, bob.id, l1.id, { permissionConfirmed: true }));
   await themes.saveDraftVersion(db, bob.id, l1.id, ver({ css: 'body{color:#222}', changeNotes: 'tweak' }));
   ok('after editing, an unpublished theme CAN publish its new version', (await themes.publishChecks(db, bob.id, l1.id, true)).ok);
   const l1pub = (await publishViaReview(db, bob.id, l1.id, { permissionConfirmed: true }));
   ok('...and it goes live as version 2', l1pub.status === 'published' && l1pub.current?.version === 2, l1pub.current);
   (await themes.deleteTheme(db, bob.id, l1.id));
-  const gone = (await db.find('adminActions', ['targetId', '==', l1.id])).find((a) => a.action === 'deleted by its maker');
+  const gone = (await db.find('adminActions', ['targetId', '==', l1.id])).find((a) => a.action === 'deleted');
   ok('deleting a published theme is kept in the moderators\' history (who, and what it was)', !!gone && gone.adminId === bob.id && gone.before.startsWith('published · ') && gone.before.includes(l1pub.title), gone);
   ok('...and in the Notification Center of its maker, without a count or an email', (await db.find('notices', ['userId', '==', bob.id])).some((n) => n.kind === 'deleted' && n.title.includes(l1pub.title) && n.mail === 'off'));
 
@@ -398,7 +398,8 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   const pg2 = (await themes.listPublishedThemes(db, { pageSize: 5, page: 2 }));
   ok('pagination reports total and pages', pg1.total >= 17 && pg1.pages === Math.ceil(pg1.total / 5) && pg1.items.length === 5 && pg2.items.length === 5, [pg1.total, pg1.pages]);
   ok('pages do not overlap', pg1.items.every((a) => !pg2.items.some((b) => b.id === a.id)));
-  ok('out-of-range page is empty but valid', (await themes.listPublishedThemes(db, { pageSize: 5, page: 999 })).items.length === 0);
+  const past = await themes.listPublishedThemes(db, { pageSize: 5, page: 999 });
+  ok('a page past the end shows the last page (not an empty one)', past.page === past.pages && past.items.length > 0, past);
   ok('absurd page size is clamped', (await themes.listPublishedThemes(db, { pageSize: 100000 })).pageSize === 48 && (await themes.listPublishedThemes(db, { pageSize: -5 })).pageSize === 1);
   const facets = (await themes.galleryFacets(db));
   ok('facets only list websites/tags that have published themes (and never the moderated one\'s tags)', facets.hostnames.every((h) => h.count > 0) && facets.tags.find((t) => t.tag === 'paper')?.count === 14 /* the 14 fillers; the moderated theme is not counted */ && facets.tags.some((t) => t.tag === 'terminal'), facets);

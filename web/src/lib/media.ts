@@ -3,7 +3,8 @@ import { newId, type Db, type Reads } from './db';
 import { getFile, putFile } from './files';
 import { AppError, forbidden, notFound } from './validation';
 
-export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+import { MAX_UPLOAD_BYTES } from './upload-limits';
+export { MAX_UPLOAD_BYTES };
 export const MAX_PIXELS = 40_000_000; // guards against decompression bombs
 const PREVIEW_MAX_EDGE = 1600;
 /** Artwork in a theme may fill a whole window; it has to fit in what the extension keeps. */

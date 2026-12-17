@@ -10,3 +10,4 @@ bench-out
 .lab-build
 .env.development.local
 nul
+.qa/

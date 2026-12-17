@@ -454,7 +454,7 @@ export async function unpublishTheme(db: Db, adminId: string, themeId: string, i
     const t2 = waiting.length ? { ...(await t.get('themes', themeId))!, pendingSubmissionId: null } : null;
     if (t2) putTheme(t, { ...t2, versions: t2.versions.map((v) => (waiting.some((s) => s.versionId === v.id) && v.state === 'pending' ? { ...v, state: 'rejected' } : v)) });
     const settings = settingsFrom((await t.get('config', 'moderation'))?.moderation);
-    notify(t, { userId: theme.ownerId, kind: 'removed', themeId, title: `“${theme.title}” was removed from the public library`, text: `${userText} People can no longer get it from Web Whimsy.` }, settings.notifyByEmail, now);
+    notify(t, { userId: theme.ownerId, kind: 'removed', themeId, title: `“${theme.title}” was removed from the public library`, text: 'People can no longer get it from Web Whimsy. Copies people already applied stay in their browsers.', message: userText }, settings.notifyByEmail, now);
     audit(t, { adminId, action: 'theme removed', targetType: 'theme', targetId: themeId, before: theme.status, after: 'removed', reason: why, userText }, now);
     t.set('modLog', { id: newId(), actorId: adminId, action: 'unpublish', themeId, note: why, createdAt: now });
   });

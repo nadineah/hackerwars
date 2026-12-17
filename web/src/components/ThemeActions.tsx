@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import ConfirmButton from './ConfirmButton';
+import { tooBig } from '@/lib/upload-limits';
 import { deleteThemeAction, publishAction, removePreviewAction, republishAction, unpublishAction, uploadPreviewAction, withdrawAction } from '@/app/actions';
 
 const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
@@ -24,6 +25,7 @@ const Msg = ({ s }: { s: { error?: string; ok?: string } | null }) => (
 export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName: string }) {
   const [state, action, pending] = useActionState(uploadPreviewAction, null);
   const [chosen, setChosen] = useState('');
+  const [big, setBig] = useState('');
   return (
     <form action={action} className="stack">
       <input type="hidden" name="themeId" value={themeId} />
@@ -52,6 +54,8 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (!file) return;
+            setBig(tooBig(file));
+            if (tooBig(file)) return void (e.target.value = '');
             setChosen(file.name);
             e.target.form?.requestSubmit();
           }}
@@ -61,6 +65,10 @@ export function PreviewUpload({ themeId, siteName }: { themeId: string; siteName
       {pending ? (
         <div className="alert info" role="status">
           Adding {chosen || 'your screenshot'} and checking it…
+        </div>
+      ) : big ? (
+        <div className="alert error" role="alert">
+          {big}
         </div>
       ) : (
         <Msg s={state} />
@@ -169,7 +177,7 @@ export const WithdrawButton = ({ submissionId, small = true }: { submissionId: s
   <ConfirmButton
     label="Withdraw submission"
     title="Withdraw this submission?"
-    body="It will not be reviewed, and nothing is published. The theme stays as a draft that you can change and send again."
+    body="It will not be reviewed, and nothing is published. To send it again, save it once more (with any changes) and submit the new version."
     confirmLabel="Withdraw"
     action={withdrawAction}
     fields={{ submissionId }}
@@ -195,6 +203,7 @@ export function VisibilityButtons({ themeId, status, byModerator }: { themeId: s
   if (status === 'published')
     return (
       <ConfirmButton
+        key="unpublish"
         label="Unpublish"
         title="Take it out of the public library?"
         body="Nobody new can find or apply it, and people who already applied it keep their copy. Unlike deleting, the theme stays here: you can republish this same version later without another review."
@@ -206,6 +215,7 @@ export function VisibilityButtons({ themeId, status, byModerator }: { themeId: s
   if (status === 'unpublished' && !byModerator)
     return (
       <ConfirmButton
+        key="publish"
         label="Publish"
         title="Put it back in the public library?"
         body="The version that was approved before becomes public again, as it was. No new review is needed."

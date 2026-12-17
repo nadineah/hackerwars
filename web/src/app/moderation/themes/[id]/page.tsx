@@ -131,7 +131,7 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                 )}
                 {d.previous?.meta && sub.type === 'update' && (
                   <>
-                    <h3 style={{ margin: '8px 0 0' }}>Published now (v{d.previous.version})</h3>
+                    <h3 style={{ margin: '8px 0 0' }}>{sub.status === 'PUBLISHED' ? 'Published before it' : 'Published now'} (v{d.previous.version})</h3>
                     <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
                       {d.previous.meta.previews.map((p) => (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -194,7 +194,7 @@ export default async function ReviewSubmission({ params, searchParams }: { param
           </section>
 
           <section className="card-surface stack" aria-labelledby="compare">
-            <h2 id="compare" style={{ margin: 0 }}>{sub.type === 'update' ? `Compared with the published v${d.previous?.version ?? '?'}` : 'What it contains'}</h2>
+            <h2 id="compare" style={{ margin: 0 }}>{sub.type === 'update' ? `Compared with ${sub.status === 'PUBLISHED' ? 'the version before it' : 'the published'} v${d.previous?.version ?? '?'}` : 'What it contains'}</h2>
             {sub.type === 'update' && (
               <>
                 {meta.length ? <ul className="small" style={{ margin: 0 }}>{meta.map((m) => <li key={m.field}><strong>{m.field}</strong>: <del>{m.before || '(empty)'}</del> → <ins>{m.after || '(empty)'}</ins></li>)}</ul> : <p className="small muted" style={{ margin: 0 }}>The listing did not change.</p>}

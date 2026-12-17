@@ -117,8 +117,8 @@ async function security(c: Ctx): Promise<Outcome> {
   // the words people will see: plain text only, no hidden direction marks, no links pushed at people
   const words = { title: c.sub.meta.title, description: c.sub.meta.description, notes: c.sub.meta.compatNotes, tags: c.sub.meta.tags.join(' '), 'change notes': v.changeNotes, 'screenshot descriptions': c.sub.meta.previews.map((p) => p.alt).join(' ') };
   for (const [where, text] of Object.entries(words)) {
-    if (CONTROL.test(text)) f.push({ code: 'control', message: `The ${where} contain hidden control characters.`, severity: 'block' });
-    if (MARKUP.test(text)) f.push({ code: 'markup', message: `The ${where} contain HTML-like markup (shown as plain text, never run).`, severity: 'warn' });
+    if (CONTROL.test(text)) f.push({ code: 'control', message: `The ${where} ${/s$/.test(where) ? 'contain' : 'contains'} hidden control characters.`, severity: 'block' });
+    if (MARKUP.test(text)) f.push({ code: 'markup', message: `The ${where} ${/s$/.test(where) ? 'contain' : 'contains'} HTML-like markup (shown as plain text, never run).`, severity: 'warn' });
     if (LINK.test(text)) f.push({ code: 'link', message: `The ${where} contain a link or address: check where it leads.`, severity: 'warn' });
   }
   return outcome({ result: verdict(f), findings: f, blocking: f.some((x) => x.severity === 'block') });

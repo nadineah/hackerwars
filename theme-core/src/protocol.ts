@@ -8,7 +8,7 @@ import { INTEGRATION_PROTOCOL_VERSION, type Appearance, type PathScope } from '.
  */
 export const PROTOCOL = INTEGRATION_PROTOCOL_VERSION;
 
-export type ExtCapability = 'install-theme' | 'preview-theme' | 'installed-list' | 'draft-export';
+export type ExtCapability = 'install-theme' | 'preview-theme' | 'installed-list' | 'draft-export' | 'my-designs';
 
 export type PingRequest = { type: 'whimsyweb:ping'; protocol: number };
 export type InstallRequest = {
@@ -24,10 +24,14 @@ export type StatusRequest = { type: 'whimsyweb:status'; protocol: number; reques
 export type InstalledRequest = { type: 'whimsyweb:installed'; protocol: number };
 export type GetDraftRequest = { type: 'whimsyweb:get-draft'; protocol: number; draftId: string };
 export type UninstallRequest = { type: 'whimsyweb:uninstall'; protocol: number; themeId: string };
+/** The person's own designs (not themes taken from the library), for the sharing page to list. Read in the page only, never sent on. */
+export type MyDesignsRequest = { type: 'whimsyweb:my-designs'; protocol: number };
+/** Prepares one of them for sharing, as the panel's Share does: answers with a draft id for get-draft. */
+export type ShareDesignRequest = { type: 'whimsyweb:share-design'; protocol: number; designId: string };
 
 /** Signs the extension in as the person signed in on the website. `state` is what the extension sent them there with. */
 export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string } & ({ token: string } | { refreshToken: string });
-export type ExtRequest = SignInRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest;
+export type ExtRequest = SignInRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest | MyDesignsRequest | ShareDesignRequest;
 
 export type ErrorCode =
   | 'bad-request'
@@ -93,8 +97,21 @@ export interface ExportedDraft {
 }
 export type GetDraftResponse = { ok: true; draft: ExportedDraft };
 
+export interface MyDesign {
+  id: string;
+  name: string;
+  hostname: string;
+  /** The page it is for, when it is for one page only. */
+  path?: string;
+  updatedAt: number;
+  /** A small picture of it on its website, when the extension has one (a data: URL). */
+  thumb?: string;
+}
+export type MyDesignsResponse = { ok: true; designs: MyDesign[] };
+export type ShareDesignResponse = { ok: true; draftId: string };
+
 export type SignInResponse = { ok: true; signedIn: true };
-export type ExtResponse = SignInResponse | PingResponse | InstallResponse | PreviewResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | ExtError;
+export type ExtResponse = SignInResponse | PingResponse | InstallResponse | PreviewResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | MyDesignsResponse | ShareDesignResponse | ExtError;
 
 export const isExtError = (r: unknown): r is ExtError => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;
 

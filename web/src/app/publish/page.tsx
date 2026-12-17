@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import ShareFromExtension from '@/components/ShareFromExtension';
 import ThemeForm from '@/components/ThemeForm';
 import { Stepper } from '@/components/Stepper';
 import { extensionIds } from '@/lib/server';
@@ -24,15 +25,7 @@ export default async function Publish({ searchParams }: { searchParams: Promise<
           <ThemeForm importDraftId={draft} extensionIds={extensionIds()} />
         </>
       ) : (
-        <section className="card-surface stack">
-          <h2>Themes are shared from the extension</h2>
-          <ol className="stack">
-            <li>Open a website you restyled with Web Whimsy.</li>
-            <li>In the Web Whimsy panel, find your design in the list and press <strong>Share</strong>.</li>
-            <li>This page opens with your design attached. Add a name, details and screenshots, then publish.</li>
-          </ol>
-          <p className="muted small">Do not have the extension yet? <Link href="/install">Get it here</Link>.</p>
-        </section>
+        <ShareFromExtension extensionIds={extensionIds()} />
       )}
     </div>
   );

@@ -17,6 +17,7 @@ import {
   type ExtResponse,
   type InstallState,
   type InstalledTheme,
+  type MyDesign,
   type PathScope,
   type ThemeVersionSummary,
 } from '../../theme-core/src';
@@ -66,6 +67,10 @@ export interface Deps {
   openConfirm: (requestId: string) => Promise<number | undefined>;
   closeWindow: (id: number) => Promise<void>;
   communityDesigns: () => Promise<Design[]>;
+  /** Every design the person made themselves (not themes taken from the library). */
+  ownDesigns: () => Promise<Design[]>;
+  /** A design as it goes to the website for sharing (its pictures with it). */
+  draftOf: (design: Design) => Promise<ExportedDraft>;
   install: (design: Design) => Promise<{ displacedIds: string[] }>;
   remove: (host: string, id: string) => Promise<void>;
   /** Open tabs on the exact hostname, with their URLs. */
@@ -117,7 +122,7 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
 
   switch (msg.type) {
     case 'whimsyweb:ping':
-      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export'] };
+      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export', 'my-designs'] };
     case 'whimsyweb:install':
       return install(msg, origin, deps);
     case 'whimsyweb:preview':
@@ -130,6 +135,10 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
       return getDraft(msg, origin, deps);
     case 'whimsyweb:uninstall':
       return uninstall(msg, origin, deps);
+    case 'whimsyweb:my-designs':
+      return myDesigns(deps);
+    case 'whimsyweb:share-design':
+      return shareDesign(msg, origin, deps);
     case 'whimsyweb:sign-in':
       return (await deps.signIn(String(msg.state), typeof msg.refreshToken === 'string' ? { refreshToken: msg.refreshToken } : { token: String(msg.token) })) ? { ok: true, signedIn: true } : err('declined', 'That sign-in has expired. Click “Sign in” in the extension again.');
     default:
@@ -349,6 +358,32 @@ async function getDraft(msg: Record<string, unknown>, origin: string, deps: Deps
   }
   if (!d || d.origin !== origin || now - d.createdAt > DRAFT_TTL_MS) return err('not-found', 'That export has expired or was already used.');
   return { ok: true, draft: d.draft };
+}
+
+// ------------------------------------------------------------------------------------------ sharing from the website
+
+const MAX_THUMB = 150_000;
+/** The person's own designs, for the sharing page: names, sites and a small picture, never their CSS. */
+async function myDesigns(deps: Deps): Promise<ExtResponse> {
+  const designs: MyDesign[] = (await deps.ownDesigns())
+    .filter((d) => !d.community && d.css.trim() !== '')
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      hostname: d.host,
+      ...(d.scope === 'page' && d.path ? { path: d.path } : {}),
+      updatedAt: d.updatedAt,
+      ...(typeof d.thumb === 'string' && /^data:image\/(?:png|jpeg|webp);/.test(d.thumb) && d.thumb.length <= MAX_THUMB ? { thumb: d.thumb } : {}),
+    }));
+  return { ok: true, designs };
+}
+
+/** As the panel's Share: the design is made ready for the website that asked, which reads it once with get-draft. */
+async function shareDesign(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
+  if (typeof msg.designId !== 'string' || msg.designId.length > 100) return err('bad-request', 'Bad design id.');
+  const d = (await deps.ownDesigns()).find((x) => x.id === msg.designId && !x.community);
+  if (!d) return err('not-found', 'That design is no longer in the extension.');
+  return { ok: true, draftId: await createDraft(await deps.draftOf(d), origin, deps) };
 }
 
 // ------------------------------------------------------------------------------------------ confirmation window

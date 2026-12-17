@@ -70,6 +70,8 @@ const deps: Deps = {
   },
   closeWindow: async (id) => void closedWindows.push(id),
   communityDesigns: getCommunityDesigns,
+  ownDesigns: async () => (await getAllDesigns()).filter((d) => !d.community),
+  draftOf: async (d) => ({ title: d.name, hostname: d.host, pathScope: { mode: 'all' }, css: d.css }),
   install: (d) => installCommunityDesign(d),
   remove: (h, id) => removeDesign(h, id),
   tabsOn: async (h) => tabs.filter((t) => new URL(t.url).hostname === h),
@@ -325,6 +327,21 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   clock += DRAFT_TTL_MS + 1;
   ok('drafts expire', ((await call({ type: 'whimsyweb:get-draft', protocol: P, draftId: d3 })) as any).code === 'not-found');
   ok('bad draft ids are refused', ((await call({ type: 'whimsyweb:get-draft', protocol: P, draftId: '../x' })) as any).code === 'bad-request');
+
+  // ================================================================== sharing from the website's page
+  reset();
+  await upsertDesign(own({ id: 'mine-1', host: 'github.com', name: 'Forest', css: 'a{color:green}' }));
+  await upsertDesign(own({ id: 'empty', host: 'github.com', name: 'Nothing yet', css: '' }));
+  await upsertDesign(own({ id: 'taken', host: 'github.com', css: 'a{color:red}', community: { themeId: TID, versionId: VID, version: 1, slug: 's', hash: 'h', creator: 'x', pathScope: { mode: 'all' }, displacedIds: [], origin: ORIGIN, installedAt: 1 } }));
+  const myList: any = await call({ type: 'whimsyweb:my-designs', protocol: P });
+  ok('the website gets the person\'s own designs, not library themes or empty ones', myList.ok && myList.designs.length === 1 && myList.designs[0].id === 'mine-1' && myList.designs[0].name === 'Forest' && myList.designs[0].hostname === 'github.com', myList);
+  ok('...and never their CSS', !JSON.stringify(myList).includes('color:green'));
+  ok('another website cannot myList them', ((await call({ type: 'whimsyweb:my-designs', protocol: P }, { origin: 'https://evil.example' })) as any).code === 'forbidden-origin');
+  const shared: any = await call({ type: 'whimsyweb:share-design', protocol: P, designId: 'mine-1' });
+  const sharedDraft: any = shared.ok ? await call({ type: 'whimsyweb:get-draft', protocol: P, draftId: shared.draftId }) : null;
+  ok('sharing one gives a draft only that website can read', shared.ok && sharedDraft?.ok && sharedDraft.draft.css === 'a{color:green}' && sharedDraft.draft.title === 'Forest', { shared, sharedDraft });
+  ok('a library theme cannot be shared as one\'s own', ((await call({ type: 'whimsyweb:share-design', protocol: P, designId: 'taken' })) as any).code === 'not-found');
+  ok('an unknown or bad design id is refused', ((await call({ type: 'whimsyweb:share-design', protocol: P, designId: 'nope' })) as any).code === 'not-found' && ((await call({ type: 'whimsyweb:share-design', protocol: P, designId: 5 })) as any).code === 'bad-request');
 
   // the same CSS check the website uses runs inside the extension
   ok('the extension re-checks CSS with the shared validator', validateCommunityCss('body{color:red}').ok && !validateCommunityCss('@import "x.css";').ok);

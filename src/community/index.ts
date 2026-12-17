@@ -1,5 +1,5 @@
 import { tokensIn } from '../shared/art';
-import { getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, removeDesign } from '../shared/storage';
+import { getAllDesigns, getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, removeDesign } from '../shared/storage';
 import { bringIn, fetchPictures, forSharing } from './pictures';
 import type { ContentState, Design } from '../shared/types';
 import { createDraft, decide, handleExternal, originsFromMatches, summary, windowClosed, type Deps, type Draft, type Req } from './external';
@@ -28,6 +28,8 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   },
   closeWindow: (id) => chrome.windows.remove(id),
   communityDesigns: getCommunityDesigns,
+  ownDesigns: async () => (await getAllDesigns()).filter((d) => !d.community),
+  draftOf,
   // Storage writes go through the same serialized queue as every other design change.
   install: (design) => enqueue(() => installCommunityDesign(design)),
   remove: (host, id) => enqueue(() => removeDesign(host, id)),
@@ -94,16 +96,20 @@ export function initCommunity(enqueue: <T>(job: () => Promise<T>) => Promise<T>)
   return deps;
 }
 
-/** For the side panel's "Share on Web Whimsy": prepares the design's CSS and returns the website page to open. */
-export async function exportDraftFor(design: Design, deps: Deps): Promise<string> {
+/** A design as it goes to the website for sharing: its CSS, with its pictures. */
+async function draftOf(design: Design): Promise<ExportedDraft> {
   const path = design.scope === 'page' ? design.path ?? '/' : null;
-  const draft: ExportedDraft = {
+  return {
     title: design.name.slice(0, 60),
     hostname: design.host,
     pathScope: design.community ? design.community.pathScope : path && path !== '/' ? { mode: 'prefix', paths: [path] } : { mode: 'all' },
     ...forSharing(design.css, await loadArtRecords(tokensIn(design.css))),
   };
-  const id = await createDraft(draft, new URL(SITE_URL).origin, deps);
+}
+
+/** For the side panel's "Share on Web Whimsy": prepares the design's CSS and returns the website page to open. */
+export async function exportDraftFor(design: Design, deps: Deps): Promise<string> {
+  const id = await createDraft(await deps.draftOf(design), new URL(SITE_URL).origin, deps);
   return `${SITE_URL.replace(/\/+$/, '')}/publish?draft=${encodeURIComponent(id)}`;
 }
 

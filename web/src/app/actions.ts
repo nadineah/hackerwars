@@ -144,7 +144,8 @@ export async function createDraftAction(_prev: ActionState, fd: FormData): Promi
     const user = await requireUserOrThrow();
     await requireSharing(db(), await db().get('people', user.id));
     await enforceRateLimit(db(), `draft:user:${user.id}`, POLICY.draftSave.limit, POLICY.draftSave.windowMs);
-    await enforceRateLimit(db(), `new-theme:user:${user.id}`, POLICY.newTheme.limit, POLICY.newTheme.windowMs, `You can start up to ${POLICY.newTheme.limit} new themes a day.`);
+    // (admins start as many as they need: the daily cap is against spam from ordinary accounts)
+    if (user.role !== 'moderator') await enforceRateLimit(db(), `new-theme:user:${user.id}`, POLICY.newTheme.limit, POLICY.newTheme.windowMs, `You can start up to ${POLICY.newTheme.limit} new themes a day.`);
     const css = str(fd, 'css');
     const t = await themes.createDraft(
       db(),

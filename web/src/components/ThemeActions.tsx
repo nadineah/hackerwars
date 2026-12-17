@@ -206,10 +206,10 @@ export function VisibilityButtons({ themeId, status, byModerator }: { themeId: s
   if (status === 'unpublished' && !byModerator)
     return (
       <ConfirmButton
-        label="Republish"
+        label="Publish"
         title="Put it back in the public library?"
-        body="The version that was approved before becomes public again, as it was."
-        confirmLabel="Republish"
+        body="The version that was approved before becomes public again, as it was. No new review is needed."
+        confirmLabel="Publish"
         action={republishAction.bind(null, themeId)}
         fields={{ themeId }}
       />

@@ -118,8 +118,9 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                         View
                       </Link>
                     )}
+                    {/* (a published version is not changed: a new one starts from it) */}
                     <Link className="btn secondary small" href={`/themes/${t.slug}/edit`}>
-                      Manage
+                      Create v{(t.version ?? 0) + 1}
                     </Link>
                     {pending.get(t.id) && <WithdrawButton submissionId={pending.get(t.id)!.id} />}
                     <VisibilityButtons themeId={t.id} status={t.status} byModerator={byModeration.has(t.id)} />

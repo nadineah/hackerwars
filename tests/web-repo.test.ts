@@ -194,6 +194,8 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   const l1pub = (await publishViaReview(db, bob.id, l1.id, { permissionConfirmed: true }));
   ok('...and it goes live as version 2', l1pub.status === 'published' && l1pub.current?.version === 2, l1pub.current);
   (await themes.deleteTheme(db, bob.id, l1.id));
+  const gone = (await db.find('adminActions', ['targetId', '==', l1.id])).find((a) => a.action === 'deleted by its maker');
+  ok('deleting a published theme is kept in the moderators\' history (who, and what it was)', !!gone && gone.adminId === bob.id && gone.before.startsWith('published · ') && gone.before.includes(l1pub.title), gone);
 
   // =================================================================== Fable review L2: official accounts can edit their profile
   const studio = (await accounts.ensureOfficialAccount(db, { email: 'studio@example.com', username: 'whimsyweb-studio', displayName: 'Web Whimsy Studio', bio: 'Official starter themes.' }));

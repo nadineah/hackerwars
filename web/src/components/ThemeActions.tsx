@@ -162,10 +162,10 @@ export function PublishForm({ themeId, problems, isUpdate, termsAccepted }: { th
 
 /** Takes back a submission that is still waiting (its content is not changed: a new one can be sent after editing). */
 export function WithdrawForm({ submissionId }: { submissionId: string }) {
-  return <WithdrawButton submissionId={submissionId} />;
+  return <WithdrawButton submissionId={submissionId} small={false} />;
 }
 
-export const WithdrawButton = ({ submissionId }: { submissionId: string }) => (
+export const WithdrawButton = ({ submissionId, small = true }: { submissionId: string; small?: boolean }) => (
   <ConfirmButton
     label="Withdraw submission"
     title="Withdraw this submission?"
@@ -173,6 +173,7 @@ export const WithdrawButton = ({ submissionId }: { submissionId: string }) => (
     confirmLabel="Withdraw"
     action={withdrawAction}
     fields={{ submissionId }}
+    small={small}
   />
 );
 

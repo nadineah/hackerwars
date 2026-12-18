@@ -21,7 +21,8 @@ export const dynamic = 'force-dynamic';
 
 async function signOutAction() {
   'use server';
-  await endSession();
+  // (when it could not be made sure the session ended, they stay signed in and are told)
+  if (!(await endSession())) redirect('/account?signout=failed');
   redirect('/explore');
 }
 
@@ -33,8 +34,8 @@ async function signOutEverywhereAction() {
   redirect('/sign-in?next=%2Faccount');
 }
 
-export default async function Account({ searchParams }: { searchParams: Promise<{ paid?: string; email?: string }> }) {
-  const { paid, email: changed } = await searchParams;
+export default async function Account({ searchParams }: { searchParams: Promise<{ paid?: string; email?: string; signout?: string }> }) {
+  const { paid, email: changed, signout } = await searchParams;
   const user = await requireUserOrRedirect('/account');
   // (browsers still signed in; the extension is not counted here)
   const sessions = Math.max(1, (await db().find('webSessions', ['uid', '==', user.id], { limit: 200 })).filter((x) => x.endedAt === null && x.expiresAt > Date.now()).length);
@@ -54,6 +55,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         <p className="muted" style={{ margin: 0 }}>{user.email}</p>
       </div>
       {changed === 'changed' && <Flash param="email">Your email address is changed. Sign in with {user.email} from now on.</Flash>}
+      {signout === 'failed' && <div className="alert error" role="alert">We couldn’t sign you out just now. Please try again in a moment.</div>}
       {paid && <Flash param="paid">Thank you! It can take a few seconds to show here and in the extension.</Flash>}
       <section className="card-surface stack" id="plan" aria-labelledby="plan-h">
         <h2 id="plan-h">Plan and credits</h2>

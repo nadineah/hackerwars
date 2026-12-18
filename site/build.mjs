@@ -22,7 +22,6 @@ const themePick = (await readFile(path.join(here, '../web/src/components/ThemePi
 // "yours", in the logo's letters
 const yours = '<svg class="yours" viewBox="-24 -24 516 180" aria-hidden="true"><path d="M0 2V42Q0 78 33 78Q66 78 66 42M66 2V90Q66 132 32 132Q16 132 8 124"/><ellipse cx="147" cy="40" rx="35" ry="38"/><path d="M227 2V44Q227 78 260 78Q293 78 293 44M293 2V78"/><path d="M340 2V78M340 40Q344 4 378 4"/><path class="s" transform="translate(16 0)" d="M449 10Q438 0 422 0Q399 0 399 19Q399 36 424 39Q450 42 450 60Q450 80 423 80Q404 80 395 69"/></svg>';
 /** One of our addresses (contact.js puts in whatever it is set to now). */
-const mail = (who) => `<a data-contact="${who}" href="mailto:${who}@webwhimsy.com">${who}@webwhimsy.com</a>`;
 const page = (title, body, script = '') => `<!doctype html>
 <html lang="en" data-theme="light">
 <head>
@@ -41,7 +40,6 @@ const page = (title, body, script = '') => `<!doctype html>
 <header class="site-header"><div class="container"><a href="/" class="brand"><img src="/logo.png" alt="" width="34" height="34"><span>Web Whimsy</span></a>
 ${themePick}</div></header>
 ${body}
-<footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/community-guidelines">Community guidelines</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Copyright / DMCA</a>${['help', 'abuse', 'hello'].map(mail).join('')}</nav></div></footer>
 ${script}
 </body>
 </html>

@@ -108,7 +108,8 @@ export async function sendGeminiTurn(a: { apiKey: string; model: string; system:
   let res: Response | undefined;
   for (let attempt = 0; ; attempt++) {
     res = await send(a.model, body, a.signal);
-    if (res.ok || !(res.status === 429 || res.status >= 500) || attempt >= WAITS_MS.length) break;
+    // (through our server, never asked twice: it may have billed the first answer even when the reply did not arrive)
+    if (res.ok || a.apiKey === VIA_ACCOUNT || !(res.status === 429 || res.status >= 500) || attempt >= WAITS_MS.length) break;
     await new Promise((r) => setTimeout(r, WAITS_MS[attempt]));
     if (a.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   }

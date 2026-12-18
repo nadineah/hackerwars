@@ -62,8 +62,12 @@ export async function startSession(idToken: string, uid: string, userAgent = '')
   (await cookies()).set(COOKIE, `${sid}~${value}`, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: SESSION_MS / 1000 });
 }
 
-/** Signs this browser out: its session ends on our side too, so a copy of the cookie is of no use any more. */
-export async function endSession(): Promise<void> {
+/**
+ * Signs this browser out: its session ends on our side too, so a copy of the cookie is of no use any more. False (and
+ * the cookie kept) when that could not be made sure of: the person is told, rather than shown signed out while a copy
+ * would still work.
+ */
+export async function endSession(): Promise<boolean> {
   const jar = await cookies();
   const p = parts(jar.get(COOKIE)?.value);
   if (p) {
@@ -74,14 +78,18 @@ export async function endSession(): Promise<void> {
         if (s && s.endedAt === null) t.set('webSessions', { ...s, endedAt: Date.now() });
       });
     // (tried twice; if the session still cannot be marked ended, every session of theirs is ended through Firebase
-    // instead: signing out never leaves a copied cookie working)
+    // instead; if that cannot be done either, nothing is claimed)
     const closed = await end().then(() => true, () => end().then(() => true, () => false));
     if (!closed) {
       const who = await adminAuth().verifySessionCookie(p.firebase).catch(() => null);
-      if (who) await adminAuth().revokeRefreshTokens(who.uid);
+      const revoked = who ? await adminAuth().revokeRefreshTokens(who.uid).then(() => true, () => false) : false;
+      // (a cookie Firebase no longer accepts is no use to anyone: that is signed out too)
+      const dead = !who && (await adminAuth().verifySessionCookie(p.firebase).then(() => false, (e: unknown) => /^auth\/(session-cookie-expired|session-cookie-revoked|user-disabled|user-not-found|argument-error)$/.test(String((e as { code?: string })?.code ?? ''))));
+      if (!revoked && !dead) return false;
     }
   }
   jar.delete(COOKIE);
+  return true;
 }
 
 /**

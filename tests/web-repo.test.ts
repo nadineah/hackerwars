@@ -496,7 +496,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
 
   // =================================================================== copyright notices
   const cp = await pubTheme(bob, { title: 'Borrowed Art' });
-  const notice = { work: 'My painting, used as the background', name: 'Ada Painter', email: 'ada@example.com', contact: '555 0100', signature: ' ada  painter', goodFaith: true, perjury: true };
+  const notice = { work: 'My painting, used as the background', name: 'Ada Painter', email: 'ada@example.com', contact: '555 010 0100', signature: ' ada  painter', goodFaith: true, perjury: true };
   const claims = (over: object, who = mod.id) => moderation.reportCopyright(db, who, cp.id, { ...notice, ...over });
   for (const [missing, over] of Object.entries({ work: { work: '' }, name: { name: '' }, 'a real email': { email: 'x' }, 'good faith': { goodFaith: false }, perjury: { perjury: false }, signature: { signature: 'Someone Else' } })) await throwsStatus(`a copyright notice without ${missing} is not one`, 400, () => claims(over));
   ok('...and hides nothing', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null);
@@ -515,7 +515,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   await tellOfNotices(db, tellDeps);
   ok('...and is emailed once, at the copyright address, without their private details', told.length === 1 && told[0].startsWith('copyright ') && !told[0].includes('555') && !told[0].includes('ada@example.com'), told);
   const cpQuiet = await pubTheme(bob, { title: 'Borrowed Photo' });
-  ok('a phone number or address is optional: the email is enough to reach them', (await moderation.reportCopyright(db, mod.id, cpQuiet.id, { ...notice, contact: '' })).hidden);
+  await throwsStatus('a notice needs a phone number to reach them by, not only an email', 400, () => moderation.reportCopyright(db, mod.id, cpQuiet.id, { ...notice, contact: '' }));
   const cpCase = (await db.find('copyrightCases', ['themeId', '==', cp.id])).find((x) => x.status === 'notice')!;
   await copyright.dismissNotice(db, mod.id, cpCase.id, 'licensed');
   ok('found wrong (in its case): it is back, the report answered, and a new notice hides it again (each is its own case)', (await themes.getPublishedThemeBySlug(db, cp.slug)) !== null && !(await themes.getThemeForOwner(db, bob.id, cp.id)).forCopyright && (await db.get('reports', waiting.id))?.status === 'dismissed' && (await claims({})).hidden);

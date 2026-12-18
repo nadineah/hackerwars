@@ -4,7 +4,7 @@ import { letIn } from './repo/accounts';
 import { db } from './server';
 
 /** Pages anyone may open before launch: the waitlist, signing in, and the legal pages the waitlist links to. */
-const OPEN = ['/', '/sign-in', '/terms', '/privacy', '/copyright', '/community-guidelines', '/goodbye'];
+const OPEN = ['/', '/sign-in', '/sign-in/action', '/terms', '/privacy', '/copyright', '/community-guidelines', '/goodbye'];
 export const isOpenPath = (path: string): boolean => OPEN.includes(path.replace(/\/+$/, '') || '/');
 
 // the door and the admin list are read at most every 30 s per server, not on every page

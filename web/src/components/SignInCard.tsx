@@ -1,7 +1,9 @@
 'use client';
-import { createUserWithEmailAndPassword, GoogleAuthProvider, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { createUserWithEmailAndPassword, GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { useState } from 'react';
 import { browserAuth, finishSignIn, whyClosed } from '@/lib/firebase-client';
+import { sendConfirmationAction, sendPasswordResetAction } from '@/app/actions';
+import PasswordInput from './PasswordInput';
 
 type Mode = 'sign-in' | 'create' | 'reset';
 const MIN_PASSWORD = 8;
@@ -43,11 +45,16 @@ export default function SignInCard({ next }: { next: string }) {
   };
   const failed = (e: unknown) => {
     const code = codeOf(e);
-    setError(whyClosed(e) || WORDS[code] || 'We could not sign you in. Please try again.');
+    const shown = e && typeof e === 'object' && 'shown' in e ? String(e.shown) : '';
+    setError(shown || whyClosed(e) || WORDS[code] || 'We could not sign you in. Please try again.');
     setBusy(false);
   };
-  // the link in the email brings them back here, to sign in
-  const back = () => ({ url: `${window.location.origin}/sign-in?next=${encodeURIComponent(next)}&confirmed=1` });
+  // our own emails (from a Web Whimsy address, in our look); their link opens /sign-in/action, then back here
+  const confirmEmail = async (user: User): Promise<string> => {
+    const r = await sendConfirmationAction(await user.getIdToken(), next);
+    if (r?.error) throw Object.assign(new Error(r.error), { shown: r.error });
+    return r?.ok ?? '';
+  };
 
   const google = async () => {
     start();
@@ -68,18 +75,17 @@ export default function SignInCard({ next }: { next: string }) {
     const auth = browserAuth();
     try {
       if (mode === 'reset') {
-        await sendPasswordResetEmail(auth, email.trim(), back()).catch((e) => {
-          // (whether an address has an account is not said: the same answer either way)
-          if (codeOf(e) !== 'auth/user-not-found') throw e;
-        });
-        setInfo(`If there is an account for ${email.trim()}, we sent it a link to choose a new password.`);
+        // (whether an address has an account is not said: the same answer either way)
+        const r = await sendPasswordResetAction(email, next);
+        if (r?.error) return (setError(r.error), setBusy(false));
+        setInfo(r?.ok ?? '');
         setMode('sign-in');
         return setBusy(false);
       }
       if (mode === 'create') {
         if (password.length < MIN_PASSWORD) return (setError(WORDS['auth/weak-password']), setBusy(false));
         const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await sendEmailVerification(user, back());
+        await confirmEmail(user);
         await signOut(auth);
         setInfo(`Almost done: we sent a link to ${email.trim()}. Open it to confirm your email, then sign in here.`);
         setMode('sign-in');
@@ -102,8 +108,7 @@ export default function SignInCard({ next }: { next: string }) {
     if (!unconfirmed) return;
     start();
     try {
-      await sendEmailVerification(unconfirmed, back());
-      setInfo(`We sent a new link to ${unconfirmed.email}.`);
+      setInfo(await confirmEmail(unconfirmed));
     } catch (e) {
       failed(e);
     }
@@ -129,7 +134,7 @@ export default function SignInCard({ next }: { next: string }) {
         {mode !== 'reset' && (
           <div className="field">
             <label htmlFor="password">Password</label>
-            <input id="password" type="password" required minLength={mode === 'create' ? MIN_PASSWORD : 1} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={200} />
+            <PasswordInput id="password" value={password} onChange={setPassword} newPassword={mode === 'create'} minLength={mode === 'create' ? MIN_PASSWORD : 1} />
             {mode === 'create' && <p className="hint" style={{ margin: 0 }}>At least {MIN_PASSWORD} characters. A long phrase is easiest to remember.</p>}
           </div>
         )}

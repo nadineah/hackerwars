@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { endSession, session } from '@/lib/auth';
 import { adminAuth } from '@/lib/firebase-admin';
-import { clientIp, guard, str, type ActionState } from '@/lib/action-utils';
+import { clientIp, clientKey, guard, str, type ActionState } from '@/lib/action-utils';
 import { closeAccount } from '@/lib/close-account';
 import { removeFiles } from '@/lib/files';
 import { acceptPicture } from '@/lib/pictures';
@@ -21,7 +21,9 @@ import { fromLocal } from '@/lib/business-days';
 import { db, siteUrl } from '@/lib/server';
 import { contact } from '@/lib/contact';
 import { sendMail } from '@/lib/mail';
-import { confirmEmailChange, requestEmailChange } from '@/lib/email-change';
+import { cleanEmail, confirmEmailChange, requestEmailChange } from '@/lib/email-change';
+import { sendAccountMail } from '@/lib/account-mail';
+import { safeNext } from '@/lib/next-url';
 import { decide, escalateReport, logIncident, reportChildSafety, type Decision } from '@/lib/safety/incidents';
 import { startDrill } from '@/lib/safety/worker';
 import { requireSharing } from '@/lib/safety/ready';
@@ -458,4 +460,39 @@ export async function confirmEmailChangeAction(_prev: ActionState, fd: FormData)
   // could not be signed out, they are told rather than sent to a sign-in that would let the old session straight back in)
   if (!(await endSession())) return { error: 'Your email address is changed. We couldn’t sign this browser out just now: sign out, then sign in again with your new address.' };
   redirect(`/sign-in?next=${encodeURIComponent('/account?email=changed')}`);
+}
+
+// ------------------------------------------------------------------------------------------ password sign-in emails
+
+/** Our emails for a password sign-in (lib/account-mail.ts), from the support address. */
+async function accountMailDeps(firebaseLink: () => Promise<string>) {
+  const { support } = await contact(db());
+  return { site: siteUrl(), from: support, firebaseLink, send: sendMail };
+}
+
+/** "Forgot password": a link to choose a new one. The same answer whether or not the address has an account. */
+export async function sendPasswordResetAction(rawEmail: string, rawNext: string): Promise<ActionState> {
+  return guard(async () => {
+    const email = cleanEmail(rawEmail);
+    await enforceRateLimit(db(), `password-reset:${await clientKey()}`, POLICY.signInEmail.limit, POLICY.signInEmail.windowMs, 'Too many tries. Wait a few minutes.');
+    await enforceRateLimit(db(), `password-reset:${email}`, POLICY.signInEmail.limit, POLICY.signInEmail.windowMs, 'Too many tries. Wait a few minutes.');
+    const auth = adminAuth();
+    const known = await auth.getUserByEmail(email).then(() => true, () => false);
+    if (known) await sendAccountMail(email, 'resetPassword', safeNext(rawNext, '/explore'), await accountMailDeps(() => auth.generatePasswordResetLink(email)));
+    return { ok: `If there is an account for ${email}, we sent it a link to choose a new password.` };
+  });
+}
+
+/** A new password account confirms its address: sent to the account the ID token belongs to (it is not let in yet). */
+export async function sendConfirmationAction(idToken: string, rawNext: string): Promise<ActionState> {
+  return guard(async () => {
+    const auth = adminAuth();
+    const who = await auth.verifyIdToken(String(idToken)).catch(() => null);
+    if (!who?.email) throw new AppError(401, 'Please sign in again.');
+    if (who.email_verified) return { ok: 'Your email is already confirmed. Sign in below.' };
+    await enforceRateLimit(db(), `confirm-email:${who.uid}`, POLICY.signInEmail.limit, POLICY.signInEmail.windowMs, 'Too many tries. Wait a few minutes.');
+    const email = who.email;
+    await sendAccountMail(email, 'verifyEmail', safeNext(rawNext, '/explore'), await accountMailDeps(() => auth.generateEmailVerificationLink(email)));
+    return { ok: `We sent a link to ${email}.` };
+  });
 }

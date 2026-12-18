@@ -12,7 +12,7 @@ import { AppError } from './validation';
 const LIFE_MS = 60 * 60_000;
 const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const button = (href: string, label: string): string =>
+export const button = (href: string, label: string): string =>
   `<p style="margin:0 0 20px"><a href="${href}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#7a5ea8;color:#fff;font-size:16px;font-weight:bold;text-decoration:none">${label}</a></p>`;
 
 export const cleanEmail = (raw: string): string => {

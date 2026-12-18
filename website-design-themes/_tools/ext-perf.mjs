@@ -6,6 +6,8 @@
 //   from the repo root:  WW_OUTDIR=dist-e2e WHIMSYWEB_E2E=1 node build.mjs   (and, for readable names, an unminified
 //   content.js: see the note at the end of this file)
 //   node website-design-themes/_tools/ext-perf.mjs <theme id part> [--runs 3]
+//   node website-design-themes/_tools/ext-perf.mjs --run bench-out/live/<run> [--runs 3]   a design the AI made in a live
+//     run (scripts/e2e/live.mjs): its CSS as saved at the end of the run, on that run's page
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch, sleep } from '../../scripts/e2e/harness.mjs';
@@ -13,10 +15,25 @@ import { themeFolders } from './audit.mjs';
 
 const args = process.argv.slice(2);
 const RUNS = Number(args.includes('--runs') ? args[args.indexOf('--runs') + 1] : 3);
-const folders = themeFolders();
-const id = [...folders.keys()].find((k) => k.includes(args[0]));
+/** A live run's design as it was saved at the end: its first full design, then each fix added on top. */
+function fromRun(dir) {
+  let css = '';
+  for (const c of JSON.parse(fs.readFileSync(path.join(dir, 'transcript.json'), 'utf8'))) {
+    for (const part of c.got?.candidates?.[0]?.content?.parts ?? []) {
+      const a = part.functionCall?.name === 'submit_design' ? part.functionCall.args : null;
+      if (a) css = a.change === 'edit' ? `${css}
+${a.css ?? ''}` : String(a.css ?? '');
+    }
+  }
+  return { title: path.basename(dir), targetUrl: JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).url, css };
+}
+const runDir = args.includes('--run') ? args[args.indexOf('--run') + 1] : '';
+const folders = runDir ? new Map() : themeFolders();
+const id = runDir ? path.basename(runDir) : [...folders.keys()].find((k) => k.includes(args[0]));
 if (!id) throw new Error(`No theme matches ${args[0]}`);
-const meta = JSON.parse(fs.readFileSync(path.join(folders.get(id), 'theme.json'), 'utf8'));
+const meta = runDir ? fromRun(runDir) : JSON.parse(fs.readFileSync(path.join(folders.get(id), 'theme.json'), 'utf8'));
+// --url <address>: another page of the same site (a design made on a results page, measured on a watch page)
+if (args.includes('--url')) meta.targetUrl = args[args.indexOf('--url') + 1];
 const host = new URL(meta.targetUrl).host;
 const css = meta.css.replace(/url\("?data:image\/[^)"]+"?\)/g, 'none');
 const now = Date.now();

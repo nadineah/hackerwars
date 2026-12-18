@@ -81,9 +81,30 @@ const keyOf = (name) => {
 };
 const needs = new Set([provider(designerModel), reviewerModel === 'off' ? null : provider(reviewerModel)].filter((p) => p && p !== 'mock'));
 const keys = { gemini: needs.has('gemini') ? keyOf('gemini') : '', anthropic: needs.has('anthropic') ? keyOf('anthropic') : '', openai: images ? keyOf('openai') || (fs.existsSync(path.join(HOME, 'openai.key.txt')) ? fs.readFileSync(path.join(HOME, 'openai.key.txt'), 'utf8').trim() : '') : '' };
-if (images && !keys.openai) {
+if (images && !keys.openai && !argv.includes('--online')) {
   console.log('BLOCKED: --images needs the OpenAI key in ' + path.join(HOME, 'openai.key'));
   process.exit(2);
+}
+// --online: through our server, signed in as the account in account.txt (email, then password, on two lines). The
+// extension must be the online test build: WW_OUTDIR=dist-e2e WHIMSYWEB_E2E=1 node build.mjs --online
+const online = argv.includes('--online');
+const FIREBASE_WEB_KEY = 'AIzaSyD2KNTjKrHX1m66Mdm0DZ4jcp-81Jdmx7U'; // public by design (build.mjs)
+let account = null;
+if (online) {
+  const file = path.join(HOME, 'account.txt');
+  const [email, password] = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split(/\r?\n/).map((l) => l.trim());
+  if (!email || !password) {
+    console.log(`BLOCKED: --online needs the account in ${file} (email, then password, on two lines).`);
+    process.exit(2);
+  }
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_WEB_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
+  const got = await res.json().catch(() => ({}));
+  if (!res.ok || !got.refreshToken) {
+    console.log(`BLOCKED: signing in as the account in account.txt failed (${got?.error?.message ?? res.status}).`);
+    process.exit(2);
+  }
+  account = { uid: got.localId, email: got.email, refreshToken: got.refreshToken };
+  needs.clear(); // (the server holds the keys)
 }
 for (const p of needs) {
   if (!keys[p]) {
@@ -120,6 +141,11 @@ try {
   // ---- the keys, into the extension's own key store (as its Settings would), for this throwaway profile only
   // (--pipeline classic: the pipeline from before the engine, with the designer model as the model in Settings)
   const classic = one('pipeline', 'engine') === 'classic';
+  if (account) {
+    // signed in, as the website's sign-in would leave it (src/shared/accountSecrets.ts)
+    await panel.run(`new Promise((res, rej) => { const o = indexedDB.open('whimsyweb-account', 1); o.onupgradeneeded = () => o.result.createObjectStore('account'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('account', 'readwrite'); tx.objectStore('account').put(${JSON.stringify(account)}, 'me'); tx.oncomplete = () => (db.close(), res(true)); tx.onerror = () => rej(tx.error); }; })`);
+    say(`signed in as ${account.email.replace(/^(.).*@/, '$1…@')}`);
+  }
   const put = Object.fromEntries([['geminiKey', keys.gemini], ['apiKey', keys.anthropic], ['openaiKey', keys.openai]].filter(([, v]) => v));
   if (Object.keys(put).length) {
     await panel.run(`new Promise((res, rej) => { const o = indexedDB.open('whimsyweb', 1); o.onupgradeneeded = () => o.result.createObjectStore('secrets'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('secrets', 'readwrite'); const s = tx.objectStore('secrets'); const g = s.get('keys'); g.onsuccess = () => s.put(Object.assign({}, g.result || {}, ${JSON.stringify(put)}), 'keys'); tx.oncomplete = () => (db.close(), res(true)); tx.onerror = () => rej(tx.error); }; })`);
@@ -131,7 +157,7 @@ try {
 
   // ---- what goes to the model and what comes back, read from the worker's own network (bodies only: never a header)
   const calls = new Map();
-  const AI = /generativelanguage\.googleapis\.com|api\.anthropic\.com|api\.openai\.com/;
+  const AI = /generativelanguage\.googleapis\.com|api\.anthropic\.com|api\.openai\.com|cloudfunctions\.net\/api\/ai\//;
   const lean = (v) => (Array.isArray(v) ? v.map(lean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, (k === 'data' || k === 'b64_json') && typeof x === 'string' && x.length > 400 ? `(${x.length} characters of picture left out)` : lean(x)])) : v);
   const parse = (text) => {
     try {

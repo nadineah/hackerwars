@@ -8,7 +8,8 @@
  * goes back unchanged on the next request, as Gemini requires for tool calls.
  */
 import { getEngineConfig } from '../engine/config';
-import { GEMINI_URL, geminiUsage } from '../engine/providers/gemini';
+import { directGemini, geminiUsage } from '../engine/providers/gemini';
+import { accountGemini, VIA_ACCOUNT, wordsFor } from './account';
 import type { Usage } from '../shared/types';
 import type { ToolDef } from './providers';
 
@@ -96,21 +97,25 @@ const WAITS_MS = [1500, 5000];
 export async function sendGeminiTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; maxTokens?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   // how much it thinks is the design engine's setting (low unless changed; thinking is billed as output)
   const thinking = await getEngineConfig(true).then((c) => c.thinking, () => 'low' as const);
-  const body = JSON.stringify({
+  const body = {
     systemInstruction: { parts: [{ text: a.system }] },
     contents: geminiContents(a.messages),
     ...(a.tools.length ? { tools: [{ functionDeclarations: a.tools.map((t) => ({ name: t.name, description: t.description, parameters: geminiSchema(t.input_schema) })) }], toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
     generationConfig: { maxOutputTokens: Math.min(20_000, Math.max(256, a.maxTokens ?? 20_000)), ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}) },
-  });
+  };
+  // signed in: through our server (it holds the key); with one's own key (development): straight to Google
+  const send = a.apiKey === VIA_ACCOUNT ? accountGemini : directGemini(a.apiKey);
   let res: Response | undefined;
   for (let attempt = 0; ; attempt++) {
-    res = await fetch(`${GEMINI_URL}/${encodeURIComponent(a.model)}:generateContent`, { method: 'POST', signal: a.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': a.apiKey }, body });
+    res = await send(a.model, body, a.signal);
     if (res.ok || !(res.status === 429 || res.status >= 500) || attempt >= WAITS_MS.length) break;
     await new Promise((r) => setTimeout(r, WAITS_MS[attempt]));
     if (a.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   }
   if (!res.ok) {
-    const detail = await res.json().then((d) => String(d?.error?.message ?? '').slice(0, 300), () => '');
+    // (Google says { error: { message } }; our server says { code, message }: its words for the person, when it has them)
+    const detail = await res.json().then((d) => String(d?.error?.message || wordsFor(d?.code) || d?.message || '').slice(0, 300), () => '');
+    if (a.apiKey === VIA_ACCOUNT && detail) throw Object.assign(new Error(detail), { status: res.status });
     throw Object.assign(new Error(`Gemini API error ${res.status}${detail ? `: ${detail}` : ''}`), { status: res.status });
   }
   const data = (await res.json()) as Record<string, unknown>;

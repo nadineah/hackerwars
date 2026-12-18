@@ -12,6 +12,13 @@ import type { AccountState } from '../shared/types';
 /** In place of an API key: this request goes through our server. */
 export const VIA_ACCOUNT = 'account';
 
+/**
+ * Gemini through our server, for a signed-in person: it holds the key and takes the cost off their allowance, as the
+ * Claude requests go. Used by the design engine and by ordinary theme-making alike.
+ */
+export const accountGemini = (model: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> =>
+  askServer('/ai/gemini', { body: JSON.stringify({ model, body }), signal });
+
 const STATE_KEY = 'wwSignInState';
 /** Long enough to wait for an email. */
 const STATE_MS = 60 * 60_000;

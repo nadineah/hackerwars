@@ -1,6 +1,6 @@
 // The legacy workflow's messages in Gemini's format and back (src/background/geminiTurn.ts): what goes out for a
 // conversation with tool calls, results and pictures, and what a Gemini answer becomes.
-import { GEMINI_PARTS, geminiBlocks, geminiContents, geminiSchema } from '../src/background/geminiTurn';
+import { GEMINI_PARTS, geminiBlocks, geminiContents, geminiSchema, sendGeminiTurn } from '../src/background/geminiTurn';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -38,4 +38,20 @@ ok('a Claude reply earlier in the conversation is translated too, and its result
 const s = geminiSchema({ type: 'object', additionalProperties: false, properties: { css: { type: ['string', 'null'], description: 'x', pattern: '^a' }, ops: { type: 'array', items: { oneOf: [{ type: 'object', properties: { op: { type: 'string', enum: ['a', 'b'], default: 'a' } }, required: ['op'] }] } } }, required: ['css'], $schema: 'x' }) as Record<string, any>;
 ok('a tool schema keeps what Gemini knows and drops the rest', s.type === 'object' && !('additionalProperties' in s) && !('$schema' in s) && s.properties.css.type === 'string' && s.properties.css.nullable === true && !('pattern' in s.properties.css) && s.properties.ops.items.anyOf[0].properties.op.enum.length === 2 && !('default' in s.properties.ops.items.anyOf[0].properties.op) && s.required[0] === 'css', s);
 
-if (fails) process.exit(1);
+// ---- sending: with one's own key, straight to Google (the key in a header, never in the address)
+(async () => {
+  const seen: { url: string; key: string | null; body: any }[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: any) => {
+    seen.push({ url: String(url), key: init.headers['x-goog-api-key'] ?? null, body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'done' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 } }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const r = await sendGeminiTurn({ apiKey: 'own-key', model: 'gemini-3.8-flash', system: 'be brief', tools: [], messages: [{ role: 'user', content: 'hi' }] });
+    ok("one's own key: straight to Google, in a header", seen.length === 1 && seen[0].url === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent' && seen[0].key === 'own-key' && !seen[0].url.includes('own-key'), seen);
+    ok('...with the system text and the messages, and the answer read back', seen[0].body.systemInstruction.parts[0].text === 'be brief' && seen[0].body.contents.length === 1 && r.stop === 'end_turn' && r.usage.inputTokens === 10, { body: seen[0].body, r });
+  } finally {
+    globalThis.fetch = real;
+  }
+  if (fails) process.exit(1);
+})();

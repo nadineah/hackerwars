@@ -54,7 +54,7 @@ import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, le
 import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { modelFor } from '../shared/router';
-import { askServer, initAccount, isSignedIn, VIA_ACCOUNT } from './account';
+import { accountGemini as sharedAccountGemini, askServer, initAccount, isSignedIn, VIA_ACCOUNT } from './account';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
@@ -114,7 +114,8 @@ async function aiSettings(): ReturnType<typeof getSettings> {
   const s = await getSettings();
   if (OWN_KEYS) return s;
   const key = (await isSignedIn()) ? VIA_ACCOUNT : '';
-  return { ...s, apiKey: key, openaiKey: key };
+  // (signed in: Claude, OpenAI and Gemini all go through our server, which holds the keys)
+  return { ...s, apiKey: key, openaiKey: key, geminiKey: key };
 }
 
 // Remake: pictures our AI makes are sent in the background (docs/spec-remake.md)
@@ -1583,7 +1584,7 @@ async function closeClassic(requestId: string, msg: BackgroundMessage, stopped: 
 /**
  * Gemini through our server (it holds the key and takes the cost off the person's allowance), as the Claude requests go.
  */
-const accountGemini: GeminiSend = (model, body, signal) => askServer('/ai/gemini', { body: JSON.stringify({ model, body }), signal });
+const accountGemini: GeminiSend = sharedAccountGemini;
 
 /**
  * The engine's designer and reviewer, as configured. Nothing is ever swapped for something dearer: a provider that is

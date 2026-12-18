@@ -53,6 +53,8 @@ import type {
 import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL, ULTRA_LEVEL } from '../shared/types';
 import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
+import { sendAnthropicTurn } from './providers';
+import { DRAW_SYSTEM, drawRequest } from '../engine/prompt';
 import { modelFor } from '../shared/router';
 import { accountGemini as sharedAccountGemini, askServer, initAccount, isSignedIn, VIA_ACCOUNT } from './account';
 import { claudeStep } from './elementAi';
@@ -65,7 +67,7 @@ import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChang
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { ACCOUNT, OWN_KEYS } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
-import { cleanDescriptor, designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
+import { cleanDescriptor, declaredPictures, designAgentStart, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, imageCost, IMAGE_MODEL } from './images';
 import { bindArtNames, isArtToken, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { collectible } from './remakeOrigin';
@@ -1106,7 +1108,29 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   };
   const live = liveView(msg.tabId, signal);
   const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
-  const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u));
+  /**
+   * The illustrator: a picture the designer describes is drawn in a request of its own. Haiku where Claude can be reached
+   * (signed in, or a key): measured 2026-12-18, it draws about as well as Sonnet there for a quarter of a cent and 20
+   * seconds, where Gemini took 45 seconds and 3 cents. Otherwise the design's own model.
+   */
+  const illustrated = new Map<string, Promise<string>>();
+  // (asked twice in a turn, once named in the design and once with the tool: drawn once)
+  const illustrate = (ask: string): Promise<string> => {
+    const had = illustrated.get(ask);
+    if (had) return had;
+    const made = illustrateOnce(ask);
+    illustrated.set(ask, made);
+    made.catch(() => illustrated.delete(ask));
+    return made;
+  };
+  const illustrateOnce = async (ask: string): Promise<string> => {
+    const model = settings.apiKey ? ILLUSTRATOR_MODEL : designInput.model;
+    const res = await sendAnthropicTurn({ apiKey: settings.apiKey || designInput.apiKey, model, system: DRAW_SYSTEM, tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: ask }] }], signal, maxTokens: 12_000, effort: 'medium' });
+    tallyUse(turnCost, model, res.usage);
+    usageWrites.push(enqueue(() => addUsage(providerOf(model), model, res.usage)).catch(() => undefined));
+    return (res.content as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+  };
+  const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u), illustrate);
   const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   /** The design engine's session, when it made this turn (its design is all element edits and a stylesheet of its own). */
@@ -1398,10 +1422,10 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
 // ---- the chat's Claude as an agent (docs/spec-claude-agent.md) ------------------------------------------------------
 
 /** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
-function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void): (c: ToolCall) => Promise<ToolAnswer> {
+function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, illustrate?: (ask: string) => Promise<string>): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
     if (c.name === 'remake') return remakeAnswer(c);
-    if (c.name === 'picture') return pictureAnswer(c, tabId);
+    if (c.name === 'picture') return pictureAnswer(c, tabId, illustrate);
     if (c.name === 'page_script') return pageScriptAnswer(c, tabId, origin);
     if (c.name === 'check') {
       const report = (await pageReport(tabId)).trim();
@@ -1454,16 +1478,25 @@ async function storeArt(p: { data: string; still?: string; w: unknown; h: unknow
  * The picture tool (docs/spec-picture-tool.md): Claude draws a picture once, looks at its parts, and changes it with
  * commands. The SVG work happens in the page's content script (it needs a DOM); every result is stored as a new picture.
  */
-async function pictureAnswer(c: ToolCall, tabId: number): Promise<ToolAnswer> {
+async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: string) => Promise<string>): Promise<ToolAnswer> {
   const work = async (w: PictureWork): Promise<PictureDone> =>
     ((await chrome.tabs.sendMessage(tabId, { type: 'ww:picture', work: w }).catch(() => null)) as PictureDone | null) ?? { ok: false, error: 'The page did not answer: pictures are drawn with the page open.' };
   const keep = (d: PictureDone, prompt: string, parent?: ArtRecord): Promise<string> =>
     storeArt({ data: svgDataUrl(d.svg!), ...(d.still ? { still: svgDataUrl(d.still) } : {}), w: d.w, h: d.h, prompt, made: collectible('ai', parent).made });
   const fail = (text: string): ToolAnswer => ({ id: c.id, text, error: true });
   try {
-    if (typeof c.input.draw === 'string' || typeof c.input.generate === 'string') {
-      const about = typeof c.input.about === 'string' && c.input.about.trim() ? c.input.about.trim() : 'A picture Web Whimsy drew';
+    const described = typeof c.input.describe === 'string' && c.input.describe.trim() ? c.input.describe.trim() : '';
+    if (described || typeof c.input.draw === 'string' || typeof c.input.generate === 'string') {
+      const about = typeof c.input.about === 'string' && c.input.about.trim() ? c.input.about.trim() : described ? described.slice(0, 120) : 'A picture Web Whimsy drew';
       let svg = c.input.draw as string;
+      if (described && typeof c.input.draw !== 'string' && typeof c.input.generate !== 'string') {
+        // the illustrator draws it in a request of its own (where a picture comes out well: scripts/e2e/illustrator-probe.mjs)
+        if (!illustrate) return fail('There is no illustrator here: draw it yourself (draw).');
+        const size = (v: unknown, d: number, max: number) => Math.round(Math.min(max, Math.max(40, Number(v) || d)));
+        const drawn = /<svg[\s\S]*<\/svg>/i.exec(await illustrate(drawRequest({ prompt: described.slice(0, 1500), w: size(c.input.w, 480, 1600), h: size(c.input.h, 240, 1200) })))?.[0];
+        if (!drawn) return fail('The illustrator sent no picture: describe it again, or draw it yourself (draw).');
+        svg = drawn;
+      }
       if (typeof c.input.generate === 'string') {
         // the script runs sealed off in the sandbox (docs/spec-picture-tool.md); only its SVG comes back
         const g = await generateInSandbox(c.input.generate);
@@ -1813,6 +1846,15 @@ async function pngSize(dataUrl: string): Promise<{ w: number; h: number } | null
 
 /** The tools that look at the page: one of them, at least once after the design is saved, is Claude testing its work. */
 const LOOKS = new Set(['screenshot', 'check', 'inspect', 'outline', 'design', 'interact']);
+/** The lines of a saved-design message that name a measured fault: the checks' fault lines, and a background picture that hardly shows. */
+function faultsIn(text: string): string {
+  const lines = text.split('\n').filter((l) => FAULT.test(l));
+  const shows = /Measured: about (\d+)% of the background picture shows[^\n]*/.exec(text);
+  if (shows && Number(shows[1]) < 15) lines.push(`${shows[0].slice(0, 500)} Give the picture a place of its own (a band the CSS gives a height), or let the parts over it show it through.`);
+  return lines.join('\n').slice(0, 1500);
+}
+/** The model that draws the pictures a designer describes (pictureAnswer). */
+const ILLUSTRATOR_MODEL = 'claude-haiku-5-5';
 /** A line of the page's checks that names a fault (checks.ts). */
 const FAULT = /still too faint|^Logo \(|^Picture over|^Words straight on a busy picture|wider than the window|keep the site's own colours/m;
 const LOOK_FIRST = 'Before you finish: test your work at least once. Look at the page as it is now (screenshot, or the check tool for numbers), fix anything that is wrong, then end with your summary for the user.';
@@ -1909,8 +1951,16 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   // the turn ends here, so a correction is quick (no further request to look at it and say so)
   if (input.refinement && agent.out.change === 'edit' && (agent.out.raw as { last?: unknown }).last === true && !firstProblems.length && !FAULT.test(firstReport)) return;
   const ultra = !input.refinement && input.level === ULTRA_LEVEL;
+  // (a new design from Themed up with no picture in it yet: the user expects one, and the illustrator draws it)
+  const noPicture = !input.refinement && ((input.level ?? 1) >= 2 || !!input.illustrations) && !!first && !tokensIn(`${first.css}\n${JSON.stringify(first.ops)}`).length;
   let rounds = 0;
-  agent.run.pending.push(await saved(agent.submitId, `Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction); with last: true on a fix that needs no further look from you, the turn ends with its reply. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`));
+  /** What the page measured wrong after the latest save (its checks' fault lines, a picture that hardly shows). */
+  let open = '';
+  const note = (text: string): string => {
+    open = faultsIn(text);
+    return text;
+  };
+  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint one with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one. Describe it to the illustrator (picture: describe, w, h), then place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction); with last: true on a fix that needs no further look from you, the turn ends with its reply. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`)));
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -1944,6 +1994,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     if (design.css !== lastCss) return { id: call.id, text: 'The design was changed meanwhile (by the user or elsewhere), so this was not saved: end here, saying so.', error: true };
+    const drawnNow = await declaredPictures(call.input, answer, agent.early, !!input.illustrations);
     const out = readSubmitted(call, { ...input, base: design, refinement: true }, agent.assets, sinceLast());
     // its rules for element edits change those edits (as in the first answer), they are not dropped
     const routed = takeEditRules(out.css, design.edits);
@@ -1964,7 +2015,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     rounds++;
     // (a new Ultra design is taken further over a few rounds before a change may be its last)
     if (call.input.last === true && looked && !behaved.problems.length && !FAULT.test(report) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
-    return saved(call.id, `Saved and applied.${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}`);
+    return saved(call.id, note(`Saved and applied.${drawnNow ? ` ${drawnNow}` : ''}${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}`));
   };
   let end = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
   if (!looked && !ctx.signal.aborted) {
@@ -1973,6 +2024,12 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const checked = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
     // its summary from before the check stays, unless it wrote a new one
     if (checked.text && checked.text.length > 3) end = checked;
+  }
+  if (open && !rounds && !ctx.signal.aborted) {
+    // it ended with a measured fault and no attempt at it: once, it is asked to fix it (not to tell the user about it)
+    agent.run.messages.push({ role: 'user', content: [{ type: 'text', text: `Not finished: the page still measures this.\n${open}\nFix it now with an edit (submit_design, change "edit", last: true), then end with the summary. Do not offer the fix to the user.` }] });
+    const fixed = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
+    if (fixed.text && fixed.text.length > 3) end = fixed;
   }
   if (end.text && end.text.length > 3) await setReply(ctx, withNotes(end.text));
 }

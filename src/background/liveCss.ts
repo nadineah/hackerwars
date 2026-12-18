@@ -20,10 +20,34 @@ export function cssWritten(text: string): { css: string; done: boolean } | null 
   return { css: rest.replace(/<\/?c?s?s?$/i, ''), done: false };
 }
 
-/** A reply's words without the CSS it wrote (what is left to say to the person). */
-export const withoutCss = (text: string): string => {
+/** A picture the design names for the illustrator, on a line of its own before the CSS. */
+export interface NamedPicture {
+  name: string;
+  describe: string;
+  w?: number;
+  h?: number;
+}
+const PICTURE = /<picture\b([^>]*)>([^<]{3,2000})<\/picture>/gi;
+
+/** The pictures named so far in a reply's text (only those whose line is whole). */
+export function picturesWritten(text: string): NamedPicture[] {
+  const out: NamedPicture[] = [];
+  for (const m of text.matchAll(PICTURE)) {
+    const attr = (k: string) => new RegExp(`\\b${k}\\s*=\\s*["']?([\\w-]+)`, 'i').exec(m[1])?.[1];
+    const name = attr('name');
+    if (!name || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)) continue;
+    const w = Number(attr('w'));
+    const h = Number(attr('h'));
+    out.push({ name: name.toLowerCase(), describe: m[2].replace(/\s+/g, ' ').trim(), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}) });
+  }
+  return out;
+}
+
+/** A reply's words without the CSS it wrote and the pictures it named (what is left to say to the person). */
+export const withoutCss = (all: string): string => {
+  const text = all.replace(PICTURE, '');
   const open = OPEN.exec(text);
-  if (!open) return text;
+  if (!open) return text.trim();
   const close = CLOSE.exec(text.slice(open.index));
   return (text.slice(0, open.index) + (close ? text.slice(open.index + close.index + close[0].length) : '')).trim();
 };

@@ -232,7 +232,7 @@ async function readStream(res: Response, onDoing?: (words: string) => void, onTe
   return { content: blocks.filter(Boolean), stop_reason: stop, usage };
 }
 
-export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; onText?: (piece: string) => void; maxTokens?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; onText?: (piece: string) => void; maxTokens?: number; effort?: 'low' | 'medium' }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   // a Gemini model: the same turn, in Gemini's format (geminiTurn.ts)
   if (/^gemini-/i.test(a.model)) return sendGeminiTurn(a);
   const messages = a.messages.map((m, i) => {
@@ -248,7 +248,7 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
   const body = JSON.stringify({
     model: a.model,
     max_tokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(256, a.maxTokens ?? MAX_OUTPUT_TOKENS)),
-    ...(supportsClaudeEffort(a.model) ? { output_config: { effort: turnEffort(a.model) } } : {}),
+    ...(supportsClaudeEffort(a.model) ? { output_config: { effort: a.effort ?? turnEffort(a.model) } } : {}),
     system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
     // (a request with no tools at all: the engine's reviewer)
     ...(a.tools.length ? { tools: a.tools } : {}),

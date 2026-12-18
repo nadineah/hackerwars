@@ -2,7 +2,7 @@ import type { Usage } from '../shared/types';
 import { HAND_OVER, handOver } from '../shared/router';
 import { toolResults } from './agentTools';
 import { sendAnthropicTurn, type ToolDef } from './providers';
-import { cssWritten, wholeRules, withoutCss, workingOn } from './liveCss';
+import { cssWritten, picturesWritten, wholeRules, withoutCss, workingOn, type NamedPicture } from './liveCss';
 
 /**
  * Claude's tool loop (docs/spec-claude-agent.md), for the chat: Claude looks, tries and paints with its tools as much
@@ -47,6 +47,8 @@ export interface AgentSetup {
   onUsage?: (u: Usage, model: string) => void;
   /** Claude's own few words about what it is doing (every tool call carries them), the tokens so far, and that use (for its cost). */
   progress?: (doing: string, tokens: number, usage?: Usage, model?: string) => void;
+  /** A picture the design names in its text (liveCss.ts picturesWritten): told the moment its line is whole, so it is drawn meanwhile. */
+  picture?: (p: NamedPicture) => void;
   /**
    * A design's CSS while it is being written in the reply's text (liveCss.ts): the rules that are whole so far, for the
    * page to show. With it, replies are streamed. `whole`: the reply is finished and this is all of it.
@@ -68,7 +70,7 @@ export const startRun = (first: unknown[]): AgentRun => ({ messages: [{ role: 'u
  * One model call: the answers Claude was waiting for go first. Returns its tool calls, or its last words. A design's
  * CSS written as text (between <css> and </css>) becomes the css of its `submit` call, and is told to `writing` as it comes.
  */
-async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ calls: ToolCall[]; text: string; css: string }> {
+async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ calls: ToolCall[]; text: string; css: string; pictures: NamedPicture[] }> {
   if (run.pending.length) {
     run.messages.push({ role: 'user', content: toolResults(run.pending, total(run.usage)) });
     run.pending = [];
@@ -77,8 +79,15 @@ async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ cal
   s.progress?.(run.messages.length > 1 ? 'Thinking about what it saw' : 'Reading the page', total(run.usage), run.usage, s.model);
   let written = '';
   let at = '';
+  let named = 0;
+  const tellPictures = (text: string): NamedPicture[] => {
+    const all = picturesWritten(text);
+    for (; named < all.length; named++) s.picture?.(all[named]);
+    return all;
+  };
   const onText = (piece: string): void => {
     written += piece;
+    if (s.picture) tellPictures(written);
     const w = cssWritten(written);
     if (!w) return;
     // what it says it is styling now (its own comments in the CSS), for the chat: no words of its own are spent on it
@@ -95,16 +104,20 @@ async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ cal
   const blocks = res.content as { type: string; id?: string; name?: string; input?: unknown; text?: string }[];
   const raw = blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n');
   const css = cssWritten(raw)?.css ?? '';
+  const pictures = s.picture ? tellPictures(raw) : [];
   // (all of it now, at once: it stays on the page until the design is saved and shows itself)
   if (css) s.writing?.(css, true);
   const calls = blocks.filter((b) => b.type === 'tool_use' && b.id && b.name).map((b) => {
     const input = b.input && typeof b.input === 'object' ? (b.input as Record<string, unknown>) : {};
     // the CSS it wrote as text is this submission's CSS (a copy: what goes back to the model keeps it written once)
-    const own = typeof input.css === 'string' && input.css.trim();
-    return { id: b.id!, name: b.name!, input: b.name === submit && css && !own ? { ...input, css } : input };
+    // (unless the call brings more CSS itself: a line of brief put in its css field does not stand for a whole design)
+    const own = typeof input.css === 'string' ? input.css.trim().length : 0;
+    const withCss = b.name === submit && css && own < css.length ? { ...input, css } : input;
+    // (and the pictures it named in its text are this submission's pictures)
+    return { id: b.id!, name: b.name!, input: b.name === submit && pictures.length ? { ...withCss, pictures } : withCss };
   });
   const text = withoutCss(raw).replace(/\s+/g, ' ').trim();
-  return { calls, text, css };
+  return { calls, text, css, pictures };
 }
 
 /** A submission that says things were done (its checklist) and brings nothing to do them with: no CSS, no operations. */
@@ -132,11 +145,15 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
   const submissions = new Set<string>();
   /** It wrote a design's CSS and then did not submit it: asked once to. */
   let reminded = false;
+  /** CSS written in a reply that made no call: the submission asked for next uses it. */
+  let owed: { css: string; pictures: NamedPicture[] } | null = null;
   /** It submitted what it calls a design with no CSS written at all: sent back once. */
   let unwritten = false;
   for (;;) {
     if (s.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const { calls, text, css } = await step(s, run, submit);
+    const { calls, text, css, pictures } = await step(s, run, submit);
+    // (CSS written in a reply that does not submit it, alone or beside other calls: the submission that follows uses it)
+    if (css && !calls.some((c) => c.name === submit)) owed = { css, pictures };
     if (!calls.length) {
       if (!css || reminded) return { text };
       reminded = true;
@@ -148,6 +165,9 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
     let submitted: ToolCall | undefined;
     let fresh = 0;
     for (const c of calls) {
+      // (the call it was asked for, after CSS written without one: that CSS is this submission's)
+      if (c.name === submit && owed && (typeof c.input.css === 'string' ? c.input.css.trim().length : 0) < owed.css.length) c.input = { ...c.input, css: owed.css, ...(owed.pictures.length ? { pictures: owed.pictures } : {}) };
+      if (c.name === submit) owed = null;
       if (c.name === submit && s.writing && !unwritten && claimsWithoutCss(c.input)) {
         unwritten = true;
         run.pending.push({ id: c.id, text: 'No CSS came with this, so nothing was saved: write the CSS as plain text between <css> and </css> first, then call it again in the same reply.', error: true });

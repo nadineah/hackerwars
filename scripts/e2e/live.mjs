@@ -165,6 +165,7 @@ try {
     const calls = [];
     let words = 0;
     let stop = '';
+    let written = '';
     for (const line of text.split('\n')) {
       if (!line.startsWith('data:')) continue;
       let e;
@@ -177,11 +178,25 @@ try {
       else if (e.type === 'message_delta') {
         Object.assign(usage, e.usage ?? {});
         stop = e.delta?.stop_reason ?? stop;
-      } else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') calls.push({ name: e.content_block.name, chars: 0 });
-      else if (e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta' && calls.length) calls[calls.length - 1].chars += (e.delta.partial_json ?? '').length;
-      else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') words += (e.delta.text ?? '').length;
+      } else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') calls.push({ name: e.content_block.name, chars: 0, json: '' });
+      else if (e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta' && calls.length) {
+        calls[calls.length - 1].chars += (e.delta.partial_json ?? '').length;
+        calls[calls.length - 1].json += e.delta.partial_json ?? '';
+      } else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') {
+        words += (e.delta.text ?? '').length;
+        written += e.delta.text ?? '';
+      }
     }
-    return { claude: true, usage, calls, words, stop };
+    // (what it wrote and what it called, as Gemini's answers are kept: a design's CSS is in its text)
+    for (const c of calls) {
+      try {
+        c.input = c.json ? JSON.parse(c.json) : {};
+      } catch {
+        c.input = {};
+      }
+      delete c.json;
+    }
+    return { claude: true, usage, calls, words, stop, text: written };
   };
   /** A streamed Gemini reply (server-sent events) as the whole answer would be: its text joined, its calls, the last usage. */
   const geminiStream = (text) => {

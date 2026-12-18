@@ -6,6 +6,7 @@ import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureCon
 import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
 import { clearScheme, syncScheme } from './scheme';
+import { clearLogos, fixLogos, fixLogosSoon } from './logo';
 import { pictureShows } from './pictureShows';
 import { pageChecks } from './checks';
 import { wordsOnPictures } from './bareText';
@@ -244,6 +245,9 @@ async function sync(): Promise<void> {
     // (the browser's own parts follow the design's light or dark, before text is checked against what is behind it)
     if (applicable.length) syncScheme();
     else clearScheme();
+    // (and the site's logo, where the design left it unreadable: its dark letters made light, never a card behind it)
+    if (applicable.length) fixLogosSoon();
+    else clearLogos();
     if (applicable.length) scheduleContrast();
     else {
       clearBorders();
@@ -484,6 +488,7 @@ document.addEventListener(TAKEOVER, () => {
     clearBorders();
     clearPopups();
     clearScheme();
+    clearLogos();
     clearContrast();
   } catch {
     /* the new copy removes what is left */
@@ -567,6 +572,12 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       if (original) {
         sendResponse('The page shows the site as it is (no design applied).');
         return;
+      }
+      // (the logo is put right first, so what is said of it is how it shows now)
+      try {
+        fixLogos();
+      } catch {
+        /* a logo that cannot be looked at stays as it is */
       }
       // (words straight on a busy picture: the picture is looked at, which takes a moment, so this one answers later)
       void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn), bare].filter(Boolean).join('\n')));

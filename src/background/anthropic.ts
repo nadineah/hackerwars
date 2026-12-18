@@ -6,6 +6,7 @@ import { layerEdit } from '../shared/revisions';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
+import type { NamedPicture } from './liveCss';
 import { HAND_OVER } from '../shared/router';
 import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, CHECK_TOOL, DOING, PAGE_SCRIPT_TOOL, PAINT_TOOL, PICTURE_TOOL, REMAKE_TOOL } from './agentTools';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
@@ -204,6 +205,7 @@ ${USABILITY}
 - Pop-ups: many of the site's tooltips, menus, dropdowns and dialogs only exist once opened, so you cannot see them. In every complete design, name their colours in :root { --ww-popup-bg: #...; --ww-popup-text: #...; --ww-popup-border: #...; } (solid colours from your palette, text at least 4.5:1 on the background). Web Whimsy gives them to each pop-up as it opens; a rule of yours for a particular pop-up wins.
 - You may use "ops" for small structural changes (hide, setText, addClass, move, insert decorative elements). Only the listed op types exist. There is NO JavaScript. Keep ops few and purposeful.
 - url() in CSS may ONLY point to embedded images (data:image/...; ALWAYS quote the url argument) or to Google Fonts (fonts.googleapis.com / fonts.gstatic.com). Any other URL is stripped, so build decoration from gradients, shapes, and inline SVG data URIs. image-set(), cross-fade(), element(), paint() and src() are blocked. Inserted <img> elements must use a data:image URI.
+- The site’s logo stays as it is: no color, fill, filter or background on it or its parts, and no card behind it. Where your design leaves it hard to see (dark letters on a bar you made dark), the page puts that right by itself and keeps the brand’s colours.
 - Never try to read or send data anywhere. No scripts, no forms, no fetching.
 - Keep CSS under ~25,000 characters. Spend them on the things people see first (header, first screen, main content cards, buttons, typography) before rarely seen details, and avoid repeating the same rule many times.
 - "reply" is a short, warm message to the user (at most 2-3 sentences, no lists) giving the gist of what you did, not each detail. No markdown.
@@ -694,7 +696,7 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
 // ---- the chat as Claude's agent (docs/spec-claude-agent.md)
 
 /** A design's CSS is written as text, so the page can show it while it is written (liveCss.ts); its comments tell the user what is being worked on. */
-const WRITTEN_LIVE = 'Write a design\'s CSS as plain text in your reply, between a line <css> and a line </css>, then call submit_design in the same reply with css left empty: what you wrote is used. The user watches the page change while you write, so for a new design do not draw or paint anything first: your first reply is the CSS of the design, written out in full as text, and then the submit_design call. The page starts changing within seconds. Pictures come next, added with an edit. Begin with a comment holding your brief (the concept, the palette with a role for each colour, the type: under 60 words; for an edit, what changes). Then write what people see first: the page\'s own colours and the site\'s colour variables, the header, the main content, and the details last. Start each group of rules with a short comment saying what it styles ("Video cards", "Search box"): the user reads those as you go. An edit is written the same way, with only its new rules.';
+const WRITTEN_LIVE = 'Write a design\'s CSS as plain text in your reply, between a line <css> and a line </css>, then call submit_design in the same reply with css left empty: what you wrote is used. The user watches the page change while you write, so for a new design do not draw or paint anything first: your first reply is the CSS of the design, written out in full as text, and then the submit_design call. The page starts changing within seconds. A picture is never written out in the CSS. Before <css>, name each picture the design has, one a line: <picture name="seabed" w="1200" h="180">what it shows, in a sentence or two, with its colours (hex); no text in it</picture>. The illustrator starts on it at once and draws it while you write the CSS, where you use it by its name: url("ww-picture:seabed"). Begin with a comment holding your brief (the concept, the palette with a role for each colour, the type: under 60 words; for an edit, what changes). Then write what people see first: the page\'s own colours and the site\'s colour variables, the header, the main content, and the details last. Start each group of rules with a short comment saying what it styles ("Video cards", "Search box"): the user reads those as you go. An edit is written the same way, with only its new rules.';
 
 /** How the chat works with tools, and what costs money (added to the design instructions). */
 function chatAgentNote(pictures: boolean, scripts = false): string {
@@ -703,8 +705,8 @@ ${WRITTEN_LIVE}
 Changes made by hand in Edit Mode are the element edits at the end of the current design: build on them. They win over your CSS, so to change one write a rule for its exact selector; never add again what they added or moved.
 ${GOAL}
 ${COST}
-${pictures ? 'The user ticked the box for painted pictures, so a new design has at least one painted with paint_picture (a follow-up, when it calls for one). Which and how many is your call; what serves best: small painted accents (a cut-out of one subject on a transparent background, shown at about 80 to 140px, all in one style) lift a page more than one large, detailed picture, which easily looks machine-made; at Bold also a wide, calm painted scene behind the page to carry the concept. A painted picture has no parts to move: at Bold, bring it to life by moving the whole picture gently (a slow float, sway or drift, a soft glow or twinkle), with transform and opacity only (they cost the page nothing; an animated background-position redraws it every frame), inside @media (prefers-reduced-motion: no-preference). Drawn pictures (the picture tool) and painted ones go together.' : 'Images are not allowed for this request: draw with CSS and SVG.'}
-Suggestions, your call: a picture you draw yourself with the picture tool${scripts ? ' or page_script' : ''} can lift a design (shown with an insert op with its token as svg, or url(token) in CSS): at Subtle a small ornament, icon or divider; at Themed a few decorations; at Bold a scene${scripts ? ', drawn LIVE with page_script so the user watches it build' : ''}. At Bold the user expects the page to feel alive, a first design too: a scene, and a few things that move gently (CSS @keyframes and animation, inside @media (prefers-reduced-motion: no-preference)): parts of your pictures via their data-part, a glow, a slow drift, a soft twinkle. After your design is saved, test it at least once (a screenshot, or the check tool) and fix what is wrong before you finish. Draw any picture larger than a small icon with the picture tool, not inside the CSS: name its parts, and repeat a shape (a tree, a flower, a star) with <symbol> and <use> rather than writing it again. To fix or change it later, send edits (replace just the part that is wrong, move, recolor, …) instead of drawing it all again: that costs a small part as much.`;
+${pictures ? 'The user ticked the box for painted pictures, so the pictures you name in <picture> lines are painted by the image model instead of drawn (a cent or two each: say the subject, the style and the colours; one up to 400px is a cut-out on a transparent background, a larger one a painted rectangle), and a new design has at least one (a follow-up, when it calls for one); paint_picture paints more later. Which and how many is your call; what serves best: small painted accents (a cut-out of one subject on a transparent background, shown at about 80 to 140px, all in one style) lift a page more than one large, detailed picture, which easily looks machine-made; at Bold also a wide, calm painted scene behind the page to carry the concept. A painted picture has no parts to move: at Bold, bring it to life by moving the whole picture gently (a slow float, sway or drift, a soft glow or twinkle), with transform and opacity only (they cost the page nothing; an animated background-position redraws it every frame), inside @media (prefers-reduced-motion: no-preference). Drawn pictures (the picture tool) and painted ones go together.' : 'Images are not allowed for this request: draw with CSS and SVG.'}
+Pictures are what make a design feel made for its theme. You do not draw them: name each in a <picture> line before the CSS and use it by that name (url("ww-picture:NAME") in the CSS, or an insert op with tag div and svg "ww-picture:NAME"); the illustrator draws it, in any reply that writes CSS. Give a picture a place of its own, in the first screen: the surest is a band at the top of the main content, an insert op (tag div, svg "ww-picture:NAME", position afterbegin, target the main content column; not next to the header, whose parent is often a row) whose height your CSS sets, so nothing covers it and it covers nothing. As the background of a part that holds words or controls it is cut off and written over; as a page background it is hidden wherever the cards are opaque, and at the bottom of a long page nobody sees it. The picture tool can also have one drawn (describe)${scripts ? ', or draw with page_script' : ''}; its token is used the same way. From Themed up the user expects at least one: at Themed a banner or a few decorations that belong to this page and this theme; at Bold a scene${scripts ? ', drawn LIVE with page_script so the user watches it build' : ''}; at Ultra a scene and several more. At Subtle a small ornament, icon or divider is welcome, your call. What and where is yours to choose. At Bold the user expects the page to feel alive, a first design too: a scene, and a few things that move gently (CSS @keyframes and animation, inside @media (prefers-reduced-motion: no-preference)): parts of your pictures via their data-part, a glow, a slow drift, a soft twinkle. After your design is saved, test it at least once (a screenshot, or the check tool) and fix what is wrong before you finish. Any picture larger than a small icon goes to the illustrator, never inside the CSS as a data: URI. If you do write one yourself with the picture tool (draw), name its parts, and repeat a shape (a tree, a flower, a star) with <symbol> and <use> rather than writing it again. To fix or change it later, send edits (replace just the part that is wrong, move, recolor, …) instead of drawing it all again: that costs a small part as much.`;
 }
 
 /** The design instructions for the agent: the chat's own, without the limits a single answer needed. */
@@ -718,6 +720,67 @@ function agentSystem(input: GenerateInput): string {
     chatAgentNote(!!input.illustrations, !!input.pageScripts),
     ...(input.pageScripts ? ['page_script runs your JavaScript in the page itself, while the user watches. For a large picture (a scene, a background), draw it live with page_script as SVG, in several steps the user sees building, then keep it ({svg, done: true}) and show it inline with an insert op (svg: its token), so your CSS can animate its parts gently (clouds drifting, grass swaying, stars twinkling, in @media (prefers-reduced-motion: no-preference)). Fix it with edits in the picture tool.'] : []),
   ].join('\n\n');
+}
+
+/** A picture a design names instead of drawing: where it is used, it is written like this (declaredPictures puts the drawn one there). */
+const NAMED_PICTURE = /ww-picture:([a-z0-9][a-z0-9-]{0,39})/gi;
+/** At most this many of a submission's pictures are drawn. */
+const MAX_DECLARED = 4;
+/** Pictures the illustrator was started on while the reply was still being written (by name and description). */
+export type EarlyPictures = Map<string, Promise<ToolAnswer | null>>;
+const earlyKey = (p: { name: string; describe: string }): string => `${p.name.toLowerCase()}\n${p.describe}`;
+const describedInput = (p: { describe: string; w?: unknown; h?: unknown }) => ({ describe: p.describe, about: p.describe.slice(0, 120), ...(p.w ? { w: p.w } : {}), ...(p.h ? { h: p.h } : {}) });
+/** Starts the illustrator on a picture as soon as the design names it (at most a few a turn). */
+const startEarly = (early: EarlyPictures, answer: (c: ToolCall) => Promise<ToolAnswer>, painted: boolean) => (p: NamedPicture): void => {
+  const key = earlyKey(p);
+  if (early.has(key) || early.size >= MAX_DECLARED + 2) return;
+  early.set(key, answer(pictureCall(p, painted, `early-${early.size}`)).catch(() => null));
+};
+/**
+ * The call that makes a named picture: drawn by the illustrator, or, with the painted-pictures box ticked, painted by
+ * the image model (a small one as a cut-out on a transparent background, a larger one as a painted rectangle).
+ */
+function pictureCall(p: { name: string; describe: string; w?: unknown; h?: unknown }, painted: boolean, id: string): ToolCall {
+  if (!painted) return { id, name: 'picture', input: describedInput(p) };
+  const w = Number(p.w) || 0;
+  const h = Number(p.h) || 0;
+  const shape = w && h ? (w / h > 1.3 ? 'wide' : w / h < 0.77 ? 'tall' : 'square') : 'square';
+  return { id, name: 'paint_picture', input: { id: p.name.toLowerCase(), prompt: p.describe, shape, transparent: !!w && !!h && Math.max(w, h) <= 400 } };
+}
+
+/**
+ * Draws the pictures a submission names (each by the illustrator, in a request of its own, all at once) and puts them
+ * where its CSS and ops use them. A name nothing drew shows nothing. Answers with what was drawn, for the designer.
+ */
+export async function declaredPictures(input: Record<string, unknown>, answer: (c: ToolCall) => Promise<ToolAnswer>, early?: EarlyPictures, painted = false): Promise<string> {
+  const asked = (Array.isArray(input.pictures) ? input.pictures : []).filter((p): p is { name: string; describe: string; w?: unknown; h?: unknown } => !!p && typeof p === 'object' && typeof (p as { name?: unknown }).name === 'string' && typeof (p as { describe?: unknown }).describe === 'string');
+  const css = typeof input.css === 'string' ? input.css : '';
+  const opsText = JSON.stringify(input.ops ?? null);
+  const used = (name: string) => `${css}\n${opsText}`.toLowerCase().includes(`ww-picture:${name.toLowerCase()}`);
+  const wanted = asked.filter((p) => used(p.name)).slice(0, MAX_DECLARED);
+  const tokens = new Map<string, string>();
+  const notes: string[] = [];
+  await Promise.all(
+    wanted.map(async (p, i) => {
+      const a = await (early?.get(earlyKey(p)) ?? answer(pictureCall(p, painted, `declared-${i}`)).catch(() => null));
+      const token = a && !a.error ? /url\("([^"]+)"\)/.exec(a.text)?.[1] : undefined;
+      if (token) {
+        tokens.set(p.name.toLowerCase(), token);
+        notes.push(painted ? `"${p.name}" is ${token} (painted: it has no parts).` : `"${p.name}" is ${token}. ${a!.text.replace(/^[^]*?Its parts:/, 'Its parts:').slice(0, 500)}`);
+      } else notes.push(`"${p.name}" could not be drawn, so nothing shows there.`);
+    }),
+  );
+  const put = (text: string) => text.replace(NAMED_PICTURE, (whole, name: string) => tokens.get(name.toLowerCase()) ?? whole);
+  // (a name nothing drew: the rule keeps its place and shows no picture)
+  if (css) input.css = put(css).replace(/url\(\s*["']?ww-picture:[^)]*\)/gi, 'none');
+  if (Array.isArray(input.ops)) {
+    input.ops = (JSON.parse(put(opsText)) as { svg?: unknown; src?: unknown; tag?: unknown }[])
+      .filter((o) => !/^ww-picture:/i.test(String(o?.svg ?? o?.src ?? '')))
+      // (a painted picture is no SVG to show inline: it goes in as an img)
+      .map((o) => (painted && typeof o?.svg === 'string' && [...tokens.values()].includes(o.svg) ? { ...o, tag: 'img', src: o.svg, svg: undefined } : o));
+  }
+  delete input.pictures;
+  return notes.length ? `${painted ? 'The image model painted' : 'The illustrator drew'} what you named (they are in the saved design): ${notes.join(' ')}` : '';
 }
 
 /** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */
@@ -734,7 +797,7 @@ function chatTools(pictures: boolean, auto: boolean, remake = !!ACCOUNT.api, scr
  * The chat's first design, by Claude as an agent: it looks and paints with its tools as much as it needs, then submits.
  * Returns the design and the conversation, which goes on after the design is saved (checking and refining it).
  */
-export async function designAgentStart(input: GenerateInput, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress'], writing?: AgentSetup['writing']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; submitId: string }> {
+export async function designAgentStart(input: GenerateInput, answer: (c: ToolCall) => Promise<ToolAnswer>, progress?: AgentSetup['progress'], writing?: AgentSetup['writing']): Promise<{ out: GenerateOutput; run: AgentRun; setup: AgentSetup; assets: Assets; drawn: string; early: EarlyPictures; submitId: string }> {
   const { messages, assets } = buildRequest(input);
   // it starts with the window as the user sees it (it always asked for it first: this saves that request), unless the
   // user attached their own screenshot
@@ -745,10 +808,15 @@ export async function designAgentStart(input: GenerateInput, answer: (c: ToolCal
   }
   const setup: AgentSetup = { apiKey: input.apiKey, model: input.model, system: agentSystem(input), tools: chatTools(!!input.illustrations, !!input.auto, !!ACCOUNT.api, !!input.pageScripts), signal: input.signal, onUsage: input.onUsage, progress, ...(writing ? { writing } : {}) };
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
+  const early: EarlyPictures = new Map();
+  if (writing) setup.picture = startEarly(early, answer, !!input.illustrations);
   const r = await runAgent(setup, run, 'submit_design', answer);
   if (!r.submitted) throw new Error(r.text ? `Web Whimsy answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
+  // the pictures it names are drawn now (the page already shows the CSS it wrote)
+  if (Array.isArray(r.submitted.input.pictures) && r.submitted.input.pictures.length) progress?.('Drawing the pictures', 0);
+  const drawn = await declaredPictures(r.submitted.input, answer, early, !!input.illustrations);
   const out = readDesign({ toolInput: r.submitted.input, truncated: false, usage: run.usage }, input, assets, false);
-  return { out, run, setup, assets, submitId: r.submitted.id };
+  return { out, run, setup, assets, drawn, early, submitId: r.submitted.id };
 }
 
 /** A later submit_design of the same conversation, read against the design as it is saved now. */

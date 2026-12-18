@@ -18,7 +18,7 @@ dom.window.Element.prototype.getBoundingClientRect = function () {
 };
 
 import { clearScheme, syncScheme } from '../src/content/scheme';
-import { checkLogo } from '../src/content/logo';
+import { checkLogo, clearLogos, fixLogos } from '../src/content/logo';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -60,6 +60,29 @@ const said = () => document.getElementById('ww-scheme-style')?.textContent ?? ''
   document.body.style.backgroundColor = 'rgb(10, 20, 15)';
   const marked = checkLogo();
   ok('only a drawing the site marks as its logo is looked at (an icon further down is not)', marked.checked === 1 && marked.faults.length === 1, marked);
+
+  // ---- put right by the page itself: the letters are made light, the coloured mark stays, nothing gets a backing
+  document.body.style.backgroundColor = 'rgb(10, 20, 15)';
+  document.body.innerHTML = '<header><a id="logo" data-b="10,10,120,40"><svg data-b="10,10,120,40"><path id="mark" style="fill: rgb(255, 0, 0)"></path><path class="letter" style="fill: rgb(40, 40, 40)"></path><path class="letter" style="fill: rgb(40, 40, 40)"></path></svg></a></header>';
+  fixLogos();
+  const marks = [...document.querySelectorAll('.letter')].map((el) => el.getAttribute('data-ww-logo'));
+  ok('the dark letters of a drawn logo on a dark bar are marked to be made light', marks.join() === 'light,light' && /data-ww-logo="light"\]\{fill:#f2f2f2/.test(document.getElementById('ww-logo-style')?.textContent ?? ''), marks);
+  ok('...its coloured mark is not touched, and nothing is put behind the logo', !document.getElementById('mark')!.hasAttribute('data-ww-logo') && !document.getElementById('logo')!.getAttribute('style'));
+  document.body.style.backgroundColor = 'rgb(255, 255, 255)';
+  fixLogos();
+  ok('on a light bar the same logo is left as it is', !document.querySelector('[data-ww-logo]') && !document.getElementById('ww-logo-style'));
+  document.body.style.backgroundColor = 'rgb(10, 20, 15)';
+  fixLogos();
+  clearLogos();
+  ok('with no design showing, the logo is the site\u2019s own again', !document.querySelector('[data-ww-logo]') && !document.getElementById('ww-logo-style'));
+
+  // ---- a logo the site does not name: the drawing in the header's link home
+  document.body.style.backgroundColor = 'rgb(10, 20, 15)';
+  document.body.innerHTML = '<header><a href="/" data-b="10,10,80,30"><svg data-b="10,10,80,30"><path id="only" style="fill: rgb(35, 31, 32)"></path></svg></a><a href="/" data-b="200,10,24,24"><svg data-b="200,10,24,24"><path id="icon" style="fill: rgb(35, 31, 32)"></path></svg></a></header>';
+  fixLogos();
+  ok('the drawing in the header’s link home is the logo, and is made light on a dark bar', document.getElementById('only')!.getAttribute('data-ww-logo') === 'light');
+  ok('...a small icon in such a link is not taken for one', !document.getElementById('icon')!.hasAttribute('data-ww-logo'));
+  clearLogos();
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

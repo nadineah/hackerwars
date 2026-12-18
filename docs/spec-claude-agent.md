@@ -217,3 +217,35 @@ Measured (one run each, Themed, "enchanted forest"): Gemini 3.8 Flash on YouTube
 Models on the same six designs (before the live change): Gemini 3.8 Flash $0.045, 58 s, 3.5 requests, draws
 pictures; Sonnet 5.5 $0.040, 20 s, 2 requests, no pictures; Haiku 5.5 $0.0045, 33 s, 2 requests, no pictures. None
 broke a page. The Claude models take "pictures are a suggestion" at its word.
+
+## 8. Pictures by the illustrator, and logos put right by the page (2026-12-18)
+
+**Pictures.** A designer model asked to draw inside its own reply draws poorly or not at all (Haiku used the picture
+tool in 1 of 20 designs and wrote small SVGs into the CSS; Gemini drew well but spent 3 cents and 45 seconds on it).
+The same models draw well when a picture gets a request of its own (`scripts/e2e/illustrator-probe.mjs`: Haiku about
+a quarter of a cent and 20 seconds, on a par with Sonnet at 3 to 4 cents). So:
+
+- Before its `<css>`, the designer names each picture on a line: `<picture name="seabed" w="1200" h="180">what it
+  shows, with colours</picture>`, and uses it by name, `url("ww-picture:seabed")` in the CSS or an insert op with
+  `svg: "ww-picture:seabed"` (`liveCss.ts` `picturesWritten`).
+- The moment a line is whole, the illustrator starts on it (`AgentSetup.picture`, `startEarly` in anthropic.ts), so
+  it is drawn while the CSS is still being written. `declaredPictures` puts the drawn pictures where the names are
+  before the design is saved; a name nothing drew shows nothing. At most 4 a submission.
+- The illustrator is `ILLUSTRATOR_MODEL` (Haiku) wherever Claude can be reached, whatever model designs; otherwise the
+  design's own model. Its instructions are the engine's (`DRAW_SYSTEM`, `drawRequest`). The picture tool has the
+  same thing as `describe`.
+- With the painted-pictures box ticked, named pictures go to the image model instead (`pictureCall`): up to 400px a
+  cut-out, larger a painted rectangle; a painted one goes into an insert op as an img.
+- A picture gets a place of its own (a band at the top of the main content). After the save, a design from Themed up
+  with no picture is told one is expected, and a measured fault it ends on without trying (a check's fault line, a
+  background picture that shows under 15%) is sent back once (`faultsIn`): fix it, do not offer to.
+
+**CSS that must not be lost** (agent.ts): CSS written as text is the submission's CSS unless the call's own css field
+is longer (a model put one line of brief there); CSS written in a reply that does not submit (alone, or beside other
+calls) is kept for the submission that follows (`owed`).
+
+**Logos** (content/logo.ts). Asked to fix a logo lost on a dark bar, a model puts a pale card behind it or turns all
+of it white. Now the page does it (`fixLogos`, after a design is applied and before the checks are read): a drawn
+logo's grey or black shapes that are lost are made light (its coloured mark stays), a one-colour picture is turned
+over; nothing gets a backing. A logo the site does not name is found as the picture in the header's link home. The
+prompt says the logo is left alone; only what cannot be put right this way is reported, with no card suggested.

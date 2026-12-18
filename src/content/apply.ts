@@ -341,6 +341,31 @@ function compileCss(design: Pick<Design, 'css' | 'scope' | 'ops'>, boundary: str
   return withArt(sanitizeCss(`${design.css}\n${hides}\n${scrollbarReset(design.css)}`, mediaExclusion(boundary), boundary ? HOLDS_PLAYER_EXCLUSION : ''));
 }
 
+const LIVE_ID = 'ww-live-style';
+/**
+ * A design shown while it is still being written (background/liveCss.ts): the rules that are whole so far, compiled as
+ * a saved design's are (sanitised, clear of video players), in a style of its own after every design's. Each call
+ * replaces what the last one showed; an empty one takes it away (the design was saved and shows itself, or the turn
+ * ended).
+ */
+export function showLive(css: string): void {
+  const old = document.getElementById(LIVE_ID);
+  if (!css.trim()) {
+    old?.remove();
+    return;
+  }
+  const st = old ?? document.createElement('style');
+  if (!old) {
+    st.id = LIVE_ID;
+    st.setAttribute('data-ww', '');
+    // (players are marked so its rules keep clear of them, as a saved design's do)
+    recogniseMediaPlayers();
+    markMediaPlayers();
+  }
+  st.textContent = compileCss({ css, ops: [], scope: 'page' }, MEDIA_BOUNDARY);
+  if (st.parentNode !== document.documentElement || st.nextElementSibling) document.documentElement.append(st);
+}
+
 function ensureStyleEl(applied: Applied): void {
   // The style lives on <html> (present at document_start). Re-attach if a page wipes it,
   // and keep it last so it wins the cascade over late-added site styles.

@@ -2,6 +2,7 @@ import type { Usage } from '../shared/types';
 import { HAND_OVER, handOver } from '../shared/router';
 import { toolResults } from './agentTools';
 import { sendAnthropicTurn, type ToolDef } from './providers';
+import { cssWritten, wholeRules, withoutCss, workingOn } from './liveCss';
 
 /**
  * Claude's tool loop (docs/spec-claude-agent.md), for the chat: Claude looks, tries and paints with its tools as much
@@ -46,6 +47,11 @@ export interface AgentSetup {
   onUsage?: (u: Usage, model: string) => void;
   /** Claude's own few words about what it is doing (every tool call carries them), the tokens so far, and that use (for its cost). */
   progress?: (doing: string, tokens: number, usage?: Usage, model?: string) => void;
+  /**
+   * A design's CSS while it is being written in the reply's text (liveCss.ts): the rules that are whole so far, for the
+   * page to show. With it, replies are streamed. `whole`: the reply is finished and this is all of it.
+   */
+  writing?: (css: string, whole?: boolean) => void;
 }
 
 const total = (u: Usage) => u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0) + u.outputTokens;
@@ -58,24 +64,54 @@ const add = (a: Usage, b: Usage): Usage => ({
 
 export const startRun = (first: unknown[]): AgentRun => ({ messages: [{ role: 'user', content: first }], pending: [], usage: { inputTokens: 0, outputTokens: 0 } });
 
-/** One model call: the answers Claude was waiting for go first. Returns its tool calls, or its last words. */
-async function step(s: AgentSetup, run: AgentRun): Promise<{ calls: ToolCall[]; text: string }> {
+/**
+ * One model call: the answers Claude was waiting for go first. Returns its tool calls, or its last words. A design's
+ * CSS written as text (between <css> and </css>) becomes the css of its `submit` call, and is told to `writing` as it comes.
+ */
+async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ calls: ToolCall[]; text: string; css: string }> {
   if (run.pending.length) {
     run.messages.push({ role: 'user', content: toolResults(run.pending, total(run.usage)) });
     run.pending = [];
   }
   // its own words as soon as it writes them (a whole design takes a while to write); meanwhile, what it is at
   s.progress?.(run.messages.length > 1 ? 'Thinking about what it saw' : 'Reading the page', total(run.usage), run.usage, s.model);
-  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage), run.usage, s.model) } : {}) });
+  let written = '';
+  let at = '';
+  const onText = (piece: string): void => {
+    written += piece;
+    const w = cssWritten(written);
+    if (!w) return;
+    // what it says it is styling now (its own comments in the CSS), for the chat: no words of its own are spent on it
+    const now = workingOn(w.css);
+    if (now && now !== at) s.progress?.((at = now).slice(0, 60), total(run.usage), run.usage, s.model);
+    s.writing?.(wholeRules(w.css));
+  };
+  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage), run.usage, s.model) } : {}), ...(s.writing ? { onText } : {}) });
   s.onUsage?.(res.usage, s.model);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');
   if (res.stop === 'refusal') throw new Error('Web Whimsy declined this request.');
   run.messages.push({ role: 'assistant', content: res.content });
   const blocks = res.content as { type: string; id?: string; name?: string; input?: unknown; text?: string }[];
-  const calls = blocks.filter((b) => b.type === 'tool_use' && b.id && b.name).map((b) => ({ id: b.id!, name: b.name!, input: b.input && typeof b.input === 'object' ? (b.input as Record<string, unknown>) : {} }));
-  const text = blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join(' ').replace(/\s+/g, ' ').trim();
-  return { calls, text };
+  const raw = blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n');
+  const css = cssWritten(raw)?.css ?? '';
+  // (all of it now, at once: it stays on the page until the design is saved and shows itself)
+  if (css) s.writing?.(css, true);
+  const calls = blocks.filter((b) => b.type === 'tool_use' && b.id && b.name).map((b) => {
+    const input = b.input && typeof b.input === 'object' ? (b.input as Record<string, unknown>) : {};
+    // the CSS it wrote as text is this submission's CSS (a copy: what goes back to the model keeps it written once)
+    const own = typeof input.css === 'string' && input.css.trim();
+    return { id: b.id!, name: b.name!, input: b.name === submit && css && !own ? { ...input, css } : input };
+  });
+  const text = withoutCss(raw).replace(/\s+/g, ' ').trim();
+  return { calls, text, css };
+}
+
+/** A submission that says things were done (its checklist) and brings nothing to do them with: no CSS, no operations. */
+function claimsWithoutCss(input: Record<string, unknown>): boolean {
+  const has = (v: unknown) => (typeof v === 'string' ? !!v.trim() : Array.isArray(v) && v.length > 0);
+  if (has(input.css) || has(input.ops) || has(input.behaviors)) return false;
+  return Array.isArray(input.checklist) && input.checklist.some((x) => !!x && typeof x === 'object' && (x as { status?: unknown }).status === 'done');
 }
 
 /**
@@ -94,15 +130,30 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
   let repeats = 0;
   /** Every design submitted in this run: one of them again means Claude is going round in circles, and ends the loop. */
   const submissions = new Set<string>();
+  /** It wrote a design's CSS and then did not submit it: asked once to. */
+  let reminded = false;
+  /** It submitted what it calls a design with no CSS written at all: sent back once. */
+  let unwritten = false;
   for (;;) {
     if (s.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const { calls, text } = await step(s, run);
-    if (!calls.length) return { text };
+    const { calls, text, css } = await step(s, run, submit);
+    if (!calls.length) {
+      if (!css || reminded) return { text };
+      reminded = true;
+      run.messages.push({ role: 'user', content: [{ type: 'text', text: `You wrote the CSS but did not call ${submit}: call it now, with css left empty (what you wrote is used).` }] });
+      continue;
+    }
     const said = calls.map((c) => (typeof c.input.doing === 'string' ? c.input.doing : '')).find(Boolean);
     s.progress?.(said ? said.slice(0, 60) : 'Working', total(run.usage), run.usage, s.model);
     let submitted: ToolCall | undefined;
     let fresh = 0;
     for (const c of calls) {
+      if (c.name === submit && s.writing && !unwritten && claimsWithoutCss(c.input)) {
+        unwritten = true;
+        run.pending.push({ id: c.id, text: 'No CSS came with this, so nothing was saved: write the CSS as plain text between <css> and </css> first, then call it again in the same reply.', error: true });
+        fresh++;
+        continue;
+      }
       if (c.name === submit) {
         // every tool call needs an answer: a second submission in the same reply is turned down
         if (submitted) run.pending.push({ id: c.id, text: 'Only one submission per reply: this one was not used.', error: true });

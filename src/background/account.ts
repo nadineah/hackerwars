@@ -16,8 +16,8 @@ export const VIA_ACCOUNT = 'account';
  * Gemini through our server, for a signed-in person: it holds the key and takes the cost off their allowance, as the
  * Claude requests go. Used by the design engine and by ordinary theme-making alike.
  */
-export const accountGemini = (model: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> =>
-  askServer('/ai/gemini', { body: JSON.stringify({ model, body }), signal });
+export const accountGemini = (model: string, body: Record<string, unknown>, signal?: AbortSignal, stream = false): Promise<Response> =>
+  askServer('/ai/gemini', { body: JSON.stringify({ model, body, ...(stream ? { stream: true } : {}) }), signal });
 
 const STATE_KEY = 'wwSignInState';
 /** Long enough to wait for an email. */

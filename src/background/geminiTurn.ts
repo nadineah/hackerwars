@@ -8,7 +8,7 @@
  * goes back unchanged on the next request, as Gemini requires for tool calls.
  */
 import { getEngineConfig } from '../engine/config';
-import { directGemini, geminiUsage } from '../engine/providers/gemini';
+import { directGemini, GEMINI_URL, geminiUsage } from '../engine/providers/gemini';
 import { accountGemini, VIA_ACCOUNT, wordsFor } from './account';
 import type { Usage } from '../shared/types';
 import type { ToolDef } from './providers';
@@ -94,7 +94,59 @@ export function geminiBlocks(parts: Part[], turn: number): Block[] {
 
 const WAITS_MS = [1500, 5000];
 
-export async function sendGeminiTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; maxTokens?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+/** Straight to Google with one's own key, the answer streamed as it is written (server-sent events). */
+const streamGemini = (apiKey: string) => (model: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> =>
+  fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(body) });
+
+/**
+ * One streamed Gemini answer read as it comes, put back together as the whole answer would be. Its text comes in many
+ * small pieces (each is told to `onText` as it arrives, and they are joined into one part again); a tool call comes
+ * whole, in one piece. Every part keeps what Gemini put on it (its thought signature), as it must go back unchanged.
+ */
+export async function readGeminiStream(res: Response, onText: (piece: string) => void): Promise<Record<string, unknown>> {
+  const parts: Part[] = [];
+  const whole: Record<string, unknown> = {};
+  let finish = '';
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  const onEvent = (raw: string): void => {
+    const line = raw.split('\n').find((l) => l.startsWith('data:'));
+    if (!line) return;
+    const d = JSON.parse(line.slice(5).trim()) as Record<string, unknown>;
+    if (d.error) throw new Error(`Gemini API error: ${String((d.error as { message?: unknown }).message ?? 'stream error')}`);
+    for (const k of ['usageMetadata', 'promptFeedback', 'responseId', 'modelVersion']) if (d[k] !== undefined) whole[k] = d[k];
+    const cand = (Array.isArray(d.candidates) ? d.candidates[0] : null) as { content?: { parts?: Part[] }; finishReason?: unknown } | null;
+    if (cand?.finishReason) finish = String(cand.finishReason);
+    for (const p of cand?.content?.parts ?? []) {
+      const last = parts[parts.length - 1];
+      const words = typeof p.text === 'string' && !p.functionCall;
+      // a piece of the same text as the part before it (its thoughts and its answer are kept apart)
+      if (words && last && typeof last.text === 'string' && !last.functionCall && (last.thought === true) === (p.thought === true)) {
+        last.text = `${last.text as string}${p.text as string}`;
+        if (p.thoughtSignature) last.thoughtSignature = p.thoughtSignature;
+      } else parts.push({ ...p });
+      if (words && p.thought !== true && p.text) onText(p.text as string);
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buf += decoder.decode(value, { stream: true }).replace(/\r/g, '');
+    let cut: number;
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      onEvent(buf.slice(0, cut));
+      buf = buf.slice(cut + 2);
+    }
+    if (done) break;
+  }
+  buf += decoder.decode();
+  if (buf.trim()) onEvent(buf.replace(/\r/g, ''));
+  // a connection that closed early is not a whole answer (and nothing was blocked: that says so itself)
+  if (!finish && !whole.promptFeedback) throw new Error('The connection to Gemini closed before the answer was finished. Try again.');
+  return { ...whole, candidates: [{ content: { parts }, finishReason: finish }] };
+}
+
+export async function sendGeminiTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; maxTokens?: number; onText?: (piece: string) => void }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   // how much it thinks is the design engine's setting (low unless changed; thinking is billed as output)
   const thinking = await getEngineConfig(true).then((c) => c.thinking, () => 'low' as const);
   const body = {
@@ -104,7 +156,9 @@ export async function sendGeminiTurn(a: { apiKey: string; model: string; system:
     generationConfig: { maxOutputTokens: Math.min(20_000, Math.max(256, a.maxTokens ?? 20_000)), ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}) },
   };
   // signed in: through our server (it holds the key); with one's own key (development): straight to Google
-  const send = a.apiKey === VIA_ACCOUNT ? accountGemini : directGemini(a.apiKey);
+  // (streamed when someone wants its words as it writes them: a design shown on the page while it is written)
+  const live = !!a.onText;
+  const send = a.apiKey === VIA_ACCOUNT ? (m: string, b: Record<string, unknown>, s?: AbortSignal) => accountGemini(m, b, s, live) : live ? streamGemini(a.apiKey) : directGemini(a.apiKey);
   let res: Response | undefined;
   for (let attempt = 0; ; attempt++) {
     res = await send(a.model, body, a.signal);
@@ -119,7 +173,8 @@ export async function sendGeminiTurn(a: { apiKey: string; model: string; system:
     if (a.apiKey === VIA_ACCOUNT && detail) throw Object.assign(new Error(detail), { status: res.status });
     throw Object.assign(new Error(`Gemini API error ${res.status}${detail ? `: ${detail}` : ''}`), { status: res.status });
   }
-  const data = (await res.json()) as Record<string, unknown>;
+  const streamed = live && !!res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
+  const data = streamed ? await readGeminiStream(res, a.onText!) : ((await res.json()) as Record<string, unknown>);
   const cand = (Array.isArray(data.candidates) ? data.candidates[0] : null) as { content?: { parts?: Part[] }; finishReason?: unknown } | null;
   const parts = Array.isArray(cand?.content?.parts) ? cand!.content!.parts! : [];
   const blocked = (data.promptFeedback as { blockReason?: unknown } | undefined)?.blockReason;

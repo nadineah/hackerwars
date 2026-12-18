@@ -237,6 +237,8 @@ export type ContentMessage =
   /** How much of the design's background picture can be seen now (words for the AI, '' without one). */
   | { type: 'ww:pictureShows' }
   | { type: 'ww:checks' }
+  /** A design shown while it is being written: the rules that are whole so far ('' takes it away). */
+  | { type: 'ww:live'; css: string }
   /** Live drawings to fade out: those kept as these pictures, or all when no list is given. */
   | { type: 'ww:liveDone'; tokens?: string[] }
   /** The chat's Claude looks at or tries the page (docs/spec-claude-agent.md); shotDone after a screenshot. */

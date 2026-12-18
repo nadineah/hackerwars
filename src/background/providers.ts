@@ -53,6 +53,11 @@ const MAX_OUTPUT_TOKENS = 20_000;
 // A design is real work but not a research problem: medium effort keeps quality while leaving room in the budget.
 // Sent only to models documented to accept it, because an unrecognized id could be rejected with a 400.
 const DESIGN_EFFORT = 'medium';
+/**
+ * How hard a model thinks in the chat's tool loop. Haiku thinks before it writes a word, and at medium that was most
+ * of the wait before a design began to show on the page (19 of 28 seconds, measured 2026-12-18): at low it starts sooner.
+ */
+const turnEffort = (model: string): 'low' | 'medium' => (/^claude-haiku/i.test(model) ? 'low' : DESIGN_EFFORT);
 export const supportsClaudeEffort = (model: string): boolean => /^claude-(fable|mythos|opus|sonnet|haiku)-5/i.test(model);
 export const supportsOpenAIReasoningEffort = (model: string): boolean => /^(gpt-5|o3|o4)/i.test(model);
 
@@ -146,7 +151,7 @@ export async function sendAnthropic(a: SendArgs): Promise<Raw> {
  * block as it came (thinking with its signature, tool calls with their input). `onDoing` hears a tool call's "doing"
  * words as soon as they are written, long before a big call (a whole design) is finished.
  */
-async function readStream(res: Response, onDoing: (words: string) => void): Promise<{ content?: unknown[]; stop_reason?: string; usage?: Record<string, number> }> {
+async function readStream(res: Response, onDoing?: (words: string) => void, onText?: (piece: string) => void): Promise<{ content?: unknown[]; stop_reason?: string; usage?: Record<string, number> }> {
   const blocks: Record<string, unknown>[] = [];
   const json: string[] = [];
   const told = new Set<number>();
@@ -176,7 +181,11 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
       const b = blocks[d.index];
       const x = d.delta ?? {};
       if (!b) return;
-      if (x.type === 'text_delta') b.text = String(b.text ?? '') + x.text;
+      if (x.type === 'text_delta') {
+        b.text = String(b.text ?? '') + x.text;
+        // (its words as it writes them: a design's CSS is shown on the page while it is written, liveCss.ts)
+        if (typeof x.text === 'string' && x.text) onText?.(x.text);
+      }
       else if (x.type === 'thinking_delta') b.thinking = String(b.thinking ?? '') + x.thinking;
       else if (x.type === 'signature_delta') b.signature = String(b.signature ?? '') + x.signature;
       else if (x.type === 'input_json_delta') {
@@ -186,7 +195,7 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
           if (m) {
             told.add(d.index);
             try {
-              onDoing(JSON.parse(`"${m[1]}"`));
+              onDoing?.(JSON.parse(`"${m[1]}"`));
             } catch {
               /* not words after all */
             }
@@ -223,7 +232,7 @@ async function readStream(res: Response, onDoing: (words: string) => void): Prom
   return { content: blocks.filter(Boolean), stop_reason: stop, usage };
 }
 
-export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; maxTokens?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; onText?: (piece: string) => void; maxTokens?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   // a Gemini model: the same turn, in Gemini's format (geminiTurn.ts)
   if (/^gemini-/i.test(a.model)) return sendGeminiTurn(a);
   const messages = a.messages.map((m, i) => {
@@ -239,13 +248,13 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
   const body = JSON.stringify({
     model: a.model,
     max_tokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(256, a.maxTokens ?? MAX_OUTPUT_TOKENS)),
-    ...(supportsClaudeEffort(a.model) ? { output_config: { effort: DESIGN_EFFORT } } : {}),
+    ...(supportsClaudeEffort(a.model) ? { output_config: { effort: turnEffort(a.model) } } : {}),
     system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
     // (a request with no tools at all: the engine's reviewer)
     ...(a.tools.length ? { tools: a.tools } : {}),
     messages,
     // streamed when someone wants Claude's words as it works (and a long answer never waits on one silent request)
-    ...(a.onDoing ? { stream: true } : {}),
+    ...(a.onDoing || a.onText ? { stream: true } : {}),
   }, own);
   const viaAccount = a.apiKey === VIA_ACCOUNT;
   const res = viaAccount
@@ -263,8 +272,8 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
     if (viaAccount) throw Object.assign(new Error(detail || 'Web Whimsy’s AI could not answer. Try again in a moment.'), { status: res.status });
     throw Object.assign(new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`), { status: res.status });
   }
-  const streamed = a.onDoing && res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
-  const data = streamed ? await readStream(res, a.onDoing!) : await res.json();
+  const streamed = (a.onDoing || a.onText) && res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
+  const data = streamed ? await readStream(res, a.onDoing, a.onText) : await res.json();
   return {
     content: Array.isArray(data.content) ? data.content : [],
     stop: String(data.stop_reason ?? ''),

@@ -1,7 +1,7 @@
 import { appliesOn, layerOf, normalizePath } from '../shared/scope';
 import { getDesignsForHost, needsTidying, normalizePrefs, PREFS_KEY, siteKey } from '../shared/storage';
 import type { ContentMessage, ContentState, Design } from '../shared/types';
-import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance, clearMediaInheritance, MEDIA_PIN } from './apply';
+import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, activeVersions, refreshMediaInheritance, clearMediaInheritance, MEDIA_PIN, showLive } from './apply';
 import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureContrast, restoreRememberedFixes, runContrast } from './contrast';
 import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
@@ -238,6 +238,8 @@ async function sync(): Promise<void> {
     else clearPopups();
   }
   if (changed) {
+    // (a design that was shown while it was written is saved now and shows itself)
+    showLive('');
     readabilityKey = nextReadabilityKey;
     // (the browser's own parts follow the design's light or dark, before text is checked against what is behind it)
     if (applicable.length) syncScheme();
@@ -569,6 +571,11 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       // (words straight on a busy picture: the picture is looked at, which takes a moment, so this one answers later)
       void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn), bare].filter(Boolean).join('\n')));
       return true;
+    case 'ww:live':
+      // a design shown while it is being written (not while the person looks at the site as it is)
+      showLive(original ? '' : String(msg.css ?? '').slice(0, 200_000));
+      sendResponse(true);
+      return;
     case 'ww:pictureShows':
       sendResponse(original ? '' : pictureShows());
       return;

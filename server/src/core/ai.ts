@@ -295,15 +295,44 @@ export function geminiTokens(usage: unknown): Tokens {
   return { input: n('promptTokenCount') + n('toolUsePromptTokenCount') - cached, output: n('candidatesTokenCount') + n('thoughtsTokenCount'), cacheRead: cached, cacheWrite: 0 };
 }
 
-/** Gemini, for the design engine. The answer comes whole (no stream); `gone` fires when the person stops it. */
+/** Reads what a streamed Gemini answer used as it goes past: every piece says the totals so far, the last one the whole. */
+export class GeminiUsageReader {
+  private buf = '';
+  private decoder = new TextDecoder();
+  /** The latest usage a piece carried (null: none yet). */
+  usage: unknown = null;
+  /** Whether anything of an answer came at all. */
+  began = false;
+  read(chunk: Uint8Array): void {
+    this.buf += this.decoder.decode(chunk, { stream: true });
+    for (let cut = this.buf.indexOf('\n'); cut >= 0; cut = this.buf.indexOf('\n')) {
+      const line = this.buf.slice(0, cut).trim();
+      this.buf = this.buf.slice(cut + 1);
+      if (!line.startsWith('data:')) continue;
+      this.began = true;
+      try {
+        const d: unknown = JSON.parse(line.slice(5));
+        if (isObject(d) && isObject(d.usageMetadata) && typeof d.usageMetadata.promptTokenCount === 'number') this.usage = d.usageMetadata;
+      } catch {
+        /* a piece that is not whole yet, or not JSON: the next one says the totals again */
+      }
+    }
+  }
+}
+
+/**
+ * Gemini. The answer comes whole unless the request says `stream: true`: then it goes through as Google writes it
+ * (server-sent events), so a design can be shown while it is written. `gone` fires when the person stops it.
+ */
 export async function gemini(ai: Ai, uid: string, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
   const { model, body, worst } = cleanGemini(raw, ai.now());
+  const stream = isObject(raw) && raw.stream === true;
   const key = ai.keys.gemini ?? '';
   // (not set up yet: said plainly, and nothing is held or charged)
   if (!key || key === 'unset') throw new BadRequest('Gemini is not set up on this server yet.');
   await answered(out, (begin) => paid(ai, uid, model, worst, async () => {
     // (a request that never answers, or is stopped, costs the person nothing, as with Claude's whole answers)
-    const res = await ai.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', signal: gone, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+    const res = await ai.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, { method: 'POST', signal: gone, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
     if (!res.ok) {
       // what went wrong is said; our account's own troubles (its key, its credit, its limits) are not
       const ours = res.status === 401 || res.status === 403 || res.status === 402;
@@ -315,6 +344,25 @@ export async function gemini(ai: Ai, uid: string, raw: unknown, out: Out, gone: 
       return 0;
     }
     // Google answered: from here on the request was made (and billed to us), whatever happens to the answer
+    if (stream) {
+      const used = new GeminiUsageReader();
+      // (what it used by the last piece that said so; an answer that never said is charged at the most it could have,
+      // and one of which nothing came at all, at nothing)
+      const cost = () => (used.usage ? textCost(model, geminiTokens(used.usage), ai.now()) : used.began ? worst : 0);
+      begin(200, 'text/event-stream');
+      try {
+        const reader = res.body!.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          used.read(value);
+          out.write(value);
+        }
+      } catch {
+        throw new Broke(cost());
+      }
+      return cost();
+    }
     let json: unknown;
     try {
       json = await res.json();

@@ -184,3 +184,36 @@ Second round the same day (follow-ups, page speed, painted pictures):
   it (the picture has to load): about 30 to 60 ms in all.
 - **Ultra goes further than Bold.** Its brief (ULTRA_PASS) says so, the answer to its first save asks for a few
   rounds of taking it further, and a change may be marked `last` only after two of them.
+
+## 7. A design shown while it is written (2026-12-18)
+
+Until now the page did not change until a whole design was written and saved: about 40 seconds of nothing on Gemini.
+Now the page starts changing within seconds, and the chat says what is being worked on, at no extra cost in tokens.
+
+- **How.** The chat's AI writes a design's CSS as plain text in its reply, between `<css>` and `</css>`, and then
+  calls submit_design with css left empty (src/background/liveCss.ts; the agent loop takes what was written as the
+  submission's CSS). Text arrives piece by piece from every model. As it comes, the rules that are whole so far go to
+  the page a few times a second (`ww:live`, a style of its own after every design's, compiled like a saved design:
+  sanitised, clear of video players), and it goes away when the design is saved and shows itself, or when the turn
+  ends any other way.
+- **Why text and not the tool call.** Measured with scripts/e2e/gemini-stream-probe.mjs: Gemini delivers a tool
+  call's arguments in one lump at the end, also when streaming and also when asked to stream them. Its text streams
+  from about one second in. Written as text the CSS also needs no escaping, so it is about 10% fewer output tokens.
+- **What the chat shows.** The model starts each group of rules with a short comment ("Video cards", "Search box");
+  the latest one is the progress line (`workingOn`). No words of its own are spent on it.
+- **Order.** A new design is written and submitted before anything is drawn or painted (pictures come next, with an
+  edit), and within it the page's colours and the site's colour variables come first: the first visible change is
+  the palette.
+- **Through our server.** `/ai/gemini` with `stream: true` passes Google's stream through and is billed from the
+  usage its pieces report (GeminiUsageReader); Claude's route already streamed.
+- **Guards.** CSS written without the call: asked once to submit. A submission that claims a design (its checklist)
+  with no CSS at all: sent back once.
+- **Haiku thinks at low effort in the chat's loop** (providers.ts `turnEffort`): at medium it thought for 19 of 28
+  seconds before writing a word.
+
+Measured (one run each, Themed, "enchanted forest"): Gemini 3.8 Flash on YouTube: first change 5.3 s, saved design
+20.7 s, turn 38.5 s, $0.040. Haiku 5.5 on Wikipedia: first change 8.8 s, saved 19.7 s, turn 28.9 s, $0.0034.
+
+Models on the same six designs (before the live change): Gemini 3.8 Flash $0.045, 58 s, 3.5 requests, draws
+pictures; Sonnet 5.5 $0.040, 20 s, 2 requests, no pictures; Haiku 5.5 $0.0045, 33 s, 2 requests, no pictures. None
+broke a page. The Claude models take "pictures are a suggestion" at its word.

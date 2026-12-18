@@ -1,0 +1,89 @@
+// A design shown while it is written (src/background/liveCss.ts): the CSS a reply writes as text, the rules of it that
+// are whole so far, what it says it is working on; a streamed Gemini answer put back together; and the agent loop
+// taking the CSS it wrote as the submission's CSS.
+import { cssWritten, wholeRules, withoutCss, workingOn } from '../src/background/liveCss';
+import { readGeminiStream } from '../src/background/geminiTurn';
+import { runAgent, startRun, type ToolCall } from '../src/background/agent';
+
+let fails = 0;
+const ok = (name: string, cond: boolean, extra?: unknown) => {
+  if (!cond) fails++;
+  console.log(cond ? 'ok  ' : 'FAIL', name, cond ? '' : JSON.stringify(extra)?.slice(0, 500));
+};
+
+// ---- the text of a reply
+ok('no CSS begun: nothing', cssWritten('I will start with the palette.') === null);
+ok('CSS being written: what there is so far, not done', JSON.stringify(cssWritten('Here it is.\n<css>\nbody { color: red; }\nh1 { col')) === JSON.stringify({ css: 'body { color: red; }\nh1 { col', done: false }));
+ok('a closing tag half written is not CSS', cssWritten('<css>\na{b:c}\n</cs')?.css.trim() === 'a{b:c}');
+ok('CSS finished: all of it, done', JSON.stringify(cssWritten('<css>\na{b:c}\n</css>\nDone.')) === JSON.stringify({ css: 'a{b:c}', done: true }));
+ok('the words of a reply without its CSS', withoutCss('Before.\n<css>\na{b:c}\n</css>\nAfter.') === 'Before.\nAfter.'.replace('\n', '\n') || withoutCss('Before.\n<css>\na{b:c}\n</css>\nAfter.').replace(/\s+/g, ' ') === 'Before. After.');
+
+// ---- the rules that are whole
+ok('a rule cut off in the middle is not shown', wholeRules('a { color: red; }\nb { color: bl') === 'a { color: red; }');
+ok('a rule inside @media counts when its block is closed', wholeRules('@media (min-width: 1px) { a { color: red; } b { c') === '' && wholeRules('@media (min-width: 1px) { a { color: red; } }\nc{') === '@media (min-width: 1px) { a { color: red; } }');
+ok('a brace inside a string or a comment is not a rule’s end', wholeRules('a::before { content: "}"; color: red; }\n/* } */ b { c') === 'a::before { content: "}"; color: red; }' && wholeRules('/* a } b */ c { d: e } f {') === '/* a } b */ c { d: e }');
+ok('nothing whole yet: nothing', wholeRules('/* Brief: a forest */\nhtml, body { --x: 1') === '');
+
+// ---- what it says it is working on
+ok('its latest short comment is what it is styling', workingOn('/* Brief: forest, greens */\n:root{}\n/* Header */\nheader{}\n/* Video cards */\n.card{') === 'Video cards');
+ok('its brief is not a step, nor a divider without words', workingOn('/* Brief: a forest in sage and cream with serif type */\n/* ===== */\nbody{}') === '');
+ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* Video ca') === 'Header');
+
+(async () => {
+  // ---- a streamed Gemini answer: its text in pieces, its call whole, put back together
+  const sse = (objects: unknown[]) => new Response(new ReadableStream({ start(c) { for (const o of objects) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(o)}\r\n\r\n`)); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } });
+  const heard: string[] = [];
+  const whole = await readGeminiStream(sse([
+    { candidates: [{ content: { parts: [{ text: '<css>\na{' }] } }], usageMetadata: { promptTokenCount: 10 } },
+    { candidates: [{ content: { parts: [{ text: 'b:c}\n</css>' }] } }] },
+    { candidates: [{ content: { parts: [{ functionCall: { name: 'submit_design', args: { name: 'X', reply: 'r' } }, thoughtSignature: 'sig' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 7 }, responseId: 'r1' },
+  ]), (piece) => heard.push(piece));
+  const parts = (whole.candidates as { content: { parts: Record<string, unknown>[] } }[])[0].content.parts;
+  ok('its text is told piece by piece and joined into one part again', heard.join('|') === '<css>\na{|b:c}\n</css>' && parts.length === 2 && parts[0].text === '<css>\na{b:c}\n</css>', { heard, parts });
+  ok('its call comes whole, with what Gemini put on it', (parts[1].functionCall as { name: string }).name === 'submit_design' && parts[1].thoughtSignature === 'sig');
+  ok('the last usage and the answer’s id are kept', (whole.usageMetadata as { candidatesTokenCount: number }).candidatesTokenCount === 7 && whole.responseId === 'r1');
+  let broke = '';
+  await readGeminiStream(sse([{ candidates: [{ content: { parts: [{ text: 'half' }] } }] }]), () => undefined).catch((e: Error) => (broke = e.message));
+  ok('a stream that ends before the answer is finished is an error', /closed before the answer was finished/.test(broke), broke);
+
+  // ---- the agent loop: CSS written as text is the submission's CSS, and is shown while it comes
+  const replies: unknown[][] = [];
+  let step = 0;
+  const bodies: any[] = [];
+  (globalThis as unknown as { fetch: unknown }).fetch = async (_url: string, init: { body: string }) => {
+    bodies.push(JSON.parse(init.body));
+    const content = replies[step++] ?? [];
+    const events = [
+      { type: 'message_start', message: { usage: { input_tokens: 1, output_tokens: 0 } } },
+      ...content.flatMap((b: any, i: number) =>
+        b.type === 'text'
+          ? [{ type: 'content_block_start', index: i, content_block: { type: 'text', text: '' } }, ...b.pieces.map((t: string) => ({ type: 'content_block_delta', index: i, delta: { type: 'text_delta', text: t } })), { type: 'content_block_stop', index: i }]
+          : [{ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } }, { type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } }, { type: 'content_block_stop', index: i }],
+      ),
+      { type: 'message_delta', delta: { stop_reason: content.some((b: any) => b.type === 'tool_use') ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 1 } },
+      { type: 'message_stop' },
+    ];
+    return new Response(new ReadableStream({ start(c) { for (const e of events) c.enqueue(new TextEncoder().encode(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } });
+  };
+  const shown: [string, boolean][] = [];
+  const said: string[] = [];
+  const setup = { apiKey: 'k', model: 'claude-haiku-5-5', system: 's', tools: [], writing: (css: string, whole?: boolean) => void shown.push([css, !!whole]), progress: (doing: string) => void said.push(doing) };
+  const answer = async (c: ToolCall) => ({ id: c.id, text: 'seen' });
+
+  replies.push([{ type: 'text', pieces: ['<css>\n/* Header */\nheader { color: red; }\n', '/* Cards */\n.card { col', 'or: blue; }\n</css>'] }, { type: 'tool_use', id: 't1', name: 'submit_design', input: { name: 'N', reply: 'r', css: '' } }]);
+  const first = await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer);
+  ok('the CSS it wrote as text is the submission’s CSS', first.submitted?.input.css === '/* Header */\nheader { color: red; }\n/* Cards */\n.card { color: blue; }', first.submitted?.input);
+  ok('while it came, only whole rules were shown; at the end, all of it', shown[0]?.[0] === '/* Header */\nheader { color: red; }' && shown[0][1] === false && shown.at(-1)?.[1] === true && /\.card \{ color: blue; \}$/.test(shown.at(-1)![0]), shown);
+  ok('its comments were the chat’s words about what it is doing', said.includes('Header') && said.includes('Cards'), said);
+
+  // it wrote the CSS and forgot the call: asked once, then the call uses what it wrote before? (it writes again or not: the reminder is what is tested)
+  step = replies.length;
+  replies.push([{ type: 'text', pieces: ['<css>\na { b: c; }\n</css>'] }]);
+  replies.push([{ type: 'tool_use', id: 't2', name: 'submit_design', input: { name: 'N', reply: 'r', css: 'a { b: c; }' } }]);
+  bodies.length = 0;
+  const second = await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer);
+  ok('CSS written without the call: it is asked once to submit', bodies.length === 2 && /did not call submit_design/.test(JSON.stringify(bodies[1].messages.at(-1))) && second.submitted?.input.css === 'a { b: c; }', { n: bodies.length });
+
+  console.log(fails ? `${fails} FAILED` : 'ALL OK');
+  process.exit(fails ? 1 : 0);
+})();

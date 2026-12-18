@@ -159,11 +159,62 @@ try {
   const calls = new Map();
   const AI = /generativelanguage\.googleapis\.com|api\.anthropic\.com|api\.openai\.com|cloudfunctions\.net\/api\/ai\//;
   const lean = (v) => (Array.isArray(v) ? v.map(lean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, (k === 'data' || k === 'b64_json') && typeof x === 'string' && x.length > 400 ? `(${x.length} characters of picture left out)` : lean(x)])) : v);
+  /** A streamed Claude reply (server-sent events) as one record: what it used, the tools it called, how much it wrote. */
+  const claudeStream = (text) => {
+    const usage = {};
+    const calls = [];
+    let words = 0;
+    let stop = '';
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('data:')) continue;
+      let e;
+      try {
+        e = JSON.parse(line.slice(5));
+      } catch {
+        continue;
+      }
+      if (e.type === 'message_start') Object.assign(usage, e.message?.usage ?? {});
+      else if (e.type === 'message_delta') {
+        Object.assign(usage, e.usage ?? {});
+        stop = e.delta?.stop_reason ?? stop;
+      } else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') calls.push({ name: e.content_block.name, chars: 0 });
+      else if (e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta' && calls.length) calls[calls.length - 1].chars += (e.delta.partial_json ?? '').length;
+      else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') words += (e.delta.text ?? '').length;
+    }
+    return { claude: true, usage, calls, words, stop };
+  };
+  /** A streamed Gemini reply (server-sent events) as the whole answer would be: its text joined, its calls, the last usage. */
+  const geminiStream = (text) => {
+    const parts = [];
+    let usageMetadata;
+    let finishReason;
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('data:')) continue;
+      let d;
+      try {
+        d = JSON.parse(line.slice(5));
+      } catch {
+        continue;
+      }
+      usageMetadata = d.usageMetadata ?? usageMetadata;
+      const cand = d.candidates?.[0];
+      finishReason = cand?.finishReason ?? finishReason;
+      for (const p of cand?.content?.parts ?? []) {
+        const last = parts[parts.length - 1];
+        if (typeof p.text === 'string' && !p.functionCall && last && typeof last.text === 'string' && !last.functionCall && !!last.thought === !!p.thought) last.text += p.text;
+        else parts.push({ ...p });
+      }
+    }
+    return lean({ streamed: true, candidates: [{ content: { parts }, finishReason }], usageMetadata });
+  };
   const parse = (text) => {
     try {
       return lean(JSON.parse(text));
     } catch {
-      return String(text ?? '').slice(0, 4000);
+      const raw = String(text ?? '');
+      if (/^event: /m.test(raw) && raw.includes('message_start')) return claudeStream(raw);
+      if (/^data: /m.test(raw) && raw.includes('"candidates"')) return geminiStream(raw);
+      return raw.slice(0, 4000);
     }
   };
   await worker.cmd('Network.enable', { maxPostDataSize: 4_000_000 });
@@ -259,6 +310,22 @@ try {
   let convo = '';
   for (const [i, prompt] of prompts.entries()) {
     const t0 = Date.now();
+    // when the page first shows the design while it is written, and when the saved design; one picture on the way
+    const seen = { live: 0, saved: 0, during: false };
+    const before = await page.run(`document.querySelector('style[data-whimsyweb]')?.textContent.length ?? 0`).catch(() => 0);
+    let watching = true;
+    const watch = (async () => {
+      while (watching) {
+        const now = await page.run(`JSON.stringify([!!document.getElementById('ww-live-style'), document.querySelector('style[data-whimsyweb]')?.textContent.length ?? 0])`).then(JSON.parse, () => [false, before]);
+        if (now[0] && !seen.live) seen.live = Date.now() - t0;
+        if (now[1] !== before && !seen.saved) seen.saved = Date.now() - t0;
+        if (seen.live && !seen.during && Date.now() - t0 - seen.live > 4000 && now[0]) {
+          seen.during = true;
+          await shot(`during-${i + 1}`).catch(() => undefined);
+        }
+        await sleep(250);
+      }
+    })();
     const out = await panel
       .run(`(async () => {
         const r = await chrome.runtime.sendMessage({ type: 'ww:generate', tabId: ${tabId}, prompt: ${JSON.stringify(prompt)}, scope: 'page', requestId: 'live-${stamp}-${i + 1}', level: ${level}${images ? ', illustrations: true' : ''}${convo ? `, conversationId: '${convo}'` : ''} }).catch((e) => ({ ok: false, error: String(e) }));
@@ -268,6 +335,9 @@ try {
         return JSON.stringify({ ok: !!(r && r.ok), error: r && r.error, convo: r && r.conversation && r.conversation.id, name: r && r.design && r.design.name, edits: r && r.design && r.design.edits ? r.design.edits.length : 0, reply: messages.length ? messages.at(-1).text : '', cost: messages.length ? messages.at(-1).cost || null : null, ledger: (s.engineLedger || []).at(-1) || null });
       })()`)
       .then(JSON.parse);
+    watching = false;
+    await watch;
+    say(`  the page first changed after ${seen.live ? (seen.live / 1000).toFixed(1) + ' s (while it was being written)' : seen.saved ? (seen.saved / 1000).toFixed(1) + ' s (when it was saved)' : '?'}${seen.live && seen.saved ? `; the saved design showed after ${(seen.saved / 1000).toFixed(1)} s` : ''}`);
     convo = out.convo || convo;
     await sleep(1500);
     await shot(`after-${i + 1}`);

@@ -840,6 +840,9 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
       inflight.delete(requestId);
       inflightTab.delete(requestId);
     }
+    // what was shown of a design while it was written goes (saved, it shows itself; stopped or failed, the page is as it was)
+    liveViews.get(msg.tabId)?.();
+    liveViews.delete(msg.tabId);
     // the turn is over, however it ended (done, stopped, failed): drawings the design never used fade away, and
     // Chrome's debugging bar goes, unless another turn is still working in the same tab
     // the design engine's preview goes (the saved design shows), and what the session used is kept, however it ended
@@ -1101,6 +1104,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     const cost = usage && model ? costOf(usage, model) : null;
     void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens${cost !== null ? ` · about ${dollars(cost)}` : ''}` })?.catch(() => undefined);
   };
+  const live = liveView(msg.tabId, signal);
   const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
   const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u));
   const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
@@ -1146,7 +1150,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       for (const r of engineOut.ledger.requests) if (r.provider === 'anthropic' && r.usage) onUsage({ inputTokens: r.usage.input, outputTokens: r.usage.output, cacheReadTokens: r.usage.cachedInput ?? 0, cacheWriteTokens: r.usage.cacheWrite ?? 0 }, r.model);
       out = { ...(base ? { change: 'edit' as const } : {}), name: engineOut.name, descriptor: cleanDescriptor(engineOut.descriptor), plan: '', styleSpec: '', checklist: [], raw: {}, reply: engineOut.reply, css: engineOut.css, ops: base?.ops ?? [], illustrations: [], behaviors: [], usage: engineOut.usage };
     } else if (provider === 'anthropic') {
-      agent = await designAgentStart(designInput, answer, progress);
+      agent = await designAgentStart(designInput, answer, progress, live.show);
       out = agent.out;
     } else {
       out = await generateDesign(designInput);
@@ -1664,6 +1668,49 @@ async function settleLive(tabId: number, shown?: { css: string; ops: unknown }):
   const tokens = shown ? tokensIn(`${shown.css}\n${JSON.stringify(shown.ops)}`) : undefined;
   if (tokens && !tokens.length) return;
   await chrome.tabs.sendMessage(tabId, { type: 'ww:liveDone', ...(tokens ? { tokens } : {}) }).catch(() => undefined);
+}
+
+/**
+ * A design shown on the page while it is being written (liveCss.ts): the rules that are whole so far go to the tab a
+ * few times a second (the latest only), and nothing more once the turn was stopped. The page takes it away itself
+ * when the design is saved; `clear` does when the turn ends any other way.
+ */
+const liveViews = new Map<number, () => void>();
+function liveView(tabId: number, signal: AbortSignal): { show: (css: string, whole?: boolean) => void; clear: () => void } {
+  const GAP_MS = 250;
+  let latest = '';
+  let sent = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = 0;
+  let closed = false;
+  const send = (): void => {
+    timer = undefined;
+    if (closed || signal.aborted || latest === sent) return;
+    sent = latest;
+    last = Date.now();
+    void chrome.tabs.sendMessage(tabId, { type: 'ww:live', css: latest }).catch(() => undefined);
+  };
+  const view = {
+    show: (css: string, whole = false) => {
+      if (closed) return;
+      latest = css;
+      if (whole) {
+        // (nothing is left waiting to be sent after the reply: a late piece would show again what the saved design replaced)
+        clearTimeout(timer);
+        send();
+      } else if (timer === undefined) timer = setTimeout(send, Math.max(0, GAP_MS - (Date.now() - last)));
+    },
+    clear: () => {
+      closed = true;
+      clearTimeout(timer);
+      timer = undefined;
+      void chrome.tabs.sendMessage(tabId, { type: 'ww:live', css: '' }).catch(() => undefined);
+    },
+  };
+  // (one turn works in a tab at a time: the turn's end closes it, however it ended)
+  liveViews.get(tabId)?.();
+  liveViews.set(tabId, view.clear);
+  return view;
 }
 
 /** The page's own checks (readability, pop-ups, a background picture, overflow), for the AI. */

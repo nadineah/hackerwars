@@ -204,6 +204,7 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   const missed = await copyright.restoreDue(db, 'https://x.example', c8.restoreLatest! + 1);
   ok('after the window has passed: not put back automatically', missed.waiting.includes(c8.id) && !(await visible(t8.slug)), missed);
   ok('a person can then decide to put it back, recorded', (await copyright.decide(db, mod.id, c8.id, 'restore', 'counsel: put back late', c8.restoreLatest! + 5000)) === 'restored' && (await visible(t8.slug)));
+  ok('...and the maker and the claimant are both to be told it is back', !!(await task(c8, 'tell-restored-maker')) && !!(await task(c8, 'tell-restored-claimant')));
 
   // --- other paths never lift a copyright hold; a cleared version is hidden again by a new notice
   ok('a theme put back is cleared (this version)', (await db.get('themes', t8.id))?.clearedVersionId === (await db.get('themes', t8.id))?.currentVersionId);

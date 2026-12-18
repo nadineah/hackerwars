@@ -423,6 +423,9 @@ export async function decide(db: Db, moderatorId: string, caseId: string, outcom
   return db.tx(async (t) => {
     const c = await owned(t, caseId);
     expect(c, 'court_hold', 'counter_valid', 'decision', 'kept_down');
+    // (read before anything is written: the letters when it comes back)
+    const theme = await t.get('themes', c.themeId);
+    const maker = await t.get('people', c.ownerId);
     if (outcome === 'keep_down') {
       // (it keeps holding the theme: no other path can put it back while this stands)
       t.set('copyrightCases', { ...c, status: 'kept_down', closedNote: note, updatedAt: now });
@@ -435,6 +438,12 @@ export async function decide(db: Db, moderatorId: string, caseId: string, outcom
     t.set('copyrightCases', { ...c, status: how === 'held' ? 'settled' : 'restored', restoredAt: how === 'restored' ? now : null, closedNote: how === 'held' ? `${note} (still held by ${why.join(', ')})` : note, updatedAt: now });
     await closeSteps(t, c, now, 'Decided: put back.');
     log(t, moderatorId, 'copyright: put back by decision', c.themeId, how === 'held' ? `${note}; still held by ${why.join(', ')}` : note, now);
+    // both are told it is back, as when it comes back after the waiting time (restoreDue)
+    if (how === 'restored') {
+      const l = letters.restored(theme?.title ?? 'the theme');
+      await addTask(t, { source: caseSource(c), kind: 'tell-restored-maker', title: 'Send from Zoho: tell the maker their theme is back', text: `Subject: ${l.subject}\n\n${l.text}`, to: maker?.email ?? '', dueAt: now + TARGET.email }, now);
+      await addTask(t, { source: caseSource(c), kind: 'tell-restored-claimant', title: `Send from Zoho: tell ${c.claim.name} the theme is back`, text: `Subject: ${l.subject}\n\n${l.text}`, to: c.claim.email, dueAt: now + TARGET.email }, now);
+    }
     return how;
   });
 }

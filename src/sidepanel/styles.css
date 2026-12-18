@@ -1032,6 +1032,14 @@ body .cp { width: 244px; }
 .level-seg button:hover:not(:disabled):not(.on) { color: var(--ink); background: var(--accent-soft); }
 .level-seg button.on { background: var(--active-pill); color: var(--on-active); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
 .level-seg button:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
+/* the levels in a row, with the extra one (Ultra) beside them: smaller and quiet, easy to miss on purpose */
+.level-row { display: flex; align-items: center; gap: 8px; }
+.level-row .level-seg { flex: 1; min-width: 0; }
+.level-extra { flex: none; padding: 3px 9px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; text-transform: lowercase; letter-spacing: .02em; opacity: .7; }
+.level-extra:hover:not(:disabled):not(.on) { color: var(--ink); opacity: 1; }
+.level-extra.on { border-style: solid; border-color: var(--danger); color: var(--danger); opacity: 1; }
+.level-extra:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
+.intensity-hint.warn { color: var(--danger); font-weight: 600; }
 /* the File menu: Open recent, and a line above the current design's own actions */
 .file-sub { padding: 8px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .file-pop .menu-item.file-recent { padding-left: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

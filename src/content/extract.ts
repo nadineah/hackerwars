@@ -3,13 +3,16 @@ import type { PageContext } from '../shared/types';
 import { parseColor, over, type Rgba } from '../shared/contrast';
 import { decideTone, type Backdrop } from '../shared/tone';
 import { hasActive } from './apply';
+import { buildScene, groupWay } from './scene';
+import { lastingClasses, lastingId, lastingSelector } from './sturdy';
+import type { Scene } from '../engine/types';
 
 const SKIP_TAGS = new Set([
   'SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'IFRAME', 'TEMPLATE', 'LINK', 'META',
   'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'CANVAS', 'VIDEO', 'AUDIO', 'PATH',
 ]);
 
-const MAX_CHARS = 14_000;
+const MAX_CHARS = 10_000;
 const MAX_DEPTH = 9;
 const MAX_CHILDREN = 14;
 
@@ -37,12 +40,8 @@ function sizeNote(el: Element): string {
 }
 
 function describe(el: Element): string {
-  let s = el.tagName.toLowerCase();
-  if (el.id && el.id.length < 40) s += '#' + el.id;
-  const classes = Array.from(el.classList)
-    .filter((c) => c.length < 32)
-    .slice(0, 3);
-  if (classes.length) s += '.' + classes.join('.');
+  // (names as a design should write them: a build's hashes are left out, sturdy.ts)
+  let s = el.tagName.toLowerCase() + lastingId(el) + lastingClasses(el, 3);
   const txt = ownText(el);
   if (txt) s += ` "${txt}"`;
   return s + sizeNote(el);
@@ -50,11 +49,8 @@ function describe(el: Element): string {
 
 /** A short name for an element in the layout list: tag, id and up to two classes. */
 function shortName(el: Element): string {
-  let s = el.tagName.toLowerCase();
-  if (el.id && el.id.length < 40) return s + '#' + el.id;
-  const classes = Array.from(el.classList).filter((c) => c.length < 32).slice(0, 2);
-  if (classes.length) s += '.' + classes.join('.');
-  return s;
+  const s = el.tagName.toLowerCase();
+  return lastingId(el) ? s + lastingId(el) : s + lastingClasses(el, 2);
 }
 
 const LANDMARKS = 'header,[role="banner"],nav,[role="navigation"],main,[role="main"],aside,[role="complementary"],footer,[role="contentinfo"],[role="search"],form[role="search"],dialog[open]';
@@ -168,6 +164,84 @@ export function styleSummary(cards: Element[] = []): string {
   return out.length ? `Original colours and fonts:\n${out.join('\n')}` : '';
 }
 
+/**
+ * The site's own colour variables that its main parts are coloured through (tokens.ts), with what each colours. A
+ * design that sets them recolours every part that uses them at once, also on pages and in parts the model never saw.
+ */
+export function colourVariables(scene: Scene): string {
+  const tokens = scene.tokens ?? [];
+  // the ones a part is seen to be coloured through, then a few more that hold a main colour under a telling name
+  const used = tokens.filter((t) => t.on?.length);
+  const named = tokens.filter((t) => !t.on?.length).slice(0, 6);
+  const lines = [...used, ...named].map((t) => `${t.name}: ${t.value}${t.use && t.on?.length ? ` (${t.use} of ${t.on.slice(0, 3).join(', ')})` : ''}${t.fragile ? ' (machine-made name: may change)' : ''}`);
+  return lines.length ? `The site's own colour variables (each colours every part that uses it, on every page):\n${lines.join('\n')}` : '';
+}
+
+/**
+ * The parts of the page as it shows now, as groups of alike elements (the engine's scene: scene.ts): what each is,
+ * how many, the selector that finds them all (sturdy names first: sturdy.ts), its colours, and a few of its words.
+ * What is in the window comes first; the outline below has the rest of the structure.
+ */
+export function partsSummary(scene: Scene, repeated: Element[] = []): string {
+  // Kept short: the parts a design is made of, not every piece of text. Of text and links, groups of alike elements
+  // (two or more) and the first few single ones; nothing the site hides from view (screen-reader text), and not one
+  // line per row of a table or list (a selector under one row's own id).
+  const WORDS = new Set(['text', 'muted-text', 'link', 'heading']);
+  // (a selector that still carries a build's hash is written by the part of it that lasts, when it finds the same elements)
+  const written = (selector: string): string => {
+    const lasting = lastingSelector(selector);
+    if (lasting === selector) return selector;
+    try {
+      return document.querySelectorAll(lasting).length === document.querySelectorAll(selector).length ? lasting : selector;
+    } catch {
+      return selector;
+    }
+  };
+  const singles = new Map<string, number>();
+  const groups = scene.groups.filter((g) => {
+    if (/sr-only|visually-?hidden/i.test(g.selector)) return false;
+    if (!WORDS.has(g.kind)) return true;
+    if (/^#[\w-]*\d[\w-]* /.test(g.selector)) return false;
+    if (g.count >= 2) return true;
+    const n = (singles.get(g.kind) ?? 0) + 1;
+    singles.set(g.kind, n);
+    return n <= 3;
+  });
+  const lines = groups.slice(0, 60).map((g) => {
+    const notes = [g.interactive && 'clickable', g.pinned && 'stays in the window', g.media && 'holds photos or video', g.fragile && written(g.selector) === g.selector && 'machine-made name: may change'].filter(Boolean).join('; ');
+    return `${g.kind}${g.count > 1 ? ` ×${g.count}` : ''}: ${written(g.selector)}${g.bg ? ` | background ${g.bg}` : ''}${g.color ? ` | text ${g.color}` : ''}${g.label ? ` | "${g.label.replace(/["\n]/g, ' ').slice(0, 30)}"` : ''}${notes ? ` (${notes})` : ''}`;
+  });
+  // the items a page repeats (a result, a row, a tile) often paint nothing themselves, so the scene has no group for
+  // them: they are listed too, since a design gives them their backing
+  const listed = scene.groups.map((g) => g.selector);
+  for (const el of repeated) {
+    const way = groupWay(el);
+    if (!way) continue;
+    let count = 0;
+    let known = false;
+    try {
+      count = document.querySelectorAll(way.selector).length;
+      known = listed.some((sel) => el.matches(sel));
+    } catch {
+      continue;
+    }
+    if (known || count < 2) continue;
+    listed.push(way.selector);
+    lines.push(`repeated item ×${count}: ${written(way.selector)} | see-through${itemMediaNote(el)}${way.fragile ? ' (machine-made name: may change)' : ''}`);
+  }
+  return lines.length ? `The page's parts now (what, how many, the selector that finds them all, colours, a few words)${scene.truncated ? '; there are more than listed' : ''}:\n${lines.join('\n')}` : '';
+}
+
+/** The scene, or null on a page that cannot be read that way. */
+function sceneNow(): Scene | null {
+  if (!document.body) return null;
+  try {
+    return buildScene({ max: 80 });
+  } catch {
+    return null;
+  }
+}
+
 export function layoutSummary(chosenOut?: Element[]): string {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -248,7 +322,7 @@ export function layoutSummary(chosenOut?: Element[]): string {
     if (lines.length >= MAX_LAYOUT_LINES || chosen.length >= 5) break;
     if (chosen.some((c) => c.contains(g.first) || g.first.contains(c))) continue;
     chosen.push(g.first);
-    const label = g.first.tagName.toLowerCase() + Array.from(g.first.classList).filter((c) => c.length < 32).slice(0, 2).map((c) => '.' + c).join('');
+    const label = g.first.tagName.toLowerCase() + lastingClasses(g.first, 2);
     lines.push(`${label} ×${g.count}, each about ${g.b!.w}x${g.b!.h}${itemMediaNote(g.first)}`);
   }
   chosenOut?.push(...chosen);
@@ -322,7 +396,9 @@ export function extractPageContext(): PageContext {
     const line = '  '.repeat(depth) + describe(el);
     lines.push(line);
     chars += line.length + 1;
-    const kids = Array.from(el.children).filter(isRelevant);
+    // (what the site keeps out of the page altogether, such as another view's skeleton, is not part of what is seen:
+    // listing it used the outline up before the real content was reached)
+    const kids = Array.from(el.children).filter((k) => isRelevant(k) && getComputedStyle(k).display !== 'none');
     // Prefer visible-ish children; keep order but cap breadth.
     for (const kid of kids.slice(0, MAX_CHILDREN)) walk(kid, depth + 1);
     if (kids.length > MAX_CHILDREN) {
@@ -350,11 +426,14 @@ export function extractPageContext(): PageContext {
   const cards: Element[] = [];
   const layout = layoutSummary(cards);
   const styles = styleSummary(cards);
+  const scene = sceneNow();
+  const variables = scene ? colourVariables(scene) : '';
+  const parts = scene ? partsSummary(scene, cards) : '';
   return {
     host: location.hostname,
     path: normalizePath(location.pathname),
     url: location.origin + location.pathname,
     title: document.title,
-    context: `${header}\n\n${layout}${styles ? `\n\n${styles}` : ''}\n\nDOM outline:\n${lines.join('\n')}`,
+    context: `${header}\n\n${layout}${styles ? `\n\n${styles}` : ''}${variables ? `\n\n${variables}` : ''}${parts ? `\n\n${parts}` : ''}\n\nDOM outline:\n${lines.join('\n')}`,
   };
 }

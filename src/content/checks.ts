@@ -1,11 +1,14 @@
 /**
  * What the page's own checks found, for the AI (docs/spec-picture-tool.md): readability (text and icons, which the
  * readability fixes already corrected where they could), the site's pop-ups (themed by the design's --ww-popup-*
- * colours, or left as the site's), how much of a background picture shows, and anything wider than the window. All of
+ * colours, or left as the site's), the site's logo against what is behind it, the design's own pictures lying over the
+ * page's words, how much of a background picture shows, and anything wider than the window. All of
  * it is worked out here, with no AI; the AI hears it after every save and can ask for it again with its check tool.
  */
 import { getContrastReport } from './contrast';
 import { popupsThemed } from './popups';
+import { checkLogo } from './logo';
+import { picturesOverWords } from './overlap';
 import { pictureShows } from './pictureShows';
 
 /** At most this many problems are named, each briefly. */
@@ -21,6 +24,16 @@ export function pageChecks(contrastOn: boolean): string {
     if (left.length > MAX_NAMED) lines.push(`  …and ${left.length - MAX_NAMED} more`);
   } else lines.push('Readability fixes are switched off by the user: check text contrast yourself.');
   lines.push(popupsThemed() ? 'Pop-ups (tooltips, menus, dialogs) take the design\'s --ww-popup-* colours.' : 'Pop-ups (tooltips, menus, dialogs) keep the site\'s own colours: set :root { --ww-popup-bg; --ww-popup-text; --ww-popup-border } in your CSS to theme them.');
+  try {
+    for (const f of checkLogo().faults) lines.push(`Logo (${f.target}): ${f.details}. To fix: ${f.suggestion}.`);
+  } catch {
+    /* a page whose logo cannot be looked at has no word on it */
+  }
+  try {
+    lines.push(...picturesOverWords());
+  } catch {
+    /* a page that cannot be asked what lies at a point has no word on it */
+  }
   const wide = document.documentElement.scrollWidth - window.innerWidth;
   if (wide > 4) lines.push(`The page is ${wide}px wider than the window (a sideways scroll): something you added or sized overflows.`);
   const picture = pictureShows();

@@ -13,6 +13,7 @@ import { MAX_ADD_ELEMENTS } from '../shared/claudePlan';
 import { artTokenOf } from './art';
 import { LOOK_PROPS, type Looks } from '../shared/hoverLook';
 import { endActing, mayAct, showActing } from './acting';
+import { lastingClasses, lastingId } from './sturdy';
 
 /**
  * Edit Mode on the page. Runs only while the side panel holds a `ww-editor` port to this tab; closing the port (Done,
@@ -1905,11 +1906,11 @@ function matchIn(raw: string): Element[] | string {
 /** An element as a short selector: tag, id, a few classes and the attributes that mark a state or a role. */
 const STATE_ATTRS = ['role', 'aria-selected', 'aria-pressed', 'aria-current', 'aria-checked', 'aria-expanded', 'aria-disabled', 'selected', 'checked', 'disabled', 'active', 'type'];
 const STATE_CLASS = /(^|[-_])(selected|active|current|checked|open|on|pressed|focus|hover|disabled)$/i;
-const ident = (s: string) => /^-?[_a-zA-Z][\w-]*$/.test(s);
 function compoundOf(el: Element, withState = true): string {
   const tag = el.tagName.toLowerCase();
-  const id = el.id && ident(el.id) && el.id.length <= 40 ? `#${el.id}` : '';
-  const classes = [...el.classList].filter(ident).filter((c) => !c.startsWith('ww-')).slice(0, 4).map((c) => `.${c}`).join('');
+  // (names as a design should write them: a build's hashes are left out, sturdy.ts)
+  const id = lastingId(el);
+  const classes = lastingClasses(el, 4);
   const states = withState
     ? STATE_ATTRS.filter((a) => el.hasAttribute(a))
         .map((a) => {
@@ -2049,7 +2050,10 @@ function siteRules(): { selector: string; text: string }[] {
 
 /** A closer look at elements (at most 6): attributes, styles, its ::before / ::after, and the site's rules for it. */
 function inspectAll(els: Element[]): string {
-  const rules = siteRules();
+  // (a rule for everything on the page, like a reset of "*", says nothing about this element)
+  const rules = siteRules().filter((x) => !topLevelParts(x.selector).every((part) => /^\s*(\*|::[\w-]+)\s*$/.test(part)));
+  /** Rules already written out for an element above: alike elements share most of theirs, and each costs to read. */
+  const listed = new Set<string>();
   const one = (el: Element): string => {
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
@@ -2075,7 +2079,10 @@ function inspectAll(els: Element[]): string {
     const special = /:(hover|focus|active)|::?(before|after)|\[(aria-|selected|checked|active)|\.(?:[\w-]*[-_])?(selected|active|current|checked|on)\b/;
     const ordered = [...mine.filter((x) => special.test(x.selector)), ...mine.filter((x) => !special.test(x.selector))];
     let size = 0;
-    const kept = ordered.filter((x) => (size += x.text.length) < 5000);
+    const fits = ordered.filter((x) => (size += Math.min(x.text.length, 400)) < 5000);
+    const kept = fits.filter((x) => !listed.has(x.text));
+    const above = fits.length - kept.length;
+    for (const x of kept) listed.add(x.text);
     const edit = edits.find((e) => !e.target.pseudo && el.getAttribute(EDIT_ATTR)?.split(' ').includes(e.id));
     return [
       `${compoundOf(el)} ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)}${wordsOf(el, 80) ? ` "${wordsOf(el, 80)}"` : ''}`,
@@ -2084,7 +2091,11 @@ function inspectAll(els: Element[]): string {
       ...pseudo.map((p) => `  ${p}`),
       edit?.rules?.length ? `  your rules on it now: ${edit.rules.map((x) => `${x.selector} { ${Object.entries(x.css).map(([k, v]) => `${k}: ${v}`).join('; ')} }`).join(' ')}` : '',
       edit?.keyframes?.length ? `  your animations on it: ${edit.keyframes.map((k) => k.name).join(', ')}` : '',
-      kept.length ? `  CSS rules for it, the site's and Web Whimsy's (states and decorations first):\n${kept.map((x) => `    ${x.text}`).join('\n')}${ordered.length > kept.length ? `\n    … ${ordered.length - kept.length} more` : ''}` : "  the site's rules for it cannot be read (another origin) or there are none.",
+      kept.length
+        ? `  CSS rules for it, the site's and Web Whimsy's (states and decorations first${above ? `; ${above} more are listed above` : ''}):\n${kept.map((x) => `    ${x.text.length > 400 ? `${x.text.slice(0, 400)} …}` : x.text}`).join('\n')}${ordered.length > fits.length ? `\n    … ${ordered.length - fits.length} more` : ''}`
+        : above
+          ? `  CSS rules for it: the same ${above} as listed above.`
+          : "  the site's rules for it cannot be read (another origin) or there are none.",
     ]
       .filter(Boolean)
       .join('\n');

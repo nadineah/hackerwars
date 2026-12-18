@@ -250,14 +250,66 @@ function checkLabelled(): void {
   }
 }
 
+/**
+ * Looking the whole page over (every labelled pop-up, the side panels, the boxes that closed) costs a few
+ * milliseconds on a large page, and a busy site changes itself dozens of times a second, as does a moving mouse. So
+ * the whole page is looked over at most this often (at once when it has been quiet, else once the wait is over):
+ * four times a second while the person is doing something (pop-ups follow what people do), once a second otherwise
+ * (a notice the site shows by itself). What a change itself brings or shows is looked at straight away (labelledIn).
+ */
+const SCAN_GAP_MS = 250;
+const IDLE_SCAN_GAP_MS = 1000;
+let lastScan = 0;
+let scanTimer: number | undefined;
+
+function scan(): void {
+  lastScan = Date.now();
+  prune();
+  checkLabelled();
+  checkPanels();
+}
+function scanSoon(): void {
+  const wait = (Date.now() - lastAction < ACTION_WINDOW_MS ? SCAN_GAP_MS : IDLE_SCAN_GAP_MS) - (Date.now() - lastScan);
+  if (wait <= 0) {
+    window.clearTimeout(scanTimer);
+    scanTimer = undefined;
+    scan();
+  } else if (scanTimer === undefined) {
+    scanTimer = window.setTimeout(() => {
+      scanTimer = undefined;
+      if (colours && !document.hidden) scan();
+    }, wait);
+  }
+}
+
+/** The labelled pop-ups a change points at: added, in what was added, the element whose attribute changed, or around it. */
+function labelledIn(records: readonly MutationRecord[], added: readonly Element[]): Set<Element> {
+  const found = new Set<Element>();
+  const take = (el: Element | null): void => void (el && found.size < 40 && found.add(el));
+  for (const el of added) {
+    if (el.matches(LABELLED)) take(el);
+    // (a pop-up comes with one or two labelled parts; a stretch of page content with many closed tooltips in it is
+    // left to the next look over the whole page)
+    const inside = el.querySelectorAll(LABELLED);
+    if (inside.length <= 3) for (const n of inside) take(n);
+  }
+  for (const r of records) {
+    if (r.type !== 'attributes' || !(r.target as Element).isConnected) continue;
+    const target = r.target as Element;
+    take(target.closest(LABELLED));
+    // what an open button says it opened
+    if (target.getAttribute('aria-expanded') === 'true' && target.hasAttribute('aria-controls')) take(document.getElementById(target.getAttribute('aria-controls')!));
+  }
+  return found;
+}
+
 /** The page changed: called before the browser draws it, so a pop-up opens in its colours. */
 export function checkPopups(records: readonly MutationRecord[] = []): void {
   if (!colours || document.hidden) return;
-  prune();
   const added = records.flatMap((r) => (r.type === 'childList' ? [...r.addedNodes] : [])).filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE && (n as Element).isConnected);
   extend(added);
-  checkLabelled();
-  checkPanels();
+  for (const el of labelledIn(records, added)) consider(labelledBox(el));
+  scanSoon();
   if (Date.now() - lastAction >= ACTION_WINDOW_MS) return;
   const shown = new Set(added);
   for (const r of records) if (r.type === 'attributes' && (r.target as Element).isConnected) shown.add(r.target as Element);
@@ -300,12 +352,17 @@ export function syncPopups(): void {
     `${strong('~="layer"')}{background-color:${next.bg}!important}`,
     `${strong('~="text"')}{color:${next.text}!important}`,
   ].join('\n');
+  // (new colours: the whole page now, whatever was looked at a moment ago)
+  lastScan = 0;
   checkPopups();
 }
 
 /** Every pop-up is the site's own again. */
 export function clearPopups(): void {
   colours = null;
+  window.clearTimeout(scanTimer);
+  scanTimer = undefined;
+  lastScan = 0;
   for (const type of ACTIONS) document.removeEventListener(type, onAction, LISTEN);
   for (const box of [...boxes.keys()]) unmark(box);
   document.getElementById(STYLE_ID)?.remove();

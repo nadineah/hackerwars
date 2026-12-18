@@ -25,7 +25,7 @@ dom.window.Element.prototype.getBoundingClientRect = function () {
 };
 
 import { groupWay } from '../src/content/scene';
-import { classPartWay, hookWay, looksHashed, partSelector, stablePart } from '../src/content/sturdy';
+import { classPartWay, hookWay, lastingClass, lastingClasses, lastingId, lastingSelector, looksHashed, partSelector, stablePart } from '../src/content/sturdy';
 import { anchorsFor, otherWays } from '../src/content/anchors';
 import { answerEngine } from '../src/content/engineCalls';
 import { groupFits } from '../src/content/identity';
@@ -51,7 +51,17 @@ ok('the lasting start of a CSS-modules class', stablePart('Header_title__a1b2c')
 ok('the lasting end of a styled class (tool word and hash in front)', stablePart('ssrcss-tq7xfh-PromoContent')?.end === '-PromoContent' && !stablePart('ssrcss-tq7xfh-PromoContent')?.start, stablePart('ssrcss-tq7xfh-PromoContent'));
 ok('a component name before a styled-components hash', stablePart('ScCoreButton-sc-ocjdkq-0')?.start === 'ScCoreButton-', stablePart('ScCoreButton-sc-ocjdkq-0'));
 ok('nothing lasts of a class that is all hash, and a class of words needs no help', stablePart('css-1q2w3e') === null && stablePart('dcr-1abcd2') === null && stablePart('bMdVsj') === null && stablePart('video-card') === null && stablePart('site-header-main') === null);
+ok('a short hash after a component name is not written: the name is', lastingClass('contextRegion__Wb1-GR') === '[class*="contextRegion__"]' && lastingClass('prc-Button-IconButton-fyge7') === '[class*="-IconButton-"]' && lastingClass('prc-components-UnderlineItem-7fP-n') === '[class*="-UnderlineItem-"]' && lastingClass('menu__tab-button') === '.menu__tab-button' && lastingClass('bMdVsj') === null, [lastingClass('contextRegion__Wb1-GR'), lastingClass('prc-Button-IconButton-fyge7'), lastingClass('prc-components-UnderlineItem-7fP-n'), lastingClass('menu__tab-button'), lastingClass('s-btn__filled')]);
+ok('...and so is a selector that carries one', lastingSelector('nav.contextRegion__Wb1-GR > a.video-card') === 'nav[class*="contextRegion__"] > a.video-card', lastingSelector('nav.contextRegion__Wb1-GR > a.video-card'));
 ok('too little to go by is not a lasting part (a short word before a number)', stablePart('card-12345') === null && stablePart('nav-x1y2z3') === null);
+ok('what the model is shown of an element: named classes as they are, a partly machine-made one by its lasting part, an all-hash one not at all', (() => {
+  const el = document.createElement('div');
+  el.className = 'video-card Header_title__a1b2c bMdVsj ww-own';
+  el.id = 'main-list';
+  const hashed = document.createElement('div');
+  hashed.id = 'bMdVsj';
+  return lastingClasses(el) === '.video-card[class*="Header_title__"]' && lastingId(el) === '#main-list' && lastingId(hashed) === '';
+})(), (() => { const el = document.createElement('div'); el.className = 'video-card Header_title__a1b2c bMdVsj ww-own'; return lastingClasses(el); })());
 ok('the selector for a lasting part matches whole class names only', (() => {
   const a = el('<div class="x Header_title__zzzzz"></div>');
   const b = el('<div class="SubHeader_title__zzzzz"></div>');

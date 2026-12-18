@@ -49,7 +49,7 @@ export interface CommunityMeta {
 }
 
 export interface Design {
-  /** Its Intensity (1-3, see INTENSITY_LEVELS), when known. */
+  /** Its Intensity (1-4, see INTENSITY_LEVELS), when known. */
   level?: number;
   /** The old five-step Intensity (1-5), on designs saved before the three levels: read through levelOf. */
   intensity?: number;
@@ -296,7 +296,7 @@ export type BackgroundMessage = {
   whole?: boolean;
   /** Allow non-vector images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
-  /** How far the redesign goes, 1-3 (see INTENSITY_LEVELS): the first message of a chat only. */
+  /** How far the redesign goes, 1-4 (see INTENSITY_LEVELS): the first message of a chat only. */
   level?: number;
   /** Images for THIS message only: reference uploads and/or a screenshot. Requires an image-capable model. */
   images?: ImageAttachment[];
@@ -486,12 +486,17 @@ export const INTENSITY_LEVELS = [
   { level: 1, name: 'Subtle', hint: 'New colours, fonts and shapes; the layout stays' },
   { level: 2, name: 'Themed', hint: 'A cohesive themed setting' },
   { level: 3, name: 'Bold', hint: 'A bold rework of the page' },
+  // (an extra beside the others, small and easy to miss on purpose: it goes as far as it can and costs accordingly)
+  { level: 4, name: 'Ultra', hint: 'Warning: this may use a lot of tokens', extra: true },
 ] as const;
+/** The level that goes as far as it can (shown apart from the others, with a warning). */
+export const ULTRA_LEVEL = 4;
 export const DEFAULT_LEVEL = 1;
-/** A safe level from anything (messages, storage): 1-3. */
+/** A safe level from anything (messages, storage): 1-4. Ultra only when it was asked for exactly: a number out of range never becomes the costly level. */
 export const clampLevel = (v: unknown): number => {
   const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.min(3, Math.max(1, n)) : DEFAULT_LEVEL;
+  if (!Number.isFinite(n)) return DEFAULT_LEVEL;
+  return n === ULTRA_LEVEL ? ULTRA_LEVEL : Math.min(3, Math.max(1, n));
 };
 /** The level of a design or chat, also when it was saved with the old five-step Intensity (1-2 Subtle, 3-4 Themed, 5 Bold). */
 export const levelOf = (x?: { level?: number; intensity?: number } | null): number | undefined => {

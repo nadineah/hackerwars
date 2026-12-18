@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { clearContrast, getContrastReviewTargets, remeasureContrast, restoreRememberedFixes, runContrast } from '../src/content/contrast';
+import { clearContrast, evenGradient, getContrastReviewTargets, remeasureContrast, restoreRememberedFixes, runContrast } from '../src/content/contrast';
 
 const { window } = new JSDOM(`<!doctype html><body style="background-color:white">
   <div id="faded" style="opacity:.4"><span id="faint" style="color:black">Muted label</span></div>
@@ -129,6 +129,10 @@ void (async () => {
   stack('oncard', 'solid', 'under');
   await runContrast({ apply: true, roots: [el('solid')] });
   ok('text on its own solid card is judged on the card', !mark('oncard'));
+  // a gradient that is nearly one colour is judged as that colour; one from light to dark, a picture, or one that fades out is not
+  const even = evenGradient('linear-gradient(rgb(11, 21, 16) 0%, rgb(18, 33, 24) 100%)');
+  ok('a deep green to slightly deeper green gradient is one dark colour', !!even && even.r < 20 && even.g > 20 && even.g < 34 && even.a === 1, even);
+  ok('light to dark, a picture and a fade-out stay unjudged', evenGradient('linear-gradient(rgb(255, 255, 255), rgb(0, 0, 0))') === null && evenGradient('linear-gradient(rgb(10, 10, 10), rgb(12, 12, 12)), url("x.png")') === null && evenGradient('linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0))') === null && evenGradient('none') === null);
   clearContrast();
   window.close();
   process.exit(fails ? 1 : 0);

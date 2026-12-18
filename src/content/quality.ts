@@ -9,6 +9,8 @@
 import type { Box, Issue, Look, QualityReport } from '../engine/types';
 import { getContrastReport } from './contrast';
 import { popupsThemed } from './popups';
+import { checkLogo } from './logo';
+import { pseudoBox, roomInCorners, wordsUnder } from './overlap';
 import { ADD_ATTR, CONTROL_SELECTOR, EDIT_ATTR, MOVE_ATTR } from '../shared/edits';
 import { isEditable } from './identity';
 import { parseColor, luminance } from '../shared/contrast';
@@ -203,74 +205,6 @@ export function captureBaseline(selectors: string[]): Baseline {
   };
 }
 
-/**
- * How much of a box (window pixels) lies over the site's words or its small pictures (a logo, an icon), and a few of
- * those words. An ornament takes no clicks, so what is asked at a point is what lies beneath it. (The live designs
- * showed why: a picture in a corner of the window over a list's file names, a garland through a search field and a
- * heading. No control was unreachable, and the page could not be read there.)
- */
-function wordsUnder(b: Box): { share: number; hits: number; words: string[] } {
-  const cols = Math.min(12, Math.max(3, Math.round(b[2] / 16)));
-  const rows = Math.min(12, Math.max(3, Math.round(b[3] / 16)));
-  const words = new Set<string>();
-  let points = 0;
-  let hits = 0;
-  for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < rows; j++) {
-      const x = b[0] + ((i + 0.5) * b[2]) / cols;
-      const y = b[1] + ((j + 0.5) * b[3]) / rows;
-      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
-      points++;
-      const at = document.caretRangeFromPoint?.(x, y);
-      const node = at?.startContainer;
-      if (node && node.nodeType === Node.TEXT_NODE && !node.parentElement?.closest('[data-ww-add]')) {
-        const text = node.textContent ?? '';
-        // (the caret falls before or after the letter at the point: either may be the one under it)
-        const letter = [at!.startOffset - 1, at!.startOffset].find((k) => {
-          if (k < 0 || k >= text.length || !text[k].trim()) return false;
-          const one = document.createRange();
-          one.setStart(node, k);
-          one.setEnd(node, k + 1);
-          const r = one.getBoundingClientRect();
-          return x >= r.left - 1 && x <= r.right + 1 && y >= r.top && y <= r.bottom;
-        });
-        if (letter !== undefined) {
-          hits++;
-          if (words.size < 3) words.add((text.slice(0, letter).match(/\S*$/)?.[0] ?? '') + (text.slice(letter).match(/^\S*/)?.[0] ?? ''));
-          continue;
-        }
-      }
-      const picture = document.elementFromPoint(x, y)?.closest('svg, img, video, canvas');
-      if (picture && !picture.closest('[data-ww-add]')) {
-        hits++;
-        const r = picture.getBoundingClientRect();
-        if (words.size < 3) words.add(r.width * r.height < 20_000 ? 'a logo or icon' : 'a picture of the site');
-      }
-    }
-  }
-  return { share: points ? hits / points : 0, hits, words: [...words].map((w) => w.slice(0, 24)) };
-}
-
-/**
- * Where a picture of this shape could float in the window without lying over words: for each corner the largest of a
- * few widths that is clear now, widest first (none: no corner has room even for a small one). Said with the fault, so
- * the designer moves the picture to a place that is known to be empty instead of onto other words.
- */
-function roomInCorners(shape: number): string[] {
-  const pad = 16;
-  const found: { corner: string; w: number }[] = [];
-  for (const corner of ['bottom-right', 'bottom-left', 'top-right', 'top-left']) {
-    const [v, h] = corner.split('-');
-    const w = [240, 180, 130, 96].find((size) => {
-      const height = size * shape;
-      const b: Box = [h === 'left' ? pad : innerWidth - pad - size, v === 'top' ? pad : innerHeight - pad - height, size, height];
-      return height < innerHeight * 0.6 && wordsUnder(b).hits < 2;
-    });
-    if (w) found.push({ corner, w });
-  }
-  return found.sort((a, b) => b.w - a.w).map((f) => `${f.corner} up to ${f.w}px wide`);
-}
-
 /** Where a decoration is drawn now (window pixels), or null when it draws nothing. */
 function decorationBox(d: QualityInput['decorations'][number]): { box: Box; anchor: Element } | null {
   let anchor: Element | null = null;
@@ -293,25 +227,8 @@ function decorationBox(d: QualityInput['decorations'][number]): { box: Box; anch
   if (!anchor) return null;
   const r = anchor.getBoundingClientRect();
   if (!d.pseudo) return { box: box(r), anchor };
-  const cs = getComputedStyle(anchor, d.pseudo);
-  if (!cs.content || cs.content === 'none' || cs.display === 'none') return null;
-  const px = (v: string) => (v === 'auto' || v === '' ? NaN : parseFloat(v));
-  const acs = getComputedStyle(anchor);
-  const left0 = r.left + (parseFloat(acs.borderLeftWidth) || 0);
-  const top0 = r.top + (parseFloat(acs.borderTopWidth) || 0);
-  const innerW = r.width - (parseFloat(acs.borderLeftWidth) || 0) - (parseFloat(acs.borderRightWidth) || 0);
-  const innerH = r.height - (parseFloat(acs.borderTopWidth) || 0) - (parseFloat(acs.borderBottomWidth) || 0);
-  let w = px(cs.width);
-  let h = px(cs.height);
-  const l = px(cs.left);
-  const rt = px(cs.right);
-  const t = px(cs.top);
-  const b = px(cs.bottom);
-  if (Number.isNaN(w)) w = !Number.isNaN(l) && !Number.isNaN(rt) ? innerW - l - rt : innerW;
-  if (Number.isNaN(h)) h = !Number.isNaN(t) && !Number.isNaN(b) ? innerH - t - b : innerH;
-  const x = !Number.isNaN(l) ? left0 + l : !Number.isNaN(rt) ? left0 + innerW - rt - w : left0;
-  const y = !Number.isNaN(t) ? top0 + t : !Number.isNaN(b) ? top0 + innerH - b - h : top0;
-  return { box: [Math.round(x), Math.round(y), Math.round(w), Math.round(h)], anchor };
+  const placed = pseudoBox(anchor, d.pseudo);
+  return placed ? { box: placed, anchor } : null;
 }
 
 /**
@@ -376,57 +293,11 @@ export function runQuality(input: QualityInput, baseline: Baseline | null): Qual
   // the site's logo, when it is a picture: a design that darkens (or lightens) what is behind it can leave it
   // unreadable, and the text checks do not look at pictures
   attempt('logo', () => {
-    let seen = 0;
-    for (const img of Array.from(document.querySelectorAll('img'))) {
-      if (seen >= 3) break;
-      const hint = `${img.alt} ${img.className} ${img.id} ${img.getAttribute('src') ?? ''} ${img.closest('a')?.className ?? ''}`;
-      if (!/logo|wordmark|brand/i.test(hint) || img.hasAttribute('data-ww-add')) continue;
-      const r = img.getBoundingClientRect();
-      if (r.width < 12 || r.height < 8 || r.top > 220 || r.bottom < 0 || r.width * r.height > 80_000 || !img.complete || !img.naturalWidth) continue;
-      seen++;
-      // what is behind it: the nearest colour painted under it
-      let behind: ReturnType<typeof parseColor> = null;
-      for (let n: Element | null = img; n && !behind; n = n.parentElement) {
-        const c = parseColor(getComputedStyle(n).backgroundColor);
-        if (c && c.a > 0.5) behind = c;
-      }
-      const groundLum = behind ? luminance(behind) : pageLuminance();
-      let lum = 0, n = 0;
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 24;
-        canvas.height = 24;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) continue;
-        ctx.drawImage(img, 0, 0, 24, 24);
-        const px = ctx.getImageData(0, 0, 24, 24).data;
-        for (let i = 0; i < px.length; i += 4) {
-          if (px[i + 3] < 128) continue;
-          lum += luminance({ r: px[i], g: px[i + 1], b: px[i + 2], a: 1 });
-          n++;
-        }
-      } catch {
-        // (a picture from elsewhere cannot be read)
-        untested.push('the site logo against what is behind it (a picture from another address: look at it)');
-        continue;
-      }
-      if (!n) continue;
-      checked++;
-      // (as it is shown: a filter on the picture or around it changes what is seen, and the pixels read above are the file's)
-      let mean = lum / n;
-      for (let el: Element | null = img, depth = 0; el && depth < 3; el = el.parentElement, depth++) {
-        const filter = getComputedStyle(el).filter;
-        if (!filter || filter === 'none') continue;
-        if (/brightness\(0(\.0+)?%?\)/.test(filter)) mean = 0;
-        const up = /brightness\(([\d.]+)(%?)\)/.exec(filter);
-        if (up && Number(up[1]) > 0) mean = Math.min(1, mean * (up[2] ? Number(up[1]) / 100 : Number(up[1])));
-        if (/invert\((1|100%|0\.[5-9]\d*|[5-9]\d%)\)/.test(filter)) mean = 1 - mean;
-      }
-      const contrast = (Math.max(mean, groundLum) + 0.05) / (Math.min(mean, groundLum) + 0.05);
-      const cls = Array.from(img.classList).filter((c) => /^[\w-]{1,40}$/.test(c));
-      if (contrast < 2) add({ kind: 'contrast', target: `img${img.id && /^[\w-]{1,40}$/.test(img.id) ? `#${img.id}` : cls.length ? `.${cls[0]}` : ''}`, severity: 'medium', confidence: 'medium', details: `the site's logo is a ${mean < 0.4 ? 'dark' : 'light'} picture on a ${groundLum < 0.4 ? 'dark' : 'light'} ground (about ${contrast.toFixed(1)}:1): it can hardly be seen`, suggestion: groundLum < 0.4 ? 'give the logo a light backing (a style on it or its link: a light background-color, a little border-radius) and leave the logo itself as it is, or lighten the logo and leave what is behind it dark: one of the two, not both' : 'give the logo a dark backing, or a darker colour to what is behind it' });
-      else passed++;
-    }
+    const r = checkLogo();
+    checked += r.checked;
+    passed += r.checked - r.faults.length;
+    untested.push(...r.untested);
+    for (const f of r.faults) add({ kind: 'contrast', target: f.target, severity: 'medium', confidence: 'medium', details: f.details, suggestion: f.suggestion });
   });
 
   attempt('overflow', () => {

@@ -145,7 +145,7 @@ export const CHAT_LOOKUPS: ToolDef[] = LOOKUPS.filter((t) => t.name !== 'around'
 /** Only when painted pictures are allowed: Claude sees the painting before it uses it. */
 export const PAINT_TOOL: ToolDef = {
   name: 'paint_picture',
-  description: 'Have the image model paint a picture (the most expensive thing you can do: only when drawing would not do). You see it, then use it as the answer says.',
+  description: 'Have the image model paint a picture: about a cent or two and 15 seconds at medium quality (high, for a page-wide background, is many times that). You see it, then use it as the answer says. A cut-out of one subject (transparent: true) sits on any page; a painted rectangle covers what is behind it.',
   input_schema: {
     type: 'object',
     properties: {
@@ -208,7 +208,7 @@ export const PAGE_SCRIPT_TOOL: ToolDef = {
  */
 export const CHECK_TOOL: ToolDef = {
   name: 'check',
-  description: 'The page\'s own checks, as numbers and short lines (cheap: no screenshot): text and icons still too faint after the automatic readability fixes (with their colours), whether the site\'s pop-ups take your colours, how much of a background picture shows, and anything wider than the window. They come after every save anyway; ask again after scrolling to new content or after a page script, and before you finish.',
+  description: 'The page\'s own checks, as numbers and short lines (cheap: no screenshot): text and icons still too faint after the automatic readability fixes (with their colours), whether the site\'s pop-ups take your colours, how much of a background picture shows, and anything wider than the window. They come after every save anyway; ask again after scrolling to new content or after a page script.',
   input_schema: { type: 'object', properties: { doing: DOING } },
 };
 

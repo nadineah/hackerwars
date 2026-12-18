@@ -48,7 +48,7 @@ Removed from `main` to keep the extension's permissions small for store review. 
 
 ## Claude as an agent (chat and Add or modify box): docs/spec-claude-agent.md
 - Claude models: one tool loop (src/background/agent.ts; tools in src/background/agentTools.ts). Claude reads and tries the page (outline, inspect, screenshot, interact, design; the page script answers `ww:look`, in or out of Edit Mode), paints with paint_picture (it sees each picture; used by its ww-asset-art token), and submits the design (submit_design). The first submission is saved as the turn; the same conversation goes on (agentCheck in index.ts): it may check and submit again, saved as that turn's version (src/background/versions.ts; never over a change made meanwhile; the same design twice ends it). Its last words join the reply.
-- Polish (ww.polish, msg.polish) is a hint in its instructions (Quick / Polished / Studio), not a number of passes. Intensity sets the design rules and whether it may paint. No written caps; a cost note and the running token count instead (also shown in the waiting bubble via ww:progress).
+- The old Polish setting (Quick / Polished / Studio) was removed on 2026-12-03: every design is expected to come out finished. Intensity (Subtle / Themed / Bold, and Ultra beside them since 2026-12-18) sets how far a design goes; painted pictures are allowed separately. No written caps; a cost note and the running token count instead (also shown in the waiting bubble via ww:progress).
 - OpenAI models: one call (generateDesign), pictures listed in the answer and painted after it; no review passes.
 
 ## Intensity (replaces the Generate illustrations checkbox)

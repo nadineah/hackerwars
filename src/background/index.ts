@@ -50,8 +50,8 @@ import type {
   PaintMessage,
   PaintResponse,
 } from '../shared/types';
-import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL } from '../shared/types';
-import { saveVersion, setReply, waitForVersion, type TurnContext } from './versions';
+import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, DEFAULT_LEVEL, ULTRA_LEVEL } from '../shared/types';
+import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { modelFor } from '../shared/router';
 import { accountGemini as sharedAccountGemini, askServer, initAccount, isSignedIn, VIA_ACCOUNT } from './account';
@@ -1146,32 +1146,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       for (const r of engineOut.ledger.requests) if (r.provider === 'anthropic' && r.usage) onUsage({ inputTokens: r.usage.input, outputTokens: r.usage.output, cacheReadTokens: r.usage.cachedInput ?? 0, cacheWriteTokens: r.usage.cacheWrite ?? 0 }, r.model);
       out = { ...(base ? { change: 'edit' as const } : {}), name: engineOut.name, descriptor: cleanDescriptor(engineOut.descriptor), plan: '', styleSpec: '', checklist: [], raw: {}, reply: engineOut.reply, css: engineOut.css, ops: base?.ops ?? [], illustrations: [], behaviors: [], usage: engineOut.usage };
     } else if (provider === 'anthropic') {
-      // a new design includes a picture Claude drew (the picture tool or a page script): the ones it drew are noted here
-      const drawn = new Set<string>();
-      const noting = async (c: ToolCall): Promise<ToolAnswer> => {
-        const a = await answer(c);
-        // (what it made itself: drawn, or painted; a picture from the library is not)
-        if (!a.error && ['picture', 'page_script', 'paint_picture'].includes(c.name)) for (const t of tokensIn(a.text)) drawn.add(t);
-        return a;
-      };
-      const mustDraw = (call: ToolCall): string | null => {
-        // (only a design that changes how the page looks: an answer to a question, or behaviours alone, need no picture)
-        const given = call.input as { css?: unknown; ops?: unknown };
-        if (!(typeof given.css === 'string' && given.css.trim()) && !(Array.isArray(given.ops) && given.ops.length)) return null;
-        const design = JSON.stringify(call.input ?? {});
-        const missing: string[] = [];
-        if (![...drawn].some((t) => design.includes(t))) {
-          missing.push(drawn.size
-            ? 'the picture you drew is not in the design: show it (an insert op with its token as svg, or url("token") in CSS)'
-            : `every new design includes at least one picture you draw yourself (${designInput.pageScripts ? 'page_script, live, for a scene; the picture tool for something small' : 'the picture tool'}), shown in the design: draw one that fits the page at this intensity`);
-        }
-        // at Bold, something always moves (gently), and never for people who asked for less motion
-        if (designInput.level === 3 && !(/@keyframes/.test(String(given.css ?? '')) && /animation\s*:/.test(String(given.css ?? '')))) {
-          missing.push('a Bold design always has some gentle motion: add CSS animation (@keyframes, used with animation:) to a few things, such as parts of your picture (via their data-part), a glow, a slow drift or a soft twinkle, inside @media (prefers-reduced-motion: no-preference)');
-        }
-        return missing.length ? `Not saved yet: ${missing.join('; and ')}. Then submit again.` : null;
-      };
-      agent = await designAgentStart(designInput, noting, progress, fresh1 ? mustDraw : undefined);
+      agent = await designAgentStart(designInput, answer, progress);
       out = agent.out;
     } else {
       out = await generateDesign(designInput);
@@ -1391,8 +1366,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   // (only an answer, nothing changed: there is no design to check, and a question is not a request to change it)
   if (agent && !signal.aborted && !answerOnly) {
     // the same conversation goes on: Claude checks the saved design and refines it as it sees fit
+    const ctx: TurnContext = { tabId: msg.tabId, signal, designId: result.design.id, designHost: result.design.host, conversationId: result.conversation.id, botMessageId, enqueue };
     await agentCheck(
-      { tabId: msg.tabId, signal, designId: result.design.id, designHost: result.design.host, conversationId: result.conversation.id, botMessageId, enqueue },
+      ctx,
       scope,
       agent,
       designInput,
@@ -1405,6 +1381,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       if (!(e instanceof Error && /abort/i.test(e.name + e.message))) console.warn('Web Whimsy: the check after the design stopped', e);
     });
     await chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'interact', input: { action: 'leave' } }).catch(() => undefined);
+    // (development builds) the reply's cost was saved with the first design: the checking and refining after it count too
+    if (turnCost) await updateReply(ctx, (m) => (m.cost ? { cost: { ...m.cost, llm: turnCost.llm, image: turnCost.image } } : {}));
     await Promise.all(usageWrites);
     const convo = await getConversation(result.conversation.id);
     const design = (await getDesignsForHost(result.design.host)).find((d) => d.id === result.design.id);
@@ -1692,7 +1670,7 @@ async function settleLive(tabId: number, shown?: { css: string; ops: unknown }):
 async function pageReport(tabId: number): Promise<string> {
   await new Promise((r) => setTimeout(r, 700)); // the readability fixes run once the design is applied
   const report: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:checks' }).catch(() => '');
-  return typeof report === 'string' && report ? `\nThe page's checks:\n${neutralize(report.slice(0, 1600))}` : '';
+  return typeof report === 'string' && report ? `\nThe page's checks:\n${neutralize(report.slice(0, 2600))}` : '';
 }
 
 /**
@@ -1788,6 +1766,8 @@ async function pngSize(dataUrl: string): Promise<{ w: number; h: number } | null
 
 /** The tools that look at the page: one of them, at least once after the design is saved, is Claude testing its work. */
 const LOOKS = new Set(['screenshot', 'check', 'inspect', 'outline', 'design', 'interact']);
+/** A line of the page's checks that names a fault (checks.ts). */
+const FAULT = /still too faint|^Logo \(|^Picture over|^Words straight on a busy picture|wider than the window|keep the site's own colours/m;
 const LOOK_FIRST = 'Before you finish: test your work at least once. Look at the page as it is now (screenshot, or the check tool for numbers), fix anything that is wrong, then end with your summary for the user.';
 
 /** What the picture tool says about a changed picture before there is a saved design to put it in. */
@@ -1868,7 +1848,22 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     await waitForVersion(ctx, stamp).catch(() => false);
     return `Saved: ${behaviourWords(items)}. The page shows it now.`;
   };
-  agent.run.pending.push({ id: agent.submitId, text: `Saved and applied: the page shows it now.${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${await pageReport(ctx.tabId)}\nCheck it if it needs checking, submit_design again to change it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.` });
+  // Claude looks at its work at least once before it finishes: each save is answered with the window as the user sees
+  // it now (no request of its own to ask for it), or else a look of its own (a screenshot, the page's checks, an inspection)
+  let looked = false;
+  const saved = async (id: string, text: string): Promise<ToolAnswer> => {
+    const view = await answer({ id, name: 'screenshot', input: { ref: 'view' } }).catch(() => null);
+    if (!view?.image) return { id, text };
+    looked = true;
+    return { id, text: `${text}\nThe picture: the window as the user sees it now.`, image: view.image };
+  };
+  const firstReport = await pageReport(ctx.tabId);
+  // a small change to a design the user already has, which Claude called its last, and the page's checks find nothing:
+  // the turn ends here, so a correction is quick (no further request to look at it and say so)
+  if (input.refinement && agent.out.change === 'edit' && (agent.out.raw as { last?: unknown }).last === true && !firstProblems.length && !FAULT.test(firstReport)) return;
+  const ultra = !input.refinement && input.level === ULTRA_LEVEL;
+  let rounds = 0;
+  agent.run.pending.push(await saved(agent.submitId, `Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction); with last: true on a fix that needs no further look from you, the turn ends with its reply. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`));
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -1882,8 +1877,6 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     return d;
   };
   // a picture the AI changes is put in place in the saved design (when the old one is in it), and the page shows it
-  // Claude looks at its work at least once (a screenshot, the page's checks, an inspection) before it finishes
-  let looked = false;
   const answerAndSwap = async (c: ToolCall): Promise<ToolAnswer> => {
     const a = await answer(c);
     // (a look that failed, say on a page that went away, is not a test)
@@ -1913,12 +1906,18 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const ops = sanitizeOps(out.ops);
     const edits = editChanges(design.edits ?? [], behaved.edits).length ? behaved.edits : undefined;
     if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: `That is the design as it is now: nothing changed.${notSaved(behaved.problems)}` };
-    if (out.reply) reply = withNotes(out.reply);
+    // (a last small fix keeps the design's own summary as the message the user reads: its reply is about the fix)
+    if (out.reply && call.input.last !== true) reply = withNotes(out.reply);
     const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, lastCss, new Map(), out.usage, reply);
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     lastCss = css;
     if (await waitForVersion(ctx, stamp).catch(() => false)) await settleLive(ctx.tabId, { css, ops });
-    return { id: call.id, text: `Saved and applied.${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${await pageReport(ctx.tabId)}` };
+    const report = await pageReport(ctx.tabId);
+    // its last change, and the page's checks find nothing: the turn ends here (no request to say so)
+    rounds++;
+    // (a new Ultra design is taken further over a few rounds before a change may be its last)
+    if (call.input.last === true && looked && !behaved.problems.length && !FAULT.test(report) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
+    return saved(call.id, `Saved and applied.${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}`);
   };
   let end = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
   if (!looked && !ctx.signal.aborted) {

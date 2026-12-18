@@ -96,10 +96,14 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   added(drop.firstElementChild!);
   ok('a dropdown hanging out of its button, inside the page', kind(drop.firstElementChild!) === 'box');
 
+  // (the whole page is looked over at most four times a second: popups.ts SCAN_GAP_MS)
+  const quiet = () => new Promise((r) => setTimeout(r, 300));
   tip.setAttribute('data-size', '0x0');
+  await quiet();
   checkPopups();
   ok('a pop-up that closes is let go', kind(tip) === null && kind(tip.firstElementChild!) === null);
   tip.setAttribute('data-size', '200x100');
+  await quiet();
   checkPopups();
   ok('...and recognised again when it opens', kind(tip) === 'box');
 

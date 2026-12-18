@@ -102,3 +102,85 @@ Both write the same things (element edits with rules), so either can change what
    pick-best; src/background/polish.ts became src/background/versions.ts, only the version saving the check uses); the
    "come back to finish the review" notice and Skip review are gone; Polish hints in the panel say what each level
    asks of Claude; the box spec points here.
+
+## 6. Cheaper, sturdier, dependable first (2026-12-18)
+
+Measured on Gemini 3.8 Flash through our server (six designs: Wikipedia, YouTube, GitHub x two prompts, Themed): a
+design cost $0.085 in 9.8 requests and 100 seconds on average, 45% of it after the first save. The design engine (docs/engine) is
+parked; what worked in it was brought here. What changed, and why:
+
+- **What the model is told about the page** (src/content/extract.ts). Besides the layout and the outline:
+  - *The site's own colour variables* (tokens.ts): the variables its main parts are coloured through, with what each
+    colours. The instructions say to start the palette there: one rule recolours every part that uses the variable,
+    also on other pages and in parts the model never saw. This is what makes a whole page match.
+  - *The page's parts*: groups of alike elements (the engine's scene, plus the items a page repeats), each with the
+    selector that finds them all, chosen to hold when the site is rebuilt (sturdy.ts).
+  - *Names that last*: wherever the model is shown an element (the outline, the lookups), a build's hashes are left
+    out: `.video-card` stays, `Header_title__a1b2c` is shown as `[class*="Header_title__"]`, `bMdVsj` not at all.
+  - The outline leaves out what the site keeps out of the page (display: none), so it reaches the real content.
+- **Fewer requests.** The first request carries a screenshot of the window, and so does the answer to every save, so
+  no request is spent asking for a look (the "look at your work before you finish" rule is met by that picture).
+  Fixes after the first save are `change: "edit"` with only the rules that change. A fix marked `last: true` ends the
+  turn with its reply when the page's checks find nothing (no request to say goodbye).
+- **A first design is dependable, a follow-up attempts whatever is asked.** The first design of a conversation is
+  told so (FIRST_PASS), and keeps the page's light or dark unless the request names the other (`firstDirection`:
+  decided in code from the request's words). A follow-up is told the opposite (LATER_PASS): any direction, however bold.
+- **No longer required**: a drawn picture in every design, motion at Bold (both are suggestions now).
+- **With no AI** (free, on every design, also the ones in the library):
+  - `src/content/scheme.ts`: when a design turns a light page dark (or the reverse), the browser is told
+    (`color-scheme`), so scroll bars and the insides of fields follow. Scroll bar colours themselves are never set:
+    that would bring back scroll bars a site hides on purpose.
+  - `src/content/logo.ts`: the site's logo against what is behind it, pictures and drawn (SVG) logos; a lost logo is
+    in the page's checks the model reads after each save.
+  - Readability: text over a gradient that is nearly one colour is judged (and corrected) like text over a plain
+    colour; it used to be skipped.
+
+Tools for this work: `scripts/e2e/live.mjs --online --pipeline classic` (a real design through our server, signed in
+from `%USERPROFILE%\.webwhimsy\account.txt`), `scripts/e2e/cost-breakdown.mjs` (where a run's money went, request by
+request), `scripts/e2e/context.mjs` (what the model is told about a page; free), `scripts/e2e/cache-probe.mjs`.
+
+Known and open: Gemini's automatic caching only works inside one conversation, so the first request of every turn
+pays full price for the instructions and tools (about 8,500 tokens, 0.6 cents); a cache kept on our server for them
+would save that on every turn but costs a little per hour, so it pays only with steady use. A follow-up turn costs
+about as much as a first design.
+
+Second round the same day (follow-ups, page speed, painted pictures):
+
+- **Quick corrections.** A follow-up edit the model marks `last: true` ends the turn at once when the page's checks
+  find nothing (index.ts agentCheck): a small correction is one request, 12 to 30 seconds, 1 to 3 cents. Measured
+  on YouTube and GitHub: every correction asked for was made; one left a blemish the quick ending did not catch.
+- **`inspect` answers are shorter.** Alike elements share most of their rules: each rule is written out once
+  ("the same 14 as listed above"), a rule for everything on the page ("*") is left out, and a long rule is cut at
+  400 characters. An answer was about 10,000 tokens on GitHub, the largest cost in a follow-up.
+- **Page speed** (src/content/popups.ts). The pop-up colour check looked the whole page over on every change the site
+  made and every mouse movement: 500 to 700 ms of the extension's 760 to 1,070 ms on YouTube (a load and 8 scrolls).
+  It now looks at what a change itself brings at once, and over the whole page at most four times a second while the
+  person is doing something, once a second otherwise: 383 and 498 ms. The video-player code was never the cost
+  (35 to 80 ms; under 1 ms per restyle for the part it adds to each rule). Measured with
+  `website-design-themes/_tools/ext-perf.mjs --run bench-out/live/<run> [--url <page>]` and `rule-cost.mjs`.
+- **Painted pictures** (the "allow images" box). A ticked box means a new design has at least one painted picture;
+  small accents (80 to 140px cut-outs) are preferred over one large picture; at Bold a painted picture moves gently
+  as a whole (transform and opacity only). About 1.5 cents a picture. At Bold the page is expected to feel alive
+  (a scene, a few things that move), worded as an expectation, not sent back when missing. Open: no check yet for a
+  picture lying over content (the engine's `wordsUnder` / `roomInCorners` could be brought over).
+- **A picture over the page's words** (src/content/overlap.ts, shared with the engine's quality checks). The design's
+  own pictures placed over the page (an element it inserted, or a ::before / ::after with a picture, placed by
+  position; not a backdrop behind the page) are asked what lies beneath them, point by point; one over words or a
+  logo is in the page's checks with the words, and for a floating one the corners of the window measured empty and how
+  wide a picture fits there. It runs only when the checks are asked for (after a save), never on a page load: about
+  10 to 20 ms, about 120 ms when a fault is found. Real-browser test: `node scripts/e2e/overlap.mjs`.
+- **Ultra** (level 4, shared/types.ts `ULTRA_LEVEL`). Beside the three levels in the panel, small and quiet, with the
+  hint "Warning: this may use a lot of tokens". Its instructions: everything Bold is, taken as far as it goes (a full
+  scene, several pictures, motion in many places, a recomposed layout, a treatment for every kind of part, several
+  rounds of looking and refining). The caution of a first design and the "keep the page light or dark" line do not
+  apply to it. A number out of range never becomes Ultra (`clampLevel`: 9 is Bold).
+- **Words straight on a busy picture** (src/content/bareText.ts). The first Ultra designs put a scene behind the page
+  and left the page's own boxes see-through: fish through the article, a turtle behind a button. Nothing is over the
+  words, so the check above says nothing, and the readability check cannot judge text with a picture behind it. This
+  one asks each text in the window what is behind it; those with no backing of their own before a picture are
+  counted, and the picture is drawn small off the page to tell a busy scene from a quiet texture (dots, paper grain),
+  which words sit on happily. Six or more such texts on a busy picture are one line in the page's checks, with the
+  parts they are in and the fix (a see-through backing just around the text). The checks answer a moment later for
+  it (the picture has to load): about 30 to 60 ms in all.
+- **Ultra goes further than Bold.** Its brief (ULTRA_PASS) says so, the answer to its first save asks for a few
+  rounds of taking it further, and a change may be marked `last` only after two of them.

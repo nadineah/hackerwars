@@ -25,6 +25,8 @@ export interface ToolAnswer {
   error?: boolean;
   /** A picture changed by the picture tool: the old token and the new (put in place in the saved design, if it is there). */
   swap?: { from: string; to: string };
+  /** The answer to a submission that ends the turn (Claude said it was its last change, and the page's checks agree). */
+  end?: boolean;
 }
 
 /** A conversation with Claude in progress: its messages, the answers it is waiting for, and what it has used. */
@@ -140,7 +142,9 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         return { text };
       }
       submissions.add(key);
-      run.pending.push(await onSubmit(submitted));
+      const answered = await onSubmit(submitted);
+      run.pending.push(answered);
+      if (answered.end) return { text };
       seen.clear(); // the page changed: looking again is new
       made.clear();
       repeats = 0;

@@ -108,3 +108,58 @@ export function labelWay(el: Element): string | null {
   const label = (el.getAttribute('aria-label') ?? '').trim();
   return LABEL.test(label) && label === el.getAttribute('aria-label') ? `${el.tagName.toLowerCase()}[aria-label="${label}"]` : null;
 }
+
+/**
+ * An element's classes as a design should write them (what the model is shown of a page: the outline, the lookups):
+ * the ones a person named as they are, a partly machine-made one by the part that lasts ([class*="Header_title__"]),
+ * and nothing for a name that is all hash. A design written from these keeps finding its parts after the site's
+ * next build.
+ */
+export function lastingClasses(el: Element, max = 3): string {
+  const out: string[] = [];
+  for (const c of [...el.classList].slice(0, 12)) {
+    if (out.length >= max) break;
+    if (c.length > 60 || c.startsWith('ww-') || !/^-?[_a-zA-Z][\w-]*$/.test(c)) continue;
+    const way = lastingClass(c);
+    if (way) out.push(way);
+  }
+  return out.join('');
+}
+
+/**
+ * A short hash after a component's name that looksHashed lets through: "contextRegion__Wb1-GR",
+ * "prc-Button-IconButton-fyge7", "UnderlineItem-7fP-n" (a word in CamelCase, then four to seven characters with a
+ * number or a capital among them that read as no word).
+ */
+function hashAfterName(c: string): boolean {
+  const tokens = c.split(/[-_]+/);
+  // (the hash is the last piece, or the last two: "7fP-n")
+  for (const take of [1, 2]) {
+    const name = tokens[tokens.length - take - 1];
+    if (!name || !/^[A-Za-z]*[A-Z][a-z]+[A-Za-z]*$/.test(name) || !wordlike(name)) continue;
+    const tail = tokens.slice(-take).join('');
+    if (tail.length >= 4 && tail.length <= 7 && (/\d/.test(tail) || /[A-Z]/.test(tail)) && !wordlike(tail)) return true;
+  }
+  return false;
+}
+
+/**
+ * One class as a design should write it: ".video-card" for a name a person gave, the part that lasts of a partly
+ * machine-made one ('[class*="Header_title__"]', '[class*="-IconButton-"]'), or null when nothing of it lasts.
+ */
+export function lastingClass(c: string): string | null {
+  if (sturdyClass(c) && !hashAfterName(c)) return `.${c}`;
+  const part = stablePart(c);
+  if (part) return `[class*="${part.start ?? part.end}"]`;
+  // the longest word in it, with what joins it to the rest (so "-IconButton-" is not found inside another name)
+  const bits = c.split(/([-_]+)/);
+  let best = -1;
+  for (let i = 0; i < bits.length; i += 2) if (bits[i].length >= 8 && wordlike(bits[i]) && (best < 0 || bits[i].length > bits[best].length)) best = i;
+  return best < 0 ? null : `[class*="${bits[best - 1] ?? ''}${bits[best]}${bits[best + 1] ?? ''}"]`;
+}
+
+/** A selector with each machine-made class in it written by the part that lasts (one with nothing lasting stays). */
+export const lastingSelector = (selector: string): string => selector.replace(/\.(-?[_a-zA-Z][\w-]*)/g, (whole, c: string) => lastingClass(c) ?? whole);
+
+/** An element's id when it is one to write in a design (not made anew on every load, not a hash), as "#id", or ''. */
+export const lastingId = (el: Element): string => (el.id && el.id.length <= 40 && /^-?[_a-zA-Z][\w-]*$/.test(el.id) && !perLoad(el.id) && !looksHashed(el.id) ? `#${el.id}` : '');

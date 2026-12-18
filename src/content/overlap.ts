@@ -1,0 +1,219 @@
+import type { Box } from '../engine/types';
+
+/**
+ * A design's own pictures against the page's words, with no AI. An ornament takes no clicks, so nothing stops working
+ * when one lies over a heading or a list: the page just cannot be read there, and the text checks do not see it. Here
+ * the pictures a design placed over the page (an element it inserted, or a ::before / ::after with a picture, floating
+ * in the window or hanging out of a part) are found, and what lies beneath each is asked of the page, point by point.
+ * Shared by the design engine (quality.ts) and the page's checks the chat's AI reads (checks.ts).
+ */
+
+/** What is ours and never counts as the page's own words: added pictures and inserted elements. */
+const OURS = '[data-ww-add],[data-ww]';
+
+/**
+ * How much of a box (window pixels) lies over the site's words or its small pictures (a logo, an icon), and a few of
+ * those words. (The live designs showed why: a picture in a corner of the window over a list's file names, a garland
+ * through a search field and a heading. No control was unreachable, and the page could not be read there.)
+ */
+export function wordsUnder(b: Box): { share: number; hits: number; words: string[] } {
+  const cols = Math.min(12, Math.max(3, Math.round(b[2] / 16)));
+  const rows = Math.min(12, Math.max(3, Math.round(b[3] / 16)));
+  const words = new Set<string>();
+  let points = 0;
+  let hits = 0;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x = b[0] + ((i + 0.5) * b[2]) / cols;
+      const y = b[1] + ((j + 0.5) * b[3]) / rows;
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      points++;
+      const at = document.caretRangeFromPoint?.(x, y);
+      const node = at?.startContainer;
+      if (node && node.nodeType === Node.TEXT_NODE && !node.parentElement?.closest(OURS)) {
+        const text = node.textContent ?? '';
+        // (the caret falls before or after the letter at the point: either may be the one under it)
+        const letter = [at!.startOffset - 1, at!.startOffset].find((k) => {
+          if (k < 0 || k >= text.length || !text[k].trim()) return false;
+          const one = document.createRange();
+          one.setStart(node, k);
+          one.setEnd(node, k + 1);
+          const r = one.getBoundingClientRect();
+          return x >= r.left - 1 && x <= r.right + 1 && y >= r.top && y <= r.bottom;
+        });
+        if (letter !== undefined) {
+          hits++;
+          if (words.size < 3) words.add((text.slice(0, letter).match(/\S*$/)?.[0] ?? '') + (text.slice(letter).match(/^\S*/)?.[0] ?? ''));
+          continue;
+        }
+      }
+      const picture = document.elementFromPoint(x, y)?.closest('svg, img, video, canvas');
+      if (picture && !picture.closest(OURS)) {
+        hits++;
+        const r = picture.getBoundingClientRect();
+        if (words.size < 3) words.add(r.width * r.height < 20_000 ? 'a logo or icon' : 'a picture of the site');
+      }
+    }
+  }
+  return { share: points ? hits / points : 0, hits, words: [...words].map((w) => w.slice(0, 24)) };
+}
+
+/**
+ * Where a picture of this shape could float in the window without lying over words: for each corner the largest of a
+ * few widths that is clear now, widest first (none: no corner has room even for a small one). Said with the fault, so
+ * the picture is moved to a place that is known to be empty instead of onto other words.
+ */
+export function roomInCorners(shape: number): string[] {
+  const pad = 16;
+  const found: { corner: string; w: number }[] = [];
+  for (const corner of ['bottom-right', 'bottom-left', 'top-right', 'top-left']) {
+    const [v, h] = corner.split('-');
+    const w = [240, 180, 130, 96].find((size) => {
+      const height = size * shape;
+      const b: Box = [h === 'left' ? pad : innerWidth - pad - size, v === 'top' ? pad : innerHeight - pad - height, size, height];
+      return height < innerHeight * 0.6 && wordsUnder(b).hits < 2;
+    });
+    if (w) found.push({ corner, w });
+  }
+  return found.sort((a, b) => b.w - a.w).map((f) => `${f.corner} up to ${f.w}px wide`);
+}
+
+/**
+ * Where a ::before / ::after of `anchor` is drawn (window pixels), from its own left / right / top / bottom / width /
+ * height: inside the anchor's box, or the window's when it is fixed. Null when it draws nothing.
+ */
+export function pseudoBox(anchor: Element, pseudo: string): Box | null {
+  const cs = getComputedStyle(anchor, pseudo);
+  if (!cs.content || cs.content === 'none' || cs.display === 'none') return null;
+  const px = (v: string) => (v === 'auto' || v === '' ? NaN : parseFloat(v));
+  let left0 = 0;
+  let top0 = 0;
+  let innerW = innerWidth;
+  let innerH = innerHeight;
+  if (cs.position !== 'fixed') {
+    const r = anchor.getBoundingClientRect();
+    const acs = getComputedStyle(anchor);
+    left0 = r.left + (parseFloat(acs.borderLeftWidth) || 0);
+    top0 = r.top + (parseFloat(acs.borderTopWidth) || 0);
+    innerW = r.width - (parseFloat(acs.borderLeftWidth) || 0) - (parseFloat(acs.borderRightWidth) || 0);
+    innerH = r.height - (parseFloat(acs.borderTopWidth) || 0) - (parseFloat(acs.borderBottomWidth) || 0);
+  }
+  let w = px(cs.width);
+  let h = px(cs.height);
+  const l = px(cs.left);
+  const rt = px(cs.right);
+  const t = px(cs.top);
+  const b = px(cs.bottom);
+  if (Number.isNaN(w)) w = !Number.isNaN(l) && !Number.isNaN(rt) ? innerW - l - rt : innerW;
+  if (Number.isNaN(h)) h = !Number.isNaN(t) && !Number.isNaN(b) ? innerH - t - b : innerH;
+  const x = !Number.isNaN(l) ? left0 + l : !Number.isNaN(rt) ? left0 + innerW - rt - w : left0;
+  const y = !Number.isNaN(t) ? top0 + t : !Number.isNaN(b) ? top0 + innerH - b - h : top0;
+  return [Math.round(x), Math.round(y), Math.round(w), Math.round(h)];
+}
+
+export interface PlacedPicture {
+  /** A name for it the design's author knows: the selector of its rule, or the inserted element. */
+  name: string;
+  box: Box;
+  /** It stays in the window while the page scrolls. */
+  floating: boolean;
+}
+
+/** What the extension adds to each rule of a design to keep it clear of video players (media.ts). */
+const OWN_PARTS = /:where\(:not\(\[data-ww-(?:holds-)?player\](?:,\s*\[data-ww-player\] \*)?\)\)/g;
+/** A selector list at its commas, not the ones inside brackets. */
+function topLevel(selector: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (ch === ',' && depth === 0) {
+      parts.push(selector.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(selector.slice(from));
+  return parts;
+}
+
+const hasPicture = (cs: CSSStyleDeclaration): boolean => /url\(/.test(cs.backgroundImage) || /url\(/.test(cs.content);
+const nameOf = (el: Element): string => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${[...el.classList].slice(0, 2).map((c) => `.${c}`).join('')}`;
+
+/**
+ * The pictures a design placed over the page: elements it inserted that are placed by position and show a picture,
+ * and ::before / ::after of its rules that are placed by position with a picture. Not a backdrop (most of the window,
+ * or behind the page: how much of that shows is another check), nothing off screen, nothing see-through.
+ */
+export function placedPictures(max = 8): PlacedPicture[] {
+  const out: PlacedPicture[] = [];
+  const windowArea = innerWidth * innerHeight;
+  const take = (name: string, b: Box, cs: CSSStyleDeclaration): void => {
+    if (out.length >= max || b[2] < 20 || b[3] < 12 || b[2] * b[3] > windowArea * 0.4) return;
+    if (b[0] + b[2] <= 0 || b[1] + b[3] <= 0 || b[0] >= innerWidth || b[1] >= innerHeight) return;
+    if (Number(cs.zIndex) < 0 || Number(cs.opacity || 1) < 0.15 || cs.visibility === 'hidden') return;
+    out.push({ name, box: b, floating: cs.position === 'fixed' });
+  };
+  for (const el of document.querySelectorAll('[data-ww]')) {
+    if (el instanceof HTMLStyleElement || el.closest('ww-editor,ww-act')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || !/^(fixed|absolute|sticky)$/.test(cs.position)) continue;
+    if (!(hasPicture(cs) || el.matches('img,svg') || el.querySelector('img,svg'))) continue;
+    const r = el.getBoundingClientRect();
+    take(nameOf(el), [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], cs);
+  }
+  const seen = new Set<string>();
+  const rulesOf = (list: CSSRuleList, depth: number): void => {
+    for (const rule of Array.from(list)) {
+      if (out.length >= max) return;
+      const style = (rule as CSSStyleRule).style;
+      const selector = (rule as CSSStyleRule).selectorText;
+      if (style && typeof selector === 'string') {
+        // (only rules that place something by position: read from the rule itself, before any element is asked)
+        if (!/::?(before|after)/.test(selector) || !/^(fixed|absolute)$/.test(style.position)) continue;
+        // (as the design wrote it: without the part the extension adds to every rule to keep clear of video players)
+        for (const part of topLevel(selector.replace(OWN_PARTS, ''))) {
+          const m = /^(.*?)::?(before|after)/.exec(part.trim());
+          if (!m) continue;
+          const base = m[1].trim() || '*';
+          const key = `${base}::${m[2]}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          let anchors: Element[] = [];
+          try {
+            anchors = [...document.querySelectorAll(base)].slice(0, 2);
+          } catch {
+            continue;
+          }
+          for (const anchor of anchors) {
+            const cs = getComputedStyle(anchor, `::${m[2]}`);
+            if (!hasPicture(cs)) continue;
+            const b = pseudoBox(anchor, `::${m[2]}`);
+            if (b) take(`${base.slice(0, 60)}::${m[2]}`, b, cs);
+          }
+        }
+      } else if ('cssRules' in rule && depth < 3) rulesOf((rule as CSSGroupingRule).cssRules, depth + 1);
+    }
+  };
+  for (const sheet of document.querySelectorAll<HTMLStyleElement>('style[data-whimsyweb]')) if (sheet.sheet) rulesOf(sheet.sheet.cssRules, 0);
+  return out;
+}
+
+/** The design's pictures that lie over the page's words now, each with where there is room instead. */
+export function picturesOverWords(): string[] {
+  const lines: string[] = [];
+  for (const p of placedPictures()) {
+    const under = wordsUnder(p.box);
+    if (under.hits < 3 || under.share < 0.05) continue;
+    const room = p.floating ? roomInCorners(p.box[3] / Math.max(1, p.box[2])) : [];
+    const where = p.floating
+      ? room.length
+        ? `The window is empty now at: ${room.join('; ')}: put it there at that size`
+        : 'No corner of the window is empty: give it room of its own in the flow, make it small beside a heading, or take it off'
+      : 'Move it clear of the words, or put it on a part with room';
+    lines.push(`Picture over the page's words (${p.name}, ${p.box[2]}x${p.box[3]} at ${p.box[0]},${p.box[1]}): it lies over ${under.words.map((w) => `"${w}"`).join(', ')} (about ${Math.round(under.share * 100)}% of it). ${where}.`);
+  }
+  return lines;
+}

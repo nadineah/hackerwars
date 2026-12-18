@@ -53,6 +53,13 @@ const onSubmit = async (c: ToolCall) => (submitted.push(String(c.input.css)), { 
   await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer, onSubmit);
   ok('two submissions in one reply: the first is used, both get an answer', submitted.join() === 'D' && sentResults[1]?.sort().join() === 's1c0,s1c1', { submitted, sentResults });
 
+  // a fix Claude calls its last, saved with nothing wrong: the turn ends there, with no request to say so
+  replies = [[['submit_design', { css: 'F', last: true }]], [['screenshot', {}]]];
+  steps = 0;
+  const ended = startRun([{ type: 'text', text: 'hi' }]);
+  await runAgent(setup, ended, 'submit_design', answer, async (c) => ({ id: c.id, text: 'saved', end: true }));
+  ok('a submission answered as the end of the turn ends the run at once', steps === 1 && ended.pending.some((p) => p.id === 's1c0'), { steps });
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

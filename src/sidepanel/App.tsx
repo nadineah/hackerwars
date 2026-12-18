@@ -306,20 +306,23 @@ export function UsageSection({
 }
 
 /** A few levels as buttons side by side, one selected (Intensity): its description shows beside the label. */
-function LevelChoice({ label, levels, value, onChange, disabled }: { label: string; levels: readonly { level: number; name: string; hint: string }[]; value: number; onChange: (level: number) => void; disabled?: boolean }) {
-  const cur = levels[value - 1] ?? levels[0];
+function LevelChoice({ label, levels, value, onChange, disabled }: { label: string; levels: readonly { level: number; name: string; hint: string; extra?: boolean }[]; value: number; onChange: (level: number) => void; disabled?: boolean }) {
+  const cur = levels.find((l) => l.level === value) ?? levels[0];
+  const choice = (l: (typeof levels)[number], className: string) => (
+    <button key={l.level} type="button" role="radio" aria-checked={l.level === value} className={l.level === value ? `${className} on`.trim() : className} disabled={disabled} title={l.hint} onClick={() => onChange(l.level)}>
+      {l.name}
+    </button>
+  );
   return (
     <div className={disabled ? 'intensity disabled' : 'intensity'}>
       <div className="intensity-head">
         <span className="intensity-label">{label}</span>
-        <span className="intensity-hint">{cur.hint}</span>
+        <span className={cur.extra ? 'intensity-hint warn' : 'intensity-hint'}>{cur.hint}</span>
       </div>
-      <div className="level-seg" role="radiogroup" aria-label={label}>
-        {levels.map((l) => (
-          <button key={l.level} type="button" role="radio" aria-checked={l.level === value} className={l.level === value ? 'on' : ''} disabled={disabled} title={l.hint} onClick={() => onChange(l.level)}>
-            {l.name}
-          </button>
-        ))}
+      <div className="level-row" role="radiogroup" aria-label={label}>
+        <div className="level-seg">{levels.filter((l) => !l.extra).map((l) => choice(l, ''))}</div>
+        {/* an extra level beside the others: small and quiet, with its warning as the hint */}
+        {levels.filter((l) => l.extra).map((l) => choice(l, 'level-extra'))}
       </div>
     </div>
   );

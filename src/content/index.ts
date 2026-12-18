@@ -5,8 +5,10 @@ import { activate, activeIds, appliedInDom, deactivate, hasActive, refresh, acti
 import { clearContrast, getContrastReviewTargets, getContrastStats, remeasureContrast, restoreRememberedFixes, runContrast } from './contrast';
 import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
+import { clearScheme, syncScheme } from './scheme';
 import { pictureShows } from './pictureShows';
 import { pageChecks } from './checks';
+import { wordsOnPictures } from './bareText';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
 import { cancelSnip, snip } from './snip';
@@ -237,6 +239,9 @@ async function sync(): Promise<void> {
   }
   if (changed) {
     readabilityKey = nextReadabilityKey;
+    // (the browser's own parts follow the design's light or dark, before text is checked against what is behind it)
+    if (applicable.length) syncScheme();
+    else clearScheme();
     if (applicable.length) scheduleContrast();
     else {
       clearBorders();
@@ -476,6 +481,7 @@ document.addEventListener(TAKEOVER, () => {
     setAppliedEdits([]);
     clearBorders();
     clearPopups();
+    clearScheme();
     clearContrast();
   } catch {
     /* the new copy removes what is left */
@@ -556,8 +562,13 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
     }
     case 'ww:checks':
       // the page's own checks, for the AI (after a save, and when it asks with its check tool)
-      sendResponse(original ? 'The page shows the site as it is (no design applied).' : pageChecks(contrastOn));
-      return;
+      if (original) {
+        sendResponse('The page shows the site as it is (no design applied).');
+        return;
+      }
+      // (words straight on a busy picture: the picture is looked at, which takes a moment, so this one answers later)
+      void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn), bare].filter(Boolean).join('\n')));
+      return true;
     case 'ww:pictureShows':
       sendResponse(original ? '' : pictureShows());
       return;

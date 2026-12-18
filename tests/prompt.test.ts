@@ -1,8 +1,8 @@
 // The click-target rule lives in every prompt, and the outline tells the model the real sizes.
-import { systemPromptFor } from '../src/background/anthropic';
+import { firstDirection, systemPromptFor } from '../src/background/anthropic';
 import { BOX_SYSTEM } from '../src/background/elementAi';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from '../src/background/commonRules';
-import { levelOf } from '../src/shared/types';
+import { clampLevel, INTENSITY_LEVELS, levelOf } from '../src/shared/types';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -36,6 +36,23 @@ ok('old five-step levels map to the three: 1-2 Subtle, 3-4 Themed, 5 Bold; a new
 ok('the chat and the Add or modify box share the same rules: usability, goal, cost and the one summary', [USABILITY, PITFALLS].every((r) => systemPromptFor('anthropic', false).includes(r)) && [USABILITY, PITFALLS, GOAL, COST, SUMMARY].every((r) => BOX_SYSTEM.includes(r)));
 
 ok('a design names the colours of pop-ups it cannot see', /--ww-popup-bg[^\n]*--ww-popup-text[^\n]*--ww-popup-border/.test(systemPromptFor('anthropic', false)));
+
+// a first design is dependable, a follow-up attempts whatever is asked (owner, 2026-12-18)
+ok('a first design is told to be dependable; a follow-up to attempt whatever is asked', /first design of this conversation/.test(systemPromptFor('anthropic', false, 2)) && !/This is a follow-up/.test(systemPromptFor('anthropic', false, 2)) && /This is a follow-up/.test(systemPromptFor('anthropic', false, 2, true)) && !/first design of this conversation/.test(systemPromptFor('anthropic', false, 2, true)));
+const light = ['host: a.test', 'site tone: light (text mostly on #ffffff)'].join('\n');
+const dir = (prompt: string, more: object = {}) => firstDirection({ pageContext: light, prompt, ...more } as Parameters<typeof firstDirection>[0]);
+ok('a first design keeps the page light when the request names no dark look', /stays light/.test(dir('enchanted forest')) && /stays light/.test(dir('cozy cottagecore')));
+ok('...and is left free when it does (dark, night, cyberpunk)', dir('dark forest') === '' && dir('a night sky') === '' && dir('cyberpunk neon') === '');
+ok('...a dark page stays dark unless a light look is named', /stays dark/.test(firstDirection({ pageContext: 'site tone: dark (x)', prompt: 'ocean' })) && firstDirection({ pageContext: 'site tone: dark (x)', prompt: 'pastel ocean' }) === '');
+ok('...and a follow-up, or a request with a picture, is never told', dir('enchanted forest', { refinement: true }) === '' && dir('enchanted forest', { base: { name: 'x', css: '', ops: [] } }) === '' && dir('like this', { images: [{ data: 'x', mediaType: 'image/png' }] }) === '');
+ok('the model is pointed at the site’s colour variables and the listed parts', /site's own colour variables/.test(systemPromptFor('anthropic', false)) && /lists the page's parts/.test(systemPromptFor('anthropic', false)));
+
+// Ultra: an extra level that goes as far as it can (owner, 2026-12-18)
+ok('Ultra is the fourth level, explained in every prompt, and said last when chosen', INTENSITY_LEVELS.length === 4 && INTENSITY_LEVELS[3].name === 'Ultra' && /- Ultra: /.test(systemPromptFor('anthropic', false, 1)) && /The user chose Intensity: Ultra.$/.test(systemPromptFor('anthropic', false, 4)));
+ok('...shown apart from the others, with a warning about tokens', INTENSITY_LEVELS[3].extra === true && /warning/i.test(INTENSITY_LEVELS[3].hint) && /tokens/.test(INTENSITY_LEVELS[3].hint) && INTENSITY_LEVELS.slice(0, 3).every((l) => !('extra' in l)));
+ok('...told to go further than Bold over a few rounds, only at Ultra', /This is Ultra: /.test(systemPromptFor('anthropic', false, 4)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 3)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 4, true)));
+ok('...without the caution of a first design, and free to turn the page dark or light', !/first design of this conversation/.test(systemPromptFor('anthropic', false, 4)) && firstDirection({ pageContext: light, prompt: 'enchanted forest', level: 4 } as Parameters<typeof firstDirection>[0]) === '' && /stays light/.test(firstDirection({ pageContext: light, prompt: 'enchanted forest', level: 3 } as Parameters<typeof firstDirection>[0])));
+ok('...and never reached by a number out of range (9 is Bold, 4 is Ultra)', clampLevel(9) === 3 && clampLevel(4) === 4 && clampLevel(0) === 1 && clampLevel('x') === 1);
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

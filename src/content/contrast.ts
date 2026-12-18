@@ -94,14 +94,46 @@ function selectorOf(el: Element): string {
 type Surface = { style: CSSStyleDeclaration; colour: Rgba | null; image: boolean; opacity: number };
 const opacityOf = (style: CSSStyleDeclaration): number => Number(style.opacity || 1);
 
+/**
+ * A gradient that is nearly one colour all over (a themed page's "deep green to slightly deeper green", a card's soft
+ * sheen), as that colour: text over it can be judged like text over a plain colour, and made readable. Null for a
+ * picture, for a gradient that runs from light to dark (no one answer for the text on it), and for one that fades out.
+ */
+export function evenGradient(image: string): Rgba | null {
+  if (!/gradient\(/.test(image) || /url\(|image-set\(|element\(|cross-fade\(|paint\(/.test(image)) return null;
+  const stops = (image.match(/rgba?\([^)]*\)/g) ?? []).map((c) => parseColor(c)).filter((c): c is Rgba => !!c);
+  if (stops.length < 2 || stops.length > 12) return null;
+  const alphas = stops.map((s) => s.a);
+  if (Math.max(...alphas) - Math.min(...alphas) > 0.25) return null;
+  // (the two stops furthest apart in lightness, as the eye would see them on white and on black)
+  for (const ground of [{ r: 255, g: 255, b: 255, a: 1 }, { r: 0, g: 0, b: 0, a: 1 }]) {
+    const shown = stops.map((s) => over(s, ground));
+    for (const a of shown) for (const b of shown) if (ratio(a, b) > 1.5) return null;
+  }
+  const n = stops.length;
+  return { r: stops.reduce((t, s) => t + s.r, 0) / n, g: stops.reduce((t, s) => t + s.g, 0) / n, b: stops.reduce((t, s) => t + s.b, 0) / n, a: stops.reduce((t, s) => t + s.a, 0) / n };
+}
+
+/** One see-through colour over another, as one colour (neither need be solid). */
+function layered(top: Rgba, under: Rgba): Rgba {
+  const weight = under.a * (1 - top.a);
+  const a = top.a + weight;
+  return a <= 0 ? top : { r: (top.r * top.a + under.r * weight) / a, g: (top.g * top.a + under.g * weight) / a, b: (top.b * top.a + under.b * weight) / a, a };
+}
+
 function surfaceOf(el: Element, cache: Map<Element, Surface>): Surface {
   const cached = cache.get(el);
   if (cached) return cached;
   const style = getComputedStyle(el);
+  const own = colorOf(style.backgroundColor);
+  const has = !!style.backgroundImage && style.backgroundImage !== 'none';
+  // (an even gradient lies over the element's own colour, as one colour)
+  const even = has ? evenGradient(style.backgroundImage) : null;
+  const colour = even ? (own && own.a > 0 ? layered(even, own) : even) : own;
   const surface = {
     style,
-    colour: colorOf(style.backgroundColor),
-    image: !!style.backgroundImage && style.backgroundImage !== 'none',
+    colour,
+    image: has && !even,
     opacity: opacityOf(style),
   };
   cache.set(el, surface);

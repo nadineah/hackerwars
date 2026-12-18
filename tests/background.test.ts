@@ -30,20 +30,11 @@ let lastUrl = '';
 let lastHeaders: any = {};
 (globalThis as any).fetch = async (u: string, init: any) => {
   // the chat's Claude after its design was saved: it ends the turn (tests of the check itself set their own answers)
-  // a cooperating Claude: it follows what a new design must have (a picture it drew; at Bold, gentle motion), and tests
-  // its work when asked to before finishing
+  // a cooperating Claude: it tests its work when asked to before finishing
   if (u.includes('anthropic.com')) {
     const g = globalThis as any;
     const last = JSON.stringify(JSON.parse(init.body).messages?.at?.(-1) ?? '');
     const use = (name: string, input: any) => ({ ok: true, json: async () => ({ content: [{ type: 'tool_use', id: 'tu_' + Math.random(), name, input }], usage: { input_tokens: 1, output_tokens: 1 } }) });
-    const fixed = (d: any, token?: string) => ({ ...d, css: `${d.css ?? ''}${token ? ` .ww-dot{background:url("${token}")}` : ''}${g.__needsMotion ? ' @media (prefers-reduced-motion: no-preference){@keyframes ww-glow{from{opacity:.8}to{opacity:1}} .ww-dot{animation:ww-glow 4s ease-in-out infinite alternate}}' : ''}` });
-    if (last.includes('Not saved yet:')) {
-      g.__needsMotion = last.includes('gentle motion');
-      if (last.includes('every new design includes at least one picture')) { g.__drawRetry = g.__lastSubmit; return use('picture', { draw: '<svg viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>', about: 'a dot' }); }
-      const token = /ww-asset-art:[a-f0-9]{12}/.exec(JSON.stringify(JSON.parse(init.body).messages))?.[0];
-      return use('submit_design', fixed(g.__lastSubmit ?? {}, last.includes('is not in the design') ? token : undefined));
-    }
-    if (g.__drawRetry && last.includes('Drawn (')) { const d = g.__drawRetry; g.__drawRetry = undefined; return use('submit_design', fixed(d, /ww-asset-art:[a-f0-9]{12}/.exec(last)?.[0])); }
     if (last.includes('Before you finish: test your work')) { g.__testing = true; return use('check', {}); }
     if (g.__testing && last.includes('tool_result')) { g.__testing = false; return { ok: true, json: async () => ({ content: [{ type: 'text', text: '' }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 } }) }; }
   }
@@ -715,11 +706,11 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   };
   const subtleArt = await sysFor(1, true, 'i1');
   const boldPlain = await sysFor(3, false, 'i3');
-  const without = (s: string) => s.replace(/The user chose Intensity: \w+\./, '').replace(/Images (are allowed|are not allowed)[^\n]*/, '');
-  ok('Subtle with images allowed: painting is offered and left to Claude', subtleArt.tools.includes('paint_picture') && /whether to paint any, and how many, is your call at every intensity/.test(subtleArt.sys) && /The user chose Intensity: Subtle\./.test(subtleArt.sys), subtleArt.tools);
+  const without = (s: string) => s.replace(/The user chose Intensity: \w+\./, '').replace(/(The user ticked the box for painted pictures|Images are not allowed)[^\n]*/, '');
+  ok('Subtle with images allowed: a painted picture is expected (the user ticked the box); which and how many is left to Claude', subtleArt.tools.includes('paint_picture') && /a new design has at least one painted with paint_picture/.test(subtleArt.sys) && /Which and how many is your call/.test(subtleArt.sys) && /The user chose Intensity: Subtle\./.test(subtleArt.sys), subtleArt.tools);
   ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,check,behavior,picture,submit_design', boldPlain.tools);
   ok('every level gets the same instructions (all three explained); only the choice and the images line differ', without(subtleArt.sys).replace(/, paint_picture[^.]*?gives you/, '') === without(boldPlain.sys) && /- Subtle: /.test(boldPlain.sys) && /- Themed: /.test(boldPlain.sys) && /- Bold: /.test(boldPlain.sys));
-  ok('the common brief and usability floor at every level, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(boldPlain.sys) && /Never make any link, button/.test(boldPlain.sys) && /painted pictures cost the most/.test(subtleArt.sys) && !/Keep CSS under/.test(subtleArt.sys) && !/Keep ops few/.test(subtleArt.sys));
+  ok('the common brief and usability floor at every level, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(boldPlain.sys) && /Never make any link, button/.test(boldPlain.sys) && /a painted picture costs about as much as a step or two/.test(subtleArt.sys) && !/Keep CSS under/.test(subtleArt.sys) && !/Keep ops few/.test(subtleArt.sys));
   const odd = await sysFor(9 as any, false, 'i9');
   ok('an out-of-range level is clamped (9 becomes Bold)', /The user chose Intensity: Bold\./.test(odd.sys));
   (globalThis as any).__antQueue = undefined;
@@ -761,13 +752,13 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u1', scope: 'site', requestId: 'u1' });
   // (a new design must include a picture Claude drew: this one came without, so it was sent back once, and Claude drew one and
   // submitted again; and it finished without looking at its work, so it was asked to test it once: a check, then its words)
-  ok('a Claude request is counted under anthropic only (its design, sent back to draw, its drawing, the design again, its last words, asked to test: a check, its words again: 6 calls, 4 in and 4 out)', mem.usage.anthropic.requests === 6 && mem.usage.anthropic.inputTokens === 4 && mem.usage.anthropic.outputTokens === 4 && mem.usage.openai.requests === 0, mem.usage);
-  ok('...and under its model, labelled with the provider', mem.usage.byModel['claude-sonnet-5-5']?.provider === 'anthropic' && mem.usage.byModel['claude-sonnet-5-5'].requests === 6);
+  ok('a Claude request is counted under anthropic only (its design, its last words, asked to test: a check, its words again: 4 calls, 2 in and 2 out)', mem.usage.anthropic.requests === 4 && mem.usage.anthropic.inputTokens === 2 && mem.usage.anthropic.outputTokens === 2 && mem.usage.openai.requests === 0, mem.usage);
+  ok('...and under its model, labelled with the provider', mem.usage.byModel['claude-sonnet-5-5']?.provider === 'anthropic' && mem.usage.byModel['claude-sonnet-5-5'].requests === 4);
   ok('...and counting started now', typeof mem.usage.since === 'number');
 
   await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'gpt-5.5' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u2', scope: 'site', requestId: 'u2' });
-  ok('a GPT request is counted under openai only (mock reports 5 in / 2 out)', mem.usage.openai.requests === 1 && mem.usage.openai.inputTokens === 5 && mem.usage.openai.outputTokens === 2 && mem.usage.anthropic.requests === 6, mem.usage);
+  ok('a GPT request is counted under openai only (mock reports 5 in / 2 out)', mem.usage.openai.requests === 1 && mem.usage.openai.inputTokens === 5 && mem.usage.openai.outputTokens === 2 && mem.usage.anthropic.requests === 4, mem.usage);
 
   await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'my-custom-model' });
   await send({ type: 'ww:generate', tabId: 1, prompt: 'u3', scope: 'site', requestId: 'u3' });
@@ -781,7 +772,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const bad = await send({ type: 'ww:generate', tabId: 1, prompt: 'u4', scope: 'site', requestId: 'u4' });
   (globalThis as any).__noTool = false;
   ok('an unusable reply is reported as an error...', !bad.ok, bad);
-  ok('...but its tokens are still counted (7 more input, 3 more output)', mem.usage.anthropic.inputTokens === before2 + 7 && mem.usage.anthropic.outputTokens >= 3 && mem.usage.anthropic.requests === 7, mem.usage.anthropic);
+  ok('...but its tokens are still counted (7 more input, 3 more output)', mem.usage.anthropic.inputTokens === before2 + 7 && mem.usage.anthropic.outputTokens >= 3 && mem.usage.anthropic.requests === 5, mem.usage.anthropic);
 
   // a request that fails BEFORE reaching the provider (no key) adds nothing
   await useSettings({ apiKey: '', openaiKey: '', model: 'gpt-5.5' });

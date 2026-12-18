@@ -1,6 +1,6 @@
 import { tokensIn, type ArtRecord } from '../shared/art';
 import { commitDesignAndConversation, getConversation, getDesignsForHost, putConversation } from '../shared/storage';
-import type { ContentState, Conversation, Design, DomOp, Usage } from '../shared/types';
+import type { ChatMessage, ContentState, Conversation, Design, DomOp, Usage } from '../shared/types';
 import type { VisualEdit } from '../shared/edits';
 
 /**
@@ -83,11 +83,14 @@ export async function saveVersion(ctx: TurnContext, v: Version, expectCss: strin
   });
 }
 
-/** Sets the turn's reply text, without touching the design. */
-export async function setReply(ctx: TurnContext, text: string): Promise<void> {
+/** Changes the turn's reply (its text, what it cost), without touching the design. */
+export async function updateReply(ctx: TurnContext, change: (m: ChatMessage) => Partial<ChatMessage>): Promise<void> {
   await ctx.enqueue(async () => {
     const convo = await getConversation(ctx.conversationId);
     if (!convo || convo.messages[convo.messages.length - 1]?.id !== ctx.botMessageId) return;
-    await putConversation({ ...convo, messages: convo.messages.map((m) => (m.id === ctx.botMessageId ? { ...m, text } : m)) });
+    await putConversation({ ...convo, messages: convo.messages.map((m) => (m.id === ctx.botMessageId ? { ...m, ...change(m) } : m)) });
   });
 }
+
+/** Sets the turn's reply text, without touching the design. */
+export const setReply = (ctx: TurnContext, text: string): Promise<void> => updateReply(ctx, () => ({ text }));

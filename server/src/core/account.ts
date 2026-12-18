@@ -87,7 +87,18 @@ export function startMonth(a: Account, until: number): void {
   a.topup -= owed;
 }
 
-export const addTopup = (a: Account, size: TopupSize): void => void (a.topup += PLAN.topup[size]);
+/**
+ * An admin's AI, without a plan or a top-up: `amount` each calendar month (UTC). A new month starts it afresh; within
+ * one it is given once. Not a paid plan: `plan` stays as it is, so it is never counted as money owed to subscribers.
+ */
+export function adminMonth(a: Account, amount: Micro, now: number): void {
+  if (now < a.monthly.until) return;
+  const d = new Date(now);
+  a.used.month = 0;
+  a.monthly = { left: amount, until: Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) };
+}
+
+export const addTopup =(a: Account, size: TopupSize): void => void (a.topup += PLAN.topup[size]);
 export const takeBackTopup = (a: Account, size: TopupSize): void => void (a.topup -= PLAN.topup[size]);
 /** Takes a theme from the library, if this month's are not used up. */
 export function takeTheme(a: Account, theme: string, now: number): void {

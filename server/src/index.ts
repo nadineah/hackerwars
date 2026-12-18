@@ -7,12 +7,12 @@ import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest, type Request } from 'firebase-functions/v2/https';
 import type { Response } from 'express';
 import Stripe from 'stripe';
-import { hasPlan, Refused, takeTheme } from './core/account';
+import { adminMonth, hasPlan, Refused, takeTheme } from './core/account';
 import { BadRequest, gemini, image, messages, summary, type Ai, type Out } from './core/ai';
 import { onStripeEvent, type StripeEvent } from './core/billing';
 import { contactFrom } from './core/contact';
 import { countVisit, joinWaitlist, letIn } from './core/door';
-import { isTopupSize } from './core/money';
+import { isTopupSize, PLAN } from './core/money';
 import { cleanLabels, decide, find, keptText, LIMITS, receive, type Cursor, type Kept, type Waiting } from './core/remake';
 import { dayOf, quietly, wasStopped } from './core/stats';
 import { firestorePool, studioEdit } from './remake';
@@ -247,7 +247,10 @@ async function route(req: Request, res: Response): Promise<void> {
   const who = await personOf(req);
   if (!who) return void res.status(401).json({ code: 'sign_in' });
   if (/^[A-Z]+ \/admin(\/|$)/.test(path)) return admin(path, req, res, who);
-  if (!letIn(await store.door(), who.email) && !(await store.invited(who.email)) && !(await desk.isAdmin(who.email))) return void res.status(403).json({ code: 'not_open' });
+  const isAdmin = await desk.isAdmin(who.email);
+  if (!isAdmin && !letIn(await store.door(), who.email) && !(await store.invited(who.email))) return void res.status(403).json({ code: 'not_open' });
+  // (an admin's AI comes without a plan or a top-up: a monthly amount of its own)
+  if (isAdmin) await store.change(who.uid, (a) => adminMonth(a, PLAN.admin, Date.now()));
   await quietly(store.first(who.uid, 'joined', Date.now()).then((isFirst) => (isFirst ? store.note(dayOf(Date.now()), 'joined') : undefined)), warn);
   const gone = new AbortController();
   res.on('close', () => gone.abort());

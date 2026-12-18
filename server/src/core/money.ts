@@ -10,6 +10,8 @@ export const PLAN = {
   monthly: usd(5),
   /** AI in each top-up, by its price in dollars (less than that: the card fee comes out of it). It does not expire. */
   topup: { '5': usd(4), '10': usd(8.5) },
+  /** AI an admin has each calendar month, with no plan or top-up (account.ts adminMonth). */
+  admin: usd(100),
 };
 export type TopupSize = keyof typeof PLAN.topup;
 export const isTopupSize = (v: unknown): v is TopupSize => typeof v === 'string' && Object.hasOwn(PLAN.topup, v);

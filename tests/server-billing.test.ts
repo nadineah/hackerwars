@@ -1,5 +1,5 @@
 // The server's money: allowances, the AI gateway and Stripe events (server/src/core), with no network and no database.
-import { addTopup, balance, endPlan, takeTheme, freshAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
+import { addTopup, adminMonth, balance, endPlan, takeTheme, freshAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
 import { cleanImage, cleanMessages, image, messages, summary, type Ai } from '../server/src/core/ai';
 import { onStripeEvent, type StripeEvent } from '../server/src/core/billing';
 import { imageCost, PLAN, textCost, usd } from '../server/src/core/money';
@@ -110,6 +110,18 @@ function memory() {
   ok('the last request may go a little under; nothing more can start', balance(poor, NOW) === -usd(0.2) && why(() => hold(poor, 'z', 1, NOW)) === 'no_allowance');
   startMonth(poor, MONTH + 1000);
   ok('...a new month starts counting again', poor.used.month === 0 && poor.used.ever === usd(0.3));
+
+  // an admin: AI each calendar month with no plan or top-up
+  const boss = freshAccount();
+  const dec18 = Date.UTC(2026, 11, 18, 12);
+  adminMonth(boss, usd(100), dec18);
+  ok('an admin has their monthly AI without a plan', balance(boss, dec18) === usd(100) && boss.plan === 'free' && boss.monthly.until === Date.UTC(2027, 0, 1));
+  hold(boss, 'a', usd(1), dec18);
+  settle(boss, 'a', usd(30), dec18);
+  adminMonth(boss, usd(100), dec18 + 3600_000);
+  ok('...given once a month: what they used stays used', balance(boss, dec18) === usd(70));
+  adminMonth(boss, usd(100), Date.UTC(2027, 0, 1));
+  ok('...and afresh the next month', balance(boss, Date.UTC(2027, 0, 1)) === usd(100) && boss.used.month === 0);
   ok('...and the next month makes up for it', balance(poor, NOW) === PLAN.monthly - usd(0.2) && poor.topup === 0);
 
   const busy = freshAccount();

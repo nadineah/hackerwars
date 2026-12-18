@@ -31,7 +31,7 @@ async function signOutEverywhereAction() {
   'use server';
   const user = await requireUserOrRedirect('/account');
   await endAllSessions(user.id);
-  redirect('/sign-in?next=%2Faccount');
+  redirect('/sign-in');
 }
 
 export default async function Account({ searchParams }: { searchParams: Promise<{ paid?: string; email?: string; signout?: string }> }) {

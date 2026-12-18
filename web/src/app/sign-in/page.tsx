@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
 /** With Google, or with an email and a password (SignInCard). The extension signs in through here too (/connect). */
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ next?: string; confirmed?: string }> }) {
   const sp = await searchParams;
-  const next = safeNext(sp.next);
+  // (back to where they were going; otherwise the themes, rather than the homepage)
+  const next = safeNext(sp.next, '/explore');
   if (await currentUser()) redirect(next);
   const forExtension = next.startsWith('/connect?');
   return (

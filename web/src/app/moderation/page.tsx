@@ -10,7 +10,6 @@ import { moderationSettings, reportLabel } from '@/lib/review/policy';
 import { ReportRules, UploadRules } from './rules';
 import { listCases } from '@/lib/repo/copyright';
 import { listTasks } from '@/lib/repo/tasks';
-import { listInbox } from '@/lib/repo/inbox';
 import { listIncidents } from '@/lib/safety/incidents';
 import { CopyrightSection, TasksSection } from './sections';
 
@@ -31,7 +30,6 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const now = Date.now();
   const tasks = await listTasks(db(), user.id, now);
   const cases = await listCases(db(), user.id);
-  const unreadMail = (await listInbox(db(), user.id)).unread.all ?? 0;
   // child safety: counts only here (the incidents page has the rest, and never any material)
   const incidents = (await listIncidents(db(), user.id)).filter((i) => i.open);
   const summary = [
@@ -40,7 +38,6 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
     { label: 'Child safety incidents open', n: incidents.length, note: incidents.filter((i) => i.report.state === 'failed' || i.account.state === 'failed' || i.evidence.state === 'failed').length ? 'something failed' : '', href: '/moderation/incidents', urgent: incidents.length > 0 },
     { label: 'Copyright cases open', n: cases.length, note: '', href: '#copyright', urgent: false },
     { label: 'Reports open', n: status === 'open' ? reports.length : 0, note: status === 'open' ? '' : '(see Open)', href: '#reports', urgent: false },
-    { label: 'Unread business mail', n: unreadMail, note: '', href: '/moderation/inbox', urgent: false },
   ];
   const reason = reportLabel;
   const settings = await moderationSettings(db());
@@ -48,7 +45,7 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1>Moderation</h1>
-      <div className="row"><Link className="btn small" href="/moderation/themes">Theme moderation</Link><Link className="btn secondary small" href="/moderation/history">History</Link><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/dmca">Copyright agent</Link><Link className="btn secondary small" href="/moderation/inbox">Inbox{unreadMail ? ` (${unreadMail} unread)` : ''}</Link></div>
+      <div className="row"><Link className="btn small" href="/moderation/themes">Theme moderation</Link><Link className="btn secondary small" href="/moderation/history">History</Link><Link className="btn secondary small" href="/moderation/incidents">Child safety incidents</Link><Link className="btn secondary small" href="/moderation/dmca">Copyright agent</Link></div>
       <ul className="row" aria-label="Summary" style={{ listStyle: 'none', padding: 0, flexWrap: 'wrap', gap: 10 }}>
         {summary.map((c) => (
           <li key={c.label}>

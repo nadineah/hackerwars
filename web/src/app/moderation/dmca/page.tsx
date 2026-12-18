@@ -14,7 +14,7 @@ const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US'
 
 /**
  * The DMCA designated agent and its registration: the one place these are kept (lib/dmca.ts). The public Copyright Policy,
- * the copyright address the inbox sorts by, and renewal reminders on the to-do list all come from here.
+ * the copyright address, and renewal reminders on the to-do list all come from here.
  */
 export default async function DmcaAgent({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const user = await currentUser();
@@ -22,8 +22,7 @@ export default async function DmcaAgent({ searchParams }: { searchParams: Promis
   const { saved } = await searchParams;
   const s = await dmca(db());
   const h = dmcaHealth(s);
-  const [openCases, copyrightMail] = await Promise.all([listCases(db(), user.id, true), db().find('inbox', ['shelf', '==', 'copyright'], { limit: 500 })]);
-  const unread = copyrightMail.filter((m) => m.unread).length;
+  const openCases = await listCases(db(), user.id, true);
 
   const renewal =
     h.renewal.level === 'overdue' ? (
@@ -52,7 +51,7 @@ export default async function DmcaAgent({ searchParams }: { searchParams: Promis
       <h1 style={{ margin: 0 }}>Copyright agent (DMCA)</h1>
       <p className="muted" style={{ margin: 0 }}>
         The designated agent and its registration with the U.S. Copyright Office, kept here once. The public{' '}
-        <Link href="/copyright">Copyright Policy</Link>, the copyright address the inbox sorts mail by, and the renewal reminders all use it.
+        <Link href="/copyright">Copyright Policy</Link>, the copyright address and the renewal reminders all use it.
         Registering an agent is one condition of the DMCA safe harbor, not a guarantee of it.
       </p>
       {saved && <div className="alert ok" role="status">Saved. The Copyright Policy shows it now.</div>}
@@ -86,11 +85,10 @@ export default async function DmcaAgent({ searchParams }: { searchParams: Promis
         <h2 id="work">Copyright work</h2>
         <div className="row">
           <Link className="btn secondary small" href="/moderation#copyright">Copyright cases ({openCases.length} open)</Link>
-          <Link className="btn secondary small" href="/moderation/inbox?box=copyright">Copyright mail{unread ? ` (${unread} unread)` : ''}</Link>
           <Link className="btn secondary small" href="/copyright">Public Copyright Policy</Link>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          Mail to {s.agent.email} is sorted into the Copyright box (read only: replies are sent from the mail account). Notices, takedowns,
+          Mail to {s.agent.email} goes to the business mailbox, where you read and answer it. Notices, takedowns,
           counter-notices and their business-day restore dates, court notices and repeat-infringer reviews are handled in the copyright cases.
         </p>
       </section>

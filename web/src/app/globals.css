@@ -430,3 +430,8 @@ summary:not(.btn) { padding-block: 9px; cursor: pointer; }
 .two-col > * { min-width: 0; }
 dd, dd code { overflow-wrap: anywhere; }
 .alert .notice-message { color: var(--ink); margin-top: 10px; }
+/* sign-in with an email and a password (SignInCard) */
+.sign-in-mode { margin: 0; font-size: 1rem; }
+.sign-in .field { display: flex; flex-direction: column; gap: 6px; }
+.link-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.link-button:disabled { opacity: .6; cursor: default; }

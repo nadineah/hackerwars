@@ -1,3 +1,4 @@
+import { when } from '@/lib/admin-time';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -85,7 +86,6 @@ export default async function History({ searchParams }: { searchParams: Promise<
     .filter((r) => words.every((w) => `${r.theme} ${r.who} ${r.what} ${r.detail}`.toLowerCase().includes(w)))
     .sort((a, b) => b.at - a.at)
     .slice(0, MOST);
-  const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 
   return (
     <div className="stack" style={{ gap: 20 }}>

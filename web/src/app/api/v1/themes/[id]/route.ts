@@ -49,7 +49,8 @@ async function allowed(req: Request, themeId: string): Promise<Response | { prev
   const token = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   // (a development site has no accounts to ask about)
   if (!token && process.env.NODE_ENV !== 'production') return {};
-  const who = token ? await adminAuth().verifyIdToken(token).catch(() => null) : null;
+  // (checkRevoked: a "sign out everywhere" ends the extension's passes at once)
+  const who = token ? await adminAuth().verifyIdToken(token, true).catch(() => null) : null;
   if (!who) return json({ error: 'sign_in' }, 401);
   if (new URL(req.url).searchParams.get('preview') !== '1') return (await hasDownloaded(db(), who.uid, themeId)) ? {} : json({ error: 'not_downloaded' }, 403);
   const fine = who.email && who.email_verified && (await letIn(db(), who.email)) && !(await isSuspended(db(), who.uid));

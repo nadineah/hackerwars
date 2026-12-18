@@ -21,7 +21,9 @@ export async function allowedBeforeLaunch(cookie: string | undefined): Promise<b
   }
   if (doorOpen) return true;
   if (!cookie) return false;
-  const who = await adminAuth().verifySessionCookie(cookie).catch(() => null);
+  // (the cookie is our session's id, "~", then Firebase's own cookie: lib/auth.ts; the full checks are made on the page)
+  const at = cookie.indexOf('~');
+  const who = at > 0 ? await adminAuth().verifySessionCookie(cookie.slice(at + 1)).catch(() => null) : null;
   if (!who?.email) return false;
   const seen = known.get(who.email);
   if (seen && now - seen.at < FRESH_MS) return seen.ok;

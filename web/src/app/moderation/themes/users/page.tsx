@@ -1,3 +1,4 @@
+import { dayOf } from '@/lib/admin-time';
 import Link from 'next/link';
 import Flash from '@/components/Flash';
 import { notFound } from 'next/navigation';
@@ -10,7 +11,7 @@ import { restoreAction, restrictAction } from '../actions';
 export const metadata: Metadata = { title: 'Publishing restrictions', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
-const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const day = dayOf;
 
 /** Who may not publish public themes, and restricting someone by username. (Their private themes are never affected.) */
 export default async function Restrictions({ searchParams }: { searchParams: Promise<{ done?: string; problem?: string; username?: string }> }) {

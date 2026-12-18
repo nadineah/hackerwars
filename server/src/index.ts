@@ -57,7 +57,13 @@ const OURS = ['https://webwhimsy.com', 'https://www.webwhimsy.com', 'https://web
 async function fromWebsite(req: Request) {
   if (!/^(GET \/account|POST \/billing\/\w+)$/.test(pathOf(req)) || (req.method !== 'GET' && !OURS.includes(req.get('origin') ?? ''))) return null;
   const cookie = /(?:^|;\s*)__session=([^;]+)/.exec(req.get('cookie') ?? '')?.[1];
-  return cookie ? getAuth().verifySessionCookie(cookie).catch(() => null) : null;
+  // (the website's cookie: its session id, "~", Firebase's own cookie: web/src/lib/auth.ts; signed out there means signed out here)
+  const at = cookie ? cookie.indexOf('~') : -1;
+  if (!cookie || at < 1) return null;
+  const sid = cookie.slice(0, at);
+  const who = await getAuth().verifySessionCookie(cookie.slice(at + 1), true).catch(() => null);
+  const ours = who && /^[a-f0-9]{32}$/.test(sid) ? (await getFirestore().collection('webSessions').doc(sid).get().catch(() => null))?.data() : undefined;
+  return who && ours && ours.uid === who.uid && ours.endedAt === null && ours.expiresAt > Date.now() ? who : null;
 }
 
 /** (Through the website's own address, everything is under /api.) */
@@ -66,7 +72,8 @@ const pathOf = (req: Request): string => `${req.method} ${req.path.replace(/^\/a
 /** The person a request is from (Firebase checks the signature), or null. An address nobody confirmed does not count. */
 async function personOf(req: Request): Promise<{ uid: string; email: string; since: number } | null> {
   const token = /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1];
-  const t = token ? await getAuth().verifyIdToken(token).catch(() => null) : await fromWebsite(req);
+  // (checkRevoked: after "sign out everywhere", the extension's passes stop working at once, not when they run out)
+  const t = token ? await getAuth().verifyIdToken(token, true).catch(() => null) : await fromWebsite(req);
   return t?.email && t.email_verified ? { uid: t.uid, email: t.email, since: t.auth_time } : null;
 }
 

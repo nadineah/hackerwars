@@ -1,5 +1,6 @@
 import { newId, type Db, type Reads, type Tx } from '../db';
 import { restorationWindow } from '../business-days';
+import { ADMIN_ZONE, when } from '../admin-time';
 import type { CopyrightCase, CopyrightClaim, CounterNotice, Theme } from '../tables';
 import { AppError, cleanText, notFound } from '../validation';
 import { requireModerator, requireUser } from './accounts';
@@ -88,6 +89,9 @@ export async function openFromEmail(db: Db, moderatorId: string, themeId: string
 }
 
 /** What the law asks a notice to contain (512(c)(3)) that is missing from it, as entered. */
+/** At least seven digits: a phone number someone could call (spaces, dashes, brackets and + allowed around them). */
+export const hasPhone = (text: string): boolean => (text.match(/\d/g) ?? []).length >= 7;
+
 export function missingFromNotice(c: CopyrightCase): string[] {
   if (c.source === 'form') return []; // (the form asks for each of them)
   const k = c.noticeChecks;
@@ -95,6 +99,7 @@ export function missingFromNotice(c: CopyrightCase): string[] {
     !c.claim.work && 'the work',
     !k?.location && 'where in the theme it is used',
     !c.claim.email && !c.claim.contact && 'how to reach the claimant',
+    !hasPhone(c.claim.contact) && 'a phone number',
     !k?.goodFaith && 'the good-faith statement',
     !k?.perjury && 'the accuracy and authority statement, under penalty of perjury',
     !k?.signature && 'a signature',
@@ -141,7 +146,7 @@ export const letters = {
       '',
       'The notice (as we received it):',
       `  From: ${c.claim.name}${c.claim.email ? ` <${c.claim.email}>` : ''}`,
-      `  Received: ${new Date(c.noticeAt).toUTCString()}`,
+      `  Received: ${when(c.noticeAt)}`,
       `  The work it says is being infringed: ${c.claim.work}`,
       ...(c.noticeChecks?.location ? [`  Where in your theme: ${c.noticeChecks.location}`] : []),
       '  It states, under penalty of perjury, that the notice is accurate and that the sender owns the work or may act for its owner, and in good faith that the use is not authorized.',
@@ -188,7 +193,8 @@ export const letters = {
     text: ['Hello,', '', `The theme “${title}” has been put back, after a counter-notice and the waiting period the law sets, as we told you.`, '', 'Web Whimsy'].join('\n'),
   }),
 };
-const day = (ms: number) => new Date(ms).toUTCString().slice(0, 16);
+// (in letters too, dates are where the deadlines are counted: US Eastern, as on the admin pages)
+const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: ADMIN_ZONE });
 
 /** The notice is complete enough: the takedown stands, and the maker is to be told (an email the owner sends). */
 export async function confirmTakedown(db: Db, moderatorId: string, caseId: string, site: string, now = Date.now()): Promise<void> {

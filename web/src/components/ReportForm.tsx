@@ -102,7 +102,7 @@ export default function ReportForm({ themeId, pictures }: { themeId: string; pic
         <div className="field"><label htmlFor="work">What is your work, and where is it in this theme?</label><Counted id="work" name="work" max={1000} height={80} autoFocus /></div>
         <div className="field"><label htmlFor="claim-name">Your full name</label><input id="claim-name" name="name" type="text" required maxLength={100} autoComplete="name" /></div>
         <div className="field"><label htmlFor="claim-email">Your email</label><input id="claim-email" name="email" type="email" required autoComplete="email" /></div>
-        <div className="field"><label htmlFor="claim-contact">Phone number <span className="muted">(optional)</span></label><input id="claim-contact" name="contact" type="tel" maxLength={40} autoComplete="tel" inputMode="tel" /></div>
+        <div className="field"><label htmlFor="claim-contact">Phone number</label><input id="claim-contact" name="contact" type="tel" required minLength={7} maxLength={40} autoComplete="tel" inputMode="tel" title="A phone number we can reach you on" /></div>
         <label className="check"><input type="checkbox" name="goodFaith" required /><span>I believe in good faith that this use isn’t allowed by the owner, its agent or the law.</span></label>
         <label className="check"><input type="checkbox" name="perjury" required /><span>This notice is accurate and, under penalty of perjury, I am the owner or may act for them.</span></label>
         <div className="field"><label htmlFor="signature">Type your full name to sign</label><input id="signature" name="signature" type="text" required maxLength={100} autoComplete="off" /></div>

@@ -1,3 +1,4 @@
+import { when } from '@/lib/admin-time';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -142,7 +143,7 @@ export default async function DmcaAgent({ searchParams }: { searchParams: Promis
 
         <div className="field"><label htmlFor="notes">Notes (admins only, never shown publicly)</label><textarea id="notes" name="notes" defaultValue={s.notes} rows={3} maxLength={2000} /></div>
         <div className="row"><button className="btn">Save</button></div>
-        {s.updatedAt && <p className="muted small" style={{ margin: 0 }}>Last changed {new Date(s.updatedAt).toUTCString().slice(0, 22)} UTC.</p>}
+        {s.updatedAt && <p className="muted small" style={{ margin: 0 }}>Last changed {when(s.updatedAt)}.</p>}
       </form>
     </div>
   );

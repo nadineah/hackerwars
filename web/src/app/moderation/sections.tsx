@@ -1,9 +1,9 @@
+import { when } from '@/lib/admin-time';
 import Link from 'next/link';
 import { DEFAULT_TIME_ZONE } from '@/lib/business-days';
 import { copyrightCaseAction, copyrightFromEmailAction, counterFromEmailAction, taskDoneAction } from '@/app/actions';
 import type { CopyrightCase, Task } from '@/lib/tables';
 
-const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 // (dates where the deadlines are counted: the DMCA time zone, lib/business-days.ts; not UTC, where a day can end hours early)
 const ZONE = process.env.DMCA_TIME_ZONE || DEFAULT_TIME_ZONE;
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: ZONE });
@@ -142,7 +142,7 @@ export function CopyrightSection({ cases }: { cases: (CopyrightCase & { title: s
           <div className="field"><label htmlFor="cn-received">Received (date and time, New York time)</label><input id="cn-received" name="receivedAt" type="datetime-local" required /></div>
           <input name="name" placeholder="Claimant's name" aria-label="Claimant's name" required />
           <input name="email" placeholder="Claimant's email" aria-label="Claimant's email" />
-          <input name="contact" placeholder="Address, phone (optional)" aria-label="Address, phone" />
+          <input name="contact" placeholder="Address, phone (a notice needs a phone number)" aria-label="Address, phone" />
           <textarea name="work" placeholder="Their work" aria-label="Their work" required />
           <textarea name="location" placeholder="Where in the theme it is used, as the notice says" aria-label="Where it is used" />
           <label className="check"><input type="checkbox" name="goodFaith" /> It has the good-faith statement</label>

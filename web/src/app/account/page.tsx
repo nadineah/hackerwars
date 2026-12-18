@@ -7,7 +7,7 @@ import PlanCard from '@/components/PlanCard';
 import { AvatarForm, EmailForm, ProfileForm } from '@/components/SettingsForms';
 import { contact } from '@/lib/contact';
 import { hasPlan } from '@/lib/close-account';
-import { endSession } from '@/lib/auth';
+import { endAllSessions, endSession } from '@/lib/auth';
 import { getProfile } from '@/lib/repo/accounts';
 import { noticesFor } from '@/lib/review/pipeline';
 import { isAlert, partsOf } from '@/lib/notices';
@@ -25,9 +25,19 @@ async function signOutAction() {
   redirect('/explore');
 }
 
+/** Every browser and the extension, on every device (for a lost or shared computer). */
+async function signOutEverywhereAction() {
+  'use server';
+  const user = await requireUserOrRedirect('/account');
+  await endAllSessions(user.id);
+  redirect('/sign-in?next=%2Faccount');
+}
+
 export default async function Account({ searchParams }: { searchParams: Promise<{ paid?: string; email?: string }> }) {
   const { paid, email: changed } = await searchParams;
   const user = await requireUserOrRedirect('/account');
+  // (browsers still signed in; the extension is not counted here)
+  const sessions = Math.max(1, (await db().find('webSessions', ['uid', '==', user.id], { limit: 200 })).filter((x) => x.endedAt === null && x.expiresAt > Date.now()).length);
   const profile = (await getProfile(db(), user.id))!;
   const { support } = await contact(db());
   const notices = await noticesFor(db(), user.id, 20);
@@ -80,7 +90,13 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       />
       <section className="card-surface stack" aria-labelledby="account">
         <h2 id="account">Sign out or leave</h2>
-        <form action={signOutAction}><button className="btn secondary small">Sign out</button></form>
+        <div className="row">
+          <form action={signOutAction}><button className="btn secondary small">Sign out</button></form>
+          <form action={signOutEverywhereAction}><button className="btn secondary small">Sign out everywhere</button></form>
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          {sessions === 1 ? 'You are signed in on this browser only.' : `You are signed in on ${sessions} browsers.`} “Sign out everywhere” also signs the extension out, on every computer: use it if you signed in somewhere you no longer trust.
+        </p>
         <p className="muted small">Your email is private and never shown on your profile.</p>
         <DeleteAccount hasPlan={await hasPlan(db(), user.id)} />
       </section>

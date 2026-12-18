@@ -1,3 +1,4 @@
+import { whenExact } from '@/lib/admin-time';
 import Link from 'next/link';
 import Flash from '@/components/Flash';
 import { notFound } from 'next/navigation';
@@ -17,7 +18,7 @@ import { approveAction, changesAction, noteAction, reinstateAction, rejectAction
 export const metadata: Metadata = { title: 'Review a theme', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
-const when = (ms: number | null) => (ms ? new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : '');
+const when = (ms: number | null) => (ms ? whenExact(ms) : '');
 const COLOR: Record<CheckResult, string> = { PASSED: '#2e7d32', FLAGGED: '#b26a00', FAILED: '#c62828', ERROR: '#c62828', NOT_CONFIGURED: '#6d6d6d', SKIPPED: '#6d6d6d', PENDING: '#6d6d6d', RUNNING: '#1565c0' };
 const Result = ({ r }: { r: CheckResult }) => <span className="badge" style={{ color: '#fff', background: COLOR[r] }}>{r.replace('_', ' ')}</span>;
 

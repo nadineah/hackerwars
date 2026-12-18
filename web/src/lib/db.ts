@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
-import type { Account, AdminAction, AdminNote, Alert, CheckRun, ModerationCache, Notice, Privilege, ReviewAsset, Submission, Config, CopyrightCase, InboxMessage, InboxSync, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Task, Theme, Version, Pointer, RemakeWaiting, Waiting, EmailChange } from './tables';
+import type { Account, AdminAction, AdminNote, Alert, CheckRun, ModerationCache, Notice, Privilege, ReviewAsset, Submission, Config, CopyrightCase, InboxMessage, InboxSync, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Task, Theme, Version, Pointer, RemakeWaiting, Waiting, EmailChange, WebSession } from './tables';
 
 /**
  * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
@@ -51,6 +51,8 @@ export interface Tables {
   journeys: JourneyDoc;
   hits: Hit;
   config: Config;
+  /** Signed-in browsers (lib/auth.ts). */
+  webSessions: WebSession;
 }
 export type Table = keyof Tables;
 /** One equality, membership or "later than" test. Several in one search need an index Firestore does not make by itself. */

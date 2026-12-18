@@ -1,3 +1,4 @@
+import { when } from '@/lib/admin-time';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -16,7 +17,6 @@ import { CopyrightSection, TasksSection } from './sections';
 export const metadata: Metadata = { title: 'Moderation', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
-const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 
 export default async function Moderation({ searchParams }: { searchParams: Promise<{ status?: string; problem?: string }> }) {
   const user = await currentUser();

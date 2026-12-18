@@ -333,6 +333,21 @@ export interface IncidentLog {
   what: string;
   at: number;
 }
+/**
+ * A signed-in browser (lib/auth.ts): its id travels in the session cookie, so one session can be ended on its own (signing
+ * out), and all of them at once (signing out everywhere). Nothing secret is kept here.
+ */
+export interface WebSession {
+  id: string;
+  uid: string;
+  createdAt: number;
+  expiresAt: number;
+  /** Set when it was signed out (or everywhere was). */
+  endedAt: number | null;
+  /** A short description of the browser, to recognise it by (never shown to anyone else). */
+  device: string;
+}
+
 export interface Config {
   id: string;
   open?: boolean;

@@ -47,13 +47,17 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
     return publishViaReview(db, maker.id, t.id, { permissionConfirmed: true });
   };
   const visible = async (slug: string) => (await themes.getPublishedThemeBySlug(db, slug)) !== null;
-  const notice = { work: 'My illustration, used as the header', name: 'Ada Painter', email: 'ada@example.com', contact: '1 Test Street', signature: 'Ada Painter', goodFaith: true, perjury: true };
+  const notice = { work: 'My illustration, used as the header', name: 'Ada Painter', email: 'ada@example.com', contact: '555 010 0100', signature: 'Ada Painter', goodFaith: true, perjury: true };
   const counterIn = { name: 'Max Maker', address: '2 Example Road, Springfield', phone: '555 0100', email: 'maker@example.com', material: 'The theme “Header Art”, at its page on Web Whimsy', signature: 'Max Maker', mistake: true, jurisdiction: true, service: true };
   const caseOf = async (themeId: string) => (await db.find('copyrightCases', ['themeId', '==', themeId]))[0];
   const task = async (c: { id: string }, kind: string) => db.get('tasks', taskId({ kind: 'copyright', id: c.id }, kind));
 
   // --- a notice through the form opens a case, hides the theme provisionally, and asks the owner to look
   const t1 = await pub('Header Art');
+  await throwsStatus('a notice without a phone number is refused', 400, () => moderation.reportCopyright(db, stranger.id, t1.id, { ...notice, contact: '' }));
+  await throwsStatus('...or with something that is not one', 400, () => moderation.reportCopyright(db, stranger.id, t1.id, { ...notice, contact: 'call me' }));
+  await throwsStatus('a notice without a phone number is refused', 400, () => moderation.reportCopyright(db, stranger.id, t1.id, { ...notice, contact: '' }));
+  await throwsStatus('...or with something that is not one', 400, () => moderation.reportCopyright(db, stranger.id, t1.id, { ...notice, contact: 'call me' }));
   await moderation.reportCopyright(db, stranger.id, t1.id, notice);
   let c = await caseOf(t1.id);
   ok('a notice opens a case', c?.status === 'notice' && c.source === 'form' && c.claim.name === 'Ada Painter' && c.ownerId === maker.id);
@@ -155,12 +159,13 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
 
   // --- a notice by email
   const t6 = await pub('Sixth Header');
-  const emailIn = { work: 'my logo', name: 'Bea Brand', email: 'bea@example.com', contact: '', location: 'the header image', goodFaith: true, perjury: false, signature: 'Bea Brand', reference: 'Zoho: "DMCA notice", 10 Dec' };
+  const emailIn = { work: 'my logo', name: 'Bea Brand', email: 'bea@example.com', contact: '+1 555 010 0199', location: 'the header image', goodFaith: true, perjury: false, signature: 'Bea Brand', reference: 'Zoho: "DMCA notice", 10 Dec' };
   await throwsStatus('a notice by email needs where the original is', 400, () => copyright.openFromEmail(db, mod.id, t6.id, { ...emailIn, reference: '' }, Date.UTC(2026, 11, 10)));
   const viaEmail = await copyright.openFromEmail(db, mod.id, t6.id, emailIn, Date.UTC(2026, 11, 10));
   ok('a notice entered from an email opens a case and hides the theme, with when it arrived', viaEmail.source === 'email' && viaEmail.noticeAt === Date.UTC(2026, 11, 10) && !(await visible(t6.slug)));
   await throwsStatus('an email from the future is refused', 400, () => copyright.openFromEmail(db, mod.id, t6.id, emailIn, Date.now() + 86_400_000));
   ok('what an emailed notice lacks is shown', copyright.missingFromNotice(viaEmail).join() === 'the accuracy and authority statement, under penalty of perjury');
+  ok('...and a phone number is one of the things it needs', copyright.missingFromNotice({ ...viaEmail, claim: { ...viaEmail.claim, contact: 'no number given' } }).includes('a phone number'));
   await throwsStatus('...and it cannot be confirmed until it has it', 409, () => copyright.confirmTakedown(db, mod.id, viaEmail.id, 'https://x.example'));
   await copyright.askClaimant(db, mod.id, viaEmail.id);
   const completed = await copyright.updateNotice(db, mod.id, viaEmail.id, { work: '', name: '', email: '', contact: '', location: '', goodFaith: false, perjury: true, signature: '', reference: 'Zoho: "Re: DMCA notice", 12 Dec' });

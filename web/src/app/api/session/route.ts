@@ -12,6 +12,6 @@ export async function POST(req: Request): Promise<Response> {
   if (!(await letIn(db(), who.email))) return Response.json({ code: 'not_open' }, { status: 403 });
   if (await isSuspended(db(), who.uid)) return Response.json({ code: 'suspended' }, { status: 403 });
   await userFor(db(), who);
-  await startSession(idToken);
+  await startSession(idToken, who.uid, req.headers.get('user-agent') ?? '');
   return new Response(null, { status: 204 });
 }

@@ -26,4 +26,4 @@ export const CLASS_WORDS: Record<Incident['classification'], string> = {
 };
 export const SOURCE_WORDS: Record<Incident['source'], string> = { hash: 'Fingerprint matching', ai: 'General AI check', user_report: 'A user' };
 export const MODE_WORDS: Record<string, string> = { off: 'Off: nothing is sent', mock: 'Mock: drills go to a pretend NCMEC, nothing leaves the server', test: 'NCMEC’s test system: drills only', live: 'NCMEC production' };
-export const when = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+export { when } from '../admin-time';

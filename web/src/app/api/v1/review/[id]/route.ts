@@ -30,7 +30,8 @@ export const OPTIONS = (): Response => new Response(null, { status: 204, headers
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
   const token = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
-  const who = token ? await adminAuth().verifyIdToken(token).catch(() => null) : null;
+  // (checkRevoked: a "sign out everywhere" ends the extension's passes at once)
+  const who = token ? await adminAuth().verifyIdToken(token, true).catch(() => null) : null;
   if (!who) return json({ error: 'sign_in' }, 401);
   try {
     await requireModerator(db(), who.uid);

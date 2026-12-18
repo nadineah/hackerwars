@@ -40,7 +40,7 @@ function unread(req) {
 }
 
 // maxInstances is the ceiling on what a rush (or an attack) can cost: beyond it, people wait
-exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, OPENAI_MODERATION_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
+exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, STRIPE_KEY, OPENAI_MODERATION_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 4, concurrency: 30, timeoutSeconds: 120 }, async (req, res) => {
   ready ??= start();
   const handle = await ready.catch((e) => {
     ready = undefined;

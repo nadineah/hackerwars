@@ -756,18 +756,32 @@ export async function declaredPictures(input: Record<string, unknown>, answer: (
   const asked = (Array.isArray(input.pictures) ? input.pictures : []).filter((p): p is { name: string; describe: string; w?: unknown; h?: unknown } => !!p && typeof p === 'object' && typeof (p as { name?: unknown }).name === 'string' && typeof (p as { describe?: unknown }).describe === 'string');
   const css = typeof input.css === 'string' ? input.css : '';
   const opsText = JSON.stringify(input.ops ?? null);
-  const used = (name: string) => `${css}\n${opsText}`.toLowerCase().includes(`ww-picture:${name.toLowerCase()}`);
-  const wanted = asked.filter((p) => used(p.name)).slice(0, MAX_DECLARED);
+  // the names this submission uses; each is a picture it names itself, or one named earlier in this turn
+  const usedNames = [...new Set([...`${css}\n${opsText}`.matchAll(NAMED_PICTURE)].map((m) => m[1].toLowerCase()))].slice(0, MAX_DECLARED);
+  const earlier = (name: string): Promise<ToolAnswer | null> | undefined => {
+    for (const [key, made] of early ?? []) if (key.startsWith(`${name}\n`)) return made;
+    return undefined;
+  };
   const tokens = new Map<string, string>();
   const notes: string[] = [];
   await Promise.all(
-    wanted.map(async (p, i) => {
-      const a = await (early?.get(earlyKey(p)) ?? answer(pictureCall(p, painted, `declared-${i}`)).catch(() => null));
+    usedNames.map(async (name, i) => {
+      const p = asked.find((x) => x.name.toLowerCase() === name);
+      let made = (p && early?.get(earlyKey(p))) ?? earlier(name);
+      if (!made && p) {
+        made = answer(pictureCall(p, painted, `declared-${i}`)).catch(() => null);
+        early?.set(earlyKey(p), made);
+      }
+      if (!made) {
+        notes.push(`No picture is named "${name}": name it in a <picture> line, so nothing shows there.`);
+        return;
+      }
+      const a = await made;
       const token = a && !a.error ? /url\("([^"]+)"\)/.exec(a.text)?.[1] : undefined;
       if (token) {
-        tokens.set(p.name.toLowerCase(), token);
-        notes.push(painted ? `"${p.name}" is ${token} (painted: it has no parts).` : `"${p.name}" is ${token}. ${a!.text.replace(/^[^]*?Its parts:/, 'Its parts:').slice(0, 500)}`);
-      } else notes.push(`"${p.name}" could not be drawn, so nothing shows there.`);
+        tokens.set(name, token);
+        notes.push(painted ? `"${name}" is ${token} (painted: it has no parts).` : `"${name}" is ${token}. ${a!.text.replace(/^[^]*?Its parts:/, 'Its parts:').slice(0, 500)}`);
+      } else notes.push(`"${name}" could not be drawn, so nothing shows there.`);
     }),
   );
   const put = (text: string) => text.replace(NAMED_PICTURE, (whole, name: string) => tokens.get(name.toLowerCase()) ?? whole);
@@ -780,7 +794,7 @@ export async function declaredPictures(input: Record<string, unknown>, answer: (
       .map((o) => (painted && typeof o?.svg === 'string' && [...tokens.values()].includes(o.svg) ? { ...o, tag: 'img', src: o.svg, svg: undefined } : o));
   }
   delete input.pictures;
-  return notes.length ? `${painted ? 'The image model painted' : 'The illustrator drew'} what you named (they are in the saved design): ${notes.join(' ')}` : '';
+  return notes.length ? `About the pictures you named (${painted ? 'painted by the image model' : 'drawn by the illustrator'}; those made are in the saved design): ${notes.join(' ')}` : '';
 }
 
 /** The chat's tools: reading and trying the page (no selection here), painting when pictures are on, and the design. */

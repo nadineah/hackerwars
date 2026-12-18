@@ -116,6 +116,11 @@ ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* V
   ok('each name in the CSS becomes its picture, and a name nothing drew shows nothing', sub.css === 'body::before { background: url("ww-art-aaaaaaaaaaaa") } .x { background-image: url("ww-art-0123456789ab") } .y { background: none }', sub.css);
   ok('the same in the operations (one with no picture is left out)', JSON.stringify(sub.ops) === '[{"op":"insert","tag":"div","svg":"ww-art-0123456789ab"}]' && sub.pictures === undefined, sub.ops);
   ok('the designer is told what was drawn, with its parts', /"fish" is ww-art-0123456789ab\. Its parts:/.test(told), told);
+  // (a later submission of the same turn places a picture by its name, without naming it again)
+  const later: Record<string, unknown> = { css: '', ops: [{ op: 'insert', tag: 'div', svg: 'ww-picture:Fish' }, { op: 'insert', tag: 'div', svg: 'ww-picture:ghost' }] };
+  const toldLater = await declaredPictures(later, draw, early);
+  ok('a name from earlier in the turn is still its picture, and is not drawn again', JSON.stringify(later.ops) === '[{"op":"insert","tag":"div","svg":"ww-art-0123456789ab"}]' && asked.join() === 'two fish', { ops: later.ops, asked });
+  ok('a name nobody named is said so', /No picture is named "ghost"/.test(toldLater), toldLater);
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

@@ -2,12 +2,13 @@
 // our server (signed in from %USERPROFILE%\.webwhimsy\account.txt), with the illustrator's instructions the design
 // engine used; each drawing is saved, with what it cost and how long it took, and all of them are put on one sheet
 // (a picture of it is taken in the test browser). A cent or two a drawing on Gemini and Sonnet, far less on Haiku.
-// Run: node scripts/e2e/illustrator-probe.mjs [model ...]      (build first, as for live.mjs; the sheet needs the test browser)
+// Run: node scripts/e2e/illustrator-probe.mjs [--low] [model ...]      (build first, as for live.mjs; the sheet needs the test browser)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, sleep } from './harness.mjs';
 
+const EFFORT = process.argv.includes('--low') ? 'low' : 'medium';
 const MODELS = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 if (!MODELS.length) MODELS.push('claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-5');
 const PRICE = { 'gemini-3.8-flash': [0.75, 3.75], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] };
@@ -36,7 +37,7 @@ async function draw(model, s) {
     input = d.usageMetadata?.promptTokenCount ?? 0;
     output = (d.usageMetadata?.candidatesTokenCount ?? 0) + (d.usageMetadata?.thoughtsTokenCount ?? 0);
   } else {
-    const res = await post('/ai/messages', { model, max_tokens: 12000, system: SYSTEM, messages: [{ role: 'user', content: ask(s) }], output_config: { effort: 'medium' } });
+    const res = await post('/ai/messages', { model, max_tokens: 12000, system: SYSTEM, messages: [{ role: 'user', content: ask(s) }], output_config: { effort: EFFORT } });
     const d = await res.json();
     text = (d.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('');
     input = d.usage?.input_tokens ?? 0;

@@ -1109,9 +1109,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const live = liveView(msg.tabId, signal);
   const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
   /**
-   * The illustrator: a picture the designer describes is drawn in a request of its own. Haiku where Claude can be reached
-   * (signed in, or a key): measured 2026-12-18, it draws about as well as Sonnet there for a quarter of a cent and 20
-   * seconds, where Gemini took 45 seconds and 3 cents. Otherwise the design's own model.
+   * The illustrator: a picture the designer names or describes is drawn in a request of its own, by ILLUSTRATOR_MODEL
+   * wherever Claude can be reached (signed in, or a key), whatever model designs; otherwise by the design's own model.
    */
   const illustrated = new Map<string, Promise<string>>();
   // (asked twice in a turn, once named in the design and once with the tool: drawn once)
@@ -1125,7 +1124,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   };
   const illustrateOnce = async (ask: string): Promise<string> => {
     const model = settings.apiKey ? ILLUSTRATOR_MODEL : designInput.model;
-    const res = await sendAnthropicTurn({ apiKey: settings.apiKey || designInput.apiKey, model, system: DRAW_SYSTEM, tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: ask }] }], signal, maxTokens: 12_000, effort: 'medium' });
+    const res = await sendAnthropicTurn({ apiKey: settings.apiKey || designInput.apiKey, model, system: DRAW_SYSTEM, tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: ask }] }], signal, maxTokens: 12_000, effort: 'low' });
     tallyUse(turnCost, model, res.usage);
     usageWrites.push(enqueue(() => addUsage(providerOf(model), model, res.usage)).catch(() => undefined));
     return (res.content as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
@@ -1853,8 +1852,12 @@ function faultsIn(text: string): string {
   if (shows && Number(shows[1]) < 15) lines.push(`${shows[0].slice(0, 500)} Give the picture a place of its own (a band the CSS gives a height), or let the parts over it show it through.`);
   return lines.join('\n').slice(0, 1500);
 }
-/** The model that draws the pictures a designer describes (pictureAnswer). */
-const ILLUSTRATOR_MODEL = 'claude-haiku-5-5';
+/**
+ * The model that draws the pictures a designer names or describes (pictureAnswer). Sonnet: the owner judged the three
+ * models' drawings side by side (2026-12-18, scripts/e2e/illustrator-probe.mjs) and only Sonnet's were good enough.
+ * At low effort it draws the same for about 3 cents and 20 seconds a picture.
+ */
+const ILLUSTRATOR_MODEL = 'claude-sonnet-5-5';
 /** A line of the page's checks that names a fault (checks.ts). */
 const FAULT = /still too faint|^Logo \(|^Picture over|^Words straight on a busy picture|wider than the window|keep the site's own colours/m;
 const LOOK_FIRST = 'Before you finish: test your work at least once. Look at the page as it is now (screenshot, or the check tool for numbers), fix anything that is wrong, then end with your summary for the user.';

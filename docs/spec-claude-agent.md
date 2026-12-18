@@ -231,8 +231,12 @@ a quarter of a cent and 20 seconds, on a par with Sonnet at 3 to 4 cents). So:
 - The moment a line is whole, the illustrator starts on it (`AgentSetup.picture`, `startEarly` in anthropic.ts), so
   it is drawn while the CSS is still being written. `declaredPictures` puts the drawn pictures where the names are
   before the design is saved; a name nothing drew shows nothing. At most 4 a submission.
-- The illustrator is `ILLUSTRATOR_MODEL` (Haiku) wherever Claude can be reached, whatever model designs; otherwise the
-  design's own model. Its instructions are the engine's (`DRAW_SYSTEM`, `drawRequest`). The picture tool has the
+- The illustrator is `ILLUSTRATOR_MODEL`, Sonnet 5.5 at low effort (about 3 cents and 20 seconds a picture), wherever
+  Claude can be reached, whatever model designs; otherwise the design's own model. The owner judged the three models'
+  drawings side by side and only Sonnet's were good enough (Haiku: a quarter of a cent, too plain; Gemini: the same
+  price as Sonnet, twice the time, murky). Low effort draws the same as medium for about 15% less.
+- A picture's name lasts the whole turn: one named in the first reply and placed by a later edit is found
+  (`declaredPictures` looks the name up among the turn's pictures). Its instructions are the engine's (`DRAW_SYSTEM`, `drawRequest`). The picture tool has the
   same thing as `describe`.
 - With the painted-pictures box ticked, named pictures go to the image model instead (`pictureCall`): up to 400px a
   cut-out, larger a painted rectangle; a painted one goes into an insert op as an img.

@@ -137,6 +137,8 @@ export async function deleteAccount(db: Db, userId: string): Promise<string[]> {
     for (const x of saves) t.remove('saves', x.id);
   });
   await inParts(db, 'reports', ['reporterId', '==', userId], async (t, reports) => reports.forEach((r) => t.set('reports', { ...r, reporterId: null })));
+  // (the record of where they signed in goes too; their Firebase sign-in is deleted by deleteAccountAction, which ends them all)
+  await inParts(db, 'webSessions', ['uid', '==', userId], async (t, sessions) => sessions.forEach((s) => t.remove('webSessions', s.id)));
   await inParts(db, 'media', ['ownerId', '==', userId], async (t, media) => {
     // a picture someone else's theme uses too (the same one, uploaded by both) stays, as theirs
     const ids: string[] = [];

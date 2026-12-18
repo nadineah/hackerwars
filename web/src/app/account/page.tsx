@@ -21,8 +21,9 @@ export const dynamic = 'force-dynamic';
 
 async function signOutAction() {
   'use server';
-  // (when it could not be made sure the session ended, they stay signed in and are told)
-  if (!(await endSession())) redirect('/account?signout=failed');
+  // (when it could not be made sure the session ended, they stay signed in and are told: on the account page, or, if the
+  // account page cannot tell who they are just now, on the sign-in page, which sends them on to it once it can)
+  if (!(await endSession())) redirect(`/sign-in?signout=failed&next=${encodeURIComponent('/account?signout=failed')}`);
   redirect('/explore');
 }
 

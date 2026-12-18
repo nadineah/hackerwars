@@ -8,6 +8,7 @@ import SaveButton from '@/components/SaveButton';
 import { getProfile } from '@/lib/repo/accounts';
 import { getPublishedThemeBySlug, isSavedBy } from '@/lib/repo/themes';
 import { contact } from '@/lib/contact';
+import LocalTime from '@/components/LocalTime';
 import { currentUser } from '@/lib/session';
 import { db, extensionIds, siteUrl } from '@/lib/server';
 import { LICENSE_LONG, LICENSE_SHORT, LICENSE_URL } from '@/lib/license';
@@ -99,7 +100,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               <dt>Website</dt><dd>{theme.siteName} <span className="muted small">({theme.hostname})</span></dd>
               <dt>Pages</dt><dd>{describePathScope(theme.current.pathScope)}</dd>
               <dt>Look</dt><dd>{theme.appearance === 'mixed' ? 'Light & dark' : theme.appearance === 'dark' ? 'Dark' : 'Light'}</dd>
-              <dt>Version</dt><dd>{theme.current.version}{theme.current.publishedAt && <span className="muted small"> · {new Date(theme.current.publishedAt).toLocaleDateString()}</span>}</dd>
+              <dt>Version</dt><dd>{theme.current.version}{theme.current.publishedAt && <span className="muted small"> · <LocalTime ms={theme.current.publishedAt} /></span>}</dd>
               <dt>License</dt><dd>{LICENSE_SHORT} <span className="muted">· <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer" title={LICENSE_LONG}>CC0</a></span></dd>
               {theme.saveCount > 0 && (<><dt>Liked by</dt><dd>{theme.saveCount} {theme.saveCount === 1 ? 'person' : 'people'}</dd></>)}
             </dl>

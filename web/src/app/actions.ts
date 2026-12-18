@@ -454,7 +454,8 @@ export async function confirmEmailChangeAction(_prev: ActionState, fd: FormData)
     revalidatePath('/account');
   });
   if (state?.error) return state;
-  // (the sign-in still names the old address: signing in again with the new one makes everything agree)
-  await endSession();
+  // (the sign-in still names the old address: signing in again with the new one makes everything agree; if this browser
+  // could not be signed out, they are told rather than sent to a sign-in that would let the old session straight back in)
+  if (!(await endSession())) return { error: 'Your email address is changed. We couldn’t sign this browser out just now: sign out, then sign in again with your new address.' };
   redirect(`/sign-in?next=${encodeURIComponent('/account?email=changed')}`);
 }

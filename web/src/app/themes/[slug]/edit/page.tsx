@@ -8,6 +8,7 @@ import ThemeForm from '@/components/ThemeForm';
 import { CounterNoticeForm } from '@/components/CounterNotice';
 import { Stepper } from '@/components/Stepper';
 import ClearImports from '@/components/ClearImports';
+import LocalTime from '@/components/LocalTime';
 import { casesForMaker } from '@/lib/repo/copyright';
 import { scopeToForm } from '@/lib/theme-form';
 import { publishChecks, getOwnedThemeBySlug } from '@/lib/repo/themes';
@@ -296,7 +297,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
                 {t.versions.map((v) => (
                   <li key={v.id}>
                     <strong>v{v.version}</strong> · {v.version === sub?.versionNumber && sub.status === 'CHANGES_REQUESTED' ? 'changes requested' : (({ draft: 'draft', pending: 'under review', rejected: 'not published', withdrawn: 'withdrawn', published: 'published', retired: 'earlier version' } as Record<string, string>)[v.state] ?? v.state)}
-                    {v.publishedAt ? ` · ${new Date(v.publishedAt).toISOString().slice(0, 10)}` : ''}
+                    {v.publishedAt ? <> · <LocalTime ms={v.publishedAt} /></> : ''}
                     {v.changeNotes ? ` · ${v.changeNotes}` : ''}
                   </li>
                 ))}

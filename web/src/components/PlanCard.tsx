@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import LocalTime from './LocalTime';
 
 interface Plan {
   plan: 'free' | 'plus';
@@ -52,7 +53,7 @@ export default function PlanCard() {
           <progress max={1} value={plan.left + plan.used > 0 ? plan.used / (plan.left + plan.used) : 0} aria-label="Credits used this month" />
           <p className="hint">
             {credits(plan.usedEver)} used in all.{' '}
-            {plan.renews ? `Your plan ${plan.plan === 'plus' ? 'renews' : 'ends'} on ${new Date(plan.renews).toLocaleDateString()}. Monthly credits don’t carry over; credits you add do.` : 'Subscribe to design with AI: $7.50 a month for 500 credits.'}
+            {plan.renews ? <>Your plan {plan.plan === 'plus' ? 'renews' : 'ends'} on <LocalTime ms={plan.renews} />. Monthly credits don’t carry over; credits you add do.</> : 'Subscribe to design with AI: $7.50 a month for 500 credits.'}
           </p>
           <div className="row">
             {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $7.50 a month', true)}

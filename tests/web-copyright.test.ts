@@ -150,12 +150,14 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   const t5 = await pub('Fifth Header');
   await moderation.reportCopyright(db, stranger.id, t5.id, notice);
   const c5 = await caseOf(t5.id);
+  // --- repeat infringement: a review, never an automatic closure, and only while enough takedowns still count
+  const reviews = async () => (await listTasks(db, mod.id)).open.filter((x) => x.source.id === `repeat-${maker.id}`);
+  ok('a theme put back after a counter-notice no longer counts: the review it caused is closed', (await reviews()).length === 0 && (await db.get('tasks', taskId({ kind: 'system', id: `repeat-${maker.id}` }, 'review-2')))?.status === 'dismissed');
   await copyright.confirmTakedown(db, mod.id, c5.id, 'https://x.example');
+  const repeat = await reviews();
+  ok('a maker taken down repeatedly gives the owner a review task again (no automatic closure)', repeat.length === 1 && repeat[0].kind === 'review-2' && repeat[0].priority === 'urgent' && (await accounts.getUserById(db, maker.id)) !== null, repeat);
   ok('a withdrawn notice puts the theme back', (await copyright.withdraw(db, mod.id, c5.id)) === 'restored' && (await visible(t5.slug)) && (await caseOf(t5.id)).status === 'withdrawn');
-
-  // --- repeat infringement: a review, never an automatic closure
-  const repeat = (await listTasks(db, mod.id)).open.filter((x) => x.source.id === `repeat-${maker.id}`);
-  ok('a maker taken down repeatedly gives the owner a review task (no automatic closure)', repeat.length >= 1 && repeat[0].priority === 'urgent' && (await accounts.getUserById(db, maker.id)) !== null, repeat);
+  ok('...and the review it caused is closed: only one of their themes still counts', (await reviews()).length === 0);
 
   // --- a notice by email
   const t6 = await pub('Sixth Header');

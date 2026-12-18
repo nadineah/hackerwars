@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import LocalTime from './LocalTime';
 import { PROTOCOL, type MyDesign } from '../../../theme-core/src';
 import { detectExtension, sendToExtension, type Detection } from '@/lib/extension-client';
 
@@ -76,7 +77,7 @@ export default function ShareFromExtension({ extensionIds }: { extensionIds: str
                 <strong>{d.name}</strong>
                 <span className="muted small">
                   {d.hostname}
-                  {d.path ? ` · ${d.path} only` : ''} · changed {new Date(d.updatedAt).toLocaleDateString()}
+                  {d.path ? ` · ${d.path} only` : ''} · changed <LocalTime ms={d.updatedAt} />
                 </span>
                 <button type="button" className="btn small" disabled={!!busy} onClick={() => void share(s.extensionId, d.id)}>
                   {busy === d.id ? 'Getting it ready…' : 'Share this design'}

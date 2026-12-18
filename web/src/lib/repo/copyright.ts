@@ -6,7 +6,7 @@ import { AppError, cleanText, notFound } from '../validation';
 import { requireModerator, requireUser } from './accounts';
 import { holdsOn } from './holds';
 import { log } from './moderation';
-import { addTask, dropTask, finishTask, TARGET } from './tasks';
+import { addTask, dropTask, finishTask, TARGET, taskId } from './tasks';
 import { hideForCopyright, restoreAfterReview } from './themes';
 import { notify } from '../review/records';
 
@@ -33,6 +33,22 @@ const checkTask = (c: CopyrightCase) => `check-counter-${(c.countersReturned ?? 
 /** Closes a case's open steps (things to check or decide; emails still to send stay), so nobody acts on a case that moved on. */
 async function closeSteps(t: Tx, c: CopyrightCase, now: number, note: string): Promise<void> {
   for (const k of ['review-notice', 'ask-claimant', checkTask(c), 'forward-counter', 'manual-restore', 'restore-blocked', 'legal-review']) await dropTask(t, caseSource(c), k, now, note);
+}
+
+/** A case counted towards the repeat infringer review: taken down, and not undone (withdrawn, or put back after a counter-notice). */
+const countsAsTakedown = (x: CopyrightCase) => x.takenDownAt !== null && x.status !== 'restored' && x.status !== 'withdrawn' && x.status !== 'settled';
+
+/**
+ * Case c stops counting (withdrawn, or put back): a repeat infringer review that counted more of the maker's themes than
+ * still count is no longer owed, and is closed. (It searches the cases: call it before the transaction writes to them.)
+ */
+async function recountRepeat(t: Tx, c: CopyrightCase, now: number): Promise<void> {
+  const all = (await t.find('copyrightCases', ['ownerId', '==', c.ownerId])).filter((x) => x.takenDownAt !== null);
+  const left = new Set(all.filter((x) => x.id !== c.id && countsAsTakedown(x)).map((x) => x.themeId)).size;
+  const most = new Set([...all.map((x) => x.themeId), c.themeId]).size;
+  for (let n = Math.max(left + 1, REPEAT_REVIEW_AT); n <= most; n++) {
+    await dropTask(t, { kind: 'system', id: `repeat-${c.ownerId}` }, `review-${n}`, now, `No longer owed: ${left} of their themes still count as taken down.`);
+  }
 }
 
 /** The notice's report (repo/moderation.ts) is answered when its case is decided, so it is not handled twice. */
@@ -207,7 +223,7 @@ export async function confirmTakedown(db: Db, moderatorId: string, caseId: strin
     const theme = await t.get('themes', c.themeId);
     const maker = await t.get('people', c.ownerId);
     // (searched before anything is written: a transaction searches first)
-    const before = (await t.find('copyrightCases', ['ownerId', '==', c.ownerId])).filter((x) => x.id !== c.id && x.takenDownAt !== null && x.status !== 'restored' && x.status !== 'withdrawn');
+    const before = (await t.find('copyrightCases', ['ownerId', '==', c.ownerId])).filter((x) => x.id !== c.id && countsAsTakedown(x));
     if (theme?.status === 'published') hideForCopyright(t, theme, now);
     // the maker sees it in their Notification Center too (no email of its own: the letter with the notice is that)
     notify(t, { userId: c.ownerId, kind: 'removed', themeId: c.themeId, title: `“${theme?.title ?? 'Your theme'}” was taken down after a copyright notice`, text: 'We received a copyright notice about it. A copy of the notice, and how to send a counter-notice if you think it is a mistake, comes by email. You can also send a counter-notice from the theme’s edit page.' }, false, now);
@@ -220,7 +236,11 @@ export async function confirmTakedown(db: Db, moderatorId: string, caseId: strin
     // an allegation: the review looks at the evidence; nothing is closed automatically). Distinct themes are counted.
     const themes = new Set([...before.map((x) => x.themeId), c.themeId]);
     if (themes.size >= REPEAT_REVIEW_AT) {
-      await addTask(t, { source: { kind: 'system', id: `repeat-${c.ownerId}` }, kind: `review-${themes.size}`, title: `Review ${maker?.username ?? 'a maker'}: ${themes.size} of their themes were taken down after copyright notices`, text: 'Under the repeat infringer policy (docs/owner-actions-dmca.md), look at the evidence in each case and decide whether their account should be closed. Notices are allegations; withdrawn notices and themes put back after a counter-notice are not counted.', priority: 'urgent', dueAt: now + TARGET.review }, now);
+      const review = { source: { kind: 'system' as const, id: `repeat-${c.ownerId}` }, kind: `review-${themes.size}`, title: `Review ${maker?.username ?? 'a maker'}: ${themes.size} of their themes were taken down after copyright notices`, text: 'Under the repeat infringer policy (docs/owner-actions-dmca.md), look at the evidence in each case and decide whether their account should be closed. Notices are allegations; withdrawn notices and themes put back after a counter-notice are not counted.', priority: 'urgent' as const, dueAt: now + TARGET.review };
+      // (a review closed because a notice was withdrawn is owed again now: opened again; one the owner did stays done)
+      const had = await t.get('tasks', taskId(review.source, review.kind));
+      if (had?.status === 'dismissed') t.set('tasks', { ...had, title: review.title, status: 'open', dueAt: review.dueAt, doneAt: null, doneBy: null, doneNote: '' });
+      else await addTask(t, review, now);
     }
     await closeReport(t, c, 'actioned', moderatorId, now);
     log(t, moderatorId, 'copyright takedown', c.themeId, '', now);
@@ -282,6 +302,7 @@ export async function withdraw(db: Db, moderatorId: string, caseId: string, now 
   return db.tx(async (t) => {
     const c = await owned(t, caseId);
     expect(c, 'notice', 'needs_info', 'taken_down', 'counter_received', 'counter_valid', 'decision');
+    await recountRepeat(t, c, now);
     const { how, why } = await putBack(t, c);
     t.set('copyrightCases', { ...c, status: 'withdrawn', restoredAt: how === 'restored' ? now : null, updatedAt: now });
     await closeSteps(t, c, now, 'Notice withdrawn.');
@@ -439,6 +460,7 @@ export async function decide(db: Db, moderatorId: string, caseId: string, outcom
       log(t, moderatorId, 'copyright: kept down', c.themeId, note, now);
       return 'kept';
     }
+    await recountRepeat(t, c, now);
     const { how, why } = await putBack(t, c);
     // held by something else: this case is settled, and the theme comes back when that is lifted
     t.set('copyrightCases', { ...c, status: how === 'held' ? 'settled' : 'restored', restoredAt: how === 'restored' ? now : null, closedNote: how === 'held' ? `${note} (still held by ${why.join(', ')})` : note, updatedAt: now });
@@ -477,6 +499,7 @@ export async function restoreDue(db: Db, site: string, now = Date.now()): Promis
         out.waiting.push(c.id);
         return;
       }
+      await recountRepeat(t, c, now);
       const { how, why } = await putBack(t, c);
       await closeSteps(t, c, now, how === 'held' ? 'Due back; something else holds the theme.' : 'Put back.');
       if (how === 'held') {

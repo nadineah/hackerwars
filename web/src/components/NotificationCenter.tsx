@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import LocalTime from './LocalTime';
 import { dismissNoticeAction, readNoticesAction } from '@/app/actions';
 
 export interface NoticeItem {
@@ -79,10 +80,7 @@ export default function NotificationCenter({ items, unseen, restricted }: { item
                 {n.isNew && <span className="nav-count" aria-label="new" />}
                 <strong>{n.title}</strong>
               </div>
-              <time className="muted small" style={{ display: 'block' }} dateTime={new Date(n.at).toISOString()} suppressHydrationWarning>
-                {/* (in the viewer's own time: the server renders it in UTC first) */}
-                {new Date(n.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
-              </time>
+              <LocalTime ms={n.at} format="datetime" className="muted small" style={{ display: 'block' }} />
               {n.text && <p className="small" style={{ margin: '6px 0 0' }}>{n.text}</p>}
               {n.message && (
                 <div className="notice-message">

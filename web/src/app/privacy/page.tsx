@@ -12,7 +12,7 @@ export default async function Privacy() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Privacy Policy</h1>
-      <p className="muted small">Effective December 17, 2026</p>
+      <p className="muted small">Effective December 18, 2026</p>
       <p>
         WEB WHIMSY LLC (“Web Whimsy”, “we”) runs webwhimsy.com, the Web Whimsy browser extension and its theme gallery. This page explains what we collect, why, who
         else handles it, and the choices you have. Questions: <a href={`mailto:${support}`}>{support}</a>
@@ -22,9 +22,17 @@ export default async function Privacy() {
       <h2>What we collect</h2>
       <ul className="stack">
         <li>
-          <strong>Your account.</strong> Your email address (kept private, never shown on profiles), how you signed in (Google or an emailed
-          link), your name (kept private, never shown on profiles or themes), a unique public username, an optional bio and avatar, and the
-          themes you liked.
+          <strong>Your account.</strong> Your email address (kept private, never shown on profiles), how you sign in (Google, or an email
+          and password), whether your email is confirmed, your name (kept private, never shown on profiles or themes), a unique public
+          username, an optional bio and avatar, and the themes you liked. If you use a password, Google’s Firebase sign-in service keeps it
+          in scrambled (hashed) form: we never see or store it.
+        </li>
+        <li>
+          <strong>Where you are signed in.</strong> For each browser you sign in on: when you signed in, when that sign-in runs out (after
+          14 days), whether you signed out, and the kind of browser and system (for example “Chrome on Windows”), so you can see how many
+          browsers are signed in and sign out of all of them. One cookie keeps you signed in; it is needed for the site to work and is
+          not used for anything else. Records of sign-ins that ended are cleared out as you sign in again, and all of them are deleted
+          with your account.
         </li>
         <li>
           <strong>Themes you share.</strong> The style sheet, title, description, pictures, screenshots and version history. Published themes
@@ -47,7 +55,7 @@ export default async function Privacy() {
           material, when we keep it as evidence.
         </li>
         <li>
-          <strong>Visits.</strong> We count how many people visit and which kind of page they open, without cookies and without keeping
+          <strong>Visits.</strong> We count how many people visit and which kind of page they open, without any cookie and without keeping
           anything that says who you are.
         </li>
         <li>
@@ -64,8 +72,8 @@ export default async function Privacy() {
       <h2>When you design with AI</h2>
       <p>
         When you ask the extension to design a page, it sends what the AI needs to do that: the page’s address, its structure, text and
-        styles, your request, and any picture you attach. This goes to our server, which passes it to the AI provider and takes the cost off
-        your credits. It can include whatever personal information is visible on that page, so don’t design pages that show things you want
+        styles, your request, and any picture you attach. This goes to our server, which passes it to the AI provider (Anthropic, Google
+        Gemini or OpenAI, depending on the task) and takes the cost off your credits. It can include whatever personal information is visible on that page, so don’t design pages that show things you want
         to keep private.
       </p>
       <ul className="stack">
@@ -109,13 +117,13 @@ export default async function Privacy() {
 
       <h2>Who else handles it</h2>
       <ul className="stack">
-        <li><strong>Google Cloud and Firebase:</strong> hosting, database, file storage and sign-in.</li>
+        <li><strong>Google Cloud and Firebase:</strong> hosting, database, file storage and sign-in, including keeping passwords and sending the emails that confirm an address or reset a password.</li>
         <li><strong>Anthropic (Claude), Google (Gemini) and OpenAI:</strong> the AI that designs pages and makes pictures. Claude also checks the words on public profiles.</li>
         <li><strong>OpenAI Moderation:</strong> every picture you upload (profile photo, screenshots, pictures in themes) is checked by OpenAI’s moderation service before it is kept. And when you submit a theme to the public library, its title, description, tags, notes and pictures (screenshots, uploaded pictures, and the drawings in its style sheet, turned into pictures) are sent to OpenAI’s moderation service to be checked, before a person reviews it. Only what you submitted is sent, not your account details.</li>
         <li><strong>Project Arachnid Shield (Canadian Centre for Child Protection):</strong> pictures you upload or submit to the public library (and the drawings in a submitted style sheet, turned into pictures) are compared with its records of known child sexual abuse material, by their fingerprint, before anything else looks at them. Only the picture is sent, not your account details.</li>
         <li><strong>NCMEC (the National Center for Missing &amp; Exploited Children):</strong> if child sexual abuse material is found, we report it to NCMEC’s CyberTipline as US law requires, with the information the law asks for, which can include account details.</li>
         <li><strong>Stripe:</strong> payments.</li>
-        <li><strong>Resend:</strong> sending our emails, such as sign-in links.</li>
+        <li><strong>Resend:</strong> sending our other emails, such as notices about your themes and messages to our team.</li>
         <li><strong>Zoho:</strong> our email inbox.</li>
       </ul>
       <p>
@@ -135,6 +143,7 @@ export default async function Privacy() {
       <h2>Your choices</h2>
       <ul className="stack">
         <li>You can edit your profile, unpublish or delete your themes, and delete your account at any time in Settings.</li>
+        <li>You can sign out of one browser, or of every browser and the extension at once, in Settings.</li>
         <li>
           Deleting your account cancels your plan and removes your account, profile, likes, themes, screenshots, uploaded files and
           credit history. Pictures our AI made that we kept stay, linked to nobody.

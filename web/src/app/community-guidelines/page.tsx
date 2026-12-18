@@ -12,9 +12,9 @@ export default async function Guidelines() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Community Guidelines</h1>
-      <p className="muted small">Effective December 15, 2026</p>
+      <p className="muted small">Effective December 17, 2026</p>
       <p>
-        Web Whimsy is for making the web yours and sharing what you make. These guidelines cover everything shared here: themes, pictures,
+        Web Whimsy, operated by WEB WHIMSY LLC, is for making the web yours and sharing what you make. These guidelines cover everything shared here: themes, pictures,
         screenshots, titles, descriptions and profiles, whether you made them by hand or with AI. You are responsible for anything you share,
         including what the AI made for you.
       </p>

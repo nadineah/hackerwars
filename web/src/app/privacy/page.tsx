@@ -12,9 +12,9 @@ export default async function Privacy() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Privacy Policy</h1>
-      <p className="muted small">Effective December 15, 2026</p>
+      <p className="muted small">Effective December 17, 2026</p>
       <p>
-        Web Whimsy runs webwhimsy.com, the Web Whimsy browser extension and its theme gallery. This page explains what we collect, why, who
+        WEB WHIMSY LLC (“Web Whimsy”, “we”) runs webwhimsy.com, the Web Whimsy browser extension and its theme gallery. This page explains what we collect, why, who
         else handles it, and the choices you have. Questions: <a href={`mailto:${support}`}>{support}</a>
         {address && <>, or by post to {address}</>}.
       </p>

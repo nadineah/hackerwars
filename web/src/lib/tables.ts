@@ -355,6 +355,8 @@ export interface Config {
   owners?: string[];
   /** "moderation": the theme review settings (review/policy.ts, settingsFrom fills in the rest). */
   moderation?: Partial<ModerationSettings>;
+  /** "dmca": the designated agent and its registration (lib/dmca.ts dmcaFrom reads it). */
+  dmca?: unknown;
   /** "safetyHealth": what the safety worker last found when it checked the providers (no secrets, no material). */
   checks?: Record<string, { ok: boolean; detail: string; at: number }>;
 }

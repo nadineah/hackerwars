@@ -12,9 +12,10 @@ export default async function Terms() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Terms of Service</h1>
-      <p className="muted small">Effective December 15, 2026</p>
+      <p className="muted small">Effective December 17, 2026</p>
       <p>
-        These terms cover Web Whimsy: the browser extension, webwhimsy.com and the theme gallery. By using Web Whimsy you agree to them,
+        These terms are an agreement between you and WEB WHIMSY LLC (“Web Whimsy”, “we”), which operates Web Whimsy: the browser
+        extension, webwhimsy.com and the theme gallery. By using Web Whimsy you agree to them,
         and to our <Link href="/community-guidelines">Community Guidelines</Link>, <Link href="/copyright">Copyright Policy</Link> and{' '}
         <Link href="/privacy">Privacy Policy</Link>.
       </p>
@@ -155,8 +156,21 @@ export default async function Terms() {
       <p>
         Follow the <Link href="/community-guidelines">Community Guidelines</Link>. Don’t abuse limits, use someone else’s account, or try to
         get around review, moderation or our security. We may reject submissions, unpublish themes, stop an account from sharing, suspend or close accounts that break
-        these terms, the guidelines or the law, and report illegal activity where the law requires or allows it. Copyright complaints follow
-        our <Link href="/copyright">Copyright Policy</Link>.
+        these terms, the guidelines or the law, and report illegal activity where the law requires or allows it.
+      </p>
+
+      <h2 id="copyright">7a. Copyright</h2>
+      <p>
+        Don’t upload or share anything that infringes someone else’s copyright, including pictures, artwork, fonts or code you don’t have the
+        right to share. Copyright notices and counter-notices follow our <Link href="/copyright">Copyright Policy</Link> (DMCA), which is part
+        of these terms. When we receive a valid notice, we may remove or disable access to the theme, tell its maker, and keep it down unless a
+        valid counter-notice is received and the law allows it to be put back.
+      </p>
+      <p>
+        <strong>Repeat infringers.</strong> We keep a record of themes taken down after copyright notices. In appropriate circumstances we
+        restrict or revoke the publishing privileges of, and terminate the accounts of, people who repeatedly infringe. Notices that were
+        withdrawn, and themes put back after a counter-notice, are not counted. As section 4a says, publishing is a privilege, not an
+        entitlement of any plan, and it may be restricted or revoked.
       </p>
 
       <h2>8. Changes and ending</h2>

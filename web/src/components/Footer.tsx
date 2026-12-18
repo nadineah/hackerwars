@@ -15,7 +15,7 @@ export default async function Footer() {
           <Link href="/community-guidelines">Community guidelines</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
-          <Link href="/copyright">Copyright</Link>
+          <Link href="/copyright">Copyright / DMCA</Link>
           {[...new Set([support, safety, waitlist])].map((email) => <a key={email} href={`mailto:${email}`}>{email}</a>)}
         </nav>
       </div>

@@ -1,4 +1,6 @@
+import { contactFrom } from '../../server/src/core/contact';
 import { contact } from './lib/contact';
+import { dmcaReminders } from './lib/dmca';
 import { tellOfCosts } from './lib/costs';
 import { adminAuth } from './lib/firebase-admin';
 import { sendInvites, sendWelcomes, tellOfSignups } from './lib/invites';
@@ -64,9 +66,13 @@ export async function run(): Promise<void> {
   // the business inbox, read only (lib/inbox): only once Zoho is set up (its secrets), else nothing is read
   const zoho = zohoFrom(process.env);
   if (zoho) {
-    const boxes = mailboxesFrom(await contact(db()), (await db().get('config', 'inbox'))?.mailboxes);
+    // (a copyright address set before the DMCA agent's (config/contact) is still sorted as copyright: notices can go to it)
+    const earlier = contactFrom(await db().get('config', 'contact')).copyright;
+    const boxes = mailboxesFrom(await contact(db()), [...((await db().get('config', 'inbox'))?.mailboxes ?? []), { address: earlier, category: 'copyright' }]);
     await syncInbox(db(), zoho, boxes, { alert: canMail ? (subject, text) => mail(subject, text, 'support') : undefined, backfillDays: Number(process.env.INBOX_BACKFILL_DAYS) || undefined }).catch((e: unknown) => warn(`inbox: ${String(e).slice(0, 300)}`));
   }
+  // the DMCA agent registration: renewal and check-the-directory reminders on the to-do list (lib/dmca.ts)
+  await dmcaReminders(db()).catch((e: unknown) => warn(`dmca: ${String(e).slice(0, 300)}`));
   if (!canMail) return;
   await tellOfCosts(db(), Date.now(), (subject, text) => mail(subject, text, 'support')).catch((e: unknown) => warn(`costs: ${String(e)}`));
   await tellOfSignups(db(), siteUrl(), sendMail).catch((e: unknown) => warn(`sign-ups: ${String(e)}`));

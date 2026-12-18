@@ -7,6 +7,7 @@ import { holdsOn } from './holds';
 import { log } from './moderation';
 import { addTask, dropTask, finishTask, TARGET } from './tasks';
 import { hideForCopyright, restoreAfterReview } from './themes';
+import { notify } from '../review/records';
 
 /**
  * Copyright (DMCA) cases, from a notice to its end, with as little for the owner to do as the law allows:
@@ -196,6 +197,8 @@ export async function confirmTakedown(db: Db, moderatorId: string, caseId: strin
     // (searched before anything is written: a transaction searches first)
     const before = (await t.find('copyrightCases', ['ownerId', '==', c.ownerId])).filter((x) => x.id !== c.id && x.takenDownAt !== null && x.status !== 'restored' && x.status !== 'withdrawn');
     if (theme?.status === 'published') hideForCopyright(t, theme, now);
+    // the maker sees it in their Notification Center too (no email of its own: the letter with the notice is that)
+    notify(t, { userId: c.ownerId, kind: 'removed', themeId: c.themeId, title: `“${theme?.title ?? 'Your theme'}” was taken down after a copyright notice`, text: 'We received a copyright notice about it. A copy of the notice, and how to send a counter-notice if you think it is a mistake, comes by email. You can also send a counter-notice from the theme’s edit page.' }, false, now);
     t.set('copyrightCases', { ...c, status: 'taken_down', takenDownAt: now, updatedAt: now });
     await dropTask(t, caseSource(c), 'review-notice', now, 'Takedown confirmed.');
     await dropTask(t, caseSource(c), 'ask-claimant', now, 'Takedown confirmed.');

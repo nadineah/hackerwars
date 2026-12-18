@@ -11,10 +11,10 @@ import { currentUser } from '@/lib/session';
 export default async function Footer() {
   await connection(); // (not while the site is being built)
   if (!(await currentUser())) return null;
-  const { support, safety, waitlist } = await contact(db());
+  // (no abuse address here: signed-in people report from the theme itself)
+  const { support, waitlist } = await contact(db());
   const addresses = [
     { label: 'Help', email: support },
-    { label: 'Report abuse', email: safety },
     { label: 'Say hello', email: waitlist },
   ].filter((a, i, all) => all.findIndex((b) => b.email === a.email) === i);
   return (

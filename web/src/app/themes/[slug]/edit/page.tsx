@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { DEFAULT_TIME_ZONE } from '@/lib/business-days';
 import type { Metadata } from 'next';
 import { NothingPrivateCheck, PreviewUpload, PublishForm, RemovePreview, WithdrawForm } from '@/components/ThemeActions';
 import { contact } from '@/lib/contact';
@@ -36,7 +37,8 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
   const isUpdate = review.liveVersion !== null || t.versions.some((v) => v.state === 'published' || v.state === 'retired');
   const { safety } = await contact(db());
   const cases = t.forCopyright ? await casesForMaker(db(), user.id, t.id) : [];
-  const day = (ms: number) => new Date(ms).toUTCString().slice(0, 16);
+  // (in the time zone the copyright deadlines are counted in, lib/business-days.ts)
+  const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: process.env.DMCA_TIME_ZONE || DEFAULT_TIME_ZONE });
   void extensionIds;
   // (a version under review was saved too: it is just not a draft any more)
   const saved = t.draft ? t.draft.validationStatus !== 'invalid' : !!t.current || !!waiting;

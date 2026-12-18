@@ -1,4 +1,5 @@
 import { newId, type Db, type Reads, type Tx } from '../db';
+import { isAdmin } from '../repo/accounts';
 import { getThemeForOwner, metaChanged, publishChecks, putTheme, workingMeta } from '../repo/themes';
 import { fresh, hashOf, logIncident, stopAccount, takeDown } from '../safety/incidents';
 import { requireSharing } from '../safety/ready';
@@ -57,8 +58,10 @@ export async function submitTheme(db: Db, userId: string, themeId: string, opts:
   if (!(await hasAcceptedTerms(db, userId))) throw new AppError(400, 'Please read and accept the submission policy first.', 'terms');
   const settings = await moderationSettings(db);
   const theirs = await db.find('submissions', ['submitterId', '==', userId]);
-  if (theirs.filter((s) => s.createdAt > now - 24 * 3600_000).length >= settings.perDay) throw new AppError(429, `You can submit up to ${settings.perDay} times a day. Please try again tomorrow.`);
-  if (theirs.filter((s) => ACTIVE.includes(s.status)).length >= settings.outstanding) throw new AppError(429, `You already have ${settings.outstanding} submissions waiting for review. Please wait for those first.`);
+  // (admins submit as often as they need: these limits are against floods from ordinary accounts)
+  const admin = await isAdmin(db, (await db.get('people', userId))?.email ?? '');
+  if (!admin && theirs.filter((s) => s.createdAt > now - 24 * 3600_000).length >= settings.perDay) throw new AppError(429, `You can submit up to ${settings.perDay} times a day. Please try again tomorrow.`);
+  if (!admin && theirs.filter((s) => ACTIVE.includes(s.status)).length >= settings.outstanding) throw new AppError(429, `You already have ${settings.outstanding} submissions waiting for review. Please wait for those first.`);
   const checks = await publishChecks(db, userId, themeId, opts.permissionConfirmed);
   if (!checks.ok) throw new AppError(400, checks.problems[0], 'publish');
 

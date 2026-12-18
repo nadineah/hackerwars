@@ -38,7 +38,8 @@ async function closeSteps(t: Tx, c: CopyrightCase, now: number, note: string): P
 async function closeReport(t: Tx, c: CopyrightCase, status: 'actioned' | 'dismissed', by: string, now: number): Promise<void> {
   if (!c.reportId) return;
   const r = await t.get('reports', c.reportId);
-  if (r && r.status === 'open') t.set('reports', { ...r, status, tell: false, resolvedBy: by, resolvedAt: now, resolutionNote: status === 'actioned' ? 'Copyright takedown (see its case).' : 'Copyright notice not acted on (see its case).' });
+  // (its email to the admins still goes, if it has not yet: every copyright notice is told of, however fast it was handled)
+  if (r && r.status === 'open') t.set('reports', { ...r, status, resolvedBy: by, resolvedAt: now, resolutionNote: status === 'actioned' ? 'Copyright takedown (see its case).' : 'Copyright notice not acted on (see its case).' });
 }
 
 const blank = (c: Omit<CopyrightCase, 'status' | 'takenDownAt' | 'counter' | 'counterValidAt' | 'forwardedAt' | 'restoreEarliest' | 'restoreLatest' | 'restoredAt' | 'courtNoticeAt' | 'closedNote'>): CopyrightCase => ({
@@ -138,7 +139,12 @@ export const letters = {
       '',
       `We received a copyright notice about your theme “${title}”, and have taken it down from Web Whimsy.`,
       '',
-      `The notice says it uses this work without permission: ${c.claim.work}`,
+      'The notice (as we received it):',
+      `  From: ${c.claim.name}${c.claim.email ? ` <${c.claim.email}>` : ''}`,
+      `  Received: ${new Date(c.noticeAt).toUTCString()}`,
+      `  The work it says is being infringed: ${c.claim.work}`,
+      ...(c.noticeChecks?.location ? [`  Where in your theme: ${c.noticeChecks.location}`] : []),
+      '  It states, under penalty of perjury, that the notice is accurate and that the sender owns the work or may act for its owner, and in good faith that the use is not authorized.',
       '',
       'If you believe it was removed by mistake or misidentification, you can send a counter-notice: sign in and open the theme from your themes, or reply to this email with the details on our copyright page:',
       `${site}/copyright`,
@@ -380,10 +386,14 @@ export async function acceptCounter(db: Db, moderatorId: string, caseId: string,
 export async function markSent(db: Db, moderatorId: string, taskId: string, noteInput: unknown, now = Date.now()): Promise<void> {
   await requireModerator(db, moderatorId);
   await db.tx(async (t) => {
+    // (read before anything is written, as a transaction must)
+    const before = await t.get('tasks', taskId);
+    const c = before?.source.kind === 'copyright' ? await t.get('copyrightCases', before.source.id) : null;
     const task = await finishTask(t, moderatorId, taskId, noteInput, now);
-    if (task.source.kind === 'copyright' && task.kind === 'forward-counter') {
-      const c = await t.get('copyrightCases', task.source.id);
-      if (c && c.forwardedAt === null) t.set('copyrightCases', { ...c, forwardedAt: now, updatedAt: now });
+    if (task.source.kind === 'copyright') {
+      if (task.kind === 'forward-counter' && c && c.forwardedAt === null) t.set('copyrightCases', { ...c, forwardedAt: now, updatedAt: now });
+      // every letter in a case is in the audit trail when it was sent (communications are part of the record)
+      if (c) log(t, moderatorId, `copyright letter sent (${task.kind})`, c.themeId, `to ${task.to || 'the address in the task'}${task.doneNote ? `: ${task.doneNote}` : ''}`.slice(0, 400), now);
     }
   });
 }

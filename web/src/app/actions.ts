@@ -217,7 +217,7 @@ export async function publishAction(_prev: ActionState, fd: FormData): Promise<A
     // what everyone will see: no automatic check can tell what is private, so the maker says they looked
     if (str(fd, 'private') !== 'on') throw new AppError(400, 'Confirm there is no personal information in the screenshots or the theme.');
     if (str(fd, 'terms') !== 'on') throw new AppError(400, 'Accept the terms and Community Guidelines to submit.');
-    await enforceRateLimit(db(), `publish:user:${user.id}`, POLICY.publish.limit, POLICY.publish.windowMs);
+    if (user.role !== 'moderator') await enforceRateLimit(db(), `publish:user:${user.id}`, POLICY.publish.limit, POLICY.publish.windowMs);
     slug = (await themes.getThemeForOwner(db(), user.id, str(fd, 'themeId'))).slug;
     await submitTheme(db(), user.id, str(fd, 'themeId'), { permissionConfirmed: str(fd, 'permission') === 'on', acceptTerms: str(fd, 'terms') === 'on' });
     // (the checks are run by the worker, within a minute: not here, where the CPU is slowed once the page is answered)

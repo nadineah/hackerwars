@@ -14,6 +14,7 @@ import { publishViaReview } from './support/review';
 import * as moderation from '../web/src/lib/repo/moderation';
 import * as copyright from '../web/src/lib/repo/copyright';
 import { listTasks, taskId } from '../web/src/lib/repo/tasks';
+import { tellOfNotices } from '../web/src/lib/safety/worker';
 import { restorationWindow } from '../web/src/lib/business-days';
 import { processImage, storeMedia } from '../web/src/lib/media';
 import { AppError } from '../web/src/lib/validation';
@@ -40,8 +41,8 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   const mod = await accounts.createUser(db, { email: 'mod@example.com' });
   const stranger = await accounts.createUser(db, { email: 'someone@example.com' });
   const png = async () => sharp({ create: { width: 800, height: 500, channels: 3, background: '#fff' } }).png().toBuffer();
-  const pub = async (title: string) => {
-    const t = await themes.createDraft(db, maker.id, { title, description: 'A test theme.', hostname: 'en.wikipedia.org', tags: ['test'], appearance: 'light', compatNotes: '' }, { css: 'body{color:#222}', pathScope: { mode: 'all' }, changeNotes: '' });
+  const pub = async (title: string, css = 'body{color:#222}') => {
+    const t = await themes.createDraft(db, maker.id, { title, description: 'A test theme.', hostname: 'en.wikipedia.org', tags: ['test'], appearance: 'light', compatNotes: '' }, { css, pathScope: { mode: 'all' }, changeNotes: '' });
     await themes.addPreview(db, maker.id, t.id, (await storeMedia(db, maker.id, await processImage(await png(), 'preview'))).id, 'after', '');
     return publishViaReview(db, maker.id, t.id, { permissionConfirmed: true });
   };
@@ -255,6 +256,19 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   await moderation.moderatorUnpublish(db, mod.id, t10.id, 'unrelated decision');
   const c10 = (await db.find('copyrightCases', ['themeId', '==', t10.id])).find((x) => x.status === 'notice')!;
   ok('a moderator\'s own unpublishing is not undone by a copyright step, nor called restored', (await copyright.dismissNotice(db, mod.id, c10.id, 'not theirs')) === 'held' && !(await visible(t10.slug)));
+
+  // --- every notice reaches the admins by email, however fast it was handled; letters sent are in the audit trail
+  const fast = await pub('Fast Case', 'body{color:#135}');
+  await moderation.reportCopyright(db, stranger.id, fast.id, notice);
+  const c9 = await caseOf(fast.id);
+  await copyright.confirmTakedown(db, mod.id, c9.id, 'https://x.example');
+  const mailed: string[] = [];
+  await tellOfNotices(db, { mail: async (subject, text) => void mailed.push(`${subject}
+${text}`), warn: () => undefined, siteUrl: 'https://x.example' });
+  ok('a notice taken down within the minute is still emailed, saying it was handled', mailed.some((m) => m.includes('Copyright notice about Fast Case') && m.includes('already handled')), mailed);
+  const letter = (await db.find('tasks', null)).find((x) => x.source.id === c9.id && x.kind === 'tell-maker');
+  await copyright.markSent(db, mod.id, letter!.id, 'sent from Zoho');
+  ok('marking a letter sent puts it in the audit trail', (await db.find('modLog', ['themeId', '==', fast.id])).some((l) => l.action === 'copyright letter sent (tell-maker)' && l.note.includes('maker@example.com')), (await db.find('modLog', ['themeId', '==', fast.id])).map((l) => l.action + ' | ' + l.note));
 
   // --- the task list
   const list = await listTasks(db, mod.id, Date.UTC(2027, 5, 1));

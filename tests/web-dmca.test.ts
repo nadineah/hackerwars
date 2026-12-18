@@ -2,7 +2,7 @@
 import { testDb } from './support/library-db';
 import * as accounts from '../web/src/lib/repo/accounts';
 import { contact } from '../web/src/lib/contact';
-import { DMCA_DEFAULTS, dmca, dmcaFrom, dmcaHealth, dmcaReminders, publicDmca, saveDmca } from '../web/src/lib/dmca';
+import { DMCA_DEFAULTS, dmca, dmcaFrom, dmcaHealth, dmcaReminders, publicDmca, saveDmca, today } from '../web/src/lib/dmca';
 import { mailboxesFrom } from '../web/src/lib/inbox/sync';
 
 let fails = 0;
@@ -33,7 +33,9 @@ const at = (d: string) => Date.parse(`${d}T12:00:00Z`);
   ok('within 30 days: urgent', dmcaHealth(d, at('2029-12-01')).renewal.level === 'urgent');
   ok('after the deadline: overdue, and not counted as active', dmcaHealth(d, at('2029-12-20')).renewal.level === 'overdue' && !dmcaHealth(d, at('2029-12-20')).active);
   ok('the directory is due a look a year after it was checked', !dmcaHealth(d, at('2027-06-01')).verification.stale && dmcaHealth(d, at('2028-01-01')).verification.stale);
-  ok('the deadline day itself is not past, even just after midnight UTC', dmcaHealth(d, Date.parse('2029-12-17T00:01:00Z')).renewal.days === 0 && dmcaHealth(d, Date.parse('2029-12-17T23:59:00Z')).renewal.level !== 'overdue' && dmcaHealth(d, Date.parse('2029-12-18T00:01:00Z')).renewal.level === 'overdue');
+  // (days are counted where the business is: US Eastern, as the copyright deadlines; 05:00 UTC is midnight there in December)
+  ok('the deadline day itself is not past, from its first to its last minute there', dmcaHealth(d, Date.parse('2029-12-17T05:01:00Z')).renewal.days === 0 && dmcaHealth(d, Date.parse('2029-12-18T04:59:00Z')).renewal.level !== 'overdue' && dmcaHealth(d, Date.parse('2029-12-18T05:01:00Z')).renewal.level === 'overdue', [dmcaHealth(d, Date.parse('2029-12-17T05:01:00Z')).renewal, dmcaHealth(d, Date.parse('2029-12-18T05:01:00Z')).renewal]);
+  ok('late in the evening there is still that day (not tomorrow in UTC)', today(Date.parse('2026-12-18T02:00:00Z')) === '2026-12-17');
   ok('a date that does not exist (Feb 30) keeps the one there was', dmcaFrom({ registration: { renewBy: '2030-02-30' } }).registration.renewBy === '2029-12-17');
   ok('a registration recorded as expired is never active', !dmcaHealth({ ...d, registration: { ...d.registration, status: 'expired' } }, at('2027-01-01')).active);
 

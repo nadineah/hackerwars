@@ -1,9 +1,12 @@
 import Link from 'next/link';
+import { DEFAULT_TIME_ZONE } from '@/lib/business-days';
 import { copyrightCaseAction, copyrightFromEmailAction, counterFromEmailAction, taskDoneAction } from '@/app/actions';
 import type { CopyrightCase, Task } from '@/lib/tables';
 
 const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-const day = (ms: number) => new Date(ms).toUTCString().slice(0, 16);
+// (dates where the deadlines are counted: the DMCA time zone, lib/business-days.ts; not UTC, where a day can end hours early)
+const ZONE = process.env.DMCA_TIME_ZONE || DEFAULT_TIME_ZONE;
+const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: ZONE });
 
 const STATUS: Record<CopyrightCase['status'], string> = {
   notice: 'New notice: check it is complete enough',

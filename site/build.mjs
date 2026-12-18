@@ -41,7 +41,7 @@ const page = (title, body, script = '') => `<!doctype html>
 <header class="site-header"><div class="container"><a href="/" class="brand"><img src="/logo.png" alt="" width="34" height="34"><span>Web Whimsy</span></a>
 ${themePick}</div></header>
 ${body}
-<footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/community-guidelines">Community guidelines</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Copyright</a>${['help', 'abuse', 'hello'].map(mail).join('')}</nav></div></footer>
+<footer class="site-footer"><div class="container"><span>Web Whimsy</span><nav><a href="/community-guidelines">Community guidelines</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Copyright / DMCA</a>${['help', 'abuse', 'hello'].map(mail).join('')}</nav></div></footer>
 ${script}
 </body>
 </html>

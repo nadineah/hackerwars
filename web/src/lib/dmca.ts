@@ -1,3 +1,4 @@
+import { dateIn } from './business-days';
 import type { Db, Reads } from './db';
 import { requireModerator } from './repo/accounts';
 import { addTask } from './repo/tasks';
@@ -117,8 +118,10 @@ export const agentText = (s: DmcaSettings): string =>
   [`${s.agent.name}, ${s.agent.organization}`, ...postalLines(s.agent), `Phone: ${s.agent.phone}`, `Email: ${s.agent.email}`].join('\n');
 
 const DAY = 86_400_000;
-/** Calendar days (UTC) from `now`'s day to a yyyy-mm-dd date: 0 on the day itself, negative only once the day is over. */
-export const daysUntil = (day: string, now = Date.now()): number => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${new Date(now).toISOString().slice(0, 10)}T00:00:00Z`)) / DAY);
+/** Today, where the business is (the DMCA time zone, as the copyright deadlines: lib/business-days.ts). */
+export const today = (now = Date.now()): string => dateIn(now, process.env.DMCA_TIME_ZONE || undefined);
+/** Calendar days from today (there) to a yyyy-mm-dd date: 0 on the day itself, negative only once the day is over. */
+export const daysUntil = (day: string, now = Date.now()): number => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today(now)}T00:00:00Z`)) / DAY);
 
 /** When to start reminding, and how often to look at the directory again. */
 export const RENEW_REMINDERS = [180, 90, 30, 7, 0] as const;
@@ -200,7 +203,7 @@ export async function saveDmca(db: Db, adminId: string, input: unknown, now = Da
       (id.startsWith('dmca-status-') && next.registration.status === 'active');
     for (const task of open) if (settled(task.source.id)) t.set('tasks', { ...task, status: 'dismissed', doneAt: now, doneBy: admin.id, doneNote: 'Settled by a change to the DMCA agent settings.' });
     const changed = (Object.keys(flat(before)) as string[]).filter((k) => flat(before)[k] !== flat(next)[k]);
-    audit(t, { adminId: admin.id, action: 'dmca agent settings changed', targetType: 'config', targetId: 'dmca', before: changed.map((k) => `${k}: ${flat(before)[k]}`).join('; '), after: changed.map((k) => `${k}: ${flat(next)[k]}`).join('; '), reason: changed.length ? `Changed: ${changed.join(', ')}` : 'Saved without changes', userText: '' }, now);
+    audit(t, { adminId: admin.id, action: 'DMCA agent settings changed', targetType: 'config', targetId: 'dmca', before: changed.map((k) => `${k}: ${flat(before)[k]}`).join('; '), after: changed.map((k) => `${k}: ${flat(next)[k]}`).join('; '), reason: changed.length ? `Changed: ${changed.join(', ')}` : 'Saved without changes', userText: '' }, now);
     return saved;
   });
 }

@@ -44,7 +44,7 @@ export class BadRequest extends Error {}
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** What of a Claude request is passed on: these fields only, checked. */
-export function cleanMessages(raw: unknown): { body: Record<string, unknown>; model: string; stream: boolean; worst: Micro } {
+export function cleanMessages(raw: unknown): { body: Record<string, unknown>; model: string; stream: boolean; worst: Micro; known: Micro } {
   if (!isObject(raw)) throw new BadRequest('Not a request.');
   const model = String(raw.model);
   if (!Object.hasOwn(MODELS, model)) throw new BadRequest('That model is not available.');
@@ -82,7 +82,7 @@ export function cleanMessages(raw: unknown): { body: Record<string, unknown>; mo
   });
   const size = JSON.stringify(body).length;
   if (size > MAX_BODY) throw new BadRequest('That is too much at once.');
-  return { body, model, stream: raw.stream === true, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput) };
+  return { body, model, stream: raw.stream === true, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput), known: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, 0) };
 }
 
 const IMAGE_SIZES: Record<string, number> = { '1024x1024': 1, '1536x1024': 1.5, '1024x1536': 1.5, '1536x1536': 2.25, '2560x1440': 3.5, '1440x2560': 3.5 };
@@ -112,7 +112,7 @@ const levelAsked = (raw: unknown): number => (isObject(raw) && typeof raw.level 
  * Sets the money aside (or refuses), runs the request, and takes what it cost, whatever happens to it. `run` is told
  * whether the asker has what comes with paying (`full`); without it a request thinks no harder than "low".
  */
-async function paid(ai: Ai, asker: string | Who, what: string, worst: Micro, level: number, run: (full: boolean) => Promise<Micro>): Promise<void> {
+async function paid(ai: Ai, asker: string | Who, what: string, worst: Micro, known: Micro, level: number, run: (full: boolean) => Promise<Micro>): Promise<void> {
   const { uid, admin = false } = whoIs(asker);
   const id = ai.newId();
   let plus = false;
@@ -126,7 +126,7 @@ async function paid(ai: Ai, asker: string | Who, what: string, worst: Micro, lev
     free = await ai.store.change(uid, (a) => {
       plus = admin || paying(a, ai.now());
       if (!plus && level > PLAN.freeLevels) throw new Refused('plus_only');
-      return hold(a, id, worst, ai.now()).free;
+      return hold(a, id, worst, ai.now(), known).free;
     });
     if (free && !admin) {
       const now = ai.now();
@@ -240,8 +240,8 @@ const QUIET = new Set(['minimal', 'none', 'low']);
 
 /** Claude. The answer streams through as it comes. `gone` fires when the person stops it. */
 export async function messages(ai: Ai, who: string | Who, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
-  const { body, model, stream, worst } = cleanMessages(raw);
-  await answered(out, (begin) => paid(ai, who, model, worst, levelAsked(raw), async (full) => {
+  const { body, model, stream, worst, known } = cleanMessages(raw);
+  await answered(out, (begin) => paid(ai, who, model, worst, known, levelAsked(raw), async (full) => {
     const res = await ai.fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: gone,
@@ -291,7 +291,7 @@ const THINKING = new Set(['minimal', 'low', 'medium', 'high']);
  * built-in tools: search, code, URL reading, are billed on top and are never let through), only pictures sent as bytes
  * (never an address Google would fetch), no cached content of anyone's making.
  */
-export function cleanGemini(raw: unknown, now = Date.now()): { model: string; body: Record<string, unknown>; worst: Micro } {
+export function cleanGemini(raw: unknown, now = Date.now()): { model: string; body: Record<string, unknown>; worst: Micro; known: Micro } {
   if (!isObject(raw) || !isObject(raw.body)) throw new BadRequest('Not a request.');
   const model = String(raw.model);
   if (!Object.hasOwn(GEMINI_MODELS, model)) throw new BadRequest('That model is not available.');
@@ -330,7 +330,7 @@ export function cleanGemini(raw: unknown, now = Date.now()): { model: string; bo
     return v;
   });
   if (JSON.stringify(body).length > MAX_BODY) throw new BadRequest('That is too much at once.');
-  return { model, body, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput, now) };
+  return { model, body, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput, now), known: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, 0, now) };
 }
 
 /** What a Gemini answer used: cached input is inside the prompt count, thinking beside the answer's (billed as output). */
@@ -371,12 +371,12 @@ export class GeminiUsageReader {
  * (server-sent events), so a design can be shown while it is written. `gone` fires when the person stops it.
  */
 export async function gemini(ai: Ai, who: string | Who, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
-  const { model, body: asked, worst } = cleanGemini(raw, ai.now());
+  const { model, body: asked, worst, known } = cleanGemini(raw, ai.now());
   const stream = isObject(raw) && raw.stream === true;
   const key = ai.keys.gemini ?? '';
   // (not set up yet: said plainly, and nothing is held or charged)
   if (!key || key === 'unset') throw new BadRequest('Gemini is not set up on this server yet.');
-  await answered(out, (begin) => paid(ai, who, model, worst, levelAsked(raw), async (full) => {
+  await answered(out, (begin) => paid(ai, who, model, worst, known, levelAsked(raw), async (full) => {
     // (how hard to think is chosen only with paying: otherwise low, also when nothing was said, which would mean high)
     const g = asked.generationConfig as { thinkingConfig?: { thinkingLevel?: string } };
     const body = full || QUIET.has(String(g.thinkingConfig?.thinkingLevel)) ? asked : { ...asked, generationConfig: { ...g, thinkingConfig: { thinkingLevel: 'low' } } };
@@ -445,7 +445,7 @@ const DATA_IMAGE = /^data:image\/(jpeg|png|webp);base64,/;
  * bytes (never an address OpenAI would fetch, never a stored file), nothing kept at OpenAI (store: false), no stored
  * conversation or prompt of anyone's making.
  */
-export function cleanOpenAI(raw: unknown, now = Date.now()): { model: string; body: Record<string, unknown>; worst: Micro } {
+export function cleanOpenAI(raw: unknown, now = Date.now()): { model: string; body: Record<string, unknown>; worst: Micro; known: Micro } {
   if (!isObject(raw) || !isObject(raw.body)) throw new BadRequest('Not a request.');
   const model = String(raw.model);
   if (!Object.hasOwn(OPENAI_MODELS, model)) throw new BadRequest('That model is not available.');
@@ -482,7 +482,7 @@ export function cleanOpenAI(raw: unknown, now = Date.now()): { model: string; bo
     return v;
   });
   if (JSON.stringify(body).length > MAX_BODY) throw new BadRequest('That is too much at once.');
-  return { model, body, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput, now) };
+  return { model, body, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput, now), known: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, 0, now) };
 }
 
 /** What an OpenAI answer used: what it read from its cache and what it wrote to it are inside the input count; reasoning is inside the output's. */
@@ -528,11 +528,11 @@ export class OpenAIUsageReader {
  * writes it (server-sent events), so a design can be shown while it is written. `gone` fires when the person stops it.
  */
 export async function openai(ai: Ai, who: string | Who, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
-  const { model, body: asked, worst } = cleanOpenAI(raw, ai.now());
+  const { model, body: asked, worst, known } = cleanOpenAI(raw, ai.now());
   const stream = isObject(raw) && raw.stream === true;
   const key = ai.keys.openai ?? '';
   if (!key || key === 'unset') throw new BadRequest('OpenAI is not set up on this server yet.');
-  await answered(out, (begin) => paid(ai, who, model, worst, levelAsked(raw), async (full) => {
+  await answered(out, (begin) => paid(ai, who, model, worst, known, levelAsked(raw), async (full) => {
     // (how hard to think is chosen only with paying: otherwise low, also when nothing was said, which would mean medium.
     // Every model priced here takes the setting.)
     const body = full || QUIET.has(String((asked.reasoning as { effort?: unknown } | undefined)?.effort)) ? asked : { ...asked, reasoning: { effort: 'low' } };
@@ -588,7 +588,7 @@ export async function openai(ai: Ai, who: string | Who, raw: unknown, out: Out, 
 export async function image(ai: Ai, who: string | Who, raw: unknown, out: Out): Promise<void> {
   const { body, tokens } = cleanImage(raw);
   // once asked for, a picture is painted and billed: it is not stopped when the person leaves
-  await answered(out, (begin) => paid(ai, who, IMAGE_MODEL, imageCost(undefined, tokens), 0, async () => {
+  await answered(out, (begin) => paid(ai, who, IMAGE_MODEL, imageCost(undefined, tokens), imageCost(undefined, tokens), 0, async () => {
     const res = await ai.fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ai.keys.openai}` }, body: JSON.stringify(body) });
     const ours = res.status === 401 || res.status === 403;
     if (ours) ai.warn(`OpenAI refused our key: ${res.status}`);

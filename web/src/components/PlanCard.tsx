@@ -17,12 +17,16 @@ interface Plan {
 }
 /** A credit is a cent of AI. */
 const credits = (micros: number): string => Math.max(0, Math.floor(micros / 10_000)).toLocaleString();
+/** What was used is rounded up (what is left, down), so that the two always add up to what there was. */
+const creditsUsed = (micros: number): string => Math.max(0, Math.ceil(micros / 10_000)).toLocaleString();
 
 /** What someone has left, and paying (on Stripe's pages). */
 export default function PlanCard() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState('');
+  const monthly = plan?.plan === 'plus';
+  const used = (monthly ? plan?.used : plan?.usedEver) ?? 0;
 
   useEffect(() => {
     void fetch('/api/account')
@@ -51,11 +55,12 @@ export default function PlanCard() {
       {!plan && !problem && <p className="muted">Looking up your credits…</p>}
       {plan && (
         <>
+          {/* (credits come every month only on a plan: without one, what was used is all that was ever used) */}
           <div className="credits">
-            <div><b>{credits(plan.left)}</b> AI credits left</div>
-            <div><b>{credits(plan.used)}</b> used this month</div>
+            <div><b>{credits(plan.left)}</b> {monthly ? 'AI credits left' : (plan.intro ?? 0) > 0 ? 'free AI credits left' : 'AI credits left'}</div>
+            <div><b>{creditsUsed(used)}</b> {monthly ? 'used this month' : 'used'}</div>
           </div>
-          <progress max={1} value={plan.left + plan.used > 0 ? plan.used / (plan.left + plan.used) : 0} aria-label="Credits used this month" />
+          <progress max={1} value={plan.left + used > 0 ? used / (plan.left + used) : 0} aria-label={monthly ? 'Credits used this month' : 'Credits used'} />
           {plan.paused && (
             <div className="alert" role="status">
               Web Whimsy has reached its free AI usage limit for {plan.paused.kind === 'day' ? 'today' : 'this week'}. Your remaining credits are safe and will be available again when the limit resets, on <LocalTime ms={plan.paused.resets} />.
@@ -68,7 +73,7 @@ export default function PlanCard() {
             </p>
           )}
           <p className="hint">
-            {credits(plan.usedEver)} used in all.{' '}
+            {monthly && <>{creditsUsed(plan.usedEver)} used in all.{' '}</>}
             {plan.renews ? <>Your plan {plan.plan === 'plus' ? 'renews' : 'ends'} on <LocalTime ms={plan.renews} />. Monthly credits don’t carry over; credits you add do.</> : 'A plan is $7.50 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
           </p>
           <div className="row">

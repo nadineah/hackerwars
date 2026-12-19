@@ -77,6 +77,13 @@ void (async () => {
   ok('with less than a request’s worth left, nothing more starts', a.intro === usd(0.01) && why(() => hold(a, 'r4', 1, WED)) === 'no_allowance');
   ok('it never comes back: not next month, not next year', why(() => hold(a, 'r5', 1, WED + 40 * DAY)) === 'no_allowance' && why(() => hold(a, 'r6', 1, WED + 400 * DAY)) === 'no_allowance' && a.intro === usd(0.01));
 
+  // what a request is known to cost before it starts (what it sends, a picture's price) has to be covered
+  const tight = freshAccount();
+  ok('a request that sends more than the introductory AI covers does not start', why(() => hold(tight, 'big', usd(3), WED, usd(0.61))) === 'no_allowance' && !tight.holds.big && tight.intro === usd(0.6));
+  ok('...one whose sending is covered does, though what it writes back might still go over', hold(tight, 'fits', usd(3), WED, usd(0.6)).free === true && tight.holds.fits.amount === usd(0.6));
+  settle(tight, 'fits', usd(0.55), WED);
+  ok('...and with little left, a small request still starts while a larger one does not', why(() => hold(tight, 'more', usd(1), WED, usd(0.06))) === 'no_allowance' && hold(tight, 'less', usd(1), WED, usd(0.04)).free === true);
+
   const over = freshAccount();
   hold(over, 'x', usd(0.6), WED);
   const overTook = settle(over, 'x', usd(0.75), WED);

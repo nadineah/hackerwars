@@ -76,7 +76,7 @@ function dropOldHolds(a: Account, now: number): void {
  * Sets money aside for a request, or refuses it. What was paid for is used first; with none of it left, the
  * introductory AI (`free`: such a request also has to fit under everyone's ceilings, freecap.ts).
  */
-export function hold(a: Account, id: string, worst: Micro, now: number): { free: boolean } {
+export function hold(a: Account, id: string, worst: Micro, now: number, known: Micro = 0): { free: boolean } {
   if (a.frozen) throw new Refused('frozen');
   dropOldHolds(a, now);
   const minute = Math.floor(now / 60_000);
@@ -88,6 +88,9 @@ export function hold(a: Account, id: string, worst: Micro, now: number): { free:
   const free = paid < MIN_TO_START;
   const left = free ? introLeft(a) - aside(true) : paid;
   if (left < MIN_TO_START) throw new Refused('no_allowance');
+  // The introductory AI is given, not owed back: what a request is known to cost before it starts (`known`: what it
+  // sends, or a picture's price) must be covered. Only what it writes back, which nobody knows yet, may go over.
+  if (free && known > left) throw new Refused('no_allowance');
   a.rate.count++;
   a.holds[id] = { amount: Math.min(worst, left), until: now + HOLD_MS, ...(free ? { free: true } : {}) };
   return { free };

@@ -53,9 +53,14 @@ export function Upgrade({ what, many, account, flash, onClose }: { what: string;
 
 /** A credit is a cent of AI. */
 const credits = (micros: number): string => Math.max(0, Math.floor(micros / 10_000)).toLocaleString();
+/** What was used is rounded up (what is left, down), so that the two always add up to what there was. */
+const creditsUsed = (micros: number): string => Math.max(0, Math.ceil(micros / 10_000)).toLocaleString();
 
 export function AccountCard({ account, flash }: { account: AccountState | null; flash: (s: string) => void }) {
   if (!account?.available) return null;
+  // credits come every month only on a plan: without one, what was used is all that was ever used
+  const monthly = account.plan === 'plus';
+  const used = (monthly ? account.used : account.usedEver) ?? 0;
   const billing = async (what: 'subscribe' | 'topup5' | 'topup10' | 'manage') => {
     const problem = await ask<string>('ww:account:billing', { what });
     if (problem) flash(problem);
@@ -80,10 +85,10 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
           {account.plan && (
             <>
               <div className="account-credits">
-                <div><strong>{credits(account.left ?? 0)}</strong> AI credits left</div>
-                <div><strong>{credits(account.used ?? 0)}</strong> used this month</div>
+                <div><strong>{credits(account.left ?? 0)}</strong> {monthly ? 'AI credits left' : (account.intro ?? 0) > 0 ? 'free AI credits left' : 'AI credits left'}</div>
+                <div><strong>{creditsUsed(used)}</strong> {monthly ? 'used this month' : 'used'}</div>
               </div>
-              <progress className="account-meter" max={1} value={(account.left ?? 0) + (account.used ?? 0) > 0 ? (account.used ?? 0) / ((account.left ?? 0) + (account.used ?? 0)) : 0} aria-label="Credits used this month" />
+              <progress className="account-meter" max={1} value={(account.left ?? 0) + used > 0 ? used / ((account.left ?? 0) + used) : 0} aria-label={monthly ? 'Credits used this month' : 'Credits used'} />
               {account.paused && <p className="account-paused" role="status">{freeLimitWords(account.paused.kind, account.paused.resets)}</p>}
               {!hasFull(account) && (
                 <p className="hint">
@@ -92,9 +97,12 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
                   A plan adds credits every month, Bold and Ultra, the thinking settings and unlimited themes.
                 </p>
               )}
-              <p className="hint">
-                {credits(account.usedEver ?? 0)} used in all{account.renews ? `. Your plan ${account.plan === 'plus' ? 'renews' : 'ends'} on ${new Date(account.renews).toLocaleDateString()}` : ''}.
-              </p>
+              {(monthly || account.renews) && (
+                <p className="hint">
+                  {monthly ? `${creditsUsed(account.usedEver ?? 0)} used in all. ` : ''}
+                  {account.renews ? `Your plan ${account.plan === 'plus' ? 'renews' : 'ends'} on ${new Date(account.renews).toLocaleDateString()}.` : ''}
+                </p>
+              )}
             </>
           )}
           <div className="account-actions">

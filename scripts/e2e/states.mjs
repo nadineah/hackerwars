@@ -3,13 +3,16 @@
 //   out   nobody signed in (the extension; the website in a private window)
 //   in    the tester's account (free, or subscribed: it says which): the extension with the sign-in kept by
 //         tester-connect.mjs, the website as it is signed in to in the test browser
-//   node scripts/e2e/states.mjs out | in [--ai]      (--ai: also makes one small design, to see credits being used)
+//   node scripts/e2e/states.mjs out | in [--ai] [--links]
+//     --ai: also makes one small design, to see credits being used
+//     --links: only the last part (the extension's link to the account page, and signing out of the extension)
 import fs from 'node:fs';
 import path from 'node:path';
 import { start, sleep, costOf } from './flows-lib.mjs';
 
 const phase = process.argv[2] ?? 'out';
 const AI = process.argv.includes('--ai');
+const LINKS = process.argv.includes('--links');
 const SITE = 'https://webwhimsy.com';
 const say = (...a) => console.log(...a);
 const f = await start({ who: phase === 'out' ? 'none' : 'tester', designer: 'claude-haiku-5-5', artist: 'claude-haiku-5-5', label: `states-${phase}` });
@@ -36,68 +39,70 @@ try {
   await f.reopenPanel();
   await sleep(1200);
 
-  // ---------------------------------------------------------------- the extension
-  say(`\n== the extension, ${phase === 'out' ? 'nobody signed in' : 'signed in'}`);
-  const account = await f.panel.run(`chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((x) => JSON.stringify({ signedIn: !!x?.email, plan: x?.plan, paying: x?.paying, admin: x?.admin, left: x?.left, intro: x?.intro, themesLeft: x?.themesLeft, paused: x?.paused ?? null, renews: !!x?.renews, waiting: x?.waiting ?? false }))`).then(JSON.parse);
-  say('   the account, as the extension has it:', JSON.stringify(account));
-  await openSettings();
-  await sleep(900);
-  say('   Settings, account card:', await f.panel.run(`[...document.querySelectorAll('.set-card')][0]?.innerText?.replace(/\\n+/g, ' | ').slice(0, 500)`));
-  await shot(f.panel, 'ext-settings-account');
-  await f.panel.run(`(() => { const d = document.querySelector('details.advanced'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } })()`);
-  await sleep(400);
-  say('   thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('details.advanced')?.classList.contains('locked') ?? null, editorEffortDisabled: document.querySelector('.editor-effort select')?.disabled ?? null })`));
-  await shot(f.panel, 'ext-settings-thinking');
-  await back();
-  await sleep(800);
-  say('   the chat:', JSON.stringify(await panelSays()));
-  await shot(f.panel, 'ext-chat');
-  if ((await panelSays()).levels.some((l) => /locked/.test(l))) {
-    await f.press('/Bold/');
-    await sleep(500);
-    say('   pressed Bold:', await f.panel.run(`document.querySelector('.upgrade')?.textContent?.trim() || '(nothing shown)'`));
-    await shot(f.panel, 'ext-chat-bold-pressed');
-  }
-  if (phase === 'out' || AI) {
-    say('   sent a request:', await f.type('Make the page a soft cream with a brown serif heading.'));
-    const w = await f.waitDone(180_000);
-    const after = await f.chat();
-    say(`   after ${w.seconds.toFixed(0)} s:`, JSON.stringify({ error: after.error, reply: (after.bubbles.at(-1) ?? '').slice(0, 200) }));
-    await shot(f.panel, 'ext-chat-after-request');
-    await shot(f.page, 'page-after-request');
-    const now = await f.panel.run(`chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((x) => JSON.stringify({ left: x?.left, intro: x?.intro, used: x?.used }))`);
-    say('   the account afterwards:', now);
-  }
-  await f.pressSoon('/^library/i');
-  await sleep(900);
-  await shot(f.panel, 'ext-library');
-
-  // ---------------------------------------------------------------- the website
-  say(`\n== the website, ${phase === 'out' ? 'nobody signed in (a private window)' : 'signed in'}`);
   let web = f.page;
-  if (phase === 'out') {
-    // (a private window is asked of the browser itself: a page may not make one)
-    const version = await fetch(`http://127.0.0.1:${f.port}/json/version`).then((r) => r.json());
-    const ws = new WebSocket(version.webSocketDebuggerUrl);
-    await new Promise((r) => (ws.onopen = r));
-    let msg = 0;
-    const browser = (method, params = {}) => new Promise((res) => { const id = ++msg; const on = (m) => { const d = JSON.parse(m.data); if (d.id === id) { ws.removeEventListener('message', on); res(d); } }; ws.addEventListener('message', on); ws.send(JSON.stringify({ id, method, params })); });
-    const ctx = await browser('Target.createBrowserContext');
-    const id = ctx.result?.browserContextId;
-    if (!id) throw new Error(`no private window: ${JSON.stringify(ctx).slice(0, 200)}`);
-    await browser('Target.createTarget', { url: `${SITE}/?states=1`, browserContextId: id, newWindow: true });
-    web = await f.attach((t) => t.url.includes('states=1'), 30);
-    if (!web) throw new Error('the private window did not open');
-    await web.cmd('Runtime.enable');
-    await web.cmd('Page.enable');
-  }
-  await web.cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  for (const [url, name] of [['/', 'web-home'], ['/explore', 'web-explore'], ['/library', 'web-library'], ['/publish', 'web-share'], ['/account', 'web-account'], ['/sign-in', 'web-sign-in'], ['/terms', 'web-terms'], ['/privacy', 'web-privacy'], ['/moderation', 'web-moderation'], ['/admin', 'web-dashboard']]) await visit(web, `${SITE}${url}`, name);
-  if (phase !== 'out') {
-    const plan = await web.run(`fetch('/api/account').then(async (r) => (r.ok ? JSON.stringify(await r.json()) : 'status ' + r.status))`);
-    say('   /api/account says:', String(plan).slice(0, 300));
-    const first = await web.run(`fetch('/explore').then((r) => r.text()).then((h) => (h.match(/href="\\/themes\\/([a-z0-9-]+)"/) || [])[1] || '')`);
-    if (first) await visit(web, `${SITE}/themes/${first}`, 'web-theme');
+  if (!LINKS) {
+    // ---------------------------------------------------------------- the extension
+    say(`\n== the extension, ${phase === 'out' ? 'nobody signed in' : 'signed in'}`);
+    const account = await f.panel.run(`chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((x) => JSON.stringify({ signedIn: !!x?.email, plan: x?.plan, paying: x?.paying, admin: x?.admin, left: x?.left, intro: x?.intro, themesLeft: x?.themesLeft, paused: x?.paused ?? null, renews: !!x?.renews, waiting: x?.waiting ?? false }))`).then(JSON.parse);
+    say('   the account, as the extension has it:', JSON.stringify(account));
+    await openSettings();
+    await sleep(900);
+    say('   Settings, account card:', await f.panel.run(`[...document.querySelectorAll('.set-card')][0]?.innerText?.replace(/\\n+/g, ' | ').slice(0, 500)`));
+    await shot(f.panel, 'ext-settings-account');
+    await f.panel.run(`(() => { const d = document.querySelector('details.advanced'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } })()`);
+    await sleep(400);
+    say('   thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('details.advanced')?.classList.contains('locked') ?? null, editorEffortDisabled: document.querySelector('.editor-effort select')?.disabled ?? null })`));
+    await shot(f.panel, 'ext-settings-thinking');
+    await back();
+    await sleep(800);
+    say('   the chat:', JSON.stringify(await panelSays()));
+    await shot(f.panel, 'ext-chat');
+    if ((await panelSays()).levels.some((l) => /locked/.test(l))) {
+      await f.press('/Bold/');
+      await sleep(500);
+      say('   pressed Bold:', await f.panel.run(`document.querySelector('.upgrade')?.textContent?.trim() || '(nothing shown)'`));
+      await shot(f.panel, 'ext-chat-bold-pressed');
+    }
+    if (phase === 'out' || AI) {
+      say('   sent a request:', await f.type('Make the page a soft cream with a brown serif heading.'));
+      const w = await f.waitDone(180_000);
+      const after = await f.chat();
+      say(`   after ${w.seconds.toFixed(0)} s:`, JSON.stringify({ error: after.error, reply: (after.bubbles.at(-1) ?? '').slice(0, 200) }));
+      await shot(f.panel, 'ext-chat-after-request');
+      await shot(f.page, 'page-after-request');
+      const now = await f.panel.run(`chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((x) => JSON.stringify({ left: x?.left, intro: x?.intro, used: x?.used }))`);
+      say('   the account afterwards:', now);
+    }
+    await f.pressSoon('/^library/i');
+    await sleep(900);
+    await shot(f.panel, 'ext-library');
+
+    // ---------------------------------------------------------------- the website
+    say(`\n== the website, ${phase === 'out' ? 'nobody signed in (a private window)' : 'signed in'}`);
+    if (phase === 'out') {
+      // (a private window is asked of the browser itself: a page may not make one)
+      const version = await fetch(`http://127.0.0.1:${f.port}/json/version`).then((r) => r.json());
+      const ws = new WebSocket(version.webSocketDebuggerUrl);
+      await new Promise((r) => (ws.onopen = r));
+      let msg = 0;
+      const browser = (method, params = {}) => new Promise((res) => { const id = ++msg; const on = (m) => { const d = JSON.parse(m.data); if (d.id === id) { ws.removeEventListener('message', on); res(d); } }; ws.addEventListener('message', on); ws.send(JSON.stringify({ id, method, params })); });
+      const ctx = await browser('Target.createBrowserContext');
+      const id = ctx.result?.browserContextId;
+      if (!id) throw new Error(`no private window: ${JSON.stringify(ctx).slice(0, 200)}`);
+      await browser('Target.createTarget', { url: `${SITE}/?states=1`, browserContextId: id, newWindow: true });
+      web = await f.attach((t) => t.url.includes('states=1'), 30);
+      if (!web) throw new Error('the private window did not open');
+      await web.cmd('Runtime.enable');
+      await web.cmd('Page.enable');
+    }
+    await web.cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    for (const [url, name] of [['/', 'web-home'], ['/explore', 'web-explore'], ['/library', 'web-library'], ['/publish', 'web-share'], ['/account', 'web-account'], ['/sign-in', 'web-sign-in'], ['/terms', 'web-terms'], ['/privacy', 'web-privacy'], ['/moderation', 'web-moderation'], ['/admin', 'web-dashboard']]) await visit(web, `${SITE}${url}`, name);
+    if (phase !== 'out') {
+      const plan = await web.run(`fetch('/api/account').then(async (r) => (r.ok ? JSON.stringify(await r.json()) : 'status ' + r.status))`);
+      say('   /api/account says:', String(plan).slice(0, 300));
+      const first = await web.run(`fetch('/explore').then((r) => r.text()).then((h) => (h.match(/href="\\/themes\\/([a-z0-9-]+)"/) || [])[1] || '')`);
+      if (first) await visit(web, `${SITE}/themes/${first}`, 'web-theme');
+    }
   }
   // ---------------------------------------------------------------- the extension's own account links, and signing out
   if (phase !== 'out') {
@@ -115,9 +120,11 @@ try {
     await sleep(1500);
     say('   Settings, account card:', await f.panel.run(`[...document.querySelectorAll('.set-card')][0]?.innerText?.replace(/\\n+/g, ' | ').slice(0, 200)`));
     await shot(f.panel, 'ext-settings-after-sign-out');
-    await web.cmd('Page.navigate', { url: `${SITE}/account` });
+    // (in the tab the extension's link opened: is the website still signed in?)
+    const after = tab ?? web;
+    await Promise.race([after.cmd('Page.reload'), sleep(8000)]);
     await sleep(3500);
-    say('   the website afterwards:', await web.run(`location.pathname + '  "' + (document.querySelector('h1')?.textContent?.trim() || document.title) + '"'`), `(${await shot(web, 'web-account-after-ext-sign-out')})`);
+    say('   the website afterwards:', await after.run(`location.pathname + '  "' + (document.querySelector('h1')?.textContent?.trim() || document.title) + '"'`), `(${await shot(after, 'web-account-after-ext-sign-out')})`);
   }
   const cost = costOf(await f.transcript());
   say(`\nAI cost of this run: ${cost.usd.toFixed(4)} in ${cost.rows.length} requests`);

@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import ApplyPanel from '@/components/ApplyPanel';
 import PreviewGallery from '@/components/PreviewGallery';
 import ReportForm, { ReportSignedOut } from '@/components/ReportForm';
+import GoneThemeReport from '@/components/GoneThemeReport';
+import { findGone } from '@/lib/repo/gone';
 import SaveButton from '@/components/SaveButton';
 import { getProfile } from '@/lib/repo/accounts';
 import { getPublishedThemeBySlug, isSavedBy } from '@/lib/repo/themes';
@@ -34,7 +36,28 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const sp = await searchParams;
   const theme = await getPublishedThemeBySlug(db(), slug);
-  if (!theme || !theme.current) notFound();
+  if (!theme || !theme.current) {
+    // a theme that was here and is gone: someone who still has it installed can tell us about it (repo/gone.ts)
+    const gone = theme ? null : await findGone(db(), slug);
+    if (!gone) notFound();
+    const reporter = await currentUser();
+    const { safety } = await contact(db());
+    return (
+      <div className="stack" style={{ maxWidth: 640 }}>
+        <h1>This theme is no longer in the library</h1>
+        <p className="muted">It was removed by its maker, or with its maker’s account. If you still have it installed, it goes on working, but it can’t be downloaded again.</p>
+        <h2 id="report">Is something wrong with it?</h2>
+        <p>
+          If you found something in it that should not be there, tell us. We no longer have the theme itself, so we can’t look at it; we can stop its pictures from being uploaded again and look into whoever made it.
+        </p>
+        <p>
+          <strong>If it shows the sexual abuse of a child,</strong> please also report it to{' '}
+          the <a href="https://report.cybertip.org" target="_blank" rel="noopener noreferrer">NCMEC CyberTipline</a> (1-800-843-5678), or to your local police: you have the only copy, and they can act on it. You can also write to <a href={`mailto:${safety}`}>{safety}</a>.
+        </p>
+        {reporter ? <GoneThemeReport themeId={gone.id} /> : <ReportSignedOut slug={slug} safety={safety} />}
+      </div>
+    );
+  }
   const user = await currentUser();
   const saved = user ? await isSavedBy(db(), user.id, theme.id) : false;
   const creator = await getProfile(db(), theme.creator.userId);
@@ -93,6 +116,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             minExtensionVersion={theme.current.minExtensionVersion ?? undefined}
             extensionIds={extensionIds()}
           />
+          <span id="report" />
           {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} safety={(await contact(db())).safety} />}
           <div className="card-surface">
             <h3>Details</h3>

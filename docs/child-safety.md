@@ -71,3 +71,20 @@ File it by hand at https://report.cybertip.org or 1-800-843-5678, using the fact
 3. Is our storage consistent with the NIST Cybersecurity Framework, as 2258A(h) requires?
 4. What else should reports include, and for how long should we keep upload addresses?
 5. What do other countries our users live in require?
+
+## A theme that is gone can still be reported (2026-12-19)
+
+`web/src/lib/repo/gone.ts`. When a theme that was ever public is deleted (by its maker, or with its maker's account),
+a small record stays in `goneThemes/{themeId}`: its slug and site, the fingerprints (SHA-256) of every picture it ever
+had, when it was published and deleted, and its maker: their uid while the account exists, afterwards only the one-way
+marks of their address (the ids of `claims`, server/src/core/claims.ts). No stylesheet, no picture, no title, no email.
+
+- The theme's old page (`/themes/<slug>`) says it is no longer in the library and takes a report from someone signed
+  in; it tells them to report child sexual abuse material to the NCMEC CyberTipline themselves (they hold the only
+  copy) and not to send it to us. The extension's "Report theme…" on an installed library theme opens that page.
+- Moderators see such reports on /moderation ("Reports of themes that are gone") with the record and whether the maker
+  has an account now (found by uid, or by the marks). Nothing of the theme can be looked at. They can: block (its
+  exact pictures go on the refused list for good, and the maker's accounts may not share and cannot be deleted until
+  it is lifted), lift, or dismiss.
+- An exact fingerprint only stops the identical file; a picture saved again or resized has another.
+- Tests: `tests/gone-themes.test.ts`.

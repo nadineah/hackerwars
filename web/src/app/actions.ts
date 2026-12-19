@@ -13,6 +13,7 @@ import { audit } from '@/lib/review/records';
 import { requirePublishing, submitTheme, withdrawSubmission } from '@/lib/review/pipeline';
 import { requireModerator, setAvatar, updateProfile } from '@/lib/repo/accounts';
 import { createReport, moderatorUnpublish, reportCopyright, resolveReport } from '@/lib/repo/moderation';
+import { decideGone, reportGone } from '@/lib/repo/gone';
 import * as themes from '@/lib/repo/themes';
 import { enforceRateLimit, POLICY } from '@/lib/ratelimit';
 import * as copyright from '@/lib/repo/copyright';
@@ -286,6 +287,30 @@ export async function deleteThemeAction(_prev: ActionState, fd: FormData): Promi
 }
 
 // ------------------------------------------------------------------------------------------ moderation
+
+/** Someone who still has a theme that is no longer in the library tells us what they found in it (repo/gone.ts). */
+export async function reportGoneThemeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const user = await requireUserOrThrow();
+    if (user.role !== 'moderator') {
+      const bucket = `report:user:${user.id}`;
+      await enforceRateLimit(db(), bucket, POLICY.report.limit, POLICY.report.windowMs);
+      await enforceRateLimit(db(), `${bucket}:day`, POLICY.reportDay.limit, POLICY.reportDay.windowMs);
+    }
+    const r = await reportGone(db(), user.id, str(fd, 'themeId'), str(fd, 'explanation'));
+    if (!r.duplicate) await note(db(), 'reported');
+    return { ok: 'Thank you. We have your report and will look into it.' };
+  });
+}
+
+/** A moderator's decision about a reported theme that is gone: block its pictures and pause its maker, lift that, or dismiss. */
+export async function decideGoneAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const action = str(fd, 'action');
+  const r = await guard(async () => void (await decideGone(db(), user.id, str(fd, 'themeId'), action === 'block' || action === 'lift' ? action : 'dismiss', str(fd, 'note'))));
+  revalidatePath('/moderation');
+  if (r?.error) redirect(`/moderation?status=open&problem=${encodeURIComponent(r.error)}`);
+}
 
 export async function resolveReportAction(fd: FormData): Promise<void> {
   const user = await requireUserOrThrow();

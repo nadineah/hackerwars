@@ -2,7 +2,8 @@ import { when } from '@/lib/admin-time';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { escalateReportAction, moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
+import { decideGoneAction, escalateReportAction, moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
+import { listGoneReports } from '@/lib/repo/gone';
 import { suspendAction } from './themes/actions';
 import { HIDES_PER_DAY, listModerationLog, listReports } from '@/lib/repo/moderation';
 import { db } from '@/lib/server';
@@ -26,6 +27,8 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const status = sp.status === 'actioned' || sp.status === 'dismissed' || sp.status === 'all' ? sp.status : 'open';
   const reports = await listReports(db(), user.id, status);
   const waitingThemes = (await db().find('submissions', null, { newest: 'createdAt', limit: 2000 })).filter((s) => ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'].includes(s.status));
+  // themes that are gone, reported by someone who still has them (repo/gone.ts)
+  const goneReports = await listGoneReports(db(), user.id);
   const log = await listModerationLog(db(), user.id, 50);
   const now = Date.now();
   const tasks = await listTasks(db(), user.id, now);
@@ -64,6 +67,39 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
       </section>
       <TasksSection tasks={tasks.open} now={now} />
       <CopyrightSection cases={cases} />
+      {goneReports.length > 0 && (
+        <section className="stack" id="gone">
+          <h2>Reports of themes that are gone</h2>
+          <p className="muted small" style={{ margin: 0 }}>
+            Someone who still has one of these installed reported it. Nothing of the theme is kept, so it can’t be looked at here: only its record (which theme, the fingerprints of its pictures, when) and whether its maker has an account now. If a report describes the sexual abuse of a child, the person reporting holds the only copy: they were told to report it to NCMEC.
+          </p>
+          <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+            {goneReports.map((g) => (
+              <li key={g.themeId} className="card-surface stack">
+                <div>
+                  <strong>{g.slug}</strong> <span className="muted small">for {g.hostname} · {g.publishedAt ? `published ${when(g.publishedAt)} · ` : ''}removed {when(g.deletedAt)} · {g.pictures} {g.pictures === 1 ? 'picture' : 'pictures'}{g.blocked ? ' · its pictures are blocked' : ''}</span>
+                  <div className="muted small">
+                    {g.makers.length ? `Its maker has ${g.makers.length === 1 ? 'an account' : `${g.makers.length} accounts`} now: ${g.makers.map((m) => `@${m.username || m.uid}${m.paused ? ' (sharing paused)' : ''}`).join(', ')}` : 'Its maker has no account now.'}
+                  </div>
+                </div>
+                {g.reports.map((r) => (
+                  <blockquote key={r.id} className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                    {r.detail}
+                    <div className="small">reported by {r.reporter ?? 'someone'} · {when(r.createdAt)}</div>
+                  </blockquote>
+                ))}
+                <form action={decideGoneAction} className="row" style={{ alignItems: 'flex-end' }}>
+                  <input type="hidden" name="themeId" value={g.themeId} />
+                  <div className="field grow"><label htmlFor={`gone-${g.themeId}`}>Note (kept in the log)</label><input id={`gone-${g.themeId}`} name="note" maxLength={300} /></div>
+                  <button className="btn danger small" name="action" value="block" title="Its exact pictures can never be uploaded again; its maker’s accounts may not share, and cannot be deleted, until you lift it">Block its pictures, pause its maker</button>
+                  {g.blocked && <button className="btn secondary small" name="action" value="lift">Lift that</button>}
+                  <button className="btn secondary small" name="action" value="dismiss">Dismiss</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <nav className="row" aria-label="Report status" id="reports">
         {(['open', 'actioned', 'dismissed', 'all'] as const).map((s) => (
           <Link key={s} className={status === s ? 'btn small' : 'btn secondary small'} href={`/moderation?status=${s}`} aria-current={status === s ? 'page' : undefined}>

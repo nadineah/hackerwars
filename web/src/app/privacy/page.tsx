@@ -153,7 +153,9 @@ export default async function Privacy() {
         <li>
           Deleting your account cancels your plan and removes your account, profile, likes, themes, screenshots, uploaded files and
           credit history. Pictures our AI made that we kept stay, linked to nobody, and the scrambled record of your email address
-          described above stays for a year.
+          described above stays for a year. Of a theme that was public we keep a small record after it is deleted: which theme it
+          was, fingerprints of its pictures (not the pictures), the dates, and that scrambled record of its maker’s address. It lets
+          someone who still has the theme report it, and lets us stop the same pictures from being uploaded again.
         </li>
         <li>
           To see, correct or delete what we hold about you, or for any other privacy request, write to{' '}

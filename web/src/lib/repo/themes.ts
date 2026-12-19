@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { inParts, newId, type Db, type Reads, type Tx } from '../db';
 import { audit, notify } from '../review/records';
 import { missingPictures } from '../pictures';
-import type { Issue, MetaSnapshot, Person, Preview, Submission, Theme, ThemeStatus, Version, VersionState } from '../tables';
+import type { GoneTheme, Issue, MetaSnapshot, Person, Preview, Submission, Theme, ThemeStatus, Version, VersionState } from '../tables';
 import { AppError, cleanChangeNotes, cleanCompatNotes, cleanDescription, forbidden, normalizeTags, notFound, slugify, validateAppearance, validateTitle } from '../validation';
 import { hides, isHidden, requireUser } from './accounts';
 import { gallery, touchGallery } from './gallery';
@@ -498,6 +498,17 @@ export function republishByOwner(db: Db, userId: string, themeId: string): Promi
 }
 
 /** Owner deletes the theme and its previews. Returns the pictures whose files can go. */
+/**
+ * A theme that was public and is deleted leaves a small record (repo/gone.ts): what it was, the fingerprints of its
+ * pictures, when. No picture, no stylesheet, no name.
+ */
+export function goneRecord(theme: Theme, now: number): GoneTheme | null {
+  const wasPublic = theme.publishedAt !== null || theme.versions.some((v) => v.publishedAt !== null || v.state === 'published' || v.state === 'retired');
+  if (!wasPublic) return null;
+  const pictures = [...new Set([...(theme.pictures ?? []), ...theme.versions.flatMap((v) => v.pictures ?? [])])].slice(0, 400);
+  return { id: theme.id, slug: theme.slug, hostname: theme.hostname, pictures, publishedAt: theme.publishedAt, deletedAt: now, uid: theme.ownerId, marks: [], blockedAt: null };
+}
+
 export async function deleteTheme(db: Db, userId: string, themeId: string): Promise<string[]> {
   const pictures = await db.tx(async (t) => {
     const theme = await ownedTheme(t, userId, themeId);
@@ -527,7 +538,11 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
     }
     for (const id of gone) t.remove('media', id);
     for (const v of theme.versions) if (!keptVersions.has(v.id)) t.remove('versions', v.id);
-    t.remove('slugs', theme.slug);
+    // a theme that was public leaves a small record, so that someone who still has it can report it (repo/gone.ts);
+    // its link stays its own (no later theme gets it), so that such a report is never about another theme
+    const left = goneRecord(theme, now);
+    if (left) t.set('goneThemes', left);
+    else t.remove('slugs', theme.slug);
     t.remove('themes', themeId);
     // (kept for the moderators' history: what it was, as nothing else of it is left)
     audit(t, { adminId: userId, action: 'deleted', targetType: 'theme', targetId: themeId, before: `${theme.status} · ${theme.title} · ${theme.hostname}`, after: 'deleted', reason: '', userText: '' }, now);

@@ -161,6 +161,8 @@ export interface Report {
   resolvedBy: string | null;
   resolvedAt: number | null;
   resolutionNote: string | null;
+  /** About a theme that is gone (repo/gone.ts): `themeId` is the id of its record in goneThemes. */
+  gone?: boolean;
   /** For child safety (reason "child-safety"): its incident, and the picture it is about. */
   incidentId?: string;
   asset?: string | null;
@@ -214,11 +216,30 @@ export interface Account {
   themes?: { had?: string[]; open?: string[]; before?: number; sorted?: boolean };
   /** Introductory AI left (the server's: server/src/core/account.ts). */
   intro?: number;
+  /** The one-way mark of the address it is used under (the server's: server/src/core/claims.ts). */
+  claimKey?: string;
 }
 /**
  * What is free once for each person (the server's: server/src/core/claims.ts), kept under a one-way mark of an address.
  * Written here only when an account is deleted: what it had left. `gone`: when Firestore deletes the record by itself.
  */
+/**
+ * A theme that was public and is gone (repo/gone.ts): what it was, the fingerprints of its pictures, when, and who made
+ * it: `uid` while their account exists, then only `marks`, the one-way marks of their address (the ids of `claims`).
+ */
+export interface GoneTheme {
+  id: string;
+  slug: string;
+  hostname: string;
+  pictures: string[];
+  publishedAt: number | null;
+  deletedAt: number;
+  uid: string;
+  marks: string[];
+  /** When a moderator had its pictures refused for good (after a report), and which of them that block itself put on the refused list. */
+  blockedAt?: number | null;
+  blockedPictures?: string[];
+}
 export interface ClaimDoc {
   id: string;
   uid: string;

@@ -30,10 +30,13 @@ export async function closeAccount(db: Db, userId: string, opts: { cancelPlan: b
   const now = Date.now();
   // In one step: the account is stopped (the server starts nothing more for it, so what is recorded is what it had),
   // and the record is left its word. Nobody can take the allowance over while the old account can still spend it.
+  /** The one-way marks of their address: what the records of their removed themes know them by from now on. */
+  const marks = new Set<string>(before?.claimKey ? [before.claimKey] : []);
   await db.tx(async (t) => {
     const a = await t.get('accounts', userId);
     if (a) t.set('accounts', { ...a, frozen: true });
     const decorative = (a?.themes?.had ?? []).filter((id) => !easy.has(id) && !(a?.themes?.open ?? []).includes(id)).length + (a?.themes?.before ?? 0);
+    for (const c of await t.find('claims', ['uid', '==', userId])) marks.add(c.id);
     for (const c of await t.find('claims', ['uid', '==', userId])) t.set('claims', { id: c.id, uid: '', intro: Math.max(0, a?.intro ?? 0), themes: Math.max(0, decorative), at: now, gone: new Date(now + CLAIM_KEEP_MS) });
   });
   // what they had and used, and who they are to Stripe (which keeps its own records of payments, as it has to)
@@ -47,6 +50,8 @@ export async function closeAccount(db: Db, userId: string, opts: { cancelPlan: b
   const mark = markOf(userId);
   await inParts(db, 'remakeWaiting', ['seenBy', 'array-contains', mark], async (t, docs) => docs.forEach((d) => t.set('remakeWaiting', { ...d, seenBy: (d.seenBy ?? []).filter((x) => x !== mark) })));
   await deleteAccount(db, userId);
+  // their removed themes' records (repo/gone.ts) no longer name the account, only the marks of its address
+  await inParts(db, 'goneThemes', ['uid', '==', userId], async (t, gone) => gone.forEach((g) => t.set('goneThemes', { ...g, uid: '', marks: [...new Set([...g.marks, ...marks])] })));
 }
 
 async function cancelPlans(customer: string, deps: Deps): Promise<void> {

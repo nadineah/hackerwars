@@ -107,6 +107,8 @@ export interface RowActions {
   openChat: (c: Conversation) => void;
   openSite: (host: string) => void;
   refreshPreview: (d: Design) => void;
+  /** Opens a community theme's page on the website at its report form (the page takes a report also when the theme is no longer in the library). */
+  reportTheme: (d: Design) => void;
   /** Opens a community theme's page on the website. */
   viewTheme: (d: Design) => void;
 }
@@ -161,6 +163,7 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
     // Someone else's theme: you can make your own editable copy (no AI call yet; a chat opens), or see it on the website.
     items.push({ label: sameSite ? 'Customize with AI' : 'Customize with AI (open the site first)', onSelect: () => act.copyHere(d), disabled: ctx.busy || !sameSite });
     items.push({ label: 'View on Web Whimsy', onSelect: () => act.viewTheme(d) });
+    items.push({ label: 'Report theme…', onSelect: () => act.reportTheme(d) });
   }
   if (!d.community) items.push({ label: 'Share…', onSelect: () => act.share(d), separator: items.length > 0 });
   if (sameSite && ctx.fits(d) && d.enabled) items.push({ label: d.thumb ? 'Refresh preview' : 'Create preview', onSelect: () => act.refreshPreview(d) });

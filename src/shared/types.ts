@@ -186,6 +186,8 @@ export interface Settings {
   artModel: string;
   /** How hard each of them thinks at each intensity level. */
   thinking: ThinkingPlan;
+  /** Edit Mode's AI: its own designer and illustrator, and how hard they think (never the chat's per-intensity plan). */
+  editor: EditorAi;
   theme: ThemeId;
   /** Save blurred previews of designs (on by default). Previews hold no text or detail. */
   previews: boolean;
@@ -247,6 +249,39 @@ export function thinkingPlan(raw: unknown): ThinkingPlan {
 }
 /** How hard `who` thinks at this intensity level. */
 export const thinkingAt = (plan: ThinkingPlan, who: keyof ThinkingPlan, level: number | undefined): Thinking => plan[who][Math.min(4, Math.max(1, Math.round(level ?? 2))) - 1] ?? 'low';
+
+/**
+ * Edit Mode's AI (the box under the element list): a change to one element should be quick and cheap, so it has its
+ * own designer and illustrator, and one setting for how hard they think. There is no intensity here: it works on the
+ * design as it is.
+ */
+export interface EditorAi {
+  model: string;
+  artModel: string;
+  effort: Thinking;
+}
+/** Edit Mode's designers: the same models as the chat's, with the cheap and fast one recommended. */
+export const EDITOR_DESIGNER_MODELS: ModelChoice[] = [
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'recommended' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'fast' },
+  { id: 'gemini-helium', name: 'Gemini Helium', note: 'thorough, slower' },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', note: 'elegant, slower' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', note: 'fuller changes' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'expensive' },
+  { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', note: 'most capable, expensive' },
+];
+/** Edit Mode's illustrators: the chat's. */
+export const EDITOR_ART_MODELS: ModelChoice[] = ART_MODELS;
+export const DEFAULT_EDITOR_AI: EditorAi = { model: 'claude-haiku-5-5', artModel: 'gpt-6.2-sol', effort: 'low' };
+/** Stored settings as whole ones (anything missing or unknown is the default). */
+export function editorAi(raw: unknown): EditorAi {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof EditorAi, unknown>>;
+  return {
+    model: EDITOR_DESIGNER_MODELS.some((m) => m.id === r.model) ? (r.model as string) : DEFAULT_EDITOR_AI.model,
+    artModel: EDITOR_ART_MODELS.some((m) => m.id === r.artModel) ? (r.artModel as string) : DEFAULT_EDITOR_AI.artModel,
+    effort: THINKING.includes(r.effort as Thinking) ? (r.effort as Thinking) : DEFAULT_EDITOR_AI.effort,
+  };
+}
 
 export const MODEL_OPTIONS: { id: string; label: string; vision: boolean; provider: Provider }[] = DESIGNER_MODELS.map((m) => ({ id: m.id, label: choiceLabel(m), vision: true, provider: /^claude/i.test(m.id) ? 'anthropic' : 'openai' }));
 

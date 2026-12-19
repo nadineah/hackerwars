@@ -4,7 +4,7 @@ import { artKey, isArtKey, isArtRecord, tokensIn, type ArtRecord } from './art';
 import { KEY_FIELDS, readKeys, writeKeys, type Keys } from './secrets';
 import { OWN_KEYS } from './site';
 import {
-  AUTO_MODEL, DEFAULT_MODEL, artModel, thinkingPlan, type ThinkingPlan,
+  AUTO_MODEL, DEFAULT_MODEL, artModel, editorAi, thinkingPlan, type EditorAi, type ThinkingPlan,
   emptyTotals,
   normalizeTheme,
   type Conversation,
@@ -546,16 +546,20 @@ export async function getSettings(): Promise<Settings> {
   // (an own-key build keeps whatever model was typed or picked there; "Web Whimsy chooses", from before, or nothing
   // chosen yet, is the recommended one: with one's own keys, the first designer there is a key for)
   const model = s.model && s.model !== AUTO_MODEL ? s.model : startingModel(keys);
-  return { ...keys, model, artModel: artModel(s.artModel), thinking: thinkingPlan(s.thinking), theme: normalizeTheme(s.theme), previews: s.previews !== false, pageScripts: s.pageScripts === true };
+  // (Edit Mode's AI: its own models. With one's own keys and none for its designer yet chosen, the chat's designer does it)
+  const chosen = editorAi(s.editor);
+  const editor = OWN_KEYS && !(s.editor as { model?: unknown } | undefined)?.model && !keys.apiKey?.trim() ? { ...chosen, model } : chosen;
+  return { ...keys, model, artModel: artModel(s.artModel), thinking: thinkingPlan(s.thinking), editor, theme: normalizeTheme(s.theme), previews: s.previews !== false, pageScripts: s.pageScripts === true };
 }
 
 // Every settings write reads the stored value and changes only its own fields, one write at a time, so quick changes
 // (theme, previews, keys) cannot restore each other's older values.
 let settingsChain: Promise<unknown> = Promise.resolve();
-function updateSettings(patch: Partial<Settings>): Promise<void> {
+function updateSettings(change: Partial<Settings> | ((stored: StoredSettings) => Partial<Settings>)): Promise<void> {
   const run = settingsChain.then(async () => {
-    const { apiKey, openaiKey, geminiKey, ...rest } = patch;
     const cur = await storedSettings();
+    // (a change worked out from what is stored is worked out here, in its turn: two at once never undo each other)
+    const { apiKey, openaiKey, geminiKey, ...rest } = typeof change === 'function' ? change(cur) : change;
     if (apiKey !== undefined || openaiKey !== undefined || geminiKey !== undefined) await writeKeys({ ...(apiKey !== undefined ? { apiKey } : {}), ...(openaiKey !== undefined ? { openaiKey } : {}), ...(geminiKey !== undefined ? { geminiKey } : {}) });
     await chrome.storage.local.set({ settings: { ...cur, ...rest } });
   });
@@ -576,6 +580,14 @@ export function saveModelSettings(m: Pick<Settings, 'apiKey' | 'openaiKey'> & { 
 /** Saves ONLY the illustrator's model. */
 export function saveArtModel(model: string): Promise<void> {
   return updateSettings({ artModel: artModel(model) });
+}
+
+/** Saves ONLY Edit Mode's AI settings (what is given of them). */
+export function saveEditorAi(patch: Partial<EditorAi>): Promise<void> {
+  // Only what was chosen is stored (the rest stays unset, so its default, or with one's own keys the chat's designer,
+  // goes on applying); something that is not one of the choices changes nothing.
+  const chosen = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && editorAi({ [k]: v })[k as keyof EditorAi] === v));
+  return updateSettings((stored) => ({ editor: { ...(stored.editor && typeof stored.editor === 'object' ? stored.editor : {}), ...chosen } as EditorAi }));
 }
 
 /** Saves ONLY how hard the models think at each level. */

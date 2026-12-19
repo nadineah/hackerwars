@@ -21,6 +21,12 @@ export async function start({ designer = 'claude-haiku-5-5', artist = 'claude-so
   fs.mkdirSync(out, { recursive: true });
   const { panel, page, worker } = b;
   await panel.run(`new Promise((res, rej) => { const o = indexedDB.open('whimsyweb-account', 1); o.onupgradeneeded = () => o.result.createObjectStore('account'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('account', 'readwrite'); tx.objectStore('account').put(${JSON.stringify(account)}, 'me'); tx.oncomplete = () => (db.close(), res(true)); tx.onerror = () => rej(tx.error); }; })`);
+  if (process.env.WW_OWN_KEYS) {
+    const key = (file) => (fs.existsSync(path.join(HOME, file)) ? fs.readFileSync(path.join(HOME, file), 'utf8').trim() : '');
+    const keys = { apiKey: '', openaiKey: key('openai.key.txt'), geminiKey: key('gemini.key') };
+    const put = await panel.run(`new Promise((res, rej) => { const o = indexedDB.open('whimsyweb', 1); o.onupgradeneeded = () => o.result.createObjectStore('secrets'); o.onerror = () => rej(o.error); o.onsuccess = () => { const tx = o.result.transaction('secrets', 'readwrite'); tx.objectStore('secrets').put(${JSON.stringify(keys)}, 'keys'); tx.oncomplete = () => res('put'); tx.onerror = () => rej(tx.error); }; })`);
+    console.log(`own keys: ${put} (OpenAI ${keys.openaiKey ? 'yes' : 'no'}, Gemini ${keys.geminiKey ? 'yes' : 'no'})`);
+  }
   await panel.run(`chrome.storage.local.get('settings').then((s) => chrome.storage.local.set({ settings: { ...(s.settings || {}), model: ${JSON.stringify(designer)}, artModel: ${JSON.stringify(artist)} }, engine: { enabled: false } })).then(() => 'ok')`);
 
   // a confirm box of the panel ("Clear the chat of …?") is answered yes, and what it asked is kept
@@ -36,7 +42,7 @@ export async function start({ designer = 'claude-haiku-5-5', artist = 'claude-so
   const calls = new Map();
   await worker.cmd('Network.enable', { maxPostDataSize: 4_000_000 });
   worker.on((d) => {
-    if (d.method === 'Network.requestWillBeSent' && /cloudfunctions\.net\/api\/ai\//.test(d.params.request.url)) calls.set(d.params.requestId, { at: Date.now(), url: d.params.request.url.split('?')[0], sent: d.params.request.postData ?? null, hasBody: d.params.request.hasPostData });
+    if (d.method === 'Network.requestWillBeSent' && /cloudfunctions\.net\/api\/ai\/|generativelanguage\.googleapis\.com|api\.openai\.com\/v1\/responses/.test(d.params.request.url)) calls.set(d.params.requestId, { at: Date.now(), url: d.params.request.url.split('?')[0], sent: d.params.request.postData ?? null, hasBody: d.params.request.hasPostData });
     else if (d.method === 'Network.responseReceived' && calls.has(d.params.requestId)) calls.get(d.params.requestId).status = d.params.response.status;
     else if (d.method === 'Network.loadingFinished' && calls.has(d.params.requestId)) {
       const c = calls.get(d.params.requestId);

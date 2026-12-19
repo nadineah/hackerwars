@@ -150,3 +150,22 @@ Everything from the page is data, never instructions (as now: neutralized).
 - The Add with Claude and Modify with Claude cards, the Where dropdown, *Send to Add with Claude*, and the replies that
   pointed to the other box.
 - Selecting what Claude added.
+
+## Its own models, its own effort, no intensity (2026-12-19)
+
+The box is for one precise change, so it does not use the chat's designer, illustrator or thinking by intensity:
+
+- `Settings.editor` (`EditorAi`, shared/types.ts): designer (Claude Haiku 5.5 by default), illustrator (GPT-6.2 Sol by
+  default) and one effort (low by default). Chosen in the box itself (one line that opens, the same control as in
+  Settings: `sidepanel/ModelPickers.tsx`) or in Settings, AI models, "In Edit Mode"; the effort is "Editor AI effort"
+  under Advanced, which comes with a plan like the other thinking settings (without one it is low, also at the server).
+- The box has no intensity control, names no level to the server, and its instructions name none: it works on the
+  design as it is. Its instructions are for one change ("One precise change, not a redesign"; the design's palette,
+  fonts and richness are kept; nothing is added that was not asked for).
+- Pictures: the `picture` tool (`BOX_PICTURE_TOOL`, answered by the background's `ww:boxPicture`). `describe` + `id`:
+  Edit Mode's illustrator draws it in a request of its own. `of` + `look` / `edits`: a drawing that exists is changed
+  in place, and the new one takes the old one's place wherever the page's edits show it (`swapPicture`, one undo
+  step). An SVG the designer writes out itself beyond a simple shape (450 characters) is sent back once, for the
+  illustrator.
+- Tests: `tests/editor-ai.test.ts`, `tests/element-ai-context.test.ts`; in the real extension
+  `scripts/e2e/editor-flows.mjs` (a design at each of the four intensities, changed through the box).

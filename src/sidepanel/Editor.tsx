@@ -14,18 +14,19 @@ import { GRADIENT_DIRECTIONS, borderFill, currentGradient, gradientCss, gradient
 import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { POP_STYLE, colourPop, type ColourPop } from '../shared/colourPop';
 import { appliesOn, layerOf } from '../shared/scope';
-import { getDesignsForHost, holdArt } from '../shared/storage';
+import { getDesignsForHost, getSettings, holdArt, saveEditorAi } from '../shared/storage';
+import { ModelSelect, modelName } from './ModelPickers';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import { applySvgEdits, colorsOf, hasLines, NO_EDITS, PART_MARK, partColorsOf, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
 import { artKey, isArtRecord, tokensIn } from '../shared/art';
 import { HAND_OVER, handOver, modelFor } from '../shared/router';
-import { AUTO_MODEL } from '../shared/types';
+import { AUTO_MODEL, DEFAULT_EDITOR_AI, EDITOR_ART_MODELS, EDITOR_DESIGNER_MODELS, type EditorAi } from '../shared/types';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, PaintResponse } from '../shared/types';
 import { mutate } from './mutate';
 import type { SnipResult } from '../shared/snip';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
-import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, UndoIcon } from './Icons';
+import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, TrashIcon, UndoIcon } from './Icons';
 
 /**
  * Edit Mode in the side panel: the element tree, Options for the selected element, "ask Claude about this
@@ -1105,6 +1106,26 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
   /** Hover (or Focus) is on: only the Select and Appearance cards show, the look being edited is what they change. */
   const lookMode = !!info && !hoverOnlyEl && look !== 'normal';
 
+  /**
+   * A drawing was changed (the AI's picture tool): the new one takes the old one's place wherever this page's edits
+   * show it, as one undo step. False: the edits do not show it (the design's own stylesheet does).
+   */
+  const swapPicture = (from: string, to: string): boolean => {
+    if (!/^ww-asset-art:[0-9a-f]{12}$/.test(from) || !/^ww-asset-art:[0-9a-f]{12}$/.test(to)) return false;
+    // with something selected: only where the selection shows it (the same picture elsewhere on the page stays as it
+    // is); with nothing selected, the request was about the picture itself: everywhere
+    const ids = new Set(targets.map((b) => b.editId).filter(Boolean));
+    if (info && !info.multi) for (const p of [info.parts.icon, info.parts.overlay, ...(info.parts.overlays ?? [])]) if (p?.base.editId) ids.add(p.base.editId);
+    const swapIn = (e: VisualEdit): VisualEdit => (JSON.stringify(e).includes(from) ? (JSON.parse(JSON.stringify(e).split(from).join(to)) as VisualEdit) : e);
+    // (its own edits, its decorations (::before, ::after on the same element) and what was added next to it)
+    const first = (t: EditTarget): string => t.selectors[0] ?? '';
+    const mine = new Set(targets.map((b) => first(b.target)).filter(Boolean));
+    const ofSelection = (e: VisualEdit): boolean => ids.has(e.id) || mine.has(first(e.target));
+    const next = editsRef.current.map((e) => (!info || ofSelection(e) ? swapIn(e) : e));
+    if (JSON.stringify(next) === JSON.stringify(editsRef.current)) return false;
+    apply(next, 'Web Whimsy: picture changed');
+    return true;
+  };
   const resetElement = () => {
     const ids = new Set(targets.map((b) => b.editId).filter(Boolean));
     if (!info?.multi) for (const p of [info?.parts.icon, info?.parts.overlay, ...(info?.parts.overlays ?? [])]) if (p?.base.editId) ids.add(p.base.editId);
@@ -1315,6 +1336,17 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
                 {info.multi ? 'Reset these' : 'Reset element'}
               </button>
             )}
+            {/* hide and delete, as in the card below (Position): here they are at hand whatever card is open */}
+            {info.caps.hide && (
+              <span className="ed-sel-tools" role="group" aria-label="Hide or delete">
+                <button className="ghost small-btn ed-icon-btn" aria-pressed={isHidden(info)} aria-label={isHidden(info) ? 'Show it again' : 'Hide it'} title={isHidden(info) ? 'Hidden: show it again' : 'Hide it (its space stays)'} onClick={() => change(hidePatch(info), isHidden(info) ? 'Show' : 'Hide')}>
+                  {isHidden(info) ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+                </button>
+                <button className="ghost small-btn ed-icon-btn danger-btn" aria-label="Delete" title={info.added ? 'Remove this added element' : 'Take it off the page (no empty space left). You can undo this.'} onClick={() => send({ t: 'delete' })}>
+                  <TrashIcon size={16} />
+                </button>
+              </span>
+            )}
             {/* also for several selected (all like this): each shows the look */}
             {hoverOnlyEl && (
               <span className="ed-look-checks" role="group" aria-label="Show on the page">
@@ -1459,7 +1491,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
       )}
       {ready && !lookMode && (
         <Card id="claude" title="Add or modify with Web Whimsy" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
-          <ClaudeBox info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
+          <ClaudeBox tabId={tabId} swapPicture={swapPicture} info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
         </Card>
       )}
     </div>
@@ -2638,8 +2670,13 @@ function Card({ id, title, hint, open, onToggle, children }: { id: string; title
 }
 
 /** Where it is: moving it (also among the ones alike), and hiding or deleting it. */
+/** Hidden by an edit (its space kept, or for a decoration or one Web Whimsy drew, gone). */
+const isHidden = (info: SelectionInfo): boolean => info.editCss.visibility === 'hidden' || info.editCss.display === 'none';
+/** The change that hides it, or shows it again. */
+const hidePatch = (info: SelectionInfo): Record<string, string | null> => (isHidden(info) ? { visibility: null, display: null } : info.origin === 'webloom' || info.pseudo ? { display: 'none' } : { visibility: 'hidden' });
+
 function PositionPane({ info, val, change, send, moveOn, problem, clearProblem }: { info: SelectionInfo; val: (p: string) => string; change: Change; send: (m: ToPage) => void; moveOn: boolean; problem: { text: string; out?: boolean } | null; clearProblem: () => void }) {
-  const hidden = info.editCss.visibility === 'hidden' || info.editCss.display === 'none';
+  const hidden = isHidden(info);
   return (
     <div className="ed-options ed-position">
       {info.caps.move && <MoveGroup info={info} val={val} change={change} send={send} moveOn={moveOn} problem={problem} clearProblem={clearProblem} />}
@@ -2647,10 +2684,12 @@ function PositionPane({ info, val, change, send, moveOn, problem, clearProblem }
       {info.caps.hide && (
         <Group title="Show or remove">
           <div className="ed-add">
-            <button className="ghost small-btn" onClick={() => change(hidden ? { visibility: null, display: null } : info.origin === 'webloom' || info.pseudo ? { display: 'none' } : { visibility: 'hidden' }, hidden ? 'Show' : 'Hide')} title={hidden ? 'Show it again' : 'Make it invisible; its space stays'}>
+            <button className="ghost small-btn with-icon" onClick={() => change(hidePatch(info), hidden ? 'Show' : 'Hide')} title={hidden ? 'Show it again' : 'Make it invisible; its space stays'}>
+              {hidden ? <EyeIcon size={15} /> : <EyeOffIcon size={15} />}
               {hidden ? 'Show it again' : 'Hide it'}
             </button>
-            <button className="ghost small-btn danger-btn" onClick={() => send({ t: 'delete' })} title={info.added ? 'Remove this added element' : 'Take it off the page (no empty space left). You can undo this.'}>
+            <button className="ghost small-btn danger-btn with-icon" onClick={() => send({ t: 'delete' })} title={info.added ? 'Remove this added element' : 'Take it off the page (no empty space left). You can undo this.'}>
+              <TrashIcon size={15} />
               Delete
             </button>
           </div>
@@ -3536,7 +3575,11 @@ const kTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 
  * open on this page, whatever is selected (each message keeps what it was about and the tokens it used); it is always
  * shown, and each request sends it along. Nothing is stored.
  */
-function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, getOutline, getEdits, onPlan, look }: {
+function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, painting, askContext, getOutline, getEdits, onPlan, look }: {
+  /** The tab Edit Mode is on (pictures are drawn and changed with its page open). */
+  tabId: number;
+  /** Puts a changed drawing in the old one's place wherever the edits show it; false when they do not. */
+  swapPicture: (from: string, to: string) => boolean;
   info: SelectionInfo | null;
   host: string;
   /** The page Edit Mode is on: an answer for another page (or after Edit Mode closed) is not applied. */
@@ -3554,6 +3597,18 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
 }) {
   const mine = turns;
   const [text, setText] = useState('');
+  // Edit Mode's own designer and illustrator (Settings has them too): shown here, and changed here
+  const [ai, setAi] = useState<EditorAi>(DEFAULT_EDITOR_AI);
+  useEffect(() => {
+    const read = () => void getSettings().then((s) => setAi(s.editor), () => undefined);
+    read();
+    window.addEventListener('focus', read);
+    return () => window.removeEventListener('focus', read);
+  }, []);
+  const chooseAi = (patch: Partial<EditorAi>) => {
+    setAi((cur) => ({ ...cur, ...patch }));
+    void saveEditorAi(patch);
+  };
   const box = useRef<HTMLElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState('');
@@ -3811,6 +3866,17 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
             results.push(await paintCall(c, painted));
             continue;
           }
+          if (c.name === 'picture') {
+            setBusy(typeof c.input.describe === 'string' ? 'Drawing' : 'Working on the picture');
+            const { swapped, ...answer } = await pictureCall(c, painted);
+            // (a drawing changed in place is a change that was applied: the turn records it, also if a later step fails)
+            if (swapped) {
+              applied++;
+              all.changed = [all.changed, 'a picture changed'].filter(Boolean).join('; ');
+            }
+            results.push(answer);
+            continue;
+          }
           results.push(await runCall(c, places, (r) => (refs = { ...refs, ...r })));
         }
         repeats = res.calls.length && !fresh && !res.plan ? repeats + 1 : 0;
@@ -3858,6 +3924,20 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
     } catch (e) {
       return { id: c.id, text: `It could not be looked at: ${e instanceof Error ? e.message : String(e)}`, error: true };
     }
+  };
+  /** picture: the illustrator draws what is described, or a drawing that exists is looked at or changed; the new one is used by its id or its token. */
+  const pictureCall = async (c: { id: string; input: Record<string, unknown> }, painted: Record<string, string>): Promise<{ id: string; text: string; error?: boolean; swapped?: boolean }> => {
+    const r = await ask<{ id: string; text: string; error?: boolean; token?: string; swap?: { from: string; to: string } } | null>({ type: 'ww:boxPicture', tabId, call: { id: c.id, input: c.input } }).catch(() => null);
+    if (!r) return { id: c.id, text: 'The picture could not be made: no answer.', error: true };
+    // a drawing that was changed: the new one is shown where the old one was, at once
+    if (r.swap && r.token) {
+      const shown = swapPicture(r.swap.from, r.swap.to);
+      for (const [k, v] of Object.entries(painted)) if (v === r.swap.from) painted[k] = r.swap.to;
+      return { id: c.id, swapped: shown, text: `${r.text}\n${shown ? 'It is already shown in the old one’s place on what is selected: nothing more is needed for that (no rule, no filter).' : 'The old one is not shown by an edit of the selection (the design’s own stylesheet, or another element, shows it): show the new one with a rule that wins there (the same property, url("' + r.token + '")).'}` };
+    }
+    const id = typeof c.input.id === 'string' ? c.input.id.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) : '';
+    if (r.token && id) painted[id] = r.token;
+    return { id: c.id, text: r.token && id ? `${r.text}\nIt is also "${id}": url("picture:${id}") in rules, or by that id for selection.picture or a picture element.` : r.text, ...(r.error ? { error: true } : {}) };
   };
   /** paint_picture: the image model paints it; Claude sees it, and uses it by its id. */
   const paintCall = async (c: { id: string; input: Record<string, unknown> }, painted: Record<string, string>) => {
@@ -3916,6 +3996,15 @@ function ClaudeBox({ info, host, page, turns, setTurns, painting, askContext, ge
       )}
       {error && <p className="hint ed-reply" role="alert">{error}</p>}
       <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
+      {/* Edit Mode's own models (the same control as in Settings); no intensity here: it works on the design as it is */}
+      <details className="ed-models">
+        <summary title="The models Edit Mode's AI uses. Change them here or in Settings.">
+          <SparkleIcon size={13} /> {modelName(ai.model, EDITOR_DESIGNER_MODELS)} <span className="muted-inline">designs,</span> {modelName(ai.artModel, EDITOR_ART_MODELS)} <span className="muted-inline">draws</span>
+        </summary>
+        <ModelSelect label="Designer" value={ai.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => chooseAi({ model: id })} disabled={!!busy} />
+        <ModelSelect label="Illustrator" value={ai.artModel} options={EDITOR_ART_MODELS} onChange={(id) => chooseAi({ artModel: id })} disabled={!!busy} hint="Draws the pictures a change needs." />
+        <p className="hint">Thinking: {ai.effort} (Editor AI effort, under Advanced in Settings).</p>
+      </details>
       {/* as in the chat: Allow non-vector images first, then what goes with the message, then Screenshot | Snip */}
       <PaintSwitch painting={painting} />
       {shots.length > 0 && (

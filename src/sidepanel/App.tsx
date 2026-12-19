@@ -8,6 +8,7 @@ import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
 import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL } from '../../server/src/core/contact';
 import { AccountCard, Upgrade, useAccount } from './Account';
+import { ModelSelect } from './ModelPickers';
 import { CheckIcon, ChatIcon, LockIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import { EngineSettings } from './EngineSettings';
@@ -32,6 +33,7 @@ import {
   savePrefs,
   saveModelSettings,
   saveArtModel,
+  saveEditorAi,
   saveThinking,
   savePageScriptsSetting, savePreviewsSetting,
   saveTheme,
@@ -49,6 +51,10 @@ import {
   ART_MODELS,
   DEFAULT_ART_MODEL,
   DEFAULT_THINKING,
+  DEFAULT_EDITOR_AI,
+  EDITOR_DESIGNER_MODELS,
+  EDITOR_ART_MODELS,
+  type EditorAi,
   THINKING,
   choiceLabel,
   type Thinking,
@@ -463,7 +469,7 @@ export function App() {
     setToast(text);
     toastTimer.current = setTimeout(() => setToast(null), 2200);
   }, []);
-  const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, artModel: DEFAULT_ART_MODEL, thinking: DEFAULT_THINKING, theme: cachedTheme(), previews: true });
+  const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, artModel: DEFAULT_ART_MODEL, thinking: DEFAULT_THINKING, editor: DEFAULT_EDITOR_AI, theme: cachedTheme(), previews: true });
   const account = useAccount();
   // Without a plan (the server said so): Bold, Ultra and the thinking settings are shown locked. A level chosen before
   // (while paying) is kept for later, and Themed is used meanwhile.
@@ -2151,6 +2157,12 @@ export function App() {
     await saveArtModel(artModel);
     flash('Saved');
   };
+  /** Edit Mode's AI: its own designer, illustrator and effort, each saved as it is picked. */
+  const chooseEditorAi = async (patch: Partial<EditorAi>) => {
+    setSettings((cur) => ({ ...cur, editor: { ...cur.editor, ...patch } }));
+    await saveEditorAi(patch);
+    flash('Saved');
+  };
   const chooseThinking = async (who: 'designer' | 'art', level: number, value: Thinking) => {
     const thinking = { ...settings.thinking, [who]: settings.thinking[who].map((v, i) => (i === level ? value : v)) };
     setSettings((cur) => ({ ...cur, thinking }));
@@ -2196,28 +2208,14 @@ export function App() {
           <h2 id="set-models">AI models</h2>
           <p className="set-sub">The designer writes the design; the illustrator draws its pictures. {OWN_KEYS ? 'Press Save to apply the designer and the keys; the rest applies as you pick it.' : 'Applies as soon as you pick one.'}</p>
         </div>
-        <label>
-          Designer
-          <select value={settings.model} onChange={(e) => (OWN_KEYS ? setSettings({ ...settings, model: e.target.value }) : void chooseModel(e.target.value))}>
-            {!CHAT_MODELS.some((m) => m.id === settings.model) && <option value={settings.model}>{settings.model}</option>}
-            {CHAT_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Illustrator
-          <select value={settings.artModel} onChange={(e) => void chooseArtModel(e.target.value)}>
-            {ART_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {choiceLabel(m)}
-              </option>
-            ))}
-          </select>
-          <span className="hint">A design waits for its pictures, so a slower illustrator makes a slower design.</span>
-        </label>
+        <ModelSelect label="Designer" value={settings.model} options={DESIGNER_MODELS} onChange={(id) => (OWN_KEYS ? setSettings({ ...settings, model: id }) : void chooseModel(id))} />
+        <ModelSelect label="Illustrator" value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} hint="A design waits for its pictures, so a slower illustrator makes a slower design." />
+        <div className="set-sub-head">
+          <h3>In Edit Mode</h3>
+          <p className="set-sub">The AI box in Edit Mode makes one change at a time, so it has its own models: quick and inexpensive ones by default. You can also change them there.</p>
+        </div>
+        <ModelSelect label="Designer in Edit Mode" value={settings.editor.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => void chooseEditorAi({ model: id })} />
+        <ModelSelect label="Illustrator in Edit Mode" value={settings.editor.artModel} options={EDITOR_ART_MODELS} onChange={(id) => void chooseEditorAi({ artModel: id })} />
         <details className={locked ? 'advanced locked' : 'advanced'}>
           <summary>
             Advanced: how hard they think
@@ -2256,6 +2254,17 @@ export function App() {
               </Fragment>
             ))}
           </div>
+          <label className="editor-effort">
+            Editor AI effort
+            <select value={locked ? 'low' : settings.editor.effort} disabled={locked} onChange={(e) => void chooseEditorAi({ effort: e.target.value as Thinking })}>
+              {THINKING.map((t) => (
+                <option key={t} value={t}>
+                  {t[0].toUpperCase() + t.slice(1)}
+                </option>
+              ))}
+            </select>
+            <span className="hint">How hard the AI in Edit Mode thinks about a change. It is one setting of its own: it does not follow the intensity levels above.</span>
+          </label>
         </details>
         {OWN_KEYS && <>
           <label>

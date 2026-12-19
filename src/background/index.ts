@@ -236,6 +236,10 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
     void attachTab(Number((msg as { tabId?: unknown }).tabId)).then((attached) => sendResponse({ ok: true, attached }));
     return true;
   }
+  if ((msg as { type?: string })?.type === 'ww:boxPicture') {
+    void boxPicture(msg as unknown as { tabId: unknown; call: unknown }).then(sendResponse, (e: unknown) => sendResponse({ id: '', text: said(e, false), error: true }));
+    return true;
+  }
   if ((msg as { type?: string })?.type === 'ww:paint') {
     void paintOne(msg as unknown as PaintMessage).then(sendResponse, (e: unknown) => sendResponse({ ok: false, error: said(e) }));
     return true;
@@ -782,7 +786,10 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       }
     : undefined;
   const settings = await aiSettings();
-  const model = modelFor(settings.model, msg.handed === true);
+  // Edit Mode's AI has its own designer and its own effort (Settings), never the chat's, and no intensity. Choosing
+  // how hard it thinks comes with a plan: otherwise low (the server sees to that too).
+  const model = settings.editor.model;
+  const effort = (await accountFull()) ? settings.editor.effort : 'low';
   // (a Gemini model works as a Claude model does here, through geminiTurn.ts, with the Gemini key)
   const onGemini = /^gemini-/i.test(model);
   const provider = onGemini || AGENT_GPT.test(model) ? 'anthropic' : providerOf(model);
@@ -811,7 +818,7 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       writes.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
     };
     const step = await claudeStep({
-      provider, apiKey, model, auto: settings.model === AUTO_MODEL, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
+      provider, apiKey, model, effort, auto: false, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
       // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
@@ -1963,6 +1970,35 @@ const keyFor = (s: Awaited<ReturnType<typeof getSettings>>, model: string): stri
 /** A line of the page's checks that names a fault (checks.ts). */
 const FAULT = /still too faint|^Logo \(|^Picture over|^Picture not seen|^Text shown twice|^Words straight on a busy picture|wider than the window|keep the site's own colours/m;
 const LOOK_FIRST = 'Before you finish: test your work at least once. Look at the page as it is now (screenshot, or the check tool for numbers), fix anything that is wrong, then end with your summary for the user.';
+
+/**
+ * The picture tool for Edit Mode's AI: its illustrator (Settings: Edit Mode's own, thinking as hard as its effort
+ * says) draws what is described; a drawing that exists is looked at or changed in place. The answer carries the new
+ * picture's token, for the panel to name it by.
+ */
+async function boxPicture(msg: { tabId: unknown; call: unknown }): Promise<ToolAnswer & { token?: string }> {
+  const call = (msg.call && typeof msg.call === 'object' ? msg.call : {}) as { id?: unknown; input?: unknown };
+  const c: ToolCall = { id: String(call.id ?? ''), name: 'picture', input: (call.input && typeof call.input === 'object' ? call.input : {}) as Record<string, unknown> };
+  const tabId = Number(msg.tabId);
+  if (!Number.isInteger(tabId)) return { id: c.id, text: 'The page is not there.', error: true };
+  const settings = await aiSettings();
+  // (with one's own keys and none for the illustrator: Edit Mode's designer draws)
+  const model = keyFor(settings, settings.editor.artModel) ? settings.editor.artModel : settings.editor.model;
+  const apiKey = keyFor(settings, model);
+  const effort = (await accountFull()) ? settings.editor.effort : 'low';
+  const illustrate = apiKey
+    ? async (ask: string): Promise<string> => {
+        const res = await sendAnthropicTurn({ apiKey, model, system: DRAW_SYSTEM, tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: ask }] }], maxTokens: 16_000, effort });
+        await enqueue(() => addUsage(providerOf(model), model, res.usage)).catch(() => undefined);
+        return (res.content as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+      }
+    : undefined;
+  const a = await pictureAnswer(c, tabId, illustrate);
+  const token = a.error ? undefined : /url\("(ww-asset-art:[0-9a-f]{12})"\)/.exec(a.text)?.[1];
+  // (Edit Mode's AI does not rewrite the saved design: it shows a changed picture with a rule of its own)
+  // (the panel puts it in the old one's place wherever its edits show it, and says so)
+  return { id: a.id, text: a.text.replace(SWAP_DEFAULT, '').replace(/\s{2,}/g, ' '), ...(a.error ? { error: true } : {}), ...(token ? { token } : {}), ...(a.swap ? { swap: a.swap } : {}) };
+}
 
 /** What the picture tool says about a changed picture before there is a saved design to put it in. */
 const SWAP_DEFAULT = 'Use it in place of the old one in your design.';

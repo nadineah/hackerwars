@@ -43,7 +43,8 @@ async function attachTo(port, find, tries = 40) {
 }
 
 export async function launchSigned({ port = 9372, headless = true, width = 1440, height = 900, start = 'about:blank' } = {}) {
-  const EXT = path.resolve('dist-e2e');
+  // (WW_EXT_DIR: another build of the extension, to compare with, e.g. one made from an earlier commit)
+  const EXT = path.resolve(process.env.WW_EXT_DIR || 'dist-e2e');
   if (!CHROME) throw new Error('Chrome was not found (set CHROME)');
   if (!fs.existsSync(path.join(EXT, 'manifest.json'))) throw new Error('dist-e2e is not built (WW_OUTDIR=dist-e2e WHIMSYWEB_E2E=1 node build.mjs [--online])');
   if (!fs.existsSync(PROFILE)) throw new Error(`No signed-in profile at ${PROFILE}`);

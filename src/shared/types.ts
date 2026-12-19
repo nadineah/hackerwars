@@ -304,7 +304,7 @@ export type ContentMessage =
   | { type: 'ww:pictureShows' }
   | { type: 'ww:checks' }
   /** A design shown while it is being written: the rules that are whole so far ('' takes it away). */
-  | { type: 'ww:live'; css: string }
+  | { type: 'ww:live'; css: string; /** The site it is being written for: shown nowhere else. */ host?: string }
   /** Live drawings to fade out: those kept as these pictures, or all when no list is given. */
   | { type: 'ww:liveDone'; tokens?: string[] }
   /** The chat's Claude looks at or tries the page (docs/spec-claude-agent.md); shotDone after a screenshot. */
@@ -488,7 +488,7 @@ export type ClaudeResponse =
 
 export type GenerateResponse =
   | { ok: true; conversation: Conversation; design: Design }
-  | { ok: false; error: string; cancelled?: boolean };
+  | { ok: false; error: string; cancelled?: boolean; /** A passing fault (no connection, a busy provider): trying the same again may work. */ retry?: boolean };
 
 // ---- Conversations -------------------------------------------------------
 

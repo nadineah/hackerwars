@@ -718,6 +718,9 @@ textarea { scrollbar-gutter: auto; }
 .toolbar .ghost.icon-only:hover:not(:disabled) + .ghost.icon-only { border-left-color: transparent; border-radius: 10px; }
 /* the chat's error sits at the top, clear of the pinned header when scrolled to */
 .chat-error { margin: 2px 0 10px; scroll-margin-top: 150px; }
+.retry-btn { display: inline-block; margin-left: 8px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.retry-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.retry-btn:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
 /* the divider is drawn as a ::before line: none between Back and Forward */
 .toolbar .ghost.icon-only + .ghost.icon-only::before { display: none; }
 

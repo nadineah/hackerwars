@@ -436,6 +436,8 @@ export function App() {
   }, []);
   const [navBusy, setNavBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The request that just failed for a passing reason (no connection, a busy AI): "Try again" sends the same again. */
+  const [retry, setRetry] = useState<{ of: string; ready?: string; adapt?: { host: string; id: string; scope: DesignScope } } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Edit Mode: the visual editor replaces the tabs until Done (or the panel closes).
   const [editMode, setEditMode] = useState(false);
@@ -1196,6 +1198,8 @@ export function App() {
     }
     let restore = !ready;
     let failure: string | null = null;
+    let again = false;
+    setRetry(null);
     try {
       const msg: BackgroundMessage = {
         type: 'ww:generate',
@@ -1218,7 +1222,10 @@ export function App() {
       };
       const res: GenerateResponse = await chrome.runtime.sendMessage(msg);
       if (!res.ok) {
-        if (!res.cancelled) failure = res.error;
+        if (!res.cancelled) {
+          failure = res.error;
+          again = res.retry === true;
+        }
       } else {
         restore = false;
         chatByHost.current[res.conversation.host] = res.conversation.id;
@@ -1243,13 +1250,19 @@ export function App() {
         }
       }
     } catch (e) {
-      failure = e instanceof Error ? e.message : String(e);
+      // (the background itself did not answer: it was restarted, or the extension updated, while this was being made)
+      console.warn('Web Whimsy: the request did not come back', e);
+      failure = 'Web Whimsy was interrupted before this was finished. Nothing was changed; try again.';
     } finally {
       jobsRef.current = jobsRef.current.filter((j) => j.requestId !== requestId);
       setJobs((js) => js.filter((j) => j.requestId !== requestId));
       if (failure) {
         // Said where you are looking at it, or as a notice if you have moved on.
-        if (tabIdRef.current === startTab.id && prevViewKey.current === job.key) setError(failure);
+        if (tabIdRef.current === startTab.id && prevViewKey.current === job.key) {
+          setError(failure);
+          // (what was typed is back in the box, so the same is sent again; a ready-made request is sent as it was)
+          if (again) setRetry({ of: failure, ready, adapt });
+        }
         else addNotice({ id: `problem:${requestId}`, kind: 'problem', host: job.host, path: job.path, tabId: startTab.id, convoId: continuing, title: `Couldn’t finish on ${siteName(job.host)}`, detail: failure });
       }
       if (restore) {
@@ -1523,6 +1536,19 @@ export function App() {
       {error && (
         <p className="error chat-error" role="alert" ref={errorRef}>
           {error}
+          {retry?.of === error && !busy && (
+            <button
+              className="retry-btn"
+              onClick={() => {
+                const what = retry!;
+                setRetry(null);
+                setError(null);
+                void send(what.ready, what.adapt);
+              }}
+            >
+              Try again
+            </button>
+          )}
         </p>
       )}
       <div className="thread" ref={threadRef} data-conv={currentId ?? ''}>

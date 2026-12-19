@@ -1,6 +1,7 @@
 import { HELP_EMAIL } from '../../server/src/core/contact';
 import { readSignedIn, writeSignedIn } from '../shared/accountSecrets';
 import { ACCOUNT, SITE_URL } from '../shared/site';
+import { AiFailure } from '../shared/failure';
 import { freeLimitWords, whenResets } from '../shared/resets';
 import { hasFull, type AccountState } from '../shared/types';
 
@@ -120,7 +121,8 @@ async function serverPass(): Promise<string | null> {
   } catch (e) {
     // the account is gone or was signed out everywhere; being offline changes nothing
     if (e instanceof Error && 'status' in e && e.status === 400) await signOut();
-    else throw new Error('Could not reach Web Whimsy. Check your connection and try again.');
+    // (no connection: a passing fault, said as one)
+    else throw new AiFailure('offline');
     return null;
   }
 }

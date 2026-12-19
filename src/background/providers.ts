@@ -3,6 +3,9 @@ import { GEMINI_PARTS, sendGeminiTurn } from './geminiTurn';
 import { OPENAI_ITEMS, sendOpenAITurn } from './openaiTurn';
 import type { Usage, Thinking } from '../shared/types';
 import { askServer, VIA_ACCOUNT, wordsFor } from './account';
+import { failed, patiently, RETRY_WAITS_MS, watched, type Watch } from './net';
+
+export { RETRY_WAITS_MS };
 
 /**
  * The only provider-specific code: turning one neutral request into an Anthropic or OpenAI API call
@@ -62,34 +65,11 @@ const turnEffort = (model: string): 'low' | 'medium' => (/^claude-haiku/i.test(m
 export const supportsClaudeEffort = (model: string): boolean => /^claude-(fable|mythos|opus|sonnet|haiku)-5/i.test(model);
 export const supportsOpenAIReasoningEffort = (model: string): boolean => /^(gpt-5|o3|o4)/i.test(model);
 
-/** Answers that mean "busy, try again soon": rate limited, overloaded (529) or a passing server fault. */
-const BUSY = new Set([429, 500, 502, 503, 504, 529]);
-/** How long to wait before each new try when the API says nothing (it may say, with retry-after). */
-export const RETRY_WAITS_MS = [1_000, 4_000];
-
-/** Waits, unless the request is stopped first. */
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => (clearTimeout(t), reject(new DOMException('Aborted', 'AbortError'))), { once: true });
-  });
-}
-
 /**
  * Posts to a provider, trying again a couple of times when it is busy, before anything has been read: one brief
  * overload in a long run does not throw away the work and tokens spent so far.
  */
 const post = (url: string, init: RequestInit & { signal?: AbortSignal }): Promise<Response> => patiently(() => fetch(url, init), init.signal);
-
-async function patiently(send: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
-  for (let i = 0; ; i++) {
-    const res = await send();
-    if (!BUSY.has(res.status) || i >= RETRY_WAITS_MS.length) return res;
-    const asked = Number(res.headers?.get?.('retry-after'));
-    await wait(asked > 0 ? Math.min(asked * 1000, 30_000) : RETRY_WAITS_MS[i], signal);
-  }
-}
 
 async function errorDetail(res: Response): Promise<string> {
   try {
@@ -238,6 +218,11 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
   if (/^gemini-/i.test(a.model)) return sendGeminiTurn(a);
   // an OpenAI model: the same turn, in OpenAI's format (openaiTurn.ts)
   if (/^gpt-/i.test(a.model)) return sendOpenAITurn(a);
+  return watched(a.signal, (watch) => claudeTurn(a, watch));
+}
+
+/** One request to Claude, under a watch (net.ts): given up on when no answer comes, said to have broken off when it does. */
+async function claudeTurn(a: Parameters<typeof sendAnthropicTurn>[0], watch: Watch): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   const messages = a.messages.map((m, i) => {
     if (i !== a.messages.length - 1) return m;
     const msg = m as { role: string; content: unknown };
@@ -262,21 +247,18 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
     ...(a.onDoing || a.onText ? { stream: true } : {}),
   }, own);
   const viaAccount = a.apiKey === VIA_ACCOUNT;
-  const res = viaAccount
-    ? await patiently(() => askServer('/ai/messages', { body, signal: a.signal }), a.signal)
+  const answer = viaAccount
+    ? await patiently(() => askServer('/ai/messages', { body, signal: watch.signal }), watch.signal, { viaServer: true })
     : await post('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        signal: a.signal,
+        signal: watch.signal,
         // (the last is required for requests from a browser)
         headers: { 'content-type': 'application/json', 'x-api-key': a.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         body,
       });
-  if (!res.ok) {
-    const detail = await errorDetail(res);
-    // (the status goes with it, for callers that sort failures: busy, refused, a bad request)
-    if (viaAccount) throw Object.assign(new Error(detail || 'Web Whimsy’s AI could not answer. Try again in a moment.'), { status: res.status });
-    throw Object.assign(new Error(`Anthropic API error ${res.status}${detail ? `: ${detail}` : ''}`), { status: res.status });
-  }
+  // (in words for the person; the status goes with it, for callers that sort failures: busy, refused, a bad request)
+  if (!answer.ok) throw await failed('anthropic', answer, viaAccount);
+  const res = watch.wrap(answer);
   const streamed = (a.onDoing || a.onText) && res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
   const data = streamed ? await readStream(res, a.onDoing, a.onText) : await res.json();
   return {

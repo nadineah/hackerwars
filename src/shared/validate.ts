@@ -101,6 +101,12 @@ function atruleIsUnsafe(node: CssNode & { type: 'Atrule' }): boolean {
   return false;
 }
 
+/**
+ * A rule whose selector could not be read and has markup in it ("</style><script>…"): never a selector (outside a
+ * quoted string, which is read), only something an answer left in between its rules.
+ */
+const markupRule = (node: CssNode): boolean => node.type === 'Rule' && node.prelude.type === 'Raw' && node.prelude.value.includes('<');
+
 /** Removes every unsafe node from the tree. Returns how many were removed. */
 function clean(ast: CssNode): number {
   const doomed: Array<() => void> = [];
@@ -113,7 +119,7 @@ function clean(ast: CssNode): number {
         doomed.push(drop);
         return walk.skip;
       }
-      if (node.type === 'Atrule' && atruleIsUnsafe(node)) {
+      if ((node.type === 'Atrule' && atruleIsUnsafe(node)) || markupRule(node)) {
         doomed.push(drop);
         return walk.skip;
       }
@@ -134,6 +140,7 @@ function hasViolation(ast: CssNode): boolean {
   walk(ast, (node: CssNode, item: unknown, list: unknown) => {
     if (node.type === 'Declaration' && declarationIsUnsafe(node)) bad = true;
     if (node.type === 'Atrule' && atruleIsUnsafe(node)) bad = true;
+    if (markupRule(node)) bad = true;
     if (node.type === 'Raw' && list && item) bad = true;
   });
   return bad;

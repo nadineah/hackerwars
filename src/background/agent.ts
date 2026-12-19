@@ -1,6 +1,7 @@
 import type { Usage } from '../shared/types';
 import { HAND_OVER, handOver } from '../shared/router';
 import { toolResults } from './agentTools';
+import { AiFailure } from '../shared/failure';
 import { sendAnthropicTurn, type ToolDef } from './providers';
 import { cssWritten, picturesWritten, wholeRules, withoutCss, workingOn, type NamedPicture } from './liveCss';
 
@@ -236,6 +237,8 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
       try {
         run.pending.push(await answer(c));
       } catch (e) {
+        // (the tab has left the site: nothing more can be looked at or done there, and the turn ends)
+        if (e instanceof AiFailure && e.kind === 'page') throw e;
         run.pending.push({ id: c.id, text: `It could not be done: ${e instanceof Error ? e.message : String(e)}`, error: true });
       }
     }

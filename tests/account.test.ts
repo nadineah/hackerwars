@@ -90,7 +90,7 @@ let life = '3600';
     throw new Error('offline');
   };
   const offline = await a.askServer('/x').catch((e: Error) => e.message);
-  ok('offline: said so, still signed in', /connection/.test(String(offline)) && (await a.isSignedIn()), offline);
+  ok('offline: said so, still signed in', /internet connection/.test(String(offline)) && (await a.isSignedIn()), offline);
   refresh = () => Response.json({ error: {} }, { status: 400 });
   ok('a sign-in that has ended signs out', (await a.askServer('/x')).status === 401 && !(await a.isSignedIn()));
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

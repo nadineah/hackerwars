@@ -9,7 +9,8 @@
  */
 import { getEngineConfig } from '../engine/config';
 import { directGemini, GEMINI_URL, geminiUsage } from '../engine/providers/gemini';
-import { accountGemini, VIA_ACCOUNT, wordsFor } from './account';
+import { accountGemini, VIA_ACCOUNT } from './account';
+import { failed, patiently, watched, type Watch } from './net';
 import type { Usage } from '../shared/types';
 import type { ToolDef } from './providers';
 
@@ -92,8 +93,6 @@ export function geminiBlocks(parts: Part[], turn: number): Block[] {
   return blocks;
 }
 
-const WAITS_MS = [1500, 5000];
-
 /** Straight to Google with one's own key, the answer streamed as it is written (server-sent events). */
 const streamGemini = (apiKey: string) => (model: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> =>
   fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(body) });
@@ -146,7 +145,9 @@ export async function readGeminiStream(res: Response, onText: (piece: string) =>
   return { ...whole, candidates: [{ content: { parts }, finishReason: finish }] };
 }
 
-export async function sendGeminiTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; maxTokens?: number; onText?: (piece: string) => void; effort?: 'low' | 'medium' | 'high'; level?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+export const sendGeminiTurn = (a: Parameters<typeof geminiTurn>[0]): ReturnType<typeof geminiTurn> => watched(a.signal, (watch) => geminiTurn(a, watch));
+
+async function geminiTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; maxTokens?: number; onText?: (piece: string) => void; effort?: 'low' | 'medium' | 'high'; level?: number }, watch: Watch): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   // how much it thinks is the design engine's setting (low unless changed; thinking is billed as output)
   // (a design's turns say how hard to think, from Settings; anything else uses the engine's setting)
   const thinking = a.effort ?? (await getEngineConfig(true).then((c) => c.thinking, () => 'low' as const));
@@ -160,20 +161,12 @@ export async function sendGeminiTurn(a: { apiKey: string; model: string; system:
   // (streamed when someone wants its words as it writes them: a design shown on the page while it is written)
   const live = !!a.onText;
   const send = a.apiKey === VIA_ACCOUNT ? (m: string, b: Record<string, unknown>, s?: AbortSignal) => accountGemini(m, b, s, live, a.level) : live ? streamGemini(a.apiKey) : directGemini(a.apiKey);
-  let res: Response | undefined;
-  for (let attempt = 0; ; attempt++) {
-    res = await send(a.model, body, a.signal);
-    // (through our server, never asked twice: it may have billed the first answer even when the reply did not arrive)
-    if (res.ok || a.apiKey === VIA_ACCOUNT || !(res.status === 429 || res.status >= 500) || attempt >= WAITS_MS.length) break;
-    await new Promise((r) => setTimeout(r, WAITS_MS[attempt]));
-    if (a.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  }
-  if (!res.ok) {
-    // (Google says { error: { message } }; our server says { code, message }: its words for the person, when it has them)
-    const detail = await res.json().then((d) => String(d?.error?.message || wordsFor(d?.code, d?.resets) || d?.message || '').slice(0, 300), () => '');
-    if (a.apiKey === VIA_ACCOUNT && detail) throw Object.assign(new Error(detail), { status: res.status });
-    throw Object.assign(new Error(`Gemini API error ${res.status}${detail ? `: ${detail}` : ''}`), { status: res.status });
-  }
+  // (asked again a couple of times when it is busy; through our server only when that is Google's own busy answer,
+  // passed on and not charged: a request that got no answer may have been paid for, and is never asked twice: net.ts)
+  const viaServer = a.apiKey === VIA_ACCOUNT;
+  const answer = await patiently(() => send(a.model, body, watch.signal), watch.signal, { viaServer });
+  if (!answer.ok) throw await failed('gemini', answer, viaServer);
+  const res = watch.wrap(answer);
   const streamed = live && !!res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
   const data = streamed ? await readGeminiStream(res, a.onText!) : ((await res.json()) as Record<string, unknown>);
   const cand = (Array.isArray(data.candidates) ? data.candidates[0] : null) as { content?: { parts?: Part[] }; finishReason?: unknown } | null;

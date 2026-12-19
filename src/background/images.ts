@@ -1,6 +1,7 @@
 import { madeNext, MAX_ART_DATA_CHARS, MAX_ART_PER_DESIGN, type ArtRecord } from '../shared/art';
 import type { Usage } from '../shared/types';
-import { askServer, VIA_ACCOUNT, wordsFor } from './account';
+import { askServer, VIA_ACCOUNT } from './account';
+import { failed, watched } from './net';
 
 /**
  * Illustration generation (OpenAI's image model, asked for by Claude or by an OpenAI model). The design model describes the pictures it wants; this turns
@@ -150,19 +151,15 @@ function formatFor(spec: IllustrationSpec): { output_format: 'webp' | 'jpeg'; ty
   return spec.transparent ? { output_format: 'webp', type: 'image/webp' } : { output_format: 'jpeg', type: 'image/jpeg' };
 }
 
-async function failure(res: Response, what: string): Promise<Error> {
-  let detail = '';
-  try {
-    const body = await res.json();
-    if (wordsFor(body?.code)) return new Error(wordsFor(body.code, body.resets));
-    detail = body?.error?.message ?? '';
-  } catch {
-    /* no body */
-  }
-  return new Error(`${what} ${res.status}${detail ? `: ${String(detail).slice(0, 160)}` : ''}`);
+async function failure(res: Response, viaServer: boolean): Promise<Error> {
+  // (in words for the person: our server's own, or what kind of trouble the image model has; never its raw message)
+  return failed('openai', res, viaServer);
 }
 
-async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSignal | undefined, deps: ImageDeps, ref?: { b64: string; type: MadeImage['type'] }): Promise<MadeImage> {
+/** One picture, under a watch (net.ts): a request the image model never answers is given up on, and said to have been. */
+const oneImage = (spec: IllustrationSpec, apiKey: string, parent: AbortSignal | undefined, deps: ImageDeps, ref?: { b64: string; type: MadeImage['type'] }): Promise<MadeImage> => watched(parent, (watch) => paintImage(spec, apiKey, watch.signal, deps, ref));
+
+async function paintImage(spec: IllustrationSpec, apiKey: string, signal: AbortSignal | undefined, deps: ImageDeps, ref?: { b64: string; type: MadeImage['type'] }): Promise<MadeImage> {
   const f = deps.fetch ?? fetch;
   const fmt = formatFor(spec);
   const style = deps.styleSpec?.trim() ? `Art direction shared by every picture of this website: ${deps.styleSpec.trim()}\n\n` : '';
@@ -182,7 +179,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
     fd.append('output_format', fmt.output_format);
     fd.append('output_compression', String(RECEIVED_QUALITY));
     const r = await f('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { authorization: `Bearer ${apiKey}` }, body: fd });
-    if (!r.ok) throw await failure(r, 'OpenAI image edit');
+    if (!r.ok) throw await failure(r, apiKey === VIA_ACCOUNT);
     res = r;
   } else if (ref && apiKey !== VIA_ACCOUNT) {
     // A new asset painted in the same hand as the first picture, using that picture as the reference.
@@ -217,7 +214,7 @@ async function oneImage(spec: IllustrationSpec, apiKey: string, signal: AbortSig
         ? await askServer('/ai/image', { body, signal })
         : await f('https://api.openai.com/v1/images/generations', { method: 'POST', signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` }, body });
   }
-  if (!res.ok) throw await failure(res, 'OpenAI images');
+  if (!res.ok) throw await failure(res, apiKey === VIA_ACCOUNT);
   const body = await res.json();
   // An image was made and billed whether or not it can be kept, so count it right away.
   deps.onUsage?.(imageUsage(body, spec.shape, spec.quality));

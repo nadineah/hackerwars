@@ -59,6 +59,7 @@ import { admitsFault } from './faults';
 import { DRAW_SYSTEM, drawRequest } from '../engine/prompt';
 import { modelFor } from '../shared/router';
 import { saysYes } from './consent';
+import { AiFailure, failureWords, passing } from '../shared/failure';
 import { accountFull, accountGemini as sharedAccountGemini, askServer, initAccount, isSignedIn, VIA_ACCOUNT, wordsFor } from './account';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
@@ -111,6 +112,17 @@ enqueue(async () => {
 }).catch(() => undefined);
 const community = initCommunity(enqueue);
 initAccount();
+
+/**
+ * What a failed request tells the person: plain words (shared/failure.ts), and that nothing was changed, when that is
+ * so (a failure before anything was saved). What was really thrown goes to the console, for whoever is developing.
+ */
+function said(e: unknown, nothingChanged = true): string {
+  const f = failureWords(e);
+  if (f.raw) console.warn('Web Whimsy: a request failed:', f.raw);
+  // (our own words, and our server's, already say what there is to say)
+  return nothingChanged && f.kind !== 'refused' ? `${f.words} Nothing was changed.` : f.words;
+}
 
 const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Web Whimsy first (Settings, Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : provider === 'gemini' ? 'Gemini' : 'Anthropic'} API key in Settings first.`);
 
@@ -202,14 +214,14 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
       })
       .catch(async (e: unknown) => {
         await done();
-        sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) });
+        sendResponse({ ok: false, error: said(e), ...(passing(failureWords(e).kind) ? { retry: true } : {}) });
       });
     return true;
   }
   if (msg?.type === 'ww:claude') {
     claudeBox(msg as ClaudeMessage)
       .then(sendResponse)
-      .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => sendResponse({ ok: false, error: said(e) }));
     return true;
   }
   if (msg?.type === 'ww:cancel') {
@@ -225,7 +237,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
     return true;
   }
   if ((msg as { type?: string })?.type === 'ww:paint') {
-    void paintOne(msg as unknown as PaintMessage).then(sendResponse, (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    void paintOne(msg as unknown as PaintMessage).then(sendResponse, (e: unknown) => sendResponse({ ok: false, error: said(e) }));
     return true;
   }
   if (msg?.type === 'ww:capture') {
@@ -1077,7 +1089,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   if (!full && fresh1 && !adaptSrc && clampLevel(msg.level) > FREE_LEVELS) return { ok: false, error: wordsFor('plus_only') };
   const within = (l: number): number => (full ? l : Math.min(l, FREE_LEVELS));
   const session = !fresh1 ? undefined : { level: within(adaptSrc ? adaptLevel(adaptSrc) : clampLevel(msg.level)) };
-  const level = within(session?.level ?? levelOf(existing?.session) ?? levelOf(base) ?? DEFAULT_LEVEL);
+  /** The level the design itself has (what is saved with it); `level`: the one this turn is made at. */
+  const ownLevel = session?.level ?? levelOf(existing?.session) ?? levelOf(base) ?? DEFAULT_LEVEL;
+  const level = within(ownLevel);
   const wantArt = msg.illustrations === true && !!imageKey;
   const imageUsage = (u: Usage) => (tallyImage(turnCost, u), usageWrites.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined)));
   // (an adapted theme's pictures are offered for reuse, like a design's own)
@@ -1133,7 +1147,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     const cost = usage && model ? costOf(usage, model) : null;
     void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens${cost !== null ? ` · about ${dollars(cost)}` : ''}` })?.catch(() => undefined);
   };
-  const live = liveView(msg.tabId, signal);
+  const live = liveView(msg.tabId, signal, page.host);
   const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
   /**
    * The illustrator: a picture the designer names or describes is drawn in a request of its own, by the
@@ -1236,7 +1250,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     rawCss = bindArtNames(rawCss, names);
     rawOps = rawOps.map((o) => (o.op === 'insert' ? { ...o, src: o.src ? bindArtNames(o.src, names) : o.src, style: o.style ? bindArtNames(o.style, names) : o.style } : o));
     if (made.problems.length) {
-      reply = `${reply} (I couldn’t make some of the illustrations: ${made.problems[0]}. The rest of the design still applies.)`.slice(0, 800);
+      reply = `${reply} (I couldn’t make some of the illustrations: ${made.problems[0].replace(/[.\s]+$/, '')}. The rest of the design still applies.)`.slice(0, 800);
     }
   }
 
@@ -1253,7 +1267,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   if (engineOut ? !engineOut.changed : !css.trim() && !ops.length && !forEdits.touched.size && !wanted.length) {
     // no changes: the user may only have asked a question. Its answer is shown in the chat and the design stays as it
     // was (if it could not do something, its reply says so); only an answer with nothing at all is an error
-    if (!reply.trim()) return { ok: false, error: 'The model returned an empty answer. Try rephrasing.' };
+    if (!reply.trim()) return { ok: false, error: 'The AI gave an empty answer, so nothing was changed. Try again, or say it another way.' };
     css = base?.css ?? '';
     ops = base?.ops ?? [];
     answerOnly = true;
@@ -1320,7 +1334,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     const design: Design = latestBase && answerOnly
       ? latestBase
       : latestBase
-      ? { ...latestBase, level, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...withEngine, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}),
+      ? { ...latestBase, level: ownLevel, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...withEngine, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}),
           // an installed theme the AI has now changed is tidied like the AI's own designs (shared/storage.ts needsTidying)
           ...(latestBase.community || latestBase.fromWebsite !== undefined ? { aiTouched: true } : {}) }
       : {
@@ -1424,6 +1438,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   if (agent && !signal.aborted && !answerOnly) {
     // the same conversation goes on: Claude checks the saved design and refines it as it sees fit
     const ctx: TurnContext = { tabId: msg.tabId, signal, designId: result.design.id, designHost: result.design.host, conversationId: result.conversation.id, botMessageId, enqueue };
+    /** The checking after the design was saved broke off (not stopped by the person): said in the reply. */
+    let unchecked = '';
     await agentCheck(
       ctx,
       scope,
@@ -1435,8 +1451,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       desk,
       answer,
     ).catch((e: unknown) => {
-      if (!(e instanceof Error && /abort/i.test(e.name + e.message))) console.warn('Web Whimsy: the check after the design stopped', e);
+      if (signal.aborted || (e instanceof Error && /abort/i.test(e.name + e.message))) return;
+      unchecked = said(e, false);
     });
+    // the design is saved and on the page (every later improvement was saved whole, or not at all): the person is told
+    // that it is, and why the checking of it stopped
+    if (unchecked) await updateReply(ctx, (m) => ({ text: `${m.text}\n\nThe design is saved and applied, but I couldn’t finish checking it. ${unchecked}`.slice(0, 1200) })).catch(() => undefined);
     await chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'interact', input: { action: 'leave' } }).catch(() => undefined);
     // (development builds) the reply's cost was saved with the first design: the checking and refining after it count too
     if (turnCost) await updateReply(ctx, (m) => (m.cost ? { cost: { ...m.cost, llm: turnCost.llm, image: turnCost.image } } : {}));
@@ -1453,6 +1473,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
 /** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
 function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, illustrate?: (ask: string) => Promise<string>, pictures?: { embedded: (token: string) => string | undefined; swapped: (swap: { from: string; to: string }) => void; repaint?: { agreed: boolean; asked: () => void; isAsked: () => boolean } }): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
+    // (every tool looks at, or works on, the page: on another site it would be the wrong one)
+    if (!(await stillOn(tabId, origin))) throw new AiFailure('page', LEFT_THE_PAGE);
     if (c.name === 'remake') return remakeAnswer(c);
     if (c.name === 'picture') {
       const a = await pictureAnswer(c, tabId, illustrate, pictures?.embedded, pictures?.repaint?.asked);
@@ -1775,7 +1797,7 @@ async function settleLive(tabId: number, shown?: { css: string; ops: unknown }):
  * when the design is saved; `clear` does when the turn ends any other way.
  */
 const liveViews = new Map<number, () => void>();
-function liveView(tabId: number, signal: AbortSignal): { show: (css: string, whole?: boolean) => void; clear: () => void } {
+function liveView(tabId: number, signal: AbortSignal, host: string): { show: (css: string, whole?: boolean) => void; clear: () => void } {
   const GAP_MS = 250;
   let latest = '';
   let sent = '';
@@ -1787,7 +1809,7 @@ function liveView(tabId: number, signal: AbortSignal): { show: (css: string, who
     if (closed || signal.aborted || latest === sent) return;
     sent = latest;
     last = Date.now();
-    void chrome.tabs.sendMessage(tabId, { type: 'ww:live', css: latest }).catch(() => undefined);
+    void chrome.tabs.sendMessage(tabId, { type: 'ww:live', css: latest, host }).catch(() => undefined);
   };
   const view = {
     show: (css: string, whole = false) => {
@@ -1834,6 +1856,17 @@ const originOf = (url: string | undefined): string => {
     return '';
   }
 };
+
+/**
+ * The tab still shows the site this turn is for. It may have gone to another site, or been closed, while the AI
+ * worked: then the AI stops there (what it looked at next would be the wrong page, and its fixes would be for it).
+ */
+async function stillOn(tabId: number, origin: string): Promise<boolean> {
+  if (!origin) return true;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return !!tab && originOf(tab.url ?? tab.pendingUrl) === origin;
+}
+const LEFT_THE_PAGE = 'This tab went to another page while the AI was working, so it stopped there.';
 
 async function pageScriptAnswer(c: ToolCall, tabId: number, origin: string): Promise<ToolAnswer> {
   const fail = (text: string): ToolAnswer => ({ id: c.id, text, error: true });
@@ -2004,6 +2037,16 @@ async function pictureNote(tabId: number): Promise<string> {
  * as this turn's version, never over something that changed meanwhile), and ends with a short sentence.
  */
 async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<ReturnType<typeof designAgentStart>>, input: GenerateInput, firstReply: string, savedCss: string, firstProblems: string[], desk: BehaviorDesk, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<void> {
+  // (the tab may have gone to another site while the design was written: its checks would be of the wrong page)
+  const there = await chrome.tabs.get(ctx.tabId).catch(() => null);
+  const hostNow = (() => {
+    try {
+      return new URL(there?.url ?? there?.pendingUrl ?? '').hostname;
+    } catch {
+      return '';
+    }
+  })();
+  if (hostNow !== ctx.designHost) throw new AiFailure('page', LEFT_THE_PAGE);
   // the page shows the first saved design before Claude is told it can look at it
   const first = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
   // (a live drawing fades only once the page shows the design that has it; otherwise it stays until the turn ends)
@@ -2032,7 +2075,11 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     // a look needs the tab in front: with the person on another tab, the design is saved and showing already, and the
     // look waits for them (nothing asks them to stay; it says so when it goes on)
     if (await waitInFront(ctx.tabId, ctx.signal)) agent.setup.progress?.('Resuming visual checks', agent.run.usage.inputTokens + agent.run.usage.outputTokens, agent.run.usage, agent.setup.model);
-    const view = await answer({ id, name: 'screenshot', input: { ref: 'view' } }).catch(() => null);
+    const view = await answer({ id, name: 'screenshot', input: { ref: 'view' } }).catch((e: unknown) => {
+      // (the tab has left the site: the turn ends there)
+      if (e instanceof AiFailure && e.kind === 'page') throw e;
+      return null;
+    });
     if (!view?.image) return { id, text };
     looked = true;
     return { id, text: `${text}\nThe picture: the window as the user sees it now.`, image: view.image };

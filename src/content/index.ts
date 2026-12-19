@@ -584,7 +584,8 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       return true;
     case 'ww:live':
       // a design shown while it is being written (not while the person looks at the site as it is)
-      showLive(original ? '' : String(msg.css ?? '').slice(0, 200_000));
+      // (and only on the site it is being written for: the tab may have gone elsewhere meanwhile)
+      showLive(original || (typeof msg.host === 'string' && msg.host !== location.hostname) ? '' : String(msg.css ?? '').slice(0, 200_000));
       sendResponse(true);
       return;
     case 'ww:pictureShows':

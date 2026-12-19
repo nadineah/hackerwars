@@ -9,7 +9,8 @@
  * blocks, and goes back unchanged on the next request: a tool call is only read well with the reasoning that led to it.
  */
 import type { Usage } from '../shared/types';
-import { accountOpenAI, VIA_ACCOUNT, wordsFor } from './account';
+import { accountOpenAI, VIA_ACCOUNT } from './account';
+import { failed, patiently, watched, type Watch } from './net';
 import type { ToolDef } from './providers';
 
 type Block = { type: string; [k: string]: unknown };
@@ -18,7 +19,6 @@ type Item = Record<string, unknown>;
 /** The key under which a reply's own output items ride along on its first block (never sent to another provider). */
 export const OPENAI_ITEMS = '_openaiItems';
 const URL = 'https://api.openai.com/v1/responses';
-const WAITS_MS = [1500, 4000];
 
 const imageUrl = (b: Block): string => {
   const src = (b.source ?? {}) as { media_type?: string; data?: string };
@@ -122,7 +122,9 @@ export async function readOpenAIStream(res: Response, onText: (piece: string) =>
   return done;
 }
 
-export async function sendOpenAITurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; maxTokens?: number; onText?: (piece: string) => void; effort?: 'low' | 'medium' | 'high'; level?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+export const sendOpenAITurn = (a: Parameters<typeof openaiTurn>[0]): ReturnType<typeof openaiTurn> => watched(a.signal, (watch) => openaiTurn(a, watch));
+
+async function openaiTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; maxTokens?: number; onText?: (piece: string) => void; effort?: 'low' | 'medium' | 'high'; level?: number }, watch: Watch): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   if (!a.apiKey) throw new Error('Add your OpenAI API key in Settings first.');
   const viaAccount = a.apiKey === VIA_ACCOUNT;
   const live = !!a.onText;
@@ -140,30 +142,18 @@ export async function sendOpenAITurn(a: { apiKey: string; model: string; system:
     });
   // signed in: through our server (it holds the key, and takes the same body); with one's own key: straight to OpenAI
   const post = (reasoning: boolean): Promise<Response> =>
-    viaAccount ? accountOpenAI(a.model, JSON.parse(body(reasoning)) as Record<string, unknown>, a.signal, live, a.level) : fetch(URL, { method: 'POST', signal: a.signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${a.apiKey}` }, body: body(reasoning) });
-  let res: Response | undefined;
-  let reasoning = true;
-  for (let attempt = 0; ; attempt++) {
-    res = await post(reasoning);
-    if (res.status === 400 && reasoning) {
-      // (a model that takes no reasoning setting is asked again without one)
-      const why = await res.clone().json().then((d) => String(d?.error?.message ?? ''), () => '');
-      if (/reasoning|encrypted_content|include/i.test(why)) {
-        reasoning = false;
-        continue;
-      }
-    }
-    // (through our server, never asked twice: it may have billed the first answer even when the reply did not arrive)
-    if (res.ok || viaAccount || !(res.status === 429 || res.status >= 500) || attempt >= WAITS_MS.length) break;
-    await new Promise((r) => setTimeout(r, WAITS_MS[attempt]));
-    if (a.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    viaAccount ? accountOpenAI(a.model, JSON.parse(body(reasoning)) as Record<string, unknown>, watch.signal, live, a.level) : fetch(URL, { method: 'POST', signal: watch.signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${a.apiKey}` }, body: body(reasoning) });
+  // (asked again a couple of times when it is busy; through our server only when that is OpenAI's own busy answer,
+  // passed on and not charged: a request that got no answer may have been paid for, and is never asked twice: net.ts)
+  const ask = (reasoning: boolean): Promise<Response> => patiently(() => post(reasoning), watch.signal, { viaServer: viaAccount });
+  let answer = await ask(true);
+  if (answer.status === 400) {
+    // (a model that takes no reasoning setting is asked again without one)
+    const why = await answer.clone().json().then((d) => String(d?.error?.message ?? ''), () => '');
+    if (/reasoning|encrypted_content|include/i.test(why)) answer = await ask(false);
   }
-  if (!res.ok) {
-    // (OpenAI says { error: { message } }; our server says { code, message }: its words for the person, when it has them)
-    const detail = await res.json().then((d) => String(d?.error?.message || wordsFor(d?.code, d?.resets) || d?.message || '').slice(0, 300), () => '');
-    if (viaAccount && detail) throw Object.assign(new Error(detail), { status: res.status });
-    throw Object.assign(new Error(`OpenAI API error ${res.status}${detail ? `: ${detail}` : ''}`), { status: res.status });
-  }
+  if (!answer.ok) throw await failed('openai', answer, viaAccount);
+  const res = watch.wrap(answer);
   const streamed = live && !!res.body && (res.headers?.get('content-type') ?? '').includes('text/event-stream');
   const data = streamed ? await readOpenAIStream(res, a.onText!) : ((await res.json()) as Item);
   const items = (Array.isArray(data.output) ? data.output : []) as Item[];

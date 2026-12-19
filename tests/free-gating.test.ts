@@ -93,6 +93,7 @@ const designer = () => asked.filter((a) => a.path === '/ai/messages' && JSON.str
   mem['convo:c9'] = { id: 'c9', host: 'b.com', designId: 'B9', scope: 'site', path: '/p', session: { level: 3 }, messages: [{ id: 'm0', role: 'assistant', text: 'Here it is.', createdAt: 1 }, { id: 'm1', role: 'user', text: 'a big forest', createdAt: 1 }, { id: 'm2', role: 'assistant', text: 'Done.', createdAt: 1 }], createdAt: 1, updatedAt: 1 };
   asked.length = 0;
   const follow = await send({ type: 'ww:generate', tabId: 1, prompt: 'make the title green', conversationId: 'c9', requestId: 'g4' });
+  ok('...and the design keeps the level it has', mem['site:b.com'].find((d: any) => d.id === 'B9')?.level === 3, mem['site:b.com']);
   ok('a change to a Bold design without a plan is made at Themed', follow.ok && designer().length > 0 && designer().every((a) => a.body.level === 2 && a.body.output_config?.effort === 'low'), [follow.error, designer().map((a) => a.body.level)]);
 
   // the server's refusals, in words

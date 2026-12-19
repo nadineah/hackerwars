@@ -718,7 +718,7 @@ function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustration
     throw new Error(
       raw.truncated
         ? 'The design was too long and got cut off. Try a simpler prompt.'
-        : 'The model did not return a design. Try again.',
+        : 'The AI did not return a design. Try again.',
     );
   }
   const out = raw.toolInput as { change?: unknown; name?: string; plan?: string; descriptor?: string; reply?: string; css?: string; ops?: DomOp[]; remove?: unknown; illustrations?: unknown; style_spec?: unknown; checklist?: unknown; behaviors?: unknown };
@@ -739,7 +739,8 @@ function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustration
     descriptor: cleanDescriptor(out.descriptor),
     plan: typeof out.plan === 'string' ? out.plan.slice(0, 2000) : '',
     styleSpec: typeof out.style_spec === 'string' ? out.style_spec.replace(/\s+/g, ' ').trim().slice(0, 1200) : '',
-    reply: String(out.reply ?? 'Done! Tell me what to tweak.').slice(0, 600),
+    // (a submission with nothing in it and nothing said is no "Done": it is said to be empty, index.ts)
+    reply: (typeof out.reply === 'string' && out.reply.trim() ? out.reply : css.trim() || ops.length || remove.length || (Array.isArray((out as { behaviors?: unknown }).behaviors) && (out as { behaviors: unknown[] }).behaviors.length) ? 'Done! Tell me what to tweak.' : '').slice(0, 600),
     css: merged.css,
     ops: merged.ops,
     checklist: cleanChecklist(out.checklist),
@@ -917,7 +918,7 @@ export async function designAgentStart(input: GenerateInput, answer: (c: ToolCal
       const out = readDesign({ toolInput: { name: input.base.name, reply: r.text.trim() }, truncated: false, usage: run.usage }, input, assets, false);
       return { out, run, setup, assets, drawn: '', early, submitId: '' };
     }
-    throw new Error(r.text ? `Web Whimsy answered without a design: ${r.text.slice(0, 400)}` : 'The model did not return a design. Try again.');
+    throw new Error(r.text ? `Web Whimsy answered without a design: ${r.text.slice(0, 400)}` : 'The AI did not return a design. Try again.');
   }
   // the pictures it names are drawn now (the page already shows the CSS it wrote)
   if (Array.isArray(r.submitted.input.pictures) && r.submitted.input.pictures.length) progress?.('Drawing the pictures', 0);

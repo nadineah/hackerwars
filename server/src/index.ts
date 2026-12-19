@@ -7,7 +7,7 @@ import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest, type Request } from 'firebase-functions/v2/https';
 import type { Response } from 'express';
 import Stripe from 'stripe';
-import { adminMonth, paying, Refused, takeTheme } from './core/account';
+import { adminMonth, paying, Refused, sortThemes, takeTheme } from './core/account';
 import { BadRequest, gemini, openai, image, messages, summary, type Ai, type Out } from './core/ai';
 import { onStripeEvent, type StripeEvent } from './core/billing';
 import { contactFrom } from './core/contact';
@@ -273,6 +273,13 @@ async function route(req: Request, res: Response): Promise<void> {
     const published = listed.exists && listed.get('status') === 'published';
     const tags: unknown = listed.get('tags');
     const open = published && Array.isArray(tags) && tags.includes('accessibility');
+    // an account from before the free tier: which of its themes are accessibility themes is looked up, once
+    const unsorted = await store.change(who.uid, (a) => (a.themes.sorted ? null : a.themes.had.slice(0, 400)));
+    if (unsorted) {
+      const docs = unsorted.length ? await getFirestore().getAll(...unsorted.map((id) => getFirestore().collection('themes').doc(id))) : [];
+      const easy = new Set(docs.filter((d) => Array.isArray(d.get('tags')) && (d.get('tags') as unknown[]).includes('accessibility')).map((d) => d.id));
+      await store.change(who.uid, (a) => sortThemes(a, (id) => easy.has(id)));
+    }
     const isNew = await store
       .change(who.uid, (a) => {
         plus = paying(a, now);

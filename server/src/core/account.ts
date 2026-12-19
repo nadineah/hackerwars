@@ -25,14 +25,15 @@ export interface Account {
   holds: Record<string, { amount: Micro; until: number; free?: boolean }>;
   /**
    * Library themes taken: which, ever (getting one again is free); which of those are accessibility themes (`open`:
-   * never counted); and how many new decorative ones this month.
+   * never counted); and how many new decorative ones this month. `sorted`: `open` is known for everything in `had` (an
+   * account from before the free tier has themes in `had` that were never sorted: sortThemes).
    */
-  themes: { had: string[]; open?: string[]; month: string; count: number };
+  themes: { had: string[]; open?: string[]; sorted?: boolean; month: string; count: number };
   /** Requests begun in this minute. */
   rate: { minute: number; count: number };
 }
 
-export const freshAccount = (): Account => ({ plan: 'free', frozen: false, noSharing: false, monthly: { left: 0, until: 0 }, topup: 0, intro: PLAN.intro, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], month: '', count: 0 }, rate: { minute: 0, count: 0 } });
+export const freshAccount = (): Account => ({ plan: 'free', frozen: false, noSharing: false, monthly: { left: 0, until: 0 }, topup: 0, intro: PLAN.intro, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], sorted: true, month: '', count: 0 }, rate: { minute: 0, count: 0 } });
 
 /** Less than this left: a request is not started. */
 const MIN_TO_START: Micro = 20_000;
@@ -150,6 +151,16 @@ export function adminMonth(a: Account, amount: Micro, now: number): void {
 
 export const addTopup =(a: Account, size: TopupSize): void => void (a.topup += PLAN.topup[size]);
 export const takeBackTopup = (a: Account, size: TopupSize): void => void (a.topup -= PLAN.topup[size]);
+/**
+ * An account from before the free tier: which of the themes it has are accessibility themes was never written down,
+ * and they would all count as decorative. `isOpen` says it for each (the caller looks them up), once.
+ */
+export function sortThemes(a: Account, isOpen: (theme: string) => boolean): void {
+  const t = a.themes;
+  t.open = [...new Set([...(t.open ?? []), ...t.had.filter(isOpen)])].filter((id) => t.had.includes(id));
+  t.sorted = true;
+}
+
 /** Decorative themes taken, ever (accessibility themes are not counted). */
 export const decorativeHad = (a: Account): number => a.themes.had.length - (a.themes.open?.length ?? 0);
 /** How many more decorative themes someone who does not pay may take (null: no such limit). */
@@ -163,7 +174,11 @@ export const themesLeft = (a: Account, now: number, admin = false): number | nul
 export function takeTheme(a: Account, theme: string, now: number, kind: { open?: boolean; admin?: boolean } = {}): void {
   if (a.frozen) throw new Refused('frozen');
   const t = a.themes;
-  if (t.had.includes(theme)) return;
+  if (t.had.includes(theme)) {
+    // (one taken before themes were sorted: now it is known to be an accessibility theme)
+    if (kind.open && !t.open?.includes(theme)) t.open = [...(t.open ?? []), theme];
+    return;
+  }
   if (kind.open) {
     t.had.push(theme);
     t.open = [...(t.open ?? []), theme];

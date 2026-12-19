@@ -126,6 +126,13 @@ ok('...a decorative theme is still refused afterwards', (await take(f1, 3)).stat
 ok('paying: more than two', (await take(sub, 1)).status === 200 && (await take(sub, 2)).status === 200 && (await take(sub, 3)).status === 200);
 ok('an admin: any', (await take(boss, 1)).status === 200 && (await take(boss, 2)).status === 200 && (await take(boss, 3)).status === 200 && (await take(boss, 11)).status === 200);
 
+// an account from before the free tier: three accessibility themes and one decorative one, never sorted
+const old = await signIn('old');
+await db.collection('accounts').doc('old').set({ themes: { had: [id(11), id(12), id(13), id(1)], month: '2026-11', count: 1 } }, { merge: true });
+r = await take(old, 2);
+a = await account('old');
+ok('an account from before: its accessibility themes are sorted out and not counted, so a second decorative theme is theirs', r.status === 200 && a.themes.sorted === true && a.themes.open.length === 3 && a.themes.had.length === 5 && (await take(old, 3)).status === 402 && (await call('GET', '/account', old)).body.themesLeft === 0, [r, a.themes]);
+
 // ---- the introductory AI, used up
 const f2 = await signIn('f2');
 let answered = 0;

@@ -1,7 +1,7 @@
 // The free tier (server/src/core): the introductory AI, the ceilings on everyone's free use together, what comes with
 // paying, themes without paying, admins. With no network and no database; requests are sent as someone would send them
 // straight to the server, past the extension.
-import { balance, decorativeHad, freshAccount, hold, introLeft, paying, Refused, release, settle, startMonth, addTopup, adminMonth, endPlan, takeTheme, themesLeft, type Account } from '../server/src/core/account';
+import { sortThemes, balance, decorativeHad, freshAccount, hold, introLeft, paying, Refused, release, settle, startMonth, addTopup, adminMonth, endPlan, takeTheme, themesLeft, type Account } from '../server/src/core/account';
 import { cleanGemini, cleanMessages, cleanOpenAI, gemini, image, messages, openai, summary, type Ai, type Who } from '../server/src/core/ai';
 import { freeUsed, freshFreeUse, reached, reserveFree, resetsAt, settleFree } from '../server/src/core/freecap';
 import { imageCost, PLAN, textCost, usd } from '../server/src/core/money';
@@ -303,6 +303,15 @@ void (async () => {
   ok('paying: no such limit', fan.themes.had.length === 40 && themesLeft(fan, WED) === null);
   endPlan(fan);
   ok('...after the plan has ended: no new ones, but every one had before again', why(() => takeTheme(fan, 'p99', MONTH + 1)) === 'theme_limit' && why(() => takeTheme(fan, 'p7', MONTH + 1)) === '' && themesLeft(fan, MONTH + 1) === 0 && why(() => takeTheme(fan, 'easyX', MONTH + 1, { open: true })) === '');
+  // an account from before the free tier: its themes were never sorted
+  const early: Account = { ...freshAccount(), themes: { had: ['e1', 'e2', 'e3', 'd1'], month: '2026-11', count: 1 } };
+  ok('an account from before the free tier counts everything it has as decorative, until it is sorted', decorativeHad(early) === 4 && !early.themes.sorted);
+  sortThemes(early, (id) => id.startsWith('e'));
+  ok('...sorted, its accessibility themes are not counted: one decorative theme is still theirs to take', early.themes.sorted === true && decorativeHad(early) === 1 && themesLeft(early, WED) === 1 && why(() => takeTheme(early, 'd2', WED)) === '' && why(() => takeTheme(early, 'd3', WED)) === 'theme_limit', early.themes);
+  const mixed: Account = { ...freshAccount(), themes: { had: ['e1', 'd1', 'd2'], month: '', count: 0 } };
+  takeTheme(mixed, 'e1', WED, { open: true });
+  ok('...and getting one of them again notes what it is', mixed.themes.open?.join() === 'e1' && decorativeHad(mixed) === 2);
+  ok('a new account needs no sorting', freshAccount().themes.sorted === true);
   const chief = freshAccount();
   for (let i = 0; i < 250; i++) takeTheme(chief, `c${i}`, WED, { admin: true });
   ok('an admin: any number', chief.themes.had.length === 250 && themesLeft(chief, WED, true) === null);

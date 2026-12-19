@@ -169,7 +169,11 @@ export async function accountState(): Promise<AccountState> {
 export async function mayTakeTheme(themeId: string): Promise<string> {
   if (!ACCOUNT.api) return '';
   const res = await askServer(`/themes/${themeId}`).catch(() => null);
-  if (res?.ok) return '';
+  if (res?.ok) {
+    // (how many free themes are left has changed: the panel asks again)
+    changed();
+    return '';
+  }
   if (res?.status === 401) return 'Sign in first: open Settings in the Web Whimsy side panel, then Account.';
   const said = (await res?.json().catch(() => null)) as { code?: unknown; resets?: unknown } | null | undefined;
   // (how many are left has changed, or is known now)

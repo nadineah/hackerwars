@@ -1,5 +1,5 @@
 /**
- * Counts the time spent on this site today, when the person switched it on (Settings → Focus tools). Only while the
+ * Counts the time spent on this site today, when the person switched it on (Settings → Page scripts → Built-in tools). Only while the
  * tab is the one being looked at (visible and focused) and someone is there (a key, a click, a scroll or a moving
  * mouse in the last 3 minutes, or a video playing). Kept on this device only, as seconds per site name and day
  * (shared/focus.ts TIME_KEY); nothing about the page itself is kept, and nothing is sent anywhere.

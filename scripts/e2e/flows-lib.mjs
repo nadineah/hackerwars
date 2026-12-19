@@ -13,8 +13,8 @@ const FIREBASE_WEB_KEY = 'AIzaSyD2KNTjKrHX1m66Mdm0DZ4jcp-81Jdmx7U'; // public by
 /** Starts the browser, signs the extension in to our server (account.txt) and sets the models. */
 /**
  * `who`: whose account the extension is signed in to. 'admin' (the usual): the test admin of account.txt. 'none':
- * signed out. 'site': whoever is signed in to the website in the test browser, by the website's own pass for the
- * extension (the person signed in there themselves; no password is handled here).
+ * signed out. 'tester': the tester's account, with the sign-in the website handed the extension when the owner
+ * signed in by hand (kept by tester-connect.mjs outside the repository; no password is handled here).
  */
 export async function start({ designer = 'claude-haiku-5-5', artist = 'claude-sonnet-5-5', label = 'flow', headless = true, who = 'admin', site = 'https://webwhimsy.com' } = {}) {
   let account = null;
@@ -24,20 +24,13 @@ export async function start({ designer = 'claude-haiku-5-5', artist = 'claude-so
     if (!got.refreshToken) throw new Error('signing in as the account in account.txt failed');
     account = { uid: got.localId, email: got.email, refreshToken: got.refreshToken };
   }
-  const b = await launchSigned({ headless });
-  if (who === 'site') {
-    await b.page.cmd('Page.navigate', { url: `${site}/account` });
-    await sleep(6000);
-    const pass = await b.page.run(`fetch('/api/extension-token', { method: 'POST' }).then(async (r) => (r.ok ? (await r.json()).token : 'status ' + r.status), (e) => 'failed ' + e)`);
-    if (!/^ey/.test(String(pass))) {
-      await b.close();
-      throw new Error(`Nobody is signed in to ${site} in the test browser (${String(pass).slice(0, 40)}): sign in there first.`);
-    }
-    const got = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${FIREBASE_WEB_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: pass, returnSecureToken: true }) }).then((r) => r.json());
-    if (!got.refreshToken) throw new Error('the website’s pass for the extension was not accepted');
-    const claims = JSON.parse(Buffer.from(got.idToken.split('.')[1], 'base64url').toString());
-    account = { uid: claims.user_id ?? claims.sub, email: claims.email ?? '', refreshToken: got.refreshToken };
+  if (who === 'tester') {
+    const file = path.join(HOME, 'tester-session.json');
+    if (!fs.existsSync(file)) throw new Error('The tester is not signed in yet: run node scripts/e2e/tester-connect.mjs and sign in in the window it opens.');
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+    account = { uid: kept.uid, email: kept.email, refreshToken: kept.refreshToken };
   }
+  const b = await launchSigned({ headless });
   const out = path.join('bench-out', 'flows', `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${label}`);
   fs.mkdirSync(out, { recursive: true });
   const { panel, page, worker } = b;

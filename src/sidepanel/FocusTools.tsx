@@ -1,6 +1,6 @@
 /**
- * Settings → Focus tools: the floating focus timer on every page, counting time per site (on this device only), the
- * timer's minutes and look, and today's time. Everything is in this browser's storage (shared/focus.ts); nothing is
+ * Settings → Page scripts → Built-in tools: the floating focus timer on every page, counting time per site (on this
+ * device only), the timer's minutes and look, and today's time. A part of the Page scripts section, not one of its own. Everything is in this browser's storage (shared/focus.ts); nothing is
  * sent anywhere.
  */
 import { useEffect, useState } from 'react';
@@ -45,11 +45,9 @@ export function FocusTools({ flash }: { flash: (text: string) => void }) {
   );
 
   return (
-    <section className="set-card" aria-labelledby="set-focus">
-      <div className="set-head">
-        <h2 id="set-focus">Focus tools</h2>
-        <p className="set-sub">A pomodoro timer that follows you from site to site, and how long you spend on each site today.</p>
-      </div>
+    <details className="advanced page-tools">
+      <summary>Built-in tools</summary>
+      <p className="hint">Small tools that run on the page itself: a focus timer that follows you from site to site, and how long you spend on each site today.</p>
       <label className="check-row">
         <input type="checkbox" checked={s.widget} onChange={(e) => void save({ widget: e.target.checked }, e.target.checked ? 'Focus timer on' : 'Focus timer off')} />
         <span>Show the focus timer on every page</span>
@@ -98,6 +96,6 @@ export function FocusTools({ flash }: { flash: (text: string) => void }) {
           </div>
         </div>
       )}
-    </section>
+    </details>
   );
 }

@@ -222,7 +222,7 @@ export function timeTodayView(o: { top: number; words: string; host: string; tra
   root.append(line, open, list);
   const show = (store: TimeStore, now: number) => {
     if (!o.tracking) {
-      line.textContent = 'Time tracking is off (Web Whimsy → Settings → Focus tools).';
+      line.textContent = 'Time tracking is off (Web Whimsy → Settings → Page scripts).';
       open.hidden = true;
       return;
     }

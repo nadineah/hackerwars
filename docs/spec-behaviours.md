@@ -183,7 +183,7 @@ Every part carries `data-ww-part` (`pomodoro`, `face`, `text`, `phase`, `value`,
 `list`, `site`, `bar`, `mins`), and the ring and bars are drawn in the text colour, so a design can make it a floating
 card, a strip in a header or a large calm focus screen. The AI is told this (background/elementAi.ts).
 
-### The floating widget and time per site (Settings → Focus tools)
+### The floating widget and time per site (Settings → Page scripts → Built-in tools)
 
 - **Show the focus timer on every page**: a small button in a corner of the window (it moves between corners) opens
   into the pomodoro and today's time. One timer for every tab (`ww-focus-state`): started on one site, it keeps

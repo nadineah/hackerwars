@@ -11,7 +11,7 @@ import { AccountCard, Upgrade, useAccount } from './Account';
 import { ModelSelect } from './ModelPickers';
 import { CheckIcon, ChatIcon, LockIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
-import { EngineSettings } from './EngineSettings';
+import { GeminiKey } from './GeminiKey';
 import { costLine, DevBar } from './DevBar';
 import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
@@ -2277,6 +2277,7 @@ export function App() {
             <input type="password" value={settings.openaiKey} placeholder="sk-… (optional)" onChange={(e) => setSettings({ ...settings, openaiKey: e.target.value })} />
             <span className="hint">Used for generated images, when Allow non-vector images is on.</span>
           </label>
+          <GeminiKey flash={flash} />
         </>}
         {OWN_KEYS && <div className="set-actions">
           <button className="primary save-btn" onClick={() => void saveModels()} disabled={!modelsDirty}>
@@ -2290,9 +2291,6 @@ export function App() {
           {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
         </div>}
       </section>
-
-      {/* (development builds only: docs/engine/CONFIG.md) */}
-      {OWN_KEYS && <EngineSettings flash={flash} />}
 
       <section className="set-card" aria-labelledby="set-readability">
         <div className="set-head">
@@ -2370,16 +2368,15 @@ export function App() {
       <section className="set-card" aria-labelledby="set-scripts">
         <div className="set-head">
           <h2 id="set-scripts">Page scripts</h2>
-          <p className="set-sub">Richer pictures: Web Whimsy may run its own drawing code in the page while it designs.</p>
+          <p className="set-sub">Code that Web Whimsy can run in a page, beyond a design’s own styles. All of it is off until you turn it on.</p>
         </div>
         <label className="check-row">
           <input type="checkbox" checked={settings.pageScripts === true} onChange={(e) => void setPageScripts(e.target.checked)} />
-          <span>Let Web Whimsy run drawing code in the page</span>
+          <span>Let Web Whimsy run its own code in the page while it designs</span>
         </label>
-        <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only the pictures it makes are kept.</p>
+        <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only what it makes for the design is kept.</p>
+        <FocusTools flash={flash} />
       </section>
-
-      <FocusTools flash={flash} />
 
       <section className="set-card" aria-labelledby="set-usage">
         <div className="set-head">

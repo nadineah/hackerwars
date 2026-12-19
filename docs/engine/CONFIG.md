@@ -4,6 +4,11 @@
 
 The engine is **off by default**. With it off, nothing about making designs changes: the classic pipeline runs exactly as before.
 
+> **Parked (2026-12-19).** The section below is no longer shown in Settings, and a switch that was left on is turned
+> off when the extension updates. The component is still there (`src/sidepanel/EngineSettings.tsx`): to bring the
+> section back, render it in the Settings page of `src/sidepanel/App.tsx` and take `parkEngine` out of the
+> background's `onInstalled`. The Gemini key is now entered under **AI models**, with the other keys.
+
 In a development build (`npm run build`, keys kept on the device) open the side panel, **Settings**, **Design engine (development)**:
 
 | Setting | Meaning | Default |

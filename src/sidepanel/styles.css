@@ -1230,7 +1230,9 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .dev-bar .dev-seg button + button { border-left: 1px solid var(--line); }
 .dev-bar .dev-seg button.on { background: var(--plum); color: var(--on-accent); font-weight: 600; }
 
-/* Settings → Focus tools (FocusTools.tsx) */
+/* Settings → Page scripts → Built-in tools (FocusTools.tsx) */
+.page-tools { margin-top: 10px; }
+.page-tools[open] > summary { margin-bottom: 6px; }
 .focus-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 10px 0 4px; }
 .focus-num { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
 .focus-num input, .focus-num select { width: 100%; box-sizing: border-box; }

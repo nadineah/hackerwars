@@ -1,5 +1,5 @@
 /**
- * The floating focus widget (Settings → Focus tools → "Show the focus timer on every page"): a small round button in
+ * The floating focus widget (Settings → Page scripts → Built-in tools → "Show the focus timer on every page"): a small round button in
  * a corner of the window that opens into a pomodoro and, when time tracking is on, today's time per site. One timer
  * for every tab (shared/focus.ts FOCUS_STATE_KEY): started on one site, it keeps running on the next. It sits in its
  * own shadow root, so the page's styles cannot reach it and its styles cannot reach the page.

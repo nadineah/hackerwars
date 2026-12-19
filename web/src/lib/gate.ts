@@ -3,8 +3,11 @@ import { adminAuth } from './firebase-admin';
 import { letIn } from './repo/accounts';
 import { db } from './server';
 
-/** Pages anyone may open before launch: the waitlist, signing in, and the legal pages the waitlist links to. */
-const OPEN = ['/', '/sign-in', '/sign-in/action', '/terms', '/privacy', '/copyright', '/community-guidelines', '/goodbye'];
+/**
+ * Pages anyone may open before launch: the waitlist, signing in, the legal pages the waitlist links to, and where the
+ * extension sends people to sign in (/connect shows nothing by itself: it asks for a sign-in, which lets in only the invited).
+ */
+const OPEN = ['/', '/sign-in', '/sign-in/action', '/connect', '/terms', '/privacy', '/copyright', '/community-guidelines', '/goodbye'];
 export const isOpenPath = (path: string): boolean => OPEN.includes(path.replace(/\/+$/, '') || '/');
 
 // the door and the admin list are read at most every 30 s per server, not on every page

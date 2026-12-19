@@ -1,7 +1,8 @@
 // The product as someone sees it in each state, in the real extension (dist-e2e) and on the live website, with a
 // screenshot of every step:
 //   out   nobody signed in (the extension; the website in a private window)
-//   in    the account that is signed in to the website in the test browser (free, or subscribed: it says which)
+//   in    the tester's account (free, or subscribed: it says which): the extension with the sign-in kept by
+//         tester-connect.mjs, the website as it is signed in to in the test browser
 //   node scripts/e2e/states.mjs out | in [--ai]      (--ai: also makes one small design, to see credits being used)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ const phase = process.argv[2] ?? 'out';
 const AI = process.argv.includes('--ai');
 const SITE = 'https://webwhimsy.com';
 const say = (...a) => console.log(...a);
-const f = await start({ who: phase === 'out' ? 'none' : 'site', designer: 'claude-haiku-5-5', artist: 'claude-haiku-5-5', label: `states-${phase}` });
+const f = await start({ who: phase === 'out' ? 'none' : 'tester', designer: 'claude-haiku-5-5', artist: 'claude-haiku-5-5', label: `states-${phase}` });
 let n = 0;
 const shot = async (target, name) => {
   const file = `${String(++n).padStart(2, '0')}-${name}`;
@@ -97,6 +98,26 @@ try {
     say('   /api/account says:', String(plan).slice(0, 300));
     const first = await web.run(`fetch('/explore').then((r) => r.text()).then((h) => (h.match(/href="\\/themes\\/([a-z0-9-]+)"/) || [])[1] || '')`);
     if (first) await visit(web, `${SITE}/themes/${first}`, 'web-theme');
+  }
+  // ---------------------------------------------------------------- the extension's own account links, and signing out
+  if (phase !== 'out') {
+    say('\n== the extension: its account link, and signing out');
+    await openSettings();
+    await sleep(900);
+    say('   pressed "Your account on Web Whimsy":', !!(await f.press('/Your account on Web Whimsy/')));
+    const tab = await f.attach((t) => /webwhimsy\.com\/(account|sign-in|$)/.test(t.url) && t.type === 'page' && !t.url.includes('states=1'), 12).catch(() => null);
+    if (tab) {
+      await sleep(3500);
+      await tab.cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }).catch(() => undefined);
+      say('   it opened:', await tab.run(`location.pathname + '  "' + (document.querySelector('h1')?.textContent?.trim() || document.title) + '"'`).catch(() => '?'), `(${await shot(tab, 'ext-account-link-opens')})`);
+    } else say('   no tab of the website opened');
+    say('   pressed "Sign out":', !!(await f.press('/^\\s*Sign out\\s*$/')));
+    await sleep(1500);
+    say('   Settings, account card:', await f.panel.run(`[...document.querySelectorAll('.set-card')][0]?.innerText?.replace(/\\n+/g, ' | ').slice(0, 200)`));
+    await shot(f.panel, 'ext-settings-after-sign-out');
+    await web.cmd('Page.navigate', { url: `${SITE}/account` });
+    await sleep(3500);
+    say('   the website afterwards:', await web.run(`location.pathname + '  "' + (document.querySelector('h1')?.textContent?.trim() || document.title) + '"'`), `(${await shot(web, 'web-account-after-ext-sign-out')})`);
   }
   const cost = costOf(await f.transcript());
   say(`\nAI cost of this run: ${cost.usd.toFixed(4)} in ${cost.rows.length} requests`);

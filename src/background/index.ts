@@ -82,7 +82,7 @@ import type { PictureDone, PictureWork } from '../content/picture';
 import { plainWords } from '../shared/plainWords';
 import { capturePreview } from './preview';
 import { ACT_KEY, applyActChange, pageMayChange, type ActChange, type ActPrefs } from '../shared/act';
-import { effectiveConfig, getEngineConfig } from '../engine/config';
+import { effectiveConfig, getEngineConfig, parkEngine } from '../engine/config';
 import { capabilitiesFor } from '../engine/scope';
 import { runSession, type SessionOutput } from '../engine/orchestrator';
 import { settleEdits } from '../engine/draft';
@@ -138,8 +138,9 @@ async function aiSettings(): ReturnType<typeof getSettings> {
 // Remake: pictures our AI makes are sent in the background (docs/spec-remake.md)
 watchPictures();
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+  if (details?.reason === 'update') void parkEngine().catch(() => undefined);
   // Tabs that were open before this install or update have no page script yet: attach it, so they need no reload.
   void attachOpenTabs();
 });

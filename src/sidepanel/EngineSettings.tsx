@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_CONFIG, ENGINE_KEY, getEngineConfig, MAX_PASSES, saveEngineConfig } from '../engine/config';
 import { LEDGER_KEY, ledgerLine, ledgersCsv, readLedgers, totalsOf, type SessionLedger } from '../engine/ledger';
 import type { EngineConfig, ProviderId } from '../engine/types';
-import { getSettings, saveGeminiKey } from '../shared/storage';
+import { GeminiKey } from './GeminiKey';
 
 /**
  * The design engine's development settings (docs/engine/CONFIG.md): only in builds that keep their keys on this
@@ -35,16 +35,10 @@ function download(name: string, text: string, type: string): void {
 
 export function EngineSettings({ flash }: { flash: (text: string) => void }) {
   const [cfg, setCfg] = useState<EngineConfig>(DEFAULT_CONFIG);
-  const [key, setKey] = useState('');
-  const [savedKey, setSavedKey] = useState('');
   const [ledgers, setLedgers] = useState<SessionLedger[]>([]);
 
   useEffect(() => {
     void getEngineConfig(true).then(setCfg);
-    void getSettings().then((s) => {
-      setKey(s.geminiKey ?? '');
-      setSavedKey(s.geminiKey ?? '');
-    });
     void readLedgers().then(setLedgers);
     const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== 'local') return;
@@ -95,18 +89,7 @@ export function EngineSettings({ flash }: { flash: (text: string) => void }) {
         </select>
         <span className="hint">It also reviews: the review passes below use this model. The engine never switches to a dearer model by itself.</span>
       </label>
-      {cfg.designer.provider === 'gemini' && (
-        <label>
-          Gemini API key
-          <input type="password" value={key} placeholder="Paste it here, never into a chat" autoComplete="off" onChange={(e) => setKey(e.target.value)} />
-          <span className="hint">Kept on this device with the other keys. {key.trim() !== savedKey ? '' : savedKey ? 'Saved.' : 'None saved yet.'}</span>
-          {key.trim() !== savedKey && (
-            <button className="primary save-btn" onClick={() => void saveGeminiKey(key).then(() => (setSavedKey(key.trim()), flash(key.trim() ? 'Gemini key saved' : 'Gemini key removed')))}>
-              Save key
-            </button>
-          )}
-        </label>
-      )}
+      {cfg.designer.provider === 'gemini' && <GeminiKey flash={flash} />}
       <label>
         Visual review passes
         <select value={cfg.reviewPasses} onChange={(e) => save({ ...cfg, reviewPasses: Number(e.target.value) })}>

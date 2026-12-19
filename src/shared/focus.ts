@@ -4,7 +4,7 @@
  * (hostname) and day, in this browser's storage, and only when the person switched tracking on.
  */
 
-/** The person's choices (Settings → Focus tools). Kept apart from the main settings: content scripts read only this. */
+/** The person's choices (Settings → Page scripts → Built-in tools). Kept apart from the main settings: content scripts read only this. */
 export const FOCUS_KEY = 'ww-focus';
 /** The floating widget's timer, shared by every tab (a timer started on one site keeps running on the next). */
 export const FOCUS_STATE_KEY = 'ww-focus-state';

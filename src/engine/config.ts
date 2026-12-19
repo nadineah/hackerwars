@@ -130,6 +130,13 @@ export async function getEngineConfig(allowMock = false): Promise<EngineConfig> 
   return normalizeConfig(got[ENGINE_KEY], allowMock);
 }
 
+/** The engine's settings are no longer shown (docs/engine/CONFIG.md), so a switch that was left on is turned off. */
+export async function parkEngine(): Promise<void> {
+  const got = await chrome.storage.local.get(ENGINE_KEY).catch(() => ({}) as Record<string, unknown>);
+  const raw = got[ENGINE_KEY];
+  if (raw && typeof raw === 'object' && (raw as { enabled?: unknown }).enabled === true) await chrome.storage.local.set({ [ENGINE_KEY]: { ...raw, enabled: false } });
+}
+
 // Every write in this page goes one at a time, so a quick change cannot restore another one's older value.
 let writes: Promise<unknown> = Promise.resolve();
 const queued = <T>(run: () => Promise<T>): Promise<T> => {

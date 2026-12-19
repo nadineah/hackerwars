@@ -9,7 +9,6 @@ const out = path.join(here, 'dist');
 // public by design (Firebase console, Project settings)
 const FIREBASE = { apiKey: 'AIzaSyD2KNTjKrHX1m66Mdm0DZ4jcp-81Jdmx7U', authDomain: 'web-whimsy.firebaseapp.com', projectId: 'web-whimsy' };
 // the Chrome Web Store's id is added here once there is one
-const EXTENSIONS = ['gamiooikjignaoknbfofkccpleblnfik'];
 
 // the extension's own icons
 const icons = await readFile(path.join(here, '../src/sidepanel/Icons.tsx'), 'utf8');
@@ -134,24 +133,7 @@ await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" r
 <section class="card-surface"><h2>What admins did</h2><ul id="log" class="small"></ul></section>
 </div>`, '<script src="/admin.js"></script>').replace('<script src="/visit.js" defer></script>\n', '<meta name="robots" content="noindex">\n'));
 await writeFile(path.join(out, '404.html'), plain('Not found', '<div class="sign-in-page"><h1>Nothing here</h1><p class="muted">That page does not exist.</p></div>'));
-await writeFile(path.join(out, 'connect.html'), plain('Sign in', `<div class="sign-in-page">
-<h1 id="title">One moment</h1>
-<p class="muted" id="text" role="status"></p>
-<div class="sign-in card-surface" id="card" hidden>
-<div class="alert error" id="problem" role="alert" hidden></div>
-<div id="others" class="sign-in-others">
-<button class="btn secondary block" type="button" id="google">${google} Continue with Google</button>
-<div class="sign-in-or"><span>or</span></div>
-</div>
-<form id="form">
-<label for="email">Email address</label>
-<input id="email" type="email" required autocomplete="email" inputmode="email" placeholder="you@example.com">
-<button class="btn block" type="submit" id="send">Email me a link</button>
-</form>
-<p class="hint" id="hint">New here? This makes your account. No password needed.</p>
-</div>
-</div>`, '<script src="/connect.js"></script>'));
 // real screenshots for the demonstration (src/home/showcase.ts)
 const showcase = (await readdir(path.join(here, 'public/showcase'), { recursive: true }).catch(() => [])).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.webp'));
-await build({ entryPoints: ['connect', 'admin', 'home'].map((n) => path.join(here, `src/${n}.ts`)), outdir: out, bundle: true, minify: true, format: 'iife', target: 'es2022', nodePaths: [path.join(here, '../web/node_modules')], define: { __FIREBASE__: JSON.stringify(FIREBASE), __EXTENSIONS__: JSON.stringify(EXTENSIONS), __SHOWCASE__: JSON.stringify(showcase) }, logLevel: 'warning' });
+await build({ entryPoints: ['admin', 'home'].map((n) => path.join(here, `src/${n}.ts`)), outdir: out, bundle: true, minify: true, format: 'iife', target: 'es2022', nodePaths: [path.join(here, '../web/node_modules')], define: { __FIREBASE__: JSON.stringify(FIREBASE), __SHOWCASE__: JSON.stringify(showcase) }, logLevel: 'warning' });
 console.log('site built');

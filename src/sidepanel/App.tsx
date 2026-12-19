@@ -437,7 +437,7 @@ export function App() {
   const [navBusy, setNavBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The request that just failed for a passing reason (no connection, a busy AI): "Try again" sends the same again. */
-  const [retry, setRetry] = useState<{ of: string; ready?: string; adapt?: { host: string; id: string; scope: DesignScope } } | null>(null);
+  const [retry, setRetry] = useState<{ of: string; /** What was typed (a ready-made request is sent again as it was; a typed one only while the box still holds exactly it). */ text: string; ready?: string; adapt?: { host: string; id: string; scope: DesignScope } } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Edit Mode: the visual editor replaces the tabs until Done (or the panel closes).
   const [editMode, setEditMode] = useState(false);
@@ -1261,7 +1261,7 @@ export function App() {
         if (tabIdRef.current === startTab.id && prevViewKey.current === job.key) {
           setError(failure);
           // (what was typed is back in the box, so the same is sent again; a ready-made request is sent as it was)
-          if (again) setRetry({ of: failure, ready, adapt });
+          if (again) setRetry({ of: failure, text, ready, adapt });
         }
         else addNotice({ id: `problem:${requestId}`, kind: 'problem', host: job.host, path: job.path, tabId: startTab.id, convoId: continuing, title: `Couldn’t finish on ${siteName(job.host)}`, detail: failure });
       }
@@ -1536,7 +1536,7 @@ export function App() {
       {error && (
         <p className="error chat-error" role="alert" ref={errorRef}>
           {error}
-          {retry?.of === error && !busy && (
+          {retry?.of === error && !busy && (retry.ready !== undefined || input.trim() === retry.text) && (
             <button
               className="retry-btn"
               onClick={() => {

@@ -1,6 +1,7 @@
 import { getEngineConfig } from '../engine/config';
 import { GEMINI_PARTS, sendGeminiTurn } from './geminiTurn';
-import type { Usage } from '../shared/types';
+import { OPENAI_ITEMS, sendOpenAITurn } from './openaiTurn';
+import type { Usage, Thinking } from '../shared/types';
 import { askServer, VIA_ACCOUNT, wordsFor } from './account';
 
 /**
@@ -93,7 +94,7 @@ async function patiently(send: () => Promise<Response>, signal?: AbortSignal): P
 async function errorDetail(res: Response): Promise<string> {
   try {
     const body = await res.json();
-    return body?.error?.message ?? wordsFor(body?.code);
+    return body?.error?.message ?? wordsFor(body?.code, body?.resets);
   } catch {
     return '';
   }
@@ -232,9 +233,11 @@ async function readStream(res: Response, onDoing?: (words: string) => void, onTe
   return { content: blocks.filter(Boolean), stop_reason: stop, usage };
 }
 
-export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; onText?: (piece: string) => void; maxTokens?: number; effort?: 'low' | 'medium' }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; onText?: (piece: string) => void; maxTokens?: number; effort?: Thinking; level?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   // a Gemini model: the same turn, in Gemini's format (geminiTurn.ts)
   if (/^gemini-/i.test(a.model)) return sendGeminiTurn(a);
+  // an OpenAI model: the same turn, in OpenAI's format (openaiTurn.ts)
+  if (/^gpt-/i.test(a.model)) return sendOpenAITurn(a);
   const messages = a.messages.map((m, i) => {
     if (i !== a.messages.length - 1) return m;
     const msg = m as { role: string; content: unknown };
@@ -244,8 +247,10 @@ export async function sendAnthropicTurn(a: { apiKey: string; model: string; syst
     return { ...msg, content };
   });
   // (a reply a Gemini model gave earlier in the conversation carries its own parts along: they are not Anthropic's)
-  const own = (k: string, v: unknown) => (k === GEMINI_PARTS || k === '_gemini' ? undefined : v);
+  const own = (k: string, v: unknown) => (k === GEMINI_PARTS || k === '_gemini' || k === OPENAI_ITEMS ? undefined : v);
   const body = JSON.stringify({
+    // (for our server only: the intensity level this request is for; the fuller ones come with paying)
+    ...(a.apiKey === VIA_ACCOUNT && a.level ? { level: a.level } : {}),
     model: a.model,
     max_tokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(256, a.maxTokens ?? MAX_OUTPUT_TOKENS)),
     ...(supportsClaudeEffort(a.model) ? { output_config: { effort: a.effort ?? turnEffort(a.model) } } : {}),

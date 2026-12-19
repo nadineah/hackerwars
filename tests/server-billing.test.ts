@@ -1,5 +1,6 @@
 // The server's money: allowances, the AI gateway and Stripe events (server/src/core), with no network and no database.
-import { addTopup, adminMonth, balance, endPlan, takeTheme, freshAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
+import { addTopup, adminMonth, balance, endPlan, takeTheme, freshAccount as newAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
+import { freshFreeUse } from '../server/src/core/freecap';
 import { cleanImage, cleanMessages, image, messages, summary, type Ai } from '../server/src/core/ai';
 import { onStripeEvent, type StripeEvent } from '../server/src/core/billing';
 import { imageCost, PLAN, textCost, usd } from '../server/src/core/money';
@@ -24,6 +25,9 @@ const why = (fn: () => unknown): string => {
 };
 const whyAsync = async (p: Promise<unknown>): Promise<string> => p.then(() => '', (e) => (e instanceof Refused ? e.code : e.message));
 
+/** An account whose introductory AI is used up (what it gives is tested in server-free.test.ts). */
+const freshAccount = (): Account => ({ ...newAccount(), intro: 0 });
+
 const NOW = Date.UTC(2026, 11, 7, 12);
 const MONTH = NOW + 30 * 86_400_000;
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -33,7 +37,8 @@ function memory() {
   const events = new Set<string>();
   const customers = new Map([['cus_1', 'u1']]);
   const days: Record<string, number> = {};
-  const limits = { on: true, dailyCap: usd(25) };
+  const limits = { on: true, dailyCap: usd(25), freeDay: usd(15), freeWeek: usd(75) };
+  const freeUse = freshFreeUse();
   const waitlist = new Set<string>();
   const counts: Record<string, number> = {};
   const seen: string[] = [];
@@ -58,10 +63,11 @@ function memory() {
     customerOf: async () => 'cus_1',
     linkCustomer: async () => undefined,
     spentOn: async (d) => days[d] ?? 0,
-    addSpend: async (d, _u, _w, cost, free) => {
+    addSpend: async (d, _u, _w, cost, as) => {
       days[d] = (days[d] ?? 0) + cost;
-      if (free) seen.push('free spending');
+      if (as.free) seen.push('free spending');
     },
+    freeUse: async (fn) => fn(freeUse),
     note: async (_d, what) => void seen.push(what),
     income: async (_d, amount) => void seen.push(`income ${amount}`),
     first: async (uid, step) => {
@@ -246,9 +252,10 @@ function memory() {
   // ---- themes from the library
   const lib = freshAccount();
   takeTheme(lib, 't1', NOW);
-  ok('without a subscription: one theme a month', why(() => takeTheme(lib, 't2', NOW)) === 'theme_limit');
-  ok('...getting the same one again is free', why(() => takeTheme(lib, 't1', NOW)) === '' && lib.themes.had.length === 1);
-  ok('...and another next month, even on its first day', why(() => takeTheme(lib, 't2', Date.UTC(2027, 0, 1))) === '' && why(() => takeTheme(lib, 't3', Date.UTC(2027, 0, 31, 23))) === 'theme_limit' && why(() => takeTheme(lib, 't1', Date.UTC(2027, 0, 2))) === '');
+  takeTheme(lib, 't2', NOW);
+  ok('without paying: two decorative themes, ever', why(() => takeTheme(lib, 't3', NOW)) === 'theme_limit');
+  ok('...getting one of them again is free', why(() => takeTheme(lib, 't1', NOW)) === '' && lib.themes.had.length === 2);
+  ok('...and a new month gives no more', why(() => takeTheme(lib, 't3', Date.UTC(2027, 0, 1))) === 'theme_limit' && why(() => takeTheme(lib, 't2', Date.UTC(2027, 0, 2))) === '');
   const sub = freshAccount();
   startMonth(sub, MONTH);
   for (let i = 0; i < 200; i++) takeTheme(sub, `s${i}`, NOW);

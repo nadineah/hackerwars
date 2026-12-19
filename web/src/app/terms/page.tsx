@@ -128,7 +128,13 @@ export default async function Terms() {
       <h2>6. Plans, credits and payment</h2>
       <ul className="stack">
         <li>
-          Designing with AI needs the Plus plan: $7.50 a month, which includes 500 credits each month. Prices are shown before you pay.
+          Designing with AI uses credits. Every account gets 60 credits once, free, to try it with, at the Subtle and Themed levels. The
+          Plus plan is $7.50 a month: it includes 500 credits each month, the Bold and Ultra levels, and the settings for how hard the AI
+          thinks. Prices are shown before you pay.
+        </li>
+        <li>
+          Free credits come out of a daily and a weekly amount that all accounts share. When that amount is used up, free credits wait
+          until the next day or week begins; they are not lost. Credits you paid for are never held up by this.
         </li>
         <li>
           Each AI request uses credits according to what it really costs to run. Monthly credits that are left at the end of the month don’t
@@ -138,7 +144,8 @@ export default async function Terms() {
           With a plan you can add credits: 400 for $5, or 850 for $10. Added credits don’t expire.
         </li>
         <li>
-          Without a plan you can take one theme from the gallery each month. With a plan you can take up to 200 a month.
+          Without a plan you can take two decorative themes from the gallery in all (one you have taken can be installed again at any
+          time), and as many accessibility themes as you like. With a plan you can take up to 200 a month.
         </li>
         <li>
           Your plan renews every month until you cancel. Cancel any time under <strong>Manage or cancel plan</strong> in your account. You keep

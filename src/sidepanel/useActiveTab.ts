@@ -52,8 +52,12 @@ export interface PageState {
 
 const NONE: PageState = { applied: false, showOriginal: false, contrastFixed: 0, bordersFixed: 0 };
 
+declare const __WW_E2E__: boolean;
+/** Test builds only: the panel opened as a page of its own is told which tab it belongs to (sidepanel.html?tab=<id>). */
+const FORCED_TAB = typeof __WW_E2E__ !== 'undefined' && __WW_E2E__ ? Number(new URLSearchParams(globalThis.location?.search ?? '').get('tab')) || 0 : 0;
+
 export async function readActiveTab(): Promise<TabInfo | null> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = FORCED_TAB ? [await chrome.tabs.get(FORCED_TAB).catch(() => undefined)] : await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return null;
   let host: string | null = null;
   let path = '/';

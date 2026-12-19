@@ -1,5 +1,6 @@
-import { balance, hasPlan, hold, Refused, settle } from './account';
-import { GEMINI_MODELS, IMAGE_MODEL, imageCost, MODELS, textCost, worstTextCost, type Micro, type Tokens } from './money';
+import { balance, hold, introLeft, paidLeft, paying, Refused, release, settle, themesLeft } from './account';
+import { freeUsed, reached, reserveFree, resetsAt, settleFree } from './freecap';
+import { GEMINI_MODELS, OPENAI_MODELS, IMAGE_MODEL, imageCost, MODELS, PLAN, textCost, worstTextCost, type Micro, type Tokens } from './money';
 import { dayOf, quietly, wasStopped } from './stats';
 import type { Store } from './store';
 
@@ -17,6 +18,13 @@ export interface Ai {
   /** Something that should not happen (a request that could not be paid for): for the server's log. Never page content. */
   warn(message: string): void;
 }
+
+/** Who asks. An admin is held to no ceiling and nothing that comes with paying, and their use is counted apart. */
+export interface Who {
+  uid: string;
+  admin?: boolean;
+}
+const whoIs = (who: string | Who): Who => (typeof who === 'string' ? { uid: who } : who);
 
 /** Where an answer goes. */
 export interface Out {
@@ -52,7 +60,7 @@ export function cleanMessages(raw: unknown): { body: Record<string, unknown>; mo
     messages: raw.messages,
     ...(raw.system !== undefined ? { system: raw.system } : {}),
     ...(tools.length ? { tools } : {}),
-    ...(effort === 'low' || effort === 'medium' ? { output_config: { effort } } : {}),
+    ...(effort === 'low' || effort === 'medium' || effort === 'high' ? { output_config: { effort } } : {}),
     ...(raw.stream === true ? { stream: true } : {}),
   };
   let images = 0;
@@ -93,34 +101,66 @@ export function cleanImage(raw: unknown): { body: Record<string, unknown>; token
   };
 }
 
-/** Sets the money aside (or refuses), runs the request, and takes what it cost, whatever happens to it. */
-async function paid(ai: Ai, uid: string, what: string, worst: Micro, run: () => Promise<Micro>): Promise<void> {
+/**
+ * The intensity level a request says it is for (the extension says; 0: it does not). The fuller levels come with
+ * paying. The words of a request are the asker's own, so this stops the extension's fuller levels, not what someone
+ * writes for themselves with their own allowance.
+ */
+const levelAsked = (raw: unknown): number => (isObject(raw) && typeof raw.level === 'number' && Number.isFinite(raw.level) ? raw.level : 0);
+
+/**
+ * Sets the money aside (or refuses), runs the request, and takes what it cost, whatever happens to it. `run` is told
+ * whether the asker has what comes with paying (`full`); without it a request thinks no harder than "low".
+ */
+async function paid(ai: Ai, asker: string | Who, what: string, worst: Micro, level: number, run: (full: boolean) => Promise<Micro>): Promise<void> {
+  const { uid, admin = false } = whoIs(asker);
   const id = ai.newId();
   let plus = false;
+  /** Out of the introductory AI, and so set aside under everyone's ceilings too. */
+  let free = false;
+  let reserved = false;
   try {
     const limits = await ai.store.limits();
     if (!limits.on) throw new Refused('ai_off');
-    if ((await ai.store.spentOn(dayOf(ai.now()))) >= limits.dailyCap) throw new Refused('busy_today');
-    await ai.store.change(uid, (a) => {
-      plus = hasPlan(a, ai.now());
-      hold(a, id, worst, ai.now());
+    if (!admin && (await ai.store.spentOn(dayOf(ai.now()))) >= limits.dailyCap) throw new Refused('busy_today');
+    free = await ai.store.change(uid, (a) => {
+      plus = admin || paying(a, ai.now());
+      if (!plus && level > PLAN.freeLevels) throw new Refused('plus_only');
+      return hold(a, id, worst, ai.now()).free;
     });
+    if (free && !admin) {
+      const now = ai.now();
+      // (the worst case is set aside: requests arriving together cannot pass a ceiling between them)
+      const fits = await ai.store.freeUse((u) => reserveFree(u, id, worst, now, { day: limits.freeDay, week: limits.freeWeek })).catch(async (e: unknown) => {
+        await ai.store.change(uid, (a) => release(a, id)).catch(() => undefined);
+        throw e;
+      });
+      if (fits !== 'ok') {
+        // their credit stays as it is: it waits for the ceiling to start afresh
+        await ai.store.change(uid, (a) => release(a, id));
+        throw new Refused(fits === 'day' ? 'free_cap_day' : 'free_cap_week', resetsAt(fits, now));
+      }
+      reserved = true;
+    }
   } catch (e) {
     if (e instanceof Refused) await quietly(wasStopped(ai.store, uid, e.code, plus, ai.now()), ai.warn);
     throw e;
   }
   let cost: Micro = 0;
   try {
-    cost = await run();
+    cost = await run(plus);
   } catch (e) {
     // it is not known what it cost: a request that broke off part way may have been billed to us
     cost = e instanceof Broke ? e.cost : 0;
     if (!(e instanceof Broke)) throw e;
   } finally {
     const now = ai.now();
-    await ai.store.change(uid, (a) => settle(a, id, cost, now)).catch((e: unknown) => ai.warn(`not settled: ${uid} ${what} ${cost} ${String(e)}`));
+    const took = await ai.store.change(uid, (a) => settle(a, id, cost, now)).catch((e: unknown) => void ai.warn(`not settled: ${uid} ${what} ${cost} ${String(e)}`));
+    // (not settled: counted as given away if it was to come out of the introductory AI, so a ceiling is never passed unseen)
+    const given = admin ? 0 : took ? took.given : free ? cost : 0;
+    if (reserved || given > 0) await ai.store.freeUse((u) => settleFree(u, reserved ? id : null, given, now)).catch((e: unknown) => ai.warn(`free use not counted: ${uid} ${what} ${given} ${String(e)}`));
     if (cost > 0 && !plus) await quietly(ai.store.first(uid, 'freeAi', now), ai.warn);
-    if (cost > 0) await ai.store.addSpend(dayOf(now), uid, what, cost, !plus).catch((e: unknown) => ai.warn(`not counted: ${uid} ${what} ${cost} ${String(e)}`));
+    if (cost > 0) await ai.store.addSpend(dayOf(now), uid, what, cost, admin ? { admin: true } : { free: given }).catch((e: unknown) => ai.warn(`not counted: ${uid} ${what} ${cost} ${String(e)}`));
   }
 }
 
@@ -193,15 +233,21 @@ export class UsageReader {
   }
 }
 
+/** The Claude models that take a setting for how hard to think (all the ones priced here). */
+const CLAUDE_EFFORT = /^claude-(fable|mythos|opus|sonnet|haiku)-5/i;
+/** Thinking no harder than low ("minimal" and the like stay as they are). */
+const QUIET = new Set(['minimal', 'none', 'low']);
+
 /** Claude. The answer streams through as it comes. `gone` fires when the person stops it. */
-export async function messages(ai: Ai, uid: string, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
+export async function messages(ai: Ai, who: string | Who, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
   const { body, model, stream, worst } = cleanMessages(raw);
-  await answered(out, (begin) => paid(ai, uid, model, worst, async () => {
+  await answered(out, (begin) => paid(ai, who, model, worst, levelAsked(raw), async (full) => {
     const res = await ai.fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: gone,
       headers: { 'content-type': 'application/json', 'x-api-key': ai.keys.anthropic, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(body),
+      // (how hard to think is chosen only with paying: otherwise low, also when nothing was said, which would mean high)
+      body: JSON.stringify(full || !CLAUDE_EFFORT.test(model) ? body : { ...body, output_config: { effort: 'low' } }),
     });
     if (!res.ok) {
       // what went wrong is said; our account's own troubles (its key, its credit) are not
@@ -324,13 +370,16 @@ export class GeminiUsageReader {
  * Gemini. The answer comes whole unless the request says `stream: true`: then it goes through as Google writes it
  * (server-sent events), so a design can be shown while it is written. `gone` fires when the person stops it.
  */
-export async function gemini(ai: Ai, uid: string, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
-  const { model, body, worst } = cleanGemini(raw, ai.now());
+export async function gemini(ai: Ai, who: string | Who, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
+  const { model, body: asked, worst } = cleanGemini(raw, ai.now());
   const stream = isObject(raw) && raw.stream === true;
   const key = ai.keys.gemini ?? '';
   // (not set up yet: said plainly, and nothing is held or charged)
   if (!key || key === 'unset') throw new BadRequest('Gemini is not set up on this server yet.');
-  await answered(out, (begin) => paid(ai, uid, model, worst, async () => {
+  await answered(out, (begin) => paid(ai, who, model, worst, levelAsked(raw), async (full) => {
+    // (how hard to think is chosen only with paying: otherwise low, also when nothing was said, which would mean high)
+    const g = asked.generationConfig as { thinkingConfig?: { thinkingLevel?: string } };
+    const body = full || QUIET.has(String(g.thinkingConfig?.thinkingLevel)) ? asked : { ...asked, generationConfig: { ...g, thinkingConfig: { thinkingLevel: 'low' } } };
     // (a request that never answers, or is stopped, costs the person nothing, as with Claude's whole answers)
     const res = await ai.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, { method: 'POST', signal: gone, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
     if (!res.ok) {
@@ -383,11 +432,163 @@ export async function gemini(ai: Ai, uid: string, raw: unknown, out: Out, gone: 
   }));
 }
 
+// ---- OpenAI text models (the Responses API) ---------------------------------------------------------------------------
+
+const REASONING = new Set(['low', 'medium', 'high']);
+/** What an item of the conversation may be: a message, a call of one of our tools and its answer, the model's own sealed reasoning. */
+const ITEM_TYPES = new Set(['message', 'function_call', 'function_call_output', 'reasoning']);
+const DATA_IMAGE = /^data:image\/(jpeg|png|webp);base64,/;
+
+/**
+ * What of an OpenAI request is passed on: these fields only, checked. Only our own functions as tools (OpenAI's built-in
+ * ones: web search, code, files, image generation, are billed on top and never let through), only pictures sent as
+ * bytes (never an address OpenAI would fetch, never a stored file), nothing kept at OpenAI (store: false), no stored
+ * conversation or prompt of anyone's making.
+ */
+export function cleanOpenAI(raw: unknown, now = Date.now()): { model: string; body: Record<string, unknown>; worst: Micro } {
+  if (!isObject(raw) || !isObject(raw.body)) throw new BadRequest('Not a request.');
+  const model = String(raw.model);
+  if (!Object.hasOwn(OPENAI_MODELS, model)) throw new BadRequest('That model is not available.');
+  const b = raw.body;
+  if (!Array.isArray(b.input) || !b.input.length) throw new BadRequest('No messages.');
+  if (!b.input.every((it) => isObject(it) && (it.type === undefined ? typeof it.role === 'string' : ITEM_TYPES.has(String(it.type))))) throw new BadRequest('That kind of message is not available.');
+  const tools = Array.isArray(b.tools) ? b.tools : [];
+  if (!tools.every((t) => isObject(t) && t.type === 'function' && typeof t.name === 'string')) throw new BadRequest('That tool is not available.');
+  const maxOutput = Math.min(MAX_OUTPUT, Math.max(1, Math.floor(Number(b.max_output_tokens)) || MAX_OUTPUT));
+  const effort = isObject(b.reasoning) ? b.reasoning.effort : undefined;
+  const sealed = Array.isArray(b.include) && b.include.includes('reasoning.encrypted_content');
+  const body: Record<string, unknown> = {
+    model,
+    input: b.input,
+    ...(typeof b.instructions === 'string' ? { instructions: b.instructions } : {}),
+    ...(tools.length ? { tools } : {}),
+    max_output_tokens: maxOutput,
+    store: false,
+    ...(typeof effort === 'string' && REASONING.has(effort) ? { reasoning: { effort } } : {}),
+    ...(sealed ? { include: ['reasoning.encrypted_content'] } : {}),
+  };
+  let images = 0;
+  let chars = 0;
+  JSON.stringify(body, (key, v: unknown) => {
+    // nothing OpenAI would go and fetch, or has in store
+    if (key === 'file_id' || key === 'file_url' || key === 'file_data' || key === 'previous_response_id' || key === 'conversation' || key === 'prompt') throw new BadRequest('That kind of attachment is not available.');
+    if (key === 'image_url') {
+      if (typeof v !== 'string' || !DATA_IMAGE.test(v)) throw new BadRequest('That kind of attachment is not available.');
+      images++;
+      return v;
+    }
+    // every other string is text OpenAI reads and bills (the model's sealed reasoning too: it is read again)
+    if (typeof v === 'string') chars += v.length;
+    return v;
+  });
+  if (JSON.stringify(body).length > MAX_BODY) throw new BadRequest('That is too much at once.');
+  return { model, body, worst: worstTextCost(model, Math.ceil(chars / CHARS_PER_TOKEN) + images * TOKENS_PER_IMAGE, maxOutput, now) };
+}
+
+/** What an OpenAI answer used: what it read from its cache and what it wrote to it are inside the input count; reasoning is inside the output's. */
+export function openaiTokens(usage: unknown): Tokens {
+  const u = isObject(usage) ? usage : {};
+  const d = isObject(u.input_tokens_details) ? u.input_tokens_details : {};
+  const n = (o: Record<string, unknown>, k: string) => (typeof o[k] === 'number' && Number.isFinite(o[k]) && (o[k] as number) > 0 ? (o[k] as number) : 0);
+  const all = n(u, 'input_tokens');
+  const cached = Math.min(n(d, 'cached_tokens'), all);
+  const written = Math.min(n(d, 'cache_write_tokens'), all - cached);
+  return { input: all - cached - written, output: n(u, 'output_tokens'), cacheRead: cached, cacheWrite: written };
+}
+
+/** Reads what a streamed OpenAI answer used as it goes past: its last event (completed, or cut short) carries the whole response. */
+export class OpenAIUsageReader {
+  private buf = '';
+  private decoder = new TextDecoder();
+  /** The usage the finished response carried (null: not finished, or it did not say). */
+  usage: unknown = null;
+  /** Whether anything of an answer came at all. */
+  began = false;
+  read(chunk: Uint8Array): void {
+    this.buf += this.decoder.decode(chunk, { stream: true });
+    for (let cut = this.buf.indexOf('\n'); cut >= 0; cut = this.buf.indexOf('\n')) {
+      const line = this.buf.slice(0, cut).trim();
+      this.buf = this.buf.slice(cut + 1);
+      if (!line.startsWith('data:')) continue;
+      this.began = true;
+      // (only the last events are looked into: the others are the text as it is written)
+      if (!line.includes('"response.completed"') && !line.includes('"response.incomplete"')) continue;
+      try {
+        const d: unknown = JSON.parse(line.slice(5));
+        if (isObject(d) && isObject(d.response) && isObject(d.response.usage) && typeof d.response.usage.input_tokens === 'number') this.usage = d.response.usage;
+      } catch {
+        /* not a whole event: nothing is known from it */
+      }
+    }
+  }
+}
+
+/**
+ * An OpenAI text model. The answer comes whole unless the request says `stream: true`: then it goes through as OpenAI
+ * writes it (server-sent events), so a design can be shown while it is written. `gone` fires when the person stops it.
+ */
+export async function openai(ai: Ai, who: string | Who, raw: unknown, out: Out, gone: AbortSignal): Promise<void> {
+  const { model, body: asked, worst } = cleanOpenAI(raw, ai.now());
+  const stream = isObject(raw) && raw.stream === true;
+  const key = ai.keys.openai ?? '';
+  if (!key || key === 'unset') throw new BadRequest('OpenAI is not set up on this server yet.');
+  await answered(out, (begin) => paid(ai, who, model, worst, levelAsked(raw), async (full) => {
+    // (how hard to think is chosen only with paying: otherwise low, also when nothing was said, which would mean medium.
+    // Every model priced here takes the setting.)
+    const body = full || QUIET.has(String((asked.reasoning as { effort?: unknown } | undefined)?.effort)) ? asked : { ...asked, reasoning: { effort: 'low' } };
+    const res = await ai.fetch('https://api.openai.com/v1/responses', { method: 'POST', signal: gone, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ ...body, ...(stream ? { stream: true } : {}) }) });
+    if (!res.ok) {
+      // what went wrong is said; our account's own troubles (its key, its credit) are not
+      const ours = res.status === 401 || res.status === 403 || res.status === 402;
+      if (ours) ai.warn(`OpenAI refused our key: ${res.status}`);
+      const text = ours ? JSON.stringify({ error: { message: 'The AI is not available right now.' } }) : await res.text();
+      begin(ours ? 503 : res.status, 'application/json');
+      out.write(text);
+      // (OpenAI does not bill a request it refused or failed)
+      return 0;
+    }
+    // OpenAI answered: from here on the request was made (and billed to us), whatever happens to the answer
+    if (stream) {
+      const used = new OpenAIUsageReader();
+      // (an answer that never said what it used is charged at the most it could have; one of which nothing came, at nothing)
+      const cost = () => (used.usage ? textCost(model, openaiTokens(used.usage), ai.now()) : used.began ? worst : 0);
+      begin(200, 'text/event-stream');
+      try {
+        const reader = res.body!.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          used.read(value);
+          out.write(value);
+        }
+      } catch {
+        throw new Broke(cost());
+      }
+      return cost();
+    }
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      throw new Broke(worst);
+    }
+    const usage = isObject(json) && isObject(json.usage) && typeof json.usage.input_tokens === 'number' ? json.usage : null;
+    const cost = usage ? textCost(model, openaiTokens(usage), ai.now()) : worst;
+    try {
+      begin(200, 'application/json');
+      out.write(JSON.stringify(json));
+    } catch {
+      throw new Broke(cost);
+    }
+    return cost;
+  }));
+}
+
 /** A painted picture. */
-export async function image(ai: Ai, uid: string, raw: unknown, out: Out): Promise<void> {
+export async function image(ai: Ai, who: string | Who, raw: unknown, out: Out): Promise<void> {
   const { body, tokens } = cleanImage(raw);
   // once asked for, a picture is painted and billed: it is not stopped when the person leaves
-  await answered(out, (begin) => paid(ai, uid, IMAGE_MODEL, imageCost(undefined, tokens), async () => {
+  await answered(out, (begin) => paid(ai, who, IMAGE_MODEL, imageCost(undefined, tokens), 0, async () => {
     const res = await ai.fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ai.keys.openai}` }, body: JSON.stringify(body) });
     const ours = res.status === 401 || res.status === 403;
     if (ours) ai.warn(`OpenAI refused our key: ${res.status}`);
@@ -405,9 +606,41 @@ export async function image(ai: Ai, uid: string, raw: unknown, out: Out): Promis
   }));
 }
 
-/** What the extension shows about an account. */
-export const summary = (ai: Ai, uid: string) =>
-  ai.store.change(uid, (a) => {
-    const now = ai.now();
-    return { plan: a.plan, frozen: a.frozen, left: Math.max(0, balance(a, now)), used: a.used.month, usedEver: a.used.ever, renews: now < a.monthly.until ? a.monthly.until : null };
-  });
+/** Less than this left: a request is not started (account.ts). */
+const MIN_TO_START: Micro = 20_000;
+
+/**
+ * What the extension shows about an account, and what it goes by to show what is locked (the server decides again at
+ * every request). `paying`: has what comes with paying. `intro`: introductory AI left (inside `left`). `themesLeft`:
+ * decorative themes they may still take without paying (null: no limit). `paused`: their next request would come out
+ * of the introductory AI, and everyone's free use together is at its ceiling until `resets`.
+ */
+export async function summary(ai: Ai, asker: string | Who) {
+  const { uid, admin = false } = whoIs(asker);
+  const now = ai.now();
+  const a = await ai.store.change(uid, (acc) => structuredClone(acc));
+  const onIntro = !admin && paidLeft(a, now) < MIN_TO_START && introLeft(a) >= MIN_TO_START;
+  let paused: { kind: 'day' | 'week'; resets: number } | null = null;
+  if (onIntro) {
+    const limits = await ai.store.limits();
+    // (reached: not even the smallest request would fit any more)
+    const kind = await ai.store.freeUse((u) => reached(u, { day: limits.freeDay, week: limits.freeWeek }, now, MIN_TO_START));
+    if (kind) paused = { kind, resets: resetsAt(kind, now) };
+  }
+  return {
+    plan: a.plan,
+    frozen: a.frozen,
+    left: Math.max(0, balance(a, now)),
+    used: a.used.month,
+    usedEver: a.used.ever,
+    renews: now < a.monthly.until ? a.monthly.until : null,
+    paying: admin || paying(a, now),
+    admin,
+    intro: introLeft(a),
+    themesLeft: themesLeft(a, now, admin),
+    paused,
+  };
+}
+
+/** For the dashboard: everyone's free use today and this week, with what is set aside for requests under way. */
+export const freeUseNow = (ai: Pick<Ai, 'store' | 'now'>) => ai.store.freeUse((u) => freeUsed(u, ai.now()));

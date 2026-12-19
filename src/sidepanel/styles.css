@@ -1233,3 +1233,36 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .focus-site { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .focus-bar { height: 7px; border-radius: 7px; background: var(--plum); opacity: .7; }
 .focus-mins { font-variant-numeric: tabular-nums; color: var(--muted, #6b6470); }
+
+/* Settings, AI models: the thinking sliders, tucked under Advanced */
+/* Something that comes with a plan: a padlock on it, and where it was asked for, what it is and the way to the plan */
+.level-seg button.locked, .level-extra.locked { opacity: .62; }
+.level-seg button.locked:hover:not(:disabled), .level-extra.locked:hover:not(:disabled) { opacity: 1; }
+.level-lock { vertical-align: -1px; margin-right: 4px; }
+.upgrade { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin: 6px 2px 10px; padding: 10px 30px 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); color: var(--ink); }
+.upgrade p { margin: 0; font-size: 13.5px; line-height: 1.4; }
+.upgrade-lock { color: var(--plum); }
+.upgrade .primary { white-space: nowrap; padding: 6px 12px; font-size: 13.5px; }
+.upgrade-close { position: absolute; top: 2px; right: 4px; border: none; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; }
+.upgrade-close:hover { color: var(--ink); }
+.settings-page .upgrade { margin: 8px 0; padding-right: 12px; }
+.plan-badge { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--plum); vertical-align: 1px; }
+.advanced.locked .think-grid { opacity: .55; }
+.account-paused { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--accent-soft); font-size: 14px; line-height: 1.4; }
+.advanced { margin-top: 2px; }
+.advanced > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.advanced[open] > summary { color: inherit; }
+.think-grid { display: grid; grid-template-columns: max-content 1fr 1fr; gap: 8px 14px; align-items: center; margin-top: 10px; }
+.think-head { font-size: 12px; font-weight: 600; color: var(--muted); }
+.think-level { font-size: 13px; font-weight: 600; }
+.think-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.think-cell input[type="range"] { flex: 1; min-width: 0; margin: 0; }
+.think-cell .hint { width: 4.2em; text-transform: capitalize; }
+
+/* Library: quick actions under an active design (the rest stays behind the row's menu) */
+.drow-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.quick-btn { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; line-height: 1.2; background: transparent; border: 1px solid var(--line); color: var(--ink); }
+.quick-btn:hover:not(:disabled) { border-color: var(--plum); color: var(--plum); }
+.quick-btn:disabled { opacity: 0.55; }
+.quick-btn.spark > span { color: var(--plum); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

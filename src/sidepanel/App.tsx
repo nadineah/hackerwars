@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { appliesOn, appliesTo, isAutoName, normalizePath, scopeOf } from '../shared/scope';
 import { OWN_KEYS, SITE_URL } from '../shared/site';
 import { pickIdeas } from './ideas';
@@ -7,11 +7,11 @@ import { useAttachments, type Attachment } from './useAttachments';
 import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
 import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL } from '../../server/src/core/contact';
-import { AccountCard, useAccount } from './Account';
-import { CheckIcon, ChatIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
+import { AccountCard, Upgrade, useAccount } from './Account';
+import { CheckIcon, ChatIcon, LockIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import { EngineSettings } from './EngineSettings';
-import { costLine, DEV_MODELS, DevBar } from './DevBar';
+import { costLine, DevBar } from './DevBar';
 import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
 import { activeIndex, editsSinceVersion, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
@@ -31,6 +31,8 @@ import {
   getPrefs,
   savePrefs,
   saveModelSettings,
+  saveArtModel,
+  saveThinking,
   savePageScriptsSetting, savePreviewsSetting,
   saveTheme,
   siteKey,
@@ -43,6 +45,13 @@ import {
   DEFAULT_MODEL,
   MAX_ATTACHMENTS,
   MODEL_OPTIONS,
+  DESIGNER_MODELS,
+  ART_MODELS,
+  DEFAULT_ART_MODEL,
+  DEFAULT_THINKING,
+  THINKING,
+  choiceLabel,
+  type Thinking,
   THEME_OPTIONS,
   providerOf,
   supportsImages,
@@ -59,14 +68,14 @@ import {
   totalTokens,
   INTENSITY_LEVELS,
   DEFAULT_LEVEL,
+  FREE_LEVELS,
   clampLevel,
+  hasFull,
   levelOf,
 } from '../shared/types';
 
-/** The models a chat can use: the Claude models, and in development builds (own keys) Gemini as well. */
-const CHAT_MODELS: { id: string; label: string }[] = OWN_KEYS
-  ? [...MODEL_OPTIONS, ...DEV_MODELS.filter((m) => m.provider === 'gemini').map((m) => ({ id: m.id, label: `${m.label} (development, Gemini key)` }))]
-  : MODEL_OPTIONS;
+/** The models a chat can use: the designers (types.ts DESIGNER_MODELS). */
+const CHAT_MODELS: { id: string; label: string }[] = MODEL_OPTIONS;
 
 type MutateAction =
   | { action: 'resetUsage' }
@@ -306,13 +315,18 @@ export function UsageSection({
 }
 
 /** A few levels as buttons side by side, one selected (Intensity): its description shows beside the label. */
-function LevelChoice({ label, levels, value, onChange, disabled }: { label: string; levels: readonly { level: number; name: string; hint: string; extra?: boolean }[]; value: number; onChange: (level: number) => void; disabled?: boolean }) {
+function LevelChoice({ label, levels, value, onChange, disabled, lockedAbove, onLocked }: { label: string; levels: readonly { level: number; name: string; hint: string; extra?: boolean }[]; value: number; onChange: (level: number) => void; disabled?: boolean; /** Levels above this one come with a plan: shown with a padlock, and pressing one says so (onLocked) instead of choosing it. */ lockedAbove?: number; onLocked?: () => void }) {
   const cur = levels.find((l) => l.level === value) ?? levels[0];
-  const choice = (l: (typeof levels)[number], className: string) => (
-    <button key={l.level} type="button" role="radio" aria-checked={l.level === value} className={l.level === value ? `${className} on`.trim() : className} disabled={disabled} title={l.hint} onClick={() => onChange(l.level)}>
-      {l.name}
-    </button>
-  );
+  const choice = (l: (typeof levels)[number], className: string) => {
+    const locked = lockedAbove !== undefined && l.level > lockedAbove;
+    return (
+      <button key={l.level} type="button" role="radio" aria-checked={l.level === value} aria-disabled={locked || undefined} className={`${className}${l.level === value ? ' on' : ''}${locked ? ' locked' : ''}`.trim()} disabled={disabled} title={locked ? `${l.name} comes with a plan` : l.hint} onClick={() => (locked ? onLocked?.() : onChange(l.level))}>
+        {locked && <LockIcon size={12} className="level-lock" />}
+        {l.name}
+        {locked && <span className="sr-only"> (comes with a plan)</span>}
+      </button>
+    );
+  };
   return (
     <div className={disabled ? 'intensity disabled' : 'intensity'}>
       <div className="intensity-head">
@@ -383,7 +397,10 @@ export function App() {
       return DEFAULT_LEVEL;
     }
   });
+  /** What comes with a plan and was just asked for without one: said under the control, with the way to the plan. */
+  const [upsell, setUpsell] = useState<string | null>(null);
   const chooseLevel = (n: number) => {
+    setUpsell(null);
     setLevel(n);
     try {
       localStorage.setItem('ww.level', String(n));
@@ -439,8 +456,17 @@ export function App() {
     rememberFinishTip();
   };
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, theme: cachedTheme(), previews: true });
+  const flash = useCallback((text: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(text);
+    toastTimer.current = setTimeout(() => setToast(null), 2200);
+  }, []);
+  const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, artModel: DEFAULT_ART_MODEL, thinking: DEFAULT_THINKING, theme: cachedTheme(), previews: true });
   const account = useAccount();
+  // Without a plan (the server said so): Bold, Ultra and the thinking settings are shown locked. A level chosen before
+  // (while paying) is kept for later, and Themed is used meanwhile.
+  const locked = !OWN_KEYS && !!account?.email && !hasFull(account);
+  const levelNow = locked ? Math.min(level, FREE_LEVELS) : level;
   const imageKeyOn = OWN_KEYS ? !!(savedModels?.openaiKey ?? settings.openaiKey).trim() : !!account?.email;
   const illustrations = allowImages && imageKeyOn;
   const [dragOver, setDragOver] = useState(false);
@@ -767,7 +793,7 @@ export function App() {
     getSettings().then((s) => {
       // only Claude models write designs now (and Gemini, in development builds): a GPT (or other) model chosen
       // before becomes the default
-      if (!CHAT_MODELS.some((m) => m.id === s.model)) {
+      if (!OWN_KEYS && !CHAT_MODELS.some((m) => m.id === s.model)) {
         s = { ...s, model: DEFAULT_MODEL };
         void saveModelSettings({
           apiKey: s.apiKey,
@@ -1094,19 +1120,21 @@ export function App() {
   // one chat runs one job at a time anyway, and other chats must stay free to send (up to MAX_JOBS at once).
   const sendLocks = useRef(new Set<string>());
   /** Sends the message box, or a ready-made message (what is in the box then stays there). */
-  const send = async (ready?: string) => {
-    const key = viewKey;
+  const send = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }) => {
+    const key = adapt ? `t:${tab?.id ?? 0}` : viewKey;
     if (sendLocks.current.has(key) || navBusy) return;
     sendLocks.current.add(key);
     try {
-      await sendOnce(ready);
+      await sendOnce(ready, adapt);
     } finally {
       sendLocks.current.delete(key);
     }
   };
 
-  const sendOnce = async (ready?: string) => {
-    if (!tab || !canSend || busy) return;
+  /** `adapt`: "Adapt to this page", always a new chat on the tab that is open (whatever chat is showing). */
+  const sendOnce = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }) => {
+    if (adapt ? !tab || !host || unreachable || checking || jobsRef.current.some((j) => j.key === `t:${tab.id}`) : !tab || !canSend || busy) return;
+    if (!tab) return;
     const text = ready ?? input.trim();
     const sentImages = ready ? [] : attachments;
     if (!text && !sentImages.length) return;
@@ -1136,20 +1164,20 @@ export function App() {
     }
     const requestId = crypto.randomUUID();
     const startTab: TabInfo = tab;
-    const continuing = current?.id ?? null;
+    const continuing = adapt ? null : current?.id ?? null;
     const job: Job = {
       requestId,
       tabId: tab.id,
       host: host ?? '',
       path: tab.path,
-      scope: newScope,
+      scope: adapt?.scope ?? newScope,
       convoId: continuing,
       key: continuing ? `c:${continuing}` : `t:${tab.id}`,
       text,
       shot: sentImages.filter((a) => a.label === 'screenshot').length,
       images: sentImages.filter((a) => a.label !== 'screenshot').length,
       stage: '',
-      newSession,
+      newSession: adapt ? true : newSession,
       illustrations,
       startedAt: Date.now(),
     };
@@ -1174,10 +1202,11 @@ export function App() {
         tabId: tab.id,
         prompt: text,
         conversationId: continuing ?? undefined,
-        scope: newScope,
+        scope: adapt?.scope ?? newScope,
         requestId,
         // the session settings go with the first design only; later messages are refinements
-        ...(newSession ? { level } : {}),
+        ...(newSession || adapt ? { level: levelNow } : {}),
+        ...(adapt ? { adapt: { host: adapt.host, id: adapt.id } } : {}),
         ...(ready === FINISH_PAGE ? { whole: true } : {}),
         // Allow non-vector images (and an OpenAI key): the model may have pictures painted
         illustrations,
@@ -1569,7 +1598,6 @@ export function App() {
             <Dots />
           </div>
         )}
-        {busy && <p className="level-note">Web Whimsy may look at the page to check its work: stay on this tab until it’s done.</p>}
         <div ref={threadEnd} />
       </div>
 
@@ -1638,7 +1666,8 @@ export function App() {
               </button>
             </div>
           )}
-          {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={level} onChange={chooseLevel} disabled={busy} />}
+          {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={levelNow} onChange={chooseLevel} disabled={busy} lockedAbove={locked ? FREE_LEVELS : undefined} onLocked={() => setUpsell('Bold and Ultra')} />}
+          {newSession && locked && upsell && <Upgrade what={upsell} many account={account} flash={flash} onClose={() => setUpsell(null)} />}
           <label
             className="art-check"
             title={
@@ -1852,6 +1881,20 @@ export function App() {
 
   const copyHere = (d: Design) => copyTo(d, scopeOf(d));
 
+  /**
+   * "Adapt to this site" (a theme from another site: the new design is this whole site's) or "Adapt to this page" (one
+   * of this site, made for another page: the new design is this page's). The AI makes it, in a chat of its own.
+   */
+  const adaptHere = (d: Design) => {
+    if (!tab || !host) return;
+    const scope: DesignScope = d.host === host ? 'page' : 'site';
+    setError(null);
+    setView('chat');
+    // (the theme's own intensity is used; without a plan that is Themed at most, and it is said)
+    if (locked && (levelOf(d) ?? DEFAULT_LEVEL) > FREE_LEVELS) flash('Adapting at Themed: Bold and Ultra come with a plan.');
+    void send(`Give this ${scope} the look of “${d.name}”.`, { host: d.host, id: d.id, scope });
+  };
+
   /** Turns off everything on this site. */
   const turnAllOffHere = async () => {
     if (host) await run(host, { action: 'activate', id: null });
@@ -1866,6 +1909,7 @@ export function App() {
     favicons,
     convoByDesign,
     working: workingConvos,
+    designerName: DESIGNER_MODELS.find((m) => m.id === settings.model)?.name,
     fallbackSrc: chrome.runtime.getURL(`fallback-${settings.theme}.webp`), // one per panel theme: light, dark, afterhours
     act: {
       activate: (d, enabled) =>
@@ -1876,6 +1920,7 @@ export function App() {
         }),
       refreshPreview: (d) => void refreshPreview(d),
       copyHere: (d) => void copyHere(d),
+      adapt: (d) => adaptHere(d),
       duplicate: (d) => void duplicate(d),
       clearChat: (d) => void clearChatOf(d),
       undoClearChat: (d) => void undoClearChat(d),
@@ -1978,12 +2023,6 @@ export function App() {
 
   const modelsDirty = !!savedModels && (settings.apiKey !== savedModels.apiKey || settings.openaiKey !== savedModels.openaiKey || settings.model !== savedModels.model);
 
-  const flash = useCallback((text: string) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(text);
-    toastTimer.current = setTimeout(() => setToast(null), 2200);
-  }, []);
-
   // The editor's props stay the same object from render to render (it is big: it redraws only when they change)
   const editModeRef = useRef(editMode);
   editModeRef.current = editMode;
@@ -2080,6 +2119,18 @@ export function App() {
     flash('Saved');
   };
 
+  /** The illustrator, and how hard the models think: each saves as it is picked. */
+  const chooseArtModel = async (artModel: string) => {
+    setSettings((cur) => ({ ...cur, artModel }));
+    await saveArtModel(artModel);
+    flash('Saved');
+  };
+  const chooseThinking = async (who: 'designer' | 'art', level: number, value: Thinking) => {
+    const thinking = { ...settings.thinking, [who]: settings.thinking[who].map((v, i) => (i === level ? value : v)) };
+    setSettings((cur) => ({ ...cur, thinking }));
+    await saveThinking(thinking);
+  };
+
   const discardModels = () => {
     if (savedModels) setSettings((cur) => ({ ...cur, ...savedModels }));
   };
@@ -2117,11 +2168,12 @@ export function App() {
       <section className="set-card" aria-labelledby="set-models">
         <div className="set-head">
           <h2 id="set-models">AI models</h2>
-          <p className="set-sub">Default picks the right model for each request. Choose another to always use that one. {OWN_KEYS ? 'Press Save to apply changes here.' : 'Applies as soon as you pick one.'}</p>
+          <p className="set-sub">The designer writes the design; the illustrator draws its pictures. {OWN_KEYS ? 'Press Save to apply the designer and the keys; the rest applies as you pick it.' : 'Applies as soon as you pick one.'}</p>
         </div>
         <label>
-          Model
+          Designer
           <select value={settings.model} onChange={(e) => (OWN_KEYS ? setSettings({ ...settings, model: e.target.value }) : void chooseModel(e.target.value))}>
+            {!CHAT_MODELS.some((m) => m.id === settings.model) && <option value={settings.model}>{settings.model}</option>}
             {CHAT_MODELS.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}
@@ -2129,6 +2181,56 @@ export function App() {
             ))}
           </select>
         </label>
+        <label>
+          Illustrator
+          <select value={settings.artModel} onChange={(e) => void chooseArtModel(e.target.value)}>
+            {ART_MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {choiceLabel(m)}
+              </option>
+            ))}
+          </select>
+          <span className="hint">A design waits for its pictures, so a slower illustrator makes a slower design.</span>
+        </label>
+        <details className={locked ? 'advanced locked' : 'advanced'}>
+          <summary>
+            Advanced: how hard they think
+            {locked && (
+              <span className="plan-badge">
+                <LockIcon size={12} /> Plan
+              </span>
+            )}
+          </summary>
+          <p className="set-sub">More thinking can give better results and takes longer. It is paid for like writing, so High can use several times as much of your allowance.</p>
+          {locked && <Upgrade what="Choosing how hard they think" account={account} flash={flash} />}
+          {locked && <p className="set-sub">Without a plan, both think at Low at every intensity.</p>}
+          <div className="think-grid" role="group" aria-label="Thinking at each intensity">
+            <span />
+            <span className="think-head">Designer</span>
+            <span className="think-head">Illustrator</span>
+            {INTENSITY_LEVELS.map((l, i) => (
+              <Fragment key={l.level}>
+                <span className="think-level">{l.name}</span>
+                {(['designer', 'art'] as const).map((who) => (
+                  <span key={who} className="think-cell">
+                    <input
+                      type="range"
+                      min={0}
+                      max={2}
+                      step={1}
+                      value={locked ? 0 : THINKING.indexOf(settings.thinking[who][i])}
+                      disabled={locked}
+                      aria-label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at ${l.name}`}
+                      aria-valuetext={locked ? 'low' : settings.thinking[who][i]}
+                      onChange={(e) => void chooseThinking(who, i, THINKING[Number(e.target.value)] ?? 'low')}
+                    />
+                    <span className="hint">{locked ? 'low' : settings.thinking[who][i]}</span>
+                  </span>
+                ))}
+              </Fragment>
+            ))}
+          </div>
+        </details>
         {OWN_KEYS && <>
           <label>
             Anthropic API key

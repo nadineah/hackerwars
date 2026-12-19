@@ -8,6 +8,7 @@ export interface Stats {
   spent: number;
   spentEver: number;
   freeSpent: number;
+  adminSpent: number;
   checks: number;
   revenue: number;
   owed: number;
@@ -41,9 +42,11 @@ const whole = (n: number): string => n.toLocaleString();
 const shortDay = (day: string): string => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 const LIMITS: Record<string, string> = {
-  noPlan: 'Tried the AI without a plan',
+  noPlan: 'Free AI used up, no plan',
   ranOut: 'Subscriber ran out of credits',
-  themeLimit: 'Used up their free theme',
+  themeLimit: 'Used up their free themes',
+  freeCap: 'The limit on everyone’s free AI was reached',
+  plusOnly: 'Asked for something that comes with paying',
   tooMany: 'Too many requests at once',
   busyToday: 'Your daily spending limit was reached',
   aiOff: 'AI was switched off',
@@ -63,7 +66,8 @@ export function showStats(s: Stats): void {
     tile('Left after AI', dollars(s.revenue - s.spent - s.checks), 'before Stripe’s fees and hosting'),
     tile('Subscribers now', whole(s.subscribers), `${whole(n('subscribed'))} new, ${whole(n('cancelled'))} ended`),
     tile('Credits not used yet', dollars(s.owed), 'what people could still spend'),
-    tile('Free AI', dollars(s.freeSpent), 'used by people without a plan'),
+    tile('Free AI', dollars(s.freeSpent), 'introductory credit used (inside AI spending)'),
+    tile('Admins’ AI', dollars(s.adminSpent ?? 0), 'kept apart: not in AI spending'),
     tile('Checking shared themes', dollars(s.checks), 'AI you pay for'),
     tile('Visitors', whole(n('visitors')), `${whole(n('views'))} pages opened`),
     tile('New accounts', whole(n('joined')), `${whole(n('waitlist'))} joined the waitlist`),
@@ -92,8 +96,8 @@ export function showStats(s: Stats): void {
     row('Opened a theme, then previewed it', { of: n('themeViews'), became: n('previews') }, 'page views'),
     row('Previewed, then downloaded', s.led.previewedDownloaded, 'people'),
     row('Previewed, then subscribed', s.led.previewedPaid, 'people'),
-    row('Used up their free theme, then subscribed', s.led.themeLimitPaid, 'people'),
-    row('Tried the AI without a plan, then subscribed', s.led.noPlanPaid, 'people'),
+    row('Used up their free themes, then subscribed', s.led.themeLimitPaid, 'people'),
+    row('Used up their free AI, then subscribed', s.led.noPlanPaid, 'people'),
     row('Used free AI, then subscribed', s.led.freeAiPaid, 'people'),
     row('Made an account, then subscribed', s.led.joinedPaid, 'people'),
   );

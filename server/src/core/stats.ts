@@ -12,17 +12,19 @@ export type Happening =
   | 'previews' | 'downloads' | 'shared' | 'refused' | 'reported'
   | 'aiRequests' | 'subscribed' | 'renewed' | 'cancelled' | 'topups'
   | Limit;
-/** Limits people run into: no AI without a plan, a plan's AI used up, the free theme used up, too fast, the day's ceiling, AI switched off. */
-export type Limit = 'noPlan' | 'ranOut' | 'themeLimit' | 'tooMany' | 'busyToday' | 'aiOff';
+/** Limits people run into: free AI used up, a plan's AI used up, the free themes used up, too fast, the day's ceiling, AI switched off, the ceiling on everyone's free AI, something that comes with paying. */
+export type Limit = 'noPlan' | 'ranOut' | 'themeLimit' | 'tooMany' | 'busyToday' | 'aiOff' | 'freeCap' | 'plusOnly';
 export type Step = 'joined' | 'previewed' | 'downloaded' | 'freeAi' | 'noPlan' | 'themeLimit' | 'paid';
 /** The steps that may lead on to another (report). */
 export const STEPS: Step[] = ['joined', 'previewed', 'freeAi', 'noPlan', 'themeLimit'];
 export type Journey = Partial<Record<Step, number>>;
 
 export interface Day {
-  /** All AI people used, and the part used by people without a plan. */
+  /** All AI people used (admins apart), and the part of it that was introductory AI we gave away. */
   spent?: Micro;
   freeSpent?: Micro;
+  /** What admins used: never in `spent`, never against a ceiling. */
+  adminSpent?: Micro;
   /** What our own AI checks of shared themes cost. */
   checks?: Micro;
   revenue?: Micro;
@@ -41,7 +43,7 @@ export async function quietly(work: Promise<unknown>, warn: (message: string) =>
 
 /** Someone was stopped by a limit. */
 export async function wasStopped(store: Store, uid: string, code: Refusal, plus: boolean, now: number): Promise<void> {
-  const limit: Limit | null = code === 'no_allowance' ? (plus ? 'ranOut' : 'noPlan') : code === 'theme_limit' ? (plus ? null : 'themeLimit') : code === 'too_many' ? 'tooMany' : code === 'busy_today' ? 'busyToday' : code === 'ai_off' ? 'aiOff' : null;
+  const limit: Limit | null = code === 'no_allowance' ? (plus ? 'ranOut' : 'noPlan') : code === 'theme_limit' ? (plus ? null : 'themeLimit') : code === 'too_many' ? 'tooMany' : code === 'free_cap_day' || code === 'free_cap_week' ? 'freeCap' : code === 'plus_only' ? 'plusOnly' : code === 'busy_today' ? 'busyToday' : code === 'ai_off' ? 'aiOff' : null;
   if (!limit) return;
   await Promise.all([store.note(dayOf(now), limit), store.hit(uid, limit, now), ...(limit === 'noPlan' || limit === 'themeLimit' ? [store.first(uid, limit, now)] : [])]);
 }
@@ -55,6 +57,7 @@ export interface Report {
   days: { day: string; spent: Micro; revenue: Micro; visitors: number; joined: number }[];
   spent: Micro;
   freeSpent: Micro;
+  adminSpent: Micro;
   checks: Micro;
   revenue: Micro;
   models: [string, Micro][];
@@ -82,6 +85,7 @@ export function report(days: string[], data: Map<string, Day>, journeys: Journey
     days: all.map((d) => ({ day: d.day, spent: d.spent ?? 0, revenue: d.revenue ?? 0, visitors: d.n?.visitors ?? 0, joined: d.n?.joined ?? 0 })),
     spent: sum((d) => d.spent),
     freeSpent: sum((d) => d.freeSpent),
+    adminSpent: sum((d) => d.adminSpent),
     checks: sum((d) => d.checks),
     revenue: sum((d) => d.revenue),
     models: [...models].sort((a, b) => b[1] - a[1]),

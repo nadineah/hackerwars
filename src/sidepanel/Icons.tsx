@@ -9,6 +9,13 @@ const Base = ({ children, size = 20, ...p }: { children: ReactNode; size?: numbe
 
 type P = { size?: number; className?: string };
 
+/** A closed padlock: something that comes with a plan. */
+export const LockIcon = (p: P) => (
+  <Base {...p}>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </Base>
+);
 export const ChatIcon = (p: P) => (
   <Base {...p}>
     <path d="M21 12a8 8 0 0 1-11.7 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />

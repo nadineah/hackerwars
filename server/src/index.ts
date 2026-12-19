@@ -7,8 +7,8 @@ import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest, type Request } from 'firebase-functions/v2/https';
 import type { Response } from 'express';
 import Stripe from 'stripe';
-import { adminMonth, hasPlan, Refused, takeTheme } from './core/account';
-import { BadRequest, gemini, image, messages, summary, type Ai, type Out } from './core/ai';
+import { adminMonth, paying, Refused, takeTheme } from './core/account';
+import { BadRequest, gemini, openai, image, messages, summary, type Ai, type Out } from './core/ai';
 import { onStripeEvent, type StripeEvent } from './core/billing';
 import { contactFrom } from './core/contact';
 import { countVisit, joinWaitlist, letIn } from './core/door';
@@ -17,6 +17,7 @@ import { cleanLabels, decide, find, keptText, LIMITS, receive, type Cursor, type
 import { dayOf, quietly, wasStopped } from './core/stats';
 import { firestorePool, studioEdit } from './remake';
 import { adminDesk } from './admin';
+import { fakeAi } from './fake-ai';
 import { firestoreStore } from './firestore';
 
 // Secrets live in Google's Secret Manager (firebase functions:secrets:set NAME), never in the code or the extension.
@@ -49,7 +50,12 @@ const cursorFrom = (raw: unknown): Cursor | undefined => {
 /** An admin signs in again after this long. */
 const ADMIN_SIGN_IN_S = 12 * 3600;
 const warn = (message: string) => logger.warn(message);
-const ai = (): Ai => ({ store, keys: { anthropic: ANTHROPIC_KEY.value(), openai: OPENAI_KEY.value(), gemini: GEMINI_KEY.value() }, fetch, now: Date.now, newId: randomUUID, warn });
+/**
+ * In Firebase's emulator, and only when a test asks for it, the AI providers are played (fake-ai.ts), so the free tier
+ * can be tested end to end with nothing spent. Never on the real server: FUNCTIONS_EMULATOR is only set by the emulator.
+ */
+const PLAYED = process.env.FUNCTIONS_EMULATOR === 'true' && process.env.WW_FAKE_AI === '1';
+const ai = (): Ai => ({ store, keys: { anthropic: ANTHROPIC_KEY.value(), openai: OPENAI_KEY.value(), gemini: PLAYED ? 'played' : GEMINI_KEY.value() }, fetch: PLAYED ? fakeAi : fetch, now: Date.now, newId: randomUUID, warn });
 const stripe = () => new Stripe(STRIPE_KEY.value());
 
 /** Someone signed in on the website, on one of its pages (its cookie): only for their own account and paying. */
@@ -120,7 +126,8 @@ async function stripeWebhook(req: Request, res: Response): Promise<void> {
   res.json({ result: await onStripeEvent(store, event as unknown as StripeEvent, PLAN_PRICE.value()) });
 }
 
-const REFUSED: Record<Refused['code'], number> = { no_allowance: 402, frozen: 403, too_many: 429, ai_off: 503, busy_today: 503, theme_limit: 402 };
+// (a ceiling on free use and what comes with paying are answered so that the extension does not simply ask again)
+const REFUSED: Record<Refused['code'], number> = { no_allowance: 402, frozen: 403, too_many: 429, ai_off: 503, busy_today: 503, theme_limit: 402, free_cap_day: 402, free_cap_week: 402, plus_only: 403 };
 
 async function admin(path: string, req: Request, res: Response, who: { uid: string; email: string; since: number }): Promise<void> {
   if (!(await desk.isAdmin(who.email)) || Date.now() / 1000 - who.since > ADMIN_SIGN_IN_S) return void res.status(403).json({ code: 'not_admin' });
@@ -255,21 +262,31 @@ async function route(req: Request, res: Response): Promise<void> {
   const gone = new AbortController();
   res.on('close', () => gone.abort());
   const out: Out = { head: (status, type) => void res.status(status).set({ 'content-type': type, 'cache-control': 'no-store' }), write: (c) => void res.write(c), end: () => void res.end() };
+  const asker = { uid: who.uid, admin: isAdmin };
   const theme = /^POST \/themes\/([0-9a-f-]{36})$/.exec(path)?.[1];
   if (theme) {
     const now = Date.now();
     let plus = false;
+    // what kind of theme it is: an accessibility theme is never counted (its tags are the published listing's, which
+    // only an admin's approval changes)
+    const listed = await getFirestore().collection('themes').doc(theme).get();
+    const published = listed.exists && listed.get('status') === 'published';
+    const tags: unknown = listed.get('tags');
+    const open = published && Array.isArray(tags) && tags.includes('accessibility');
     const isNew = await store
       .change(who.uid, (a) => {
-        plus = hasPlan(a, now);
+        plus = paying(a, now);
         const had = a.themes.had.includes(theme);
-        takeTheme(a, theme, now);
+        // (one that is not in the library is not taken, so it uses up nothing; one had before can always be had again)
+        if (!had && !published) return null;
+        takeTheme(a, theme, now, { open, admin: isAdmin });
         return !had;
       })
       .catch(async (e: unknown) => {
         if (e instanceof Refused) await quietly(wasStopped(store, who.uid, e.code, plus, now), warn);
         throw e;
       });
+    if (isNew === null) return void res.status(404).json({ code: 'not_found' });
     if (isNew) await quietly(Promise.all([store.note(dayOf(now), 'downloads'), store.first(who.uid, 'downloaded', now)]), warn);
     return void res.json({ code: 'ok' });
   }
@@ -291,13 +308,15 @@ async function route(req: Request, res: Response): Promise<void> {
       return void res.json({ kind: k.kind, w: k.w, h: k.h, description: k.description, needsChange: k.needsChange, data: k.kind === 'drawn' ? new TextDecoder().decode(file) : Buffer.from(file).toString('base64') });
     }
     case 'GET /account':
-      return void res.json(await summary(ai(), who.uid));
+      return void res.json(await summary(ai(), asker));
     case 'POST /ai/messages':
-      return messages(ai(), who.uid, req.body, out, gone.signal);
+      return messages(ai(), asker, req.body, out, gone.signal);
     case 'POST /ai/gemini':
-      return gemini(ai(), who.uid, req.body, out, gone.signal);
+      return gemini(ai(), asker, req.body, out, gone.signal);
+    case 'POST /ai/openai':
+      return openai(ai(), asker, req.body, out, gone.signal);
     case 'POST /ai/image':
-      return image(ai(), who.uid, req.body, out);
+      return image(ai(), asker, req.body, out);
     case 'POST /billing/subscribe':
     case 'POST /billing/topup5':
     case 'POST /billing/topup10':
@@ -315,7 +334,7 @@ export const api = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, O
   try {
     await route(req, res as unknown as Response);
   } catch (e) {
-    const known = e instanceof Refused ? { status: REFUSED[e.code], body: { code: e.code } } : e instanceof BadRequest ? { status: 400, body: { code: 'bad_request', message: e.message } } : null;
+    const known = e instanceof Refused ? { status: REFUSED[e.code], body: { code: e.code, ...(e.resets ? { resets: e.resets } : {}) } } : e instanceof BadRequest ? { status: 400, body: { code: 'bad_request', message: e.message } } : null;
     if (!known && !(e instanceof Error && e.name === 'AbortError')) logger.error('request failed', { path: req.path, error: e instanceof Error ? e.message : String(e) });
     if (res.headersSent) return void res.end();
     res.status(known?.status ?? 500).json(known?.body ?? { code: 'failed' });

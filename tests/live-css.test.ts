@@ -4,7 +4,7 @@
 import { cssWritten, picturesWritten, wholeRules, withoutCss, workingOn } from '../src/background/liveCss';
 import { declaredPictures } from '../src/background/anthropic';
 import { readGeminiStream } from '../src/background/geminiTurn';
-import { runAgent, startRun, type ToolCall } from '../src/background/agent';
+import { runAgent, startRun, writesPicture, type ToolCall } from '../src/background/agent';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -93,6 +93,24 @@ ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* V
     const got = await runAgent({ apiKey: 'k', model: 'claude-haiku-5-5', system: 's', tools: [] }, startRun([{ type: 'text', text: 'go' }]), 'submit_design', async (c: ToolCall) => ({ id: c.id, text: '' }));
     globalThis.fetch = real;
     ok('a brief in the call’s css field does not replace the CSS written as text', got.submitted?.input.css === '/* Header */\nheader { color: red; }\n.card { color: blue; }', got.submitted?.input);
+  }
+
+  // ---- a picture written out in the CSS goes back once
+  {
+    const big = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E" + "%3Ccircle cx='50' cy='50' r='40' fill='%2387ceeb'/%3E".repeat(14) + "%3C/svg%3E\")";
+    const real = globalThis.fetch;
+    const sentBodies: any[] = [];
+    let n = 0;
+    globalThis.fetch = (async (_u: unknown, init: { body: string }) => {
+      sentBodies.push(JSON.parse(init.body));
+      n++;
+      const css = n === 1 ? `body::after { background: ${big}; }` : 'body::after { background-color: #87ceeb; }';
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: `<css>\n${css}\n</css>` }, { type: 'tool_use', id: `t${n}`, name: 'submit_design', input: { name: 'X' } }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const got = await runAgent({ apiKey: 'k', model: 'claude-haiku-5-5', system: 's', tools: [], writing: () => undefined }, startRun([{ type: 'text', text: 'go' }]), 'submit_design', async (c: ToolCall) => ({ id: c.id, text: '' }));
+    globalThis.fetch = real;
+    ok('a picture written out in the CSS is not saved: it goes back once, with how a picture is changed', sentBodies.length === 2 && /Pictures are never written into the CSS/.test(JSON.stringify(sentBodies[1].messages.at(-1))) && got.submitted?.input.css === 'body::after { background-color: #87ceeb; }', [sentBodies.length, got.submitted?.input]);
+    ok('a small pattern (a dot, a chevron) is not a picture', !writesPicture("a{background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Ccircle cx='4' cy='4' r='1'/%3E%3C/svg%3E\")}") && writesPicture(`a{background:${big}}`));
   }
 
   // ---- pictures the design names in its text, for the illustrator

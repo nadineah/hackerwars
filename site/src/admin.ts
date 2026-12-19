@@ -16,6 +16,10 @@ interface Overview {
   emails: string[];
   aiOn: boolean;
   dailyCapUsd: number;
+  freeDayCapUsd: number;
+  freeWeekCapUsd: number;
+  freeUse: { day: number; week: number; held: number };
+  adminToday: number;
   admins: string[];
   contact: { support: string; safety: string; copyright: string; waitlist: string; address: string; agent: string };
   spentToday: number;
@@ -74,6 +78,12 @@ async function refresh(): Promise<void> {
   $('toggle-ai').dataset.on = String(o.aiOn);
   $('ai').textContent = o.aiOn ? 'On' : 'Off';
   $<HTMLInputElement>('cap').value = String(o.dailyCapUsd);
+  $('free-day').textContent = `${dollars(o.freeUse.day)} of $${o.freeDayCapUsd}`;
+  $('free-week').textContent = `${dollars(o.freeUse.week)} of $${o.freeWeekCapUsd}`;
+  $('free-held').textContent = dollars(o.freeUse.held);
+  $('admin-today').textContent = dollars(o.adminToday);
+  $<HTMLInputElement>('free-day-cap').value = String(o.freeDayCapUsd);
+  $<HTMLInputElement>('free-week-cap').value = String(o.freeWeekCapUsd);
   $<HTMLTextAreaElement>('emails').value = o.emails.join('\n');
   $<HTMLTextAreaElement>('admins').value = o.admins.join('\n');
   for (const k of ['support', 'safety', 'copyright', 'waitlist', 'address', 'agent'] as const) $<HTMLInputElement>(`c-${k}`).value = o.contact[k];
@@ -153,6 +163,7 @@ $('toggle-ai').addEventListener('click', (e) => {
   void set({ aiOn }, aiOn ? 'AI is on.' : 'AI is off for everyone.');
 });
 $('save-cap').addEventListener('click', () => void set({ dailyCapUsd: Number($<HTMLInputElement>('cap').value) }, 'Daily limit saved.'));
+$('save-free-caps').addEventListener('click', () => void set({ freeDayCapUsd: Number($<HTMLInputElement>('free-day-cap').value), freeWeekCapUsd: Number($<HTMLInputElement>('free-week-cap').value) }, 'Limits on free AI saved.'));
 $('save-emails').addEventListener('click', () => void set({ emails: lines('emails') }, 'Testers saved.'));
 $('save-admins').addEventListener('click', () => void set({ admins: lines('admins') }, 'Admins saved.'));
 $('contact').addEventListener('submit', (e) => {

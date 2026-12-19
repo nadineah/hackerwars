@@ -6,7 +6,7 @@ const g = globalThis as any;
 for (const k of ['window', 'document', 'Node', 'Element', 'HTMLElement', 'HTMLImageElement', 'Text']) g[k] = (dom.window as any)[k];
 g.window = dom.window;
 
-import { activate, activeIds, appliedInDom, deactivate, refresh } from '../src/content/apply';
+import { activate, activeIds, appliedInDom, deactivate, outOfRows, refresh } from '../src/content/apply';
 import { HOLDS_ATTR, MEDIA_BOUNDARY, PLAYER_ATTR, markMediaPlayers, playersMayHaveChanged, recogniseMediaPlayers } from '../src/content/media';
 
 let fails = 0;
@@ -163,6 +163,16 @@ activate(design('art', [{ op: 'insert', target: '#top', position: 'afterbegin', 
 const art = document.querySelector('[data-ww="art"]') as HTMLElement | null;
 ok('an inserted element keeps ignoring the mouse, without the !important that hid it from Edit Mode', !!art && /pointer-events:s*none/.test(art.getAttribute('style') ?? '') && !/important/.test(art.getAttribute('style') ?? ''), art?.getAttribute('style'));
 deactivate('art');
+
+// a picture a design inserts is never one of a row's columns: asked for inside a row, it goes just before it
+reset('<main><div id="row" style="display:flex"><div id="primary">results</div><div id="side">side</div></div><div id="col" style="display:flex;flex-direction:column"><p>a</p><p>b</p></div><div id="grid" style="display:grid;grid-template-columns:1fr 2fr"><p id="cell">a</p><p>b</p></div></main>');
+const where = (sel: string, position: 'afterbegin' | 'beforeend' | 'beforebegin' | 'afterend') => {
+  const at = outOfRows(document.querySelector(sel)!, position);
+  return `${at.position} ${at.target.id || at.target.tagName.toLowerCase()}`;
+};
+ok('a picture asked for inside a row of columns goes just before the row', where('#row', 'afterbegin') === 'beforebegin row' && where('#row', 'beforeend') === 'beforebegin row', where('#row', 'afterbegin'));
+ok('...and so does one asked for beside one of the columns (a flex row, a grid of columns)', where('#primary', 'afterend') === 'beforebegin row' && where('#cell', 'beforebegin') === 'beforebegin grid', [where('#primary', 'afterend'), where('#cell', 'beforebegin')]);
+ok('...in a column, or beside the row, it stays where it was asked for', where('#col', 'afterbegin') === 'afterbegin col' && where('#row', 'afterend') === 'afterend row' && where('#primary', 'afterbegin') === 'afterbegin primary', [where('#col', 'afterbegin'), where('#row', 'afterend')]);
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

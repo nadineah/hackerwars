@@ -16,15 +16,23 @@ export interface Account {
   topup: Micro;
   /** AI used since the month began, and ever. */
   used: { month: Micro; ever: Micro };
-  /** Money set aside for requests under way. */
-  holds: Record<string, { amount: Micro; until: number }>;
-  /** Library themes taken: which, ever (getting one again is free), and how many new ones this month. */
-  themes: { had: string[]; month: string; count: number };
+  /**
+   * What is left of the AI everyone gets once without paying (money.ts PLAN.intro). Used when nothing paid for is left;
+   * it waits, untouched, while everyone's free use together is at its ceiling (freecap.ts).
+   */
+  intro: Micro;
+  /** Money set aside for requests under way. `free`: out of the introductory AI. */
+  holds: Record<string, { amount: Micro; until: number; free?: boolean }>;
+  /**
+   * Library themes taken: which, ever (getting one again is free); which of those are accessibility themes (`open`:
+   * never counted); and how many new decorative ones this month.
+   */
+  themes: { had: string[]; open?: string[]; month: string; count: number };
   /** Requests begun in this minute. */
   rate: { minute: number; count: number };
 }
 
-export const freshAccount = (): Account => ({ plan: 'free', frozen: false, noSharing: false, monthly: { left: 0, until: 0 }, topup: 0, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], month: '', count: 0 }, rate: { minute: 0, count: 0 } });
+export const freshAccount = (): Account => ({ plan: 'free', frozen: false, noSharing: false, monthly: { left: 0, until: 0 }, topup: 0, intro: PLAN.intro, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], month: '', count: 0 }, rate: { minute: 0, count: 0 } });
 
 /** Less than this left: a request is not started. */
 const MIN_TO_START: Micro = 20_000;
@@ -34,9 +42,10 @@ const MAX_PER_MINUTE = 40;
 const HOLD_MS = 15 * 60_000;
 
 /** Why a request cannot be made; the extension says it in its own words. */
-export type Refusal = 'frozen' | 'no_allowance' | 'too_many' | 'ai_off' | 'busy_today' | 'theme_limit';
+export type Refusal = 'frozen' | 'no_allowance' | 'too_many' | 'ai_off' | 'busy_today' | 'theme_limit' | 'free_cap_day' | 'free_cap_week' | 'plus_only';
 export class Refused extends Error {
-  constructor(readonly code: Refusal) {
+  /** `resets`: when what stopped it starts afresh (a ceiling on free use). */
+  constructor(readonly code: Refusal, readonly resets?: number) {
     super(code);
   }
 }
@@ -44,36 +53,77 @@ export class Refused extends Error {
 const monthlyLeft = (a: Account, now: number): Micro => (now < a.monthly.until ? a.monthly.left : 0);
 /** Has a plan (someone who cancelled keeps what they paid for until the month is over). */
 export const hasPlan = (a: Account, now: number): boolean => a.plan === 'plus' || now < a.monthly.until;
-export const balance = (a: Account, now: number): Micro => monthlyLeft(a, now) + a.topup;
+/** What was paid for and is left (below zero: owed). */
+export const paidLeft = (a: Account, now: number): Micro => monthlyLeft(a, now) + a.topup;
+export const introLeft = (a: Account): Micro => Math.max(0, a.intro ?? 0);
+export const balance = (a: Account, now: number): Micro => paidLeft(a, now) + introLeft(a);
+/**
+ * Pays: has a plan (or the month still running after cancelling), or AI bought on top that is not used up. What comes
+ * with paying (the fuller intensity levels, the thinking settings, themes without the lifetime limit) goes by this.
+ */
+export const paying = (a: Account, now: number): boolean => hasPlan(a, now) || a.topup > 0;
 
 function dropOldHolds(a: Account, now: number): void {
   for (const [id, h] of Object.entries(a.holds)) if (h.until <= now) delete a.holds[id];
 }
 
-/** Sets money aside for a request, or refuses it. */
-export function hold(a: Account, id: string, worst: Micro, now: number): void {
+/**
+ * Sets money aside for a request, or refuses it. What was paid for is used first; with none of it left, the
+ * introductory AI (`free`: such a request also has to fit under everyone's ceilings, freecap.ts).
+ */
+export function hold(a: Account, id: string, worst: Micro, now: number): { free: boolean } {
   if (a.frozen) throw new Refused('frozen');
   dropOldHolds(a, now);
   const minute = Math.floor(now / 60_000);
   if (a.rate.minute !== minute) a.rate = { minute, count: 0 };
   const open = Object.values(a.holds);
   if (a.rate.count >= MAX_PER_MINUTE || open.length >= MAX_AT_ONCE) throw new Refused('too_many');
-  const free = balance(a, now) - open.reduce((n, h) => n + h.amount, 0);
-  if (free < MIN_TO_START) throw new Refused('no_allowance');
+  const aside = (free: boolean): Micro => open.reduce((n, h) => n + (!!h.free === free ? h.amount : 0), 0);
+  const paid = paidLeft(a, now) - aside(false);
+  const free = paid < MIN_TO_START;
+  const left = free ? introLeft(a) - aside(true) : paid;
+  if (left < MIN_TO_START) throw new Refused('no_allowance');
   a.rate.count++;
-  a.holds[id] = { amount: Math.min(worst, free), until: now + HOLD_MS };
+  a.holds[id] = { amount: Math.min(worst, left), until: now + HOLD_MS, ...(free ? { free: true } : {}) };
+  return { free };
 }
 
-/** A request ended: what it really cost is taken, this month's AI first. A request is only ever paid for once. */
-export function settle(a: Account, id: string, cost: Micro, now: number): boolean {
-  if (!(id in a.holds)) return false;
+/** A request that was not begun after all: what was set aside for it is free again. */
+export const release = (a: Account, id: string): void => void delete a.holds[id];
+
+/**
+ * A request ended: what it really cost is taken. A request is only ever paid for once (false: it was already).
+ * A paid one: this month's AI, then what was bought on top, and what is still missing is owed (made up by the next
+ * payment); it never touches the introductory AI, which is only spent by requests that were set aside under the
+ * ceilings on free use (freecap.ts). A free one: the introductory AI, then anything paid for, then owed. `given`: how
+ * much of it we gave away (introductory AI, and what a request on it cost beyond it).
+ */
+export function settle(a: Account, id: string, cost: Micro, now: number): false | { given: Micro } {
+  const h = a.holds[id];
+  if (!h) return false;
   delete a.holds[id];
-  const fromMonth = Math.min(Math.max(0, cost), Math.max(0, monthlyLeft(a, now)));
-  a.monthly.left -= fromMonth;
-  a.topup -= Math.max(0, cost) - fromMonth;
+  let rest = Math.max(0, cost);
+  let given = 0;
+  const fromPaid = (): void => {
+    const fromMonth = Math.min(rest, Math.max(0, monthlyLeft(a, now)));
+    a.monthly.left -= fromMonth;
+    const fromTopup = Math.min(rest - fromMonth, Math.max(0, a.topup));
+    a.topup -= fromTopup;
+    rest -= fromMonth + fromTopup;
+  };
+  const fromIntro = (): void => {
+    const took = Math.min(rest, introLeft(a));
+    a.intro = introLeft(a) - took;
+    given += took;
+    rest -= took;
+  };
+  for (const take of h.free ? [fromIntro, fromPaid] : [fromPaid]) take();
+  // (the last request cost more than there was: made up by the next payment)
+  a.topup -= rest;
+  if (h.free) given += rest;
   a.used.month += Math.max(0, cost);
   a.used.ever += Math.max(0, cost);
-  return true;
+  return { given };
 }
 
 /** A month was paid for: its AI, less anything owed. */
@@ -100,15 +150,35 @@ export function adminMonth(a: Account, amount: Micro, now: number): void {
 
 export const addTopup =(a: Account, size: TopupSize): void => void (a.topup += PLAN.topup[size]);
 export const takeBackTopup = (a: Account, size: TopupSize): void => void (a.topup -= PLAN.topup[size]);
-/** Takes a theme from the library, if this month's are not used up. */
-export function takeTheme(a: Account, theme: string, now: number): void {
+/** Decorative themes taken, ever (accessibility themes are not counted). */
+export const decorativeHad = (a: Account): number => a.themes.had.length - (a.themes.open?.length ?? 0);
+/** How many more decorative themes someone who does not pay may take (null: no such limit). */
+export const themesLeft = (a: Account, now: number, admin = false): number | null => (admin || paying(a, now) ? null : Math.max(0, PLAN.themes.free - decorativeHad(a)));
+
+/**
+ * Takes a theme from the library, or refuses. One had before is free to get again, always. An accessibility theme
+ * (`open`) is never counted and never refused. A decorative one: without paying, only so many ever; paying, a monthly
+ * number that is only there to stop copying the lot; an admin, any.
+ */
+export function takeTheme(a: Account, theme: string, now: number, kind: { open?: boolean; admin?: boolean } = {}): void {
   if (a.frozen) throw new Refused('frozen');
   const t = a.themes;
   if (t.had.includes(theme)) return;
-  const month = new Date(now).toISOString().slice(0, 7);
-  if (t.month !== month) Object.assign(t, { month, count: 0 });
-  if (t.count >= PLAN.themes[hasPlan(a, now) ? 'plus' : 'free']) throw new Refused('theme_limit');
-  t.count++;
+  if (kind.open) {
+    t.had.push(theme);
+    t.open = [...(t.open ?? []), theme];
+    return;
+  }
+  if (!kind.admin) {
+    if (!paying(a, now)) {
+      if (decorativeHad(a) >= PLAN.themes.free) throw new Refused('theme_limit');
+    } else {
+      const month = new Date(now).toISOString().slice(0, 7);
+      if (t.month !== month) Object.assign(t, { month, count: 0 });
+      if (t.count >= PLAN.themes.plus) throw new Refused('theme_limit');
+      t.count++;
+    }
+  }
   t.had.push(theme);
 }
 

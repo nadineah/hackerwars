@@ -366,6 +366,9 @@ export interface Config {
   mailboxes?: { address: string; category: string }[];
   /** "ai": the most to spend in a day. */
   dailyCapUsd?: number;
+  /** "ai": the most introductory (free) AI all accounts together may use in a day and in a week (server/src/core/freecap.ts). */
+  freeDayCapUsd?: number;
+  freeWeekCapUsd?: number;
   /** "admins": who holds the highest role (the most sensitive settings); when unset, the first of `emails`. */
   owners?: string[];
   /** "moderation": the theme review settings (review/policy.ts, settingsFrom fills in the rest). */

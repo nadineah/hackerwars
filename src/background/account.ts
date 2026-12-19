@@ -1,7 +1,8 @@
 import { HELP_EMAIL } from '../../server/src/core/contact';
 import { readSignedIn, writeSignedIn } from '../shared/accountSecrets';
 import { ACCOUNT, SITE_URL } from '../shared/site';
-import type { AccountState } from '../shared/types';
+import { freeLimitWords, whenResets } from '../shared/resets';
+import { hasFull, type AccountState } from '../shared/types';
 
 /**
  * The Web Whimsy account. People sign in on the website (one page, for both); it hands the extension a one-time pass,
@@ -16,8 +17,12 @@ export const VIA_ACCOUNT = 'account';
  * Gemini through our server, for a signed-in person: it holds the key and takes the cost off their allowance, as the
  * Claude requests go. Used by the design engine and by ordinary theme-making alike.
  */
-export const accountGemini = (model: string, body: Record<string, unknown>, signal?: AbortSignal, stream = false): Promise<Response> =>
-  askServer('/ai/gemini', { body: JSON.stringify({ model, body, ...(stream ? { stream: true } : {}) }), signal });
+export const accountGemini = (model: string, body: Record<string, unknown>, signal?: AbortSignal, stream = false, level?: number): Promise<Response> =>
+  askServer('/ai/gemini', { body: JSON.stringify({ model, body, ...(stream ? { stream: true } : {}), ...(level ? { level } : {}) }), signal });
+
+/** An OpenAI text model through our server (it holds the key): the Responses API's body, checked there. */
+export const accountOpenAI = (model: string, body: Record<string, unknown>, signal?: AbortSignal, stream = false, level?: number): Promise<Response> =>
+  askServer('/ai/openai', { body: JSON.stringify({ model, body, ...(stream ? { stream: true } : {}), ...(level ? { level } : {}) }), signal });
 
 const STATE_KEY = 'wwSignInState';
 /** Long enough to wait for an email. */
@@ -78,7 +83,27 @@ export async function signOut(): Promise<void> {
   changed();
 }
 
-const changed = (): void => void chrome.runtime.sendMessage({ type: 'ww:account:changed' })?.catch(() => undefined);
+const changed = (): void => {
+  full = null;
+  void chrome.runtime.sendMessage({ type: 'ww:account:changed' })?.catch(() => undefined);
+};
+
+/** Whether the account has what comes with paying, as the server last said (asked again after a minute). */
+let full: { at: number; uid: string; yes: boolean } | null = null;
+const FULL_MS = 60_000;
+/**
+ * Whether this account has what comes with paying (Bold and Ultra, the thinking settings). The extension asks for
+ * nothing beyond it, so a request is not refused where a plainer one would do; the server decides all the same. A
+ * build with one's own keys has everything.
+ */
+export async function accountFull(): Promise<boolean> {
+  if (!ACCOUNT.api) return true;
+  const me = await readSignedIn();
+  if (!me) return true; // (signed out: there is no AI to ask anything of)
+  if (full && full.uid === me.uid && Date.now() - full.at < FULL_MS) return full.yes;
+  const a = await accountState();
+  return hasFull(a.plan ? a : null);
+}
 
 export const isSignedIn = async (): Promise<boolean> => !!ACCOUNT.api && !!(await readSignedIn());
 
@@ -104,14 +129,21 @@ async function serverPass(): Promise<string | null> {
 const WORDS: Record<string, string> = {
   sign_in: 'Sign in to Web Whimsy to use AI (Settings, Account).',
   not_open: 'Web Whimsy isn’t open yet. We’ll email you when it is.',
-  theme_limit: 'You’ve had your free theme for this month. Subscribe in Settings, Account for more.',
-  no_allowance: 'You’ve used up your AI allowance. Add more in Settings, Account.',
+  theme_limit: 'You’ve used your free themes. Accessibility themes are always free, and the themes you already have can be installed again. Subscribe in Settings, Account for unlimited themes.',
+  no_allowance: 'You’ve used up your AI credits. Add more in Settings, Account.',
+  plus_only: 'Bold, Ultra and the thinking settings come with a Web Whimsy plan. Subscribe in Settings, Account, or use Subtle or Themed.',
+  free_cap_day: freeLimitWords('day'),
+  free_cap_week: freeLimitWords('week'),
   frozen: `Your account is paused. Email ${HELP_EMAIL} and we’ll sort it out.`,
   too_many: 'That’s a lot at once. Wait a minute and try again.',
   ai_off: 'Web Whimsy’s AI is taking a short break. Your themes still work; try again later.',
   busy_today: 'Web Whimsy’s AI is very busy today. Your themes still work; try again tomorrow.',
 };
-export const wordsFor = (code: unknown): string => WORDS[String(code)] ?? '';
+/** The server's refusal in words for the person ('' when it is none of ours). `resets`: when a limit that was reached starts afresh. */
+export const wordsFor = (code: unknown, resets?: unknown): string => {
+  const words = WORDS[String(code)] ?? '';
+  return words && typeof resets === 'number' && resets > 0 ? `${words} It resets ${whenResets(resets)}.` : words;
+};
 
 /** A request to our server, as the person signed in. */
 export async function askServer(path: string, init: { method?: string; body?: string; signal?: AbortSignal } = {}): Promise<Response> {
@@ -125,10 +157,12 @@ export async function accountState(): Promise<AccountState> {
   if (!me) return { available: !!ACCOUNT.api, email: null };
   const res = await askServer('/account', { method: 'GET' }).catch(() => null);
   if (res?.status === 403 && ((await res.json().catch(() => null)) as { code?: unknown } | null)?.code === 'not_open') return { available: true, email: me.email, waiting: true };
-  const a = res?.ok ? ((await res.json()) as { plan?: unknown; left?: unknown; used?: unknown; usedEver?: unknown; renews?: unknown }) : null;
+  const a = res?.ok ? ((await res.json()) as { plan?: unknown; left?: unknown; used?: unknown; usedEver?: unknown; renews?: unknown; paying?: unknown; admin?: unknown; intro?: unknown; themesLeft?: unknown; paused?: { kind?: unknown; resets?: unknown } | null }) : null;
+  // (what comes with paying, for accountFull: an older server does not say, and then nothing is held back)
+  if (a) full = { at: Date.now(), uid: me.uid, yes: a.paying !== false };
   // (signed out meanwhile: the sign-in had ended)
   if (!(await readSignedIn())) return { available: true, email: null };
-  return { available: true, email: me.email, ...(a ? { plan: a.plan === 'plus' ? 'plus' : 'free', left: Number(a.left) || 0, used: Number(a.used) || 0, usedEver: Number(a.usedEver) || 0, renews: typeof a.renews === 'number' ? a.renews : null } : {}) };
+  return { available: true, email: me.email, ...(a ? { plan: a.plan === 'plus' ? 'plus' : 'free', left: Number(a.left) || 0, used: Number(a.used) || 0, usedEver: Number(a.usedEver) || 0, renews: typeof a.renews === 'number' ? a.renews : null, ...(typeof a.paying === 'boolean' ? { paying: a.paying, admin: a.admin === true, intro: Number(a.intro) || 0, themesLeft: typeof a.themesLeft === 'number' ? a.themesLeft : null, paused: a.paused && (a.paused.kind === 'day' || a.paused.kind === 'week') && typeof a.paused.resets === 'number' ? { kind: a.paused.kind, resets: a.paused.resets } : null } : {}) } : {}) };
 }
 
 /** Takes a theme from the library: '' if they may, else why not. (In a build without accounts there is no limit.) */
@@ -137,7 +171,10 @@ export async function mayTakeTheme(themeId: string): Promise<string> {
   const res = await askServer(`/themes/${themeId}`).catch(() => null);
   if (res?.ok) return '';
   if (res?.status === 401) return 'Sign in first: open Settings in the Web Whimsy side panel, then Account.';
-  return wordsFor(((await res?.json().catch(() => null)) as { code?: unknown } | null | undefined)?.code) || 'Could not reach Web Whimsy. Try again in a moment.';
+  const said = (await res?.json().catch(() => null)) as { code?: unknown; resets?: unknown } | null | undefined;
+  // (how many are left has changed, or is known now)
+  if (res) changed();
+  return wordsFor(said?.code, said?.resets) || 'Could not reach Web Whimsy. Try again in a moment.';
 }
 
 /** The CSS of a theme that was taken (or, to preview it, of any), or why not. Only our own website is shown who is asking. */

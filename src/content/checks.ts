@@ -8,7 +8,8 @@
 import { getContrastReport } from './contrast';
 import { popupsThemed } from './popups';
 import { checkLogo } from './logo';
-import { picturesOverWords } from './overlap';
+import { picturesOverWords, picturesUnseen } from './overlap';
+import { doubledText } from './doubled';
 import { pictureShows } from './pictureShows';
 
 /** At most this many problems are named, each briefly. */
@@ -31,6 +32,8 @@ export function pageChecks(contrastOn: boolean): string {
   }
   try {
     lines.push(...picturesOverWords());
+    lines.push(...picturesUnseen());
+    lines.push(...doubledText());
   } catch {
     /* a page that cannot be asked what lies at a point has no word on it */
   }

@@ -8,7 +8,7 @@ import { mockVision } from '../src/engine/providers/mock';
 import { Budget, costOfUse, ledgersCsv, priceOf, totalsOf, emptyCounters, type SessionLedger } from '../src/engine/ledger';
 import { captureRefusal, sensitiveAddress } from '../src/engine/privacy';
 import { SYSTEM, toolsFor, docsFor, sceneText } from '../src/engine/prompt';
-import { cleanGemini, geminiTokens, gemini, BadRequest, type Ai, type Out } from '../server/src/core/ai';
+import { cleanGemini, cleanMessages, cleanOpenAI, geminiTokens, openaiTokens, gemini, openai, BadRequest, type Ai, type Out } from '../server/src/core/ai';
 import { textCost } from '../server/src/core/money';
 import { memoryStore } from './server-memory';
 
@@ -206,6 +206,36 @@ const tools = toolsFor({ reviewer: false, paint: false });
     let refusedNoMoney = false;
     await gemini({ ...ai(() => new Response('{}')), store: poor }, 'u2', request(), out(), new AbortController().signal).catch(() => (refusedNoMoney = true));
     ok('someone with no allowance left is refused before anything is sent', refusedNoMoney && sent.length === 2);
+
+    // ---- an OpenAI text model through the gateway (the Responses API)
+    const ask = (body: Record<string, unknown> = {}, model = 'gpt-6.2-sol') => ({ model, body: { input: [{ role: 'user', content: [{ type: 'input_text', text: 'hello' }] }], instructions: 'Be brief.', ...body } });
+    const no = (r: unknown) => {
+      try {
+        cleanOpenAI(r);
+        return false;
+      } catch (e) {
+        return e instanceof BadRequest;
+      }
+    };
+    const kept = cleanOpenAI(ask({ store: true, max_output_tokens: 999_999, reasoning: { effort: 'high', summary: 'auto' }, include: ['reasoning.encrypted_content', 'file_search_call.results'], tools: [{ type: 'function', name: 'submit_design', parameters: {} }], temperature: 2, background: true }));
+    ok('an OpenAI request keeps only what is checked: nothing stored there, the answer capped, our own functions as tools', kept.body.store === false && kept.body.max_output_tokens === 20_000 && JSON.stringify(kept.body.reasoning) === '{"effort":"high"}' && JSON.stringify(kept.body.include) === '["reasoning.encrypted_content"]' && !('temperature' in kept.body) && !('background' in kept.body) && kept.worst > 0, kept.body);
+    ok('a model that is not listed is refused', no(ask({}, 'gpt-6.1-terra')) && no(ask({}, 'gemini-helium')));
+    ok('OpenAI\'s own tools (web search, code, image generation) are refused: they are billed on top', no(ask({ tools: [{ type: 'web_search' }] })) && no(ask({ tools: [{ type: 'code_interpreter', container: { type: 'auto' } }] })) && no(ask({ tools: [{ type: 'image_generation' }] })));
+    ok('a picture by address, a stored file, a stored conversation or prompt: refused; a picture as bytes: fine', no(ask({ input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://evil.example/x.png' }] }] })) && no(ask({ input: [{ role: 'user', content: [{ type: 'input_file', file_id: 'file_1' }] }] })) && no(ask({ previous_response_id: 'resp_1' }) as unknown) === false && no({ model: 'gpt-6.2-sol', body: { input: [{ type: 'item_reference', id: 'x' }] } }) && !no(ask({ input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'data:image/png;base64,QUJD' }] }] })));
+    ok('what an OpenAI answer used: cache reads and writes are inside the input count', JSON.stringify(openaiTokens({ input_tokens: 11605, input_tokens_details: { cached_tokens: 3715, cache_write_tokens: 3622 }, output_tokens: 1527 })) === JSON.stringify({ input: 4268, output: 1527, cacheRead: 3715, cacheWrite: 3622 }));
+    const before = await store.change('u1', (a) => a.topup);
+    const o3 = out();
+    await openai(ai(() => new Response(JSON.stringify({ output: [], usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 400, cache_write_tokens: 100 }, output_tokens: 200 } }))), 'u1', ask(), o3, new AbortController().signal);
+    const spent3 = before - (await store.change('u1', (a) => a.topup));
+    const call3 = sent[sent.length - 1];
+    ok('an OpenAI request goes out with the server\'s key and is billed by OpenAI\'s own count', o3.status === 200 && call3.url === 'https://api.openai.com/v1/responses' && call3.headers.authorization === 'Bearer o' && spent3 === Math.ceil(500 * 2 + 400 * 0.1 + 100 * 2.5 + 200 * 10), spent3);
+    const o4 = out();
+    const events = ['event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"hi"}\n\n', 'event: response.completed\ndata: {"type":"response.completed","response":{"output":[],"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":0},"output_tokens":300}}}\n\n'];
+    const before4 = await store.change('u1', (a) => a.topup);
+    await openai(ai(() => new Response(new ReadableStream({ start(c) { for (const e of events) c.enqueue(new TextEncoder().encode(e)); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } })), 'u1', { ...ask(), stream: true }, o4, new AbortController().signal);
+    const spent4 = before4 - (await store.change('u1', (a) => a.topup));
+    ok('a streamed OpenAI answer goes through as it is written and is billed by what its last event says', o4.status === 200 && o4.text.length > 0 && spent4 === Math.ceil(2000 * 2 + 300 * 10), spent4);
+    ok('Gemini Helium is priced as Google lists it, and Claude may be asked to think hard', textCost('gemini-helium', { input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 0 }) === 1_500_000 + 7_500_000 + 75_000 && (cleanMessages({ model: 'claude-sonnet-5-5', messages: [{ role: 'user', content: 'x' }], output_config: { effort: 'high' } }).body.output_config as { effort: string }).effort === 'high');
   }
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

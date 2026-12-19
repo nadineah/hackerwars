@@ -34,6 +34,11 @@ export const PRICE_TABLE: Record<string, Price[]> = {
     { input: 0.75, output: 3.75, cachedInput: 0.075, source: GEMINI_SOURCE, checked: '2026-12-10' },
     { input: 1.5, output: 7.5, cachedInput: 0.15, from: '2027-01-01', source: GEMINI_SOURCE, checked: '2026-12-10' },
   ],
+  'gemini-helium': [{ input: 1.5, output: 7.5, cachedInput: 0.075, source: GEMINI_SOURCE, checked: '2026-12-19' }],
+  'gpt-6.2-sol': [{ input: 2, output: 10, cachedInput: 0.1, cacheWrite: 2.5, source: 'https://developers.openai.com/api/docs/pricing', checked: '2026-12-19' }],
+  // (not offered; read from price trackers, not the provider's own page)
+  'gpt-6.1-terra': [{ input: 1, output: 5, cachedInput: 0.1, source: 'an estimate: half of Sol, from the owner’s chart', checked: '2026-12-18' }],
+  'gpt-6-luna': [{ input: 0.1, output: 0.5, cachedInput: 0.01, source: 'price trackers (third party)', checked: '2026-12-18' }],
   'gemini-3.5-flash-lite': [{ input: 0.3, output: 2.5, cachedInput: 0.03, source: GEMINI_SOURCE, checked: '2026-12-10' }],
   'gemini-3.1-flash-lite': [{ input: 0.25, output: 1.5, cachedInput: 0.025, source: `${GEMINI_SOURCE} (read from a summary: confirm before relying on it)`, checked: '2026-12-10' }],
 };

@@ -2,8 +2,9 @@ import { slotOf } from './scope';
 import { CLOSED_KEY, KEPT_KEY, keptEditId } from './behaviors';
 import { artKey, isArtKey, isArtRecord, tokensIn, type ArtRecord } from './art';
 import { KEY_FIELDS, readKeys, writeKeys, type Keys } from './secrets';
+import { OWN_KEYS } from './site';
 import {
-  DEFAULT_MODEL,
+  AUTO_MODEL, DEFAULT_MODEL, artModel, thinkingPlan, type ThinkingPlan,
   emptyTotals,
   normalizeTheme,
   type Conversation,
@@ -532,10 +533,20 @@ async function storedSettings(): Promise<StoredSettings> {
   return rest as StoredSettings;
 }
 
+/**
+ * The designer when none was chosen: the recommended one. In a build with one's own keys that is only of use with its
+ * key, so there it is the first of the recommended one, Claude and OpenAI that a key was put in for (someone who only
+ * ever put in a Claude key goes on with Claude, as before there was a choice).
+ */
+const startingModel = (keys: Keys): string => (!OWN_KEYS || keys.geminiKey?.trim() ? DEFAULT_MODEL : keys.apiKey?.trim() ? 'claude-sonnet-5-5' : keys.openaiKey?.trim() ? 'gpt-6.2-sol' : DEFAULT_MODEL);
+
 export async function getSettings(): Promise<Settings> {
   const s = await storedSettings();
   const keys = await readKeys();
-  return { ...keys, model: s.model || DEFAULT_MODEL, theme: normalizeTheme(s.theme), previews: s.previews !== false, pageScripts: s.pageScripts === true };
+  // (an own-key build keeps whatever model was typed or picked there; "Web Whimsy chooses", from before, or nothing
+  // chosen yet, is the recommended one: with one's own keys, the first designer there is a key for)
+  const model = s.model && s.model !== AUTO_MODEL ? s.model : startingModel(keys);
+  return { ...keys, model, artModel: artModel(s.artModel), thinking: thinkingPlan(s.thinking), theme: normalizeTheme(s.theme), previews: s.previews !== false, pageScripts: s.pageScripts === true };
 }
 
 // Every settings write reads the stored value and changes only its own fields, one write at a time, so quick changes
@@ -560,6 +571,16 @@ export function saveTheme(theme: Settings['theme']): Promise<void> {
 /** Saves ONLY the API keys and model (no model given: the stored one is kept). */
 export function saveModelSettings(m: Pick<Settings, 'apiKey' | 'openaiKey'> & { model?: string }): Promise<void> {
   return updateSettings({ apiKey: m.apiKey, openaiKey: m.openaiKey, ...(m.model !== undefined ? { model: m.model } : {}) });
+}
+
+/** Saves ONLY the illustrator's model. */
+export function saveArtModel(model: string): Promise<void> {
+  return updateSettings({ artModel: artModel(model) });
+}
+
+/** Saves ONLY how hard the models think at each level. */
+export function saveThinking(plan: ThinkingPlan): Promise<void> {
+  return updateSettings({ thinking: thinkingPlan(plan) });
 }
 
 /** Saves ONLY the model, leaving the keys exactly as stored (the development bar over the chat box). */

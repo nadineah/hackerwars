@@ -164,7 +164,7 @@ export async function studioEdit(key: string, store: Store, svg: unknown, ask: u
   if (!r.ok) return { error: `The AI could not do it just now (${r.status}).` };
   const body = (await r.json()) as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
   const u = body.usage ?? {};
-  await store.addSpend(dayOf(now), 'remake-studio', 'remake studio', textCost(model, { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: 0, cacheWrite: 0 }), true);
+  await store.addSpend(dayOf(now), 'remake-studio', 'remake studio', textCost(model, { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: 0, cacheWrite: 0 }), { admin: true });
   const text = (body.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('');
   const found = /<svg[\s>][\s\S]*<\/svg>/i.exec(text)?.[0];
   return found ? { svg: found } : { error: 'The AI did not answer with a drawing.' };

@@ -3,6 +3,7 @@ import type { ContrastReviewTarget } from '../shared/types';
 import { isProtectedMedia, mediaRepairExclusion } from './media';
 import { addContrastGroup, canLearnContrastGroup, clearContrastGroups, contrastTemplate, discardDetachedContrastExceptions, INDIVIDUAL_CONTRAST, NOT_HAND_COLOUR, samePaint, setIndividualContrast, sharedCorrection } from './contrast-groups';
 import { HAND_COLOUR_ATTR } from '../shared/edits';
+import { unseenCopyOf } from './doubled';
 
 /**
  * Makes text readable after a design is applied, with no AI. For every piece of visible text it works out the colour that
@@ -222,11 +223,20 @@ function isVisible(el: Element, cs: CSSStyleDeclaration): boolean {
   return r.width >= 2 && r.height >= 2;
 }
 
+/** A field whose own words the site keeps unseen on purpose (they show in a label under it): never "too faint". */
+const keptUnseen = (control: Element): boolean => {
+  try {
+    return !!unseenCopyOf(control);
+  } catch {
+    return false;
+  }
+};
+
 function collectText(root: Element, out: Set<Element>, limit: number): void {
-  if (root.matches(CONTROLS)) out.add(root);
+  if (root.matches(CONTROLS) && !keptUnseen(root)) out.add(root);
   for (const control of root.querySelectorAll(CONTROLS)) {
     if (out.size >= limit) break;
-    out.add(control);
+    if (!keptUnseen(control)) out.add(control);
   }
   const tw = document.createTreeWalker(root, window.NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => {

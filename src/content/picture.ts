@@ -39,6 +39,9 @@ function ready(svg: string): ReturnType<typeof cleanSvg> {
 
 export function pictureWork(w: PictureWork): PictureDone {
   if (typeof w?.svg !== 'string' || !w.svg.trim()) return { ok: false, error: 'There is no picture.' };
+  // A picture not made here (an SVG written into a theme's CSS) has no named parts. It is cleaned and its parts named
+  // first, the same way every time, so what a look says can be named in the edits that follow.
+  if (w.action !== 'draw') w = { ...w, svg: ready(withSvgNamespace(w.svg))?.svg ?? w.svg };
   if (w.action === 'look') {
     if (typeof w.part === 'string') {
       const src = partSource(w.svg, w.part);

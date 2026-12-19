@@ -164,6 +164,34 @@ function qa(selector: string, boundary: string): Element[] {
   }
 }
 
+/** A row of columns: a flex row, or a grid of several columns, with more than one child. */
+function isRow(el: Element): boolean {
+  if (el.children.length < 2) return false;
+  const view = el.ownerDocument.defaultView;
+  if (!view) return false;
+  const cs = view.getComputedStyle(el);
+  if (/flex/.test(cs.display)) return !/column/.test(cs.flexDirection);
+  if (/grid/.test(cs.display)) return cs.gridTemplateColumns.trim().split(/\s+/).filter((t) => t && t !== 'none').length > 1;
+  return false;
+}
+
+/**
+ * Where an inserted picture goes so that it is never one of a row's columns: asked for inside a row of columns (or
+ * beside one of its columns), it goes just before that row. (Seen 2026-12-19: a banner put first in YouTube's
+ * two-column results row, then stretched to the row's width, pushed every result off the screen.)
+ */
+export function outOfRows(target: Element, position: Position): { target: Element; position: Position } {
+  let t = target;
+  let p = position;
+  for (let i = 0; i < 4; i++) {
+    const row = p === 'afterbegin' || p === 'beforeend' ? t : t.parentElement;
+    if (!row || row === document.body || row === document.documentElement || !isRow(row)) break;
+    t = row;
+    p = 'beforebegin';
+  }
+  return { target: t, position: p };
+}
+
 /** Is `el` where insertAdjacentElement(position, el) would have put it relative to `target`? */
 function inPlace(el: Element, target: Element, position: Position): boolean {
   switch (position) {
@@ -311,7 +339,9 @@ function makeRunner(op: Exclude<DomOp, { op: 'hide' }>, designId: string, bounda
           const target = q(op.target, boundary);
           if (!target || !spend()) return;
           el ??= build();
-          target.insertAdjacentElement(op.position, el);
+          // (a picture is a block of its own: never one of a row's columns)
+          const at = op.svg ? outOfRows(target, op.position) : { target, position: op.position };
+          at.target.insertAdjacentElement(at.position, el);
         },
         undo() {
           el?.remove();

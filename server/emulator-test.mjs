@@ -37,9 +37,10 @@ ok('a made-up sign-in: refused', r.status === 401, r);
 r = await call('GET', '/account', unverified);
 ok('an unconfirmed email: refused', r.status === 401, r);
 r = await call('GET', '/account', token);
-ok('signed in: a free account with nothing to spend', r.status === 200 && r.body.plan === 'free' && r.body.left === 0, r);
+ok('signed in: a free account with its introductory AI', r.status === 200 && r.body.plan === 'free' && r.body.left === 600_000 && r.body.paying === false, r);
+await getFirestore().collection('accounts').doc('ann').set({ intro: 0 }, { merge: true });
 r = await call('POST', '/ai/messages', token, ask);
-ok('...so no AI', r.status === 402 && r.body.code === 'no_allowance', r);
+ok('...and with that used up, no AI', r.status === 402 && r.body.code === 'no_allowance', r);
 r = await call('POST', '/billing/topup5', token);
 ok('(nothing here has a real Stripe key)', r.status === 500, r);
 
@@ -71,7 +72,8 @@ r = await call('POST', '/admin/people', boss, { email: 'ann@example.com' });
 ok('...finds people', r.body.people?.[0]?.plan === 'plus', r);
 r = await call('POST', '/admin/suspend', boss, { uid: 'ann', on: true });
 const frozen = await call('POST', '/ai/messages', token, ask);
-ok('...suspends them: no AI', r.status === 200 && frozen.status === 403 && frozen.body.code === 'frozen', [r, frozen]);
+// (an admin's suspension stops sharing; their plan and AI go on: account.ts noSharing. Here Claude refuses the fake key.)
+ok('...suspends them: no sharing, their AI goes on', r.status === 200 && (await getFirestore().collection('accounts').doc('ann').get()).get('noSharing') === true && frozen.status !== 403, [r, frozen]);
 ok('...but not an admin', (await call('POST', '/admin/suspend', boss, { uid: 'boss', on: true })).status === 400);
 await call('POST', '/admin/suspend', boss, { uid: 'ann', on: false });
 await call('POST', '/admin/settings', boss, { dailyCapUsd: 40, emails: [' Ann@Example.com ', 'cara@example.com'] });

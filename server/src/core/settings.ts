@@ -6,6 +6,9 @@ export interface SettingsChange {
   emails?: string[];
   aiOn?: boolean;
   dailyCapUsd?: number;
+  /** The most introductory (free) AI all accounts together may use in a day, and in a week. */
+  freeDayCapUsd?: number;
+  freeWeekCapUsd?: number;
   admins?: string[];
   contact?: Contact;
 }
@@ -31,6 +34,11 @@ export function cleanSettings(raw: unknown, me: string): SettingsChange | string
     const n = r.dailyCapUsd;
     if (typeof n !== 'number' || !(n >= 0 && n <= 1000)) return 'The daily limit has to be between $0 and $1000.';
     out.dailyCapUsd = n;
+  }
+  for (const [k, most, words] of [['freeDayCapUsd', 1000, 'The daily limit on free AI has to be between $0 and $1000.'], ['freeWeekCapUsd', 7000, 'The weekly limit on free AI has to be between $0 and $7000.']] as const) if (k in r) {
+    const n = r[k];
+    if (typeof n !== 'number' || !(n >= 0 && n <= most)) return words;
+    out[k] = n;
   }
   for (const k of ['emails', 'admins'] as const) if (k in r) {
     const list = cleanEmails(r[k]);

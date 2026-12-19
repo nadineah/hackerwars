@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { freshAccount, type Account } from './core/account';
-import { usd } from './core/money';
+import { freshFreeUse, type FreeUse } from './core/freecap';
+import { PLAN, usd } from './core/money';
 import type { Store } from './core/store';
 
 /** How long the switches and the day's total may be out of date (they are asked for on every request). */
@@ -35,7 +36,8 @@ export function firestoreStore(db: Firestore): Store {
   const spentOn = remembered(async (d) => Number((await day(d).get()).get('spent') ?? 0));
   const limits = remembered(async () => {
     const c = (await db.collection('config').doc('ai').get()).data();
-    return { on: c?.on !== false, dailyCap: typeof c?.dailyCapUsd === 'number' ? usd(c.dailyCapUsd) : DEFAULT_DAILY_CAP };
+    const cap = (v: unknown, usual: number): number => (typeof v === 'number' && v >= 0 ? usd(v) : usual);
+    return { on: c?.on !== false, dailyCap: cap(c?.dailyCapUsd, DEFAULT_DAILY_CAP), freeDay: cap(c?.freeDayCapUsd, PLAN.freeCaps.day), freeWeek: cap(c?.freeWeekCapUsd, PLAN.freeCaps.week) };
   });
 
   const door = remembered(async () => {
@@ -70,13 +72,24 @@ export function firestoreStore(db: Firestore): Store {
     },
     linkCustomer: async (uid, customer) => void (await db.collection('customers').doc(customer).set({ uid })),
     spentOn,
-    addSpend: async (d, uid, what, cost, free) => {
+    addSpend: async (d, uid, what, cost, as) => {
       const more = FieldValue.increment(cost);
       await Promise.all([
-        day(d).set({ spent: more, models: { [what]: more }, n: { aiRequests: FieldValue.increment(1) }, ...(free ? { freeSpent: more } : {}) }, { merge: true }),
-        account(uid).collection('spending').add({ what, cost, at: FieldValue.serverTimestamp() }),
+        // (an admin's use is kept apart: not in the day's total, so never against a ceiling)
+        day(d).set(as.admin ? { adminSpent: more } : { spent: more, models: { [what]: more }, n: { aiRequests: FieldValue.increment(1) }, ...(as.free ? { freeSpent: FieldValue.increment(as.free) } : {}) }, { merge: true }),
+        account(uid).collection('spending').add({ what, cost, at: FieldValue.serverTimestamp(), ...(as.admin ? { admin: true } : {}), ...(as.free ? { free: as.free } : {}) }),
       ]);
     },
+    // one record for everyone's free use: a transaction on it is what keeps requests arriving together under the ceilings
+    freeUse: (change) =>
+      db.runTransaction(async (t) => {
+        const doc = db.collection('caps').doc('free');
+        const u: FreeUse = { ...freshFreeUse(), ...((await t.get(doc)).data() as Partial<FreeUse> | undefined) };
+        const before = JSON.stringify(u);
+        const result = change(u);
+        if (JSON.stringify(u) !== before) t.set(doc, u);
+        return result;
+      }),
     note: async (d, what) => void (await day(d).set({ n: { [what]: FieldValue.increment(1) } }, { merge: true })),
     income: async (d, amount) => void (await day(d).set({ revenue: FieldValue.increment(amount) }, { merge: true })),
     first: async (uid, step, at) => {

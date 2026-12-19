@@ -3,7 +3,7 @@ import { scopeLabel, scopeOf } from '../shared/scope';
 import type { Conversation, Design } from '../shared/types';
 import { ArrowRightIcon, CalendarIcon, SearchIcon, TrashIcon } from './Icons';
 import { RowMenu, type MenuItem } from './Menu';
-import { CheckIcon } from './Icons';
+import { ChatIcon, CheckIcon } from './Icons';
 
 // ------------------------------------------------------------------------------------------ small helpers
 
@@ -92,6 +92,8 @@ export function Search({ value, onChange, label }: { value: string; onChange: (v
 export interface RowActions {
   activate: (d: Design, enabled: boolean) => void;
   copyHere: (d: Design) => void;
+  /** "Adapt to this site" (or page): the AI gives where the person is this design's look (a new design, in its own chat). */
+  adapt: (d: Design) => void;
   /** A copy next to the original ("Name 2"), switched on, with its own chat. */
   duplicate: (d: Design) => void;
   /** The design stays; its chat starts over. */
@@ -117,6 +119,8 @@ export interface LibCtx {
   convoByDesign: Map<string, Conversation>;
   act: RowActions;
   fallbackSrc: string;
+  /** The designer chosen in Settings, by name (said where the AI is about to be used). */
+  designerName?: string;
   /** Chats being worked on right now (a small spinner on their design's row). */
   working?: Set<string>;
 }
@@ -140,11 +144,18 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   const sub = d.descriptor ?? (d.community ? `Community · by ${d.community.creator}` : snippet(d.prompt, 42));
   const where = scopeOf(d) === 'page' ? scopeLabel(d) : '';
 
+  // Adapting: for a design that does not already cover the page that is open. One from another site becomes this
+  // site's; one of this site made for another page becomes this page's.
+  const canAdapt = !!host && !(sameSite && ctx.fits(d));
+  const adaptLabel = sameSite ? 'Adapt to this page' : 'Adapt to this site';
+  const adaptTip = `Uses AI to give this ${sameSite ? 'page' : 'site'} this theme’s look. It’s made by the models you have selected now${ctx.designerName ? ` (${ctx.designerName})` : ''}, so it can differ from the original.`;
+
   const items: MenuItem[] = [];
   if (convo) items.push({ label: 'Open chat', onSelect: () => act.openChat(convo) });
   if (convo) items.push({ label: 'Clear chat', onSelect: () => act.clearChat(d), disabled: ctx.busy });
   if (act.canUndoClear(d)) items.push({ label: 'Undo clear chat', onSelect: () => act.undoClearChat(d), disabled: ctx.busy });
   items.push({ label: 'Open site', onSelect: () => act.openSite(d.host) });
+  if (canAdapt) items.push({ label: adaptLabel, onSelect: () => act.adapt(d), disabled: ctx.busy });
   if (host && !d.community && !(sameSite && ctx.fits(d))) items.push({ label: sameSite ? 'Use on this page' : 'Copy to this site', onSelect: () => act.copyHere(d), disabled: ctx.busy });
   if (d.community) {
     // Someone else's theme: you can make your own editable copy (no AI call yet; a chat opens), or see it on the website.
@@ -166,6 +177,20 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
         {colors.length > 0 && (
           <span className="dots-row" aria-hidden="true">
             {colors.map((c, i) => <i key={i} style={{ background: c }} />)}
+          </span>
+        )}
+        {on && (convo || canAdapt) && (
+          <span className="drow-quick">
+            {convo && (
+              <button type="button" className="quick-btn" onClick={() => act.openChat(convo)}>
+                <ChatIcon size={13} /> Open chat
+              </button>
+            )}
+            {canAdapt && (
+              <button type="button" className="quick-btn spark" title={adaptTip} disabled={ctx.busy} onClick={() => act.adapt(d)}>
+                <span aria-hidden="true">✦</span> {adaptLabel}
+              </button>
+            )}
           </span>
         )}
       </div>

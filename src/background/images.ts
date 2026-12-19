@@ -154,7 +154,7 @@ async function failure(res: Response, what: string): Promise<Error> {
   let detail = '';
   try {
     const body = await res.json();
-    if (wordsFor(body?.code)) return new Error(wordsFor(body.code));
+    if (wordsFor(body?.code)) return new Error(wordsFor(body.code, body.resets));
     detail = body?.error?.message ?? '';
   } catch {
     /* no body */

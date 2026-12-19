@@ -253,3 +253,35 @@ of it white. Now the page does it (`fixLogos`, after a design is applied and bef
 logo's grey or black shapes that are lost are made light (its coloured mark stays), a one-colour picture is turned
 over; nothing gets a backing. A logo the site does not name is found as the picture in the header's link home. The
 prompt says the logo is left alone; only what cannot be put right this way is reported, with no card suggested.
+
+## 9. The person chooses the models (2026-12-19)
+
+Owner's decision after the model comparison (seven models as illustrator on five subjects, eight as designer on three
+sites; report https://claude.ai/artifact/Jy1NaSN4vEXJ1rBfZizvVM): the choice of models is the product's advantage, so
+people pick the designer and the illustrator themselves. Only a model that failed in testing is left out.
+
+- **The lists** are `DESIGNER_MODELS` and `ART_MODELS` in `src/shared/types.ts`, each entry with the word shown beside
+  its name ("Gemini Helium (recommended)"). The first of each is the default: Helium designs, GPT-6.2 Sol draws
+  (measured together: about 12 cents and 75 seconds a design). `settings.model` is the designer, `settings.artModel`
+  the illustrator. A model saved as "Web Whimsy chooses" from before is read as the recommended designer; the model
+  no longer hands a request over to another one.
+- **Thinking** (`settings.thinking`, a `ThinkingPlan`): low, medium or high for the designer and for the illustrator
+  at each intensity level; low at Subtle, Themed and Bold, medium at Ultra unless changed (Settings, AI models,
+  Advanced). It goes out as Claude's effort, Gemini's thinking level or OpenAI's reasoning effort. Only low was
+  measured; thinking is paid for as output.
+- **OpenAI models** run the whole workflow through `src/background/openaiTurn.ts` (the Responses API; a reply's own
+  items, with its sealed reasoning, go back unchanged). Signed in, they go through our server's `/ai/openai`
+  (`server/src/core/ai.ts` `cleanOpenAI`, `openai`): only our own functions as tools, only pictures as bytes, nothing
+  stored at OpenAI, billed by OpenAI's own count (cache reads and writes are inside its input count).
+- **A design still waits for its pictures** (owner: otherwise people would think it broken). Nothing asks the person to
+  stay on the tab: the design is saved whichever tab is in front, and the look that checks it waits for the tab
+  (`waitInFront`), saying "Resuming visual checks" when it goes on.
+- **A picture a design inserts is never one of a row's columns** (`outOfRows` in `src/content/apply.ts`): asked for
+  inside a flex row or a grid of columns, it goes just before that row. A banner put first in YouTube's two-column
+  results row had pushed every result off the screen.
+- **Adapt to this site / this page** (the Library: the row's menu, and quick buttons under a design that is on). The
+  AI gives where the person is the look of a design they have for another page: `ww:generate` with `adapt`, the theme
+  as the brief (`adaptNote`: its CSS is a reference, never rules to copy), at the theme's own intensity, its pictures
+  offered for reuse (recommended; the designer decides). A theme from another site becomes this whole site's design,
+  one of the same site this page's. Measured: a Wikipedia design adapted to GitHub in 24 seconds for under half a cent
+  on Haiku, with the picture reused.

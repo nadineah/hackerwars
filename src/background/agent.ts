@@ -47,6 +47,10 @@ export interface AgentSetup {
   onUsage?: (u: Usage, model: string) => void;
   /** Claude's own few words about what it is doing (every tool call carries them), the tokens so far, and that use (for its cost). */
   progress?: (doing: string, tokens: number, usage?: Usage, model?: string) => void;
+  /** How hard the model thinks on each request of this run (Settings, by intensity level); unset: the model's usual. */
+  effort?: 'low' | 'medium' | 'high';
+  /** The intensity level this turn's requests are for (said to our server: the fuller ones come with paying). */
+  level?: number;
   /** A picture the design names in its text (liveCss.ts picturesWritten): told the moment its line is whole, so it is drawn meanwhile. */
   picture?: (p: NamedPicture) => void;
   /**
@@ -95,7 +99,7 @@ async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ cal
     if (now && now !== at) s.progress?.((at = now).slice(0, 60), total(run.usage), run.usage, s.model);
     s.writing?.(wholeRules(w.css));
   };
-  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage), run.usage, s.model) } : {}), ...(s.writing ? { onText } : {}) });
+  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.effort ? { effort: s.effort } : {}), ...(s.level ? { level: s.level } : {}), ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage), run.usage, s.model) } : {}), ...(s.writing ? { onText } : {}) });
   s.onUsage?.(res.usage, s.model);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');
@@ -119,6 +123,18 @@ async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ cal
   const text = withoutCss(raw).replace(/\s+/g, ' ').trim();
   return { calls, text, css, pictures };
 }
+
+/**
+ * CSS with a picture written into it: an SVG data: URL of some size (a dot or a chevron of a few hundred characters is
+ * a pattern, not a picture). Pictures are named in <picture> lines or changed with the picture tool: one written out
+ * from memory is a different picture from the one it was meant to change, and costs its whole length in output.
+ */
+export function writesPicture(css: string): boolean {
+  return Array.from(css.matchAll(/url\(\s*["']?data:image\/svg\+xml[^)]*\)/gi)).some((m) => m[0].length >= 700);
+}
+
+/** CSS that recolours by laying a hue-rotate filter over something: for a picture, the picture itself is recoloured instead. */
+export const hueShifts = (css: string): boolean => /filter\s*:[^;}]*hue-rotate\(/i.test(css);
 
 /** A submission that says things were done (its checklist) and brings nothing to do them with: no CSS, no operations. */
 function claimsWithoutCss(input: Record<string, unknown>): boolean {
@@ -145,6 +161,10 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
   const submissions = new Set<string>();
   /** It wrote a design's CSS and then did not submit it: asked once to. */
   let reminded = false;
+  /** A submission that shifts colours with a filter was sent back already. */
+  let shifted = false;
+  /** A submission with a picture written into its CSS was sent back already. */
+  let inlined = false;
   /** CSS written in a reply that made no call: the submission asked for next uses it. */
   let owed: { css: string; pictures: NamedPicture[] } | null = null;
   /** It submitted what it calls a design with no CSS written at all: sent back once. */
@@ -168,6 +188,20 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
       // (the call it was asked for, after CSS written without one: that CSS is this submission's)
       if (c.name === submit && owed && (typeof c.input.css === 'string' ? c.input.css.trim().length : 0) < owed.css.length) c.input = { ...c.input, css: owed.css, ...(owed.pictures.length ? { pictures: owed.pictures } : {}) };
       if (c.name === submit) owed = null;
+      if (c.name === submit && s.writing && !inlined && writesPicture(typeof c.input.css === 'string' ? c.input.css : '')) {
+        // once: a picture written into the CSS goes back, with how a picture is changed or made
+        inlined = true;
+        run.pending.push({ id: c.id, text: 'Not saved: this CSS has a picture written out in it (an SVG data: URL). Pictures are never written into the CSS. To change a picture the design already has, change THAT one with the picture tool (of: its token exactly as it stands in the design, a ww-asset-… token too; look at its parts, then edits): its token then stands for the changed picture. For a new picture, name it in a <picture> line before <css>. Then write the CSS again without the data: URL and submit.', error: true });
+        fresh++;
+        continue;
+      }
+      if (c.name === submit && s.writing && !shifted && hueShifts(typeof c.input.css === 'string' ? c.input.css : '')) {
+        // once: a colour shifted by a filter goes back (kept the second time: it may be meant for something that is no picture)
+        shifted = true;
+        run.pending.push({ id: c.id, text: 'Not saved: this CSS shifts colours with a hue-rotate filter. If it is to recolour a picture, recolour the picture itself: picture tool, of: its token as it stands in the design, look at its parts and colours, then edits with recolor (from a colour to a colour); the token then stands for the recoloured picture and no CSS is needed for it. A filter shifts outlines and shadows too and leaves the picture as it was. If the filter is meant for something that is not a picture, submit it again as it is.', error: true });
+        fresh++;
+        continue;
+      }
       if (c.name === submit && s.writing && !unwritten && claimsWithoutCss(c.input)) {
         unwritten = true;
         run.pending.push({ id: c.id, text: 'No CSS came with this, so nothing was saved: write the CSS as plain text between <css> and </css> first, then call it again in the same reply.', error: true });

@@ -1,5 +1,6 @@
 import type { Account } from './account';
 import type { Door } from './door';
+import type { FreeUse } from './freecap';
 import type { Micro } from './money';
 import type { Happening, Limit, Step } from './stats';
 
@@ -15,15 +16,20 @@ export interface Store {
   linkCustomer(uid: string, customer: string): Promise<void>;
   /** What everyone's AI has cost on a day. */
   spentOn(day: string): Promise<Micro>;
-  /** `free`: by someone without a plan. */
-  addSpend(day: string, uid: string, what: string, cost: Micro, free: boolean): Promise<void>;
+  /**
+   * A request's cost, counted. `free`: how much of it was introductory AI we gave away. `admin`: an admin's, which is
+   * kept apart: not in the day's total (so never against a ceiling), in a total of its own.
+   */
+  addSpend(day: string, uid: string, what: string, cost: Micro, as: { free?: Micro; admin?: boolean }): Promise<void>;
+  /** Everyone's free use together (freecap.ts): read, changed by `change` and saved, all or nothing. May run `change` again. */
+  freeUse<T>(change: (u: FreeUse) => T): Promise<T>;
   /** For the dashboard (stats.ts): something happened; money came in (or went back); an account's first time at something (false: not the first); a limit someone ran into. */
   note(day: string, what: Happening): Promise<void>;
   income(day: string, amount: Micro): Promise<void>;
   first(uid: string, step: Step, at: number): Promise<boolean>;
   hit(uid: string, limit: Limit, at: number): Promise<void>;
-  /** The switches (config/ai): AI off, and the most to spend in a day. */
-  limits(): Promise<{ on: boolean; dailyCap: Micro }>;
+  /** The switches (config/ai): AI off, the most everyone together may spend in a day, and the most free use in a day and in a week. */
+  limits(): Promise<{ on: boolean; dailyCap: Micro; freeDay: Micro; freeWeek: Micro }>;
   /** Whether it is open, and who is let in before then (config/door). */
   door(): Promise<Door>;
   /** False: it was on it already. */

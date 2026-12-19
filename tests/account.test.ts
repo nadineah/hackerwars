@@ -59,6 +59,29 @@ let life = '3600';
   refresh = () => Response.json({ id_token: jwt({ user_id: 'u2', email: 'bea@example.com' }), refresh_token: 'r9', expires_in: '3600' });
   ok('a sign-in handed over as it is works too', (await a.finishSignIn(new URL(tabs[3]).searchParams.get('state')!, { refreshToken: 'r8' })) && (await a.accountState()).email === 'bea@example.com');
 
+  // the free tier: what the server says of an account, and what the extension holds back by it
+  server = () => Response.json({ plan: 'free', left: 600_000, used: 0, usedEver: 0, renews: null, paying: false, admin: false, intro: 600_000, themesLeft: 2, paused: { kind: 'week', resets: Date.UTC(2026, 11, 21) } });
+  const free = await a.accountState();
+  ok('a free account: its introductory credit, its themes left, and that free AI is waiting', free.paying === false && free.intro === 600_000 && free.themesLeft === 2 && free.paused?.kind === 'week' && free.paused.resets === Date.UTC(2026, 11, 21), free);
+  ok('...Bold, Ultra and the thinking settings are held back', (await a.accountFull()) === false);
+  const asked = calls.length;
+  ok('...which is not asked again for every request', (await a.accountFull()) === false && calls.length === asked);
+  server = () => Response.json({ plan: 'free', left: 100_000_000, paying: true, admin: true, intro: 600_000, themesLeft: null, paused: null });
+  const boss = await a.accountState();
+  ok('an admin has everything', boss.paying === true && boss.admin === true && boss.themesLeft === null && boss.paused === null && (await a.accountFull()) === true, boss);
+  server = () => Response.json({ plan: 'free', left: 0 });
+  const old = await a.accountState();
+  ok('a server that does not say (an older one): nothing is held back', old.paying === undefined && (await a.accountFull()) === true, old);
+  server = () => Response.json({ code: 'theme_limit' }, { status: 402 });
+  ok('the free themes used up: said with what is still free', /Accessibility themes are always free/.test(await a.mayTakeTheme('7b0a5c9e-0000-4000-8000-000000000001')));
+  const noon = new Date(2026, 11, 16, 12).getTime();
+  const { whenResets, freeLimitWords } = await import('../src/shared/resets');
+  ok('when a limit starts afresh, in the person’s own time', /^today at /.test(whenResets(new Date(2026, 11, 16, 19).getTime(), noon)) && /^tomorrow at /.test(whenResets(new Date(2026, 11, 17, 1).getTime(), noon)) && /^on Monday at /.test(whenResets(new Date(2026, 11, 21, 1).getTime(), noon)), [whenResets(new Date(2026, 11, 16, 19).getTime(), noon), whenResets(new Date(2026, 11, 21, 1).getTime(), noon)]);
+  ok('the day’s limit on free AI, in the words asked for', a.wordsFor('free_cap_day') === 'Web Whimsy has reached its free AI usage limit for today. Your remaining credits are safe and will be available again when the limit resets.' && a.wordsFor('free_cap_day', Date.now() + 3_600_000).startsWith(a.wordsFor('free_cap_day') + ' It resets t'), a.wordsFor('free_cap_day', Date.now() + 3_600_000));
+  ok('...and the week’s', a.wordsFor('free_cap_week') === 'Web Whimsy has reached its free AI usage limit for this week. Your remaining credits are safe and will be available again when the limit resets.' && freeLimitWords('week', new Date(2026, 11, 21, 1).getTime(), noon).endsWith(' It resets on Monday at ' + new Date(2026, 11, 21, 1).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.'));
+  ok('what comes with a plan is said so', /Bold, Ultra and the thinking settings come with a Web Whimsy plan/.test(a.wordsFor('plus_only')) && a.wordsFor('no such code') === '');
+  server = () => Response.json({ plan: 'plus', left: 4_200_000, renews: 1 });
+
   // the sign-in ended (the account was deleted): signed out. Being offline is not that
   life = '60';
   await a.startSignIn();

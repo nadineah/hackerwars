@@ -9,6 +9,11 @@ interface Plan {
   used: number;
   usedEver: number;
   renews: number | null;
+  /** (the server says these since the free tier; an older answer has none of them) */
+  paying?: boolean;
+  intro?: number;
+  themesLeft?: number | null;
+  paused?: { kind: 'day' | 'week'; resets: number } | null;
 }
 /** A credit is a cent of AI. */
 const credits = (micros: number): string => Math.max(0, Math.floor(micros / 10_000)).toLocaleString();
@@ -51,9 +56,20 @@ export default function PlanCard() {
             <div><b>{credits(plan.used)}</b> used this month</div>
           </div>
           <progress max={1} value={plan.left + plan.used > 0 ? plan.used / (plan.left + plan.used) : 0} aria-label="Credits used this month" />
+          {plan.paused && (
+            <div className="alert" role="status">
+              Web Whimsy has reached its free AI usage limit for {plan.paused.kind === 'day' ? 'today' : 'this week'}. Your remaining credits are safe and will be available again when the limit resets, on <LocalTime ms={plan.paused.resets} />.
+            </div>
+          )}
+          {plan.paying === false && (
+            <p className="hint">
+              {(plan.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with, at the Subtle and Themed levels. ' : ''}
+              {typeof plan.themesLeft === 'number' ? `${plan.themesLeft} of 2 free decorative themes left; accessibility themes are always free.` : ''}
+            </p>
+          )}
           <p className="hint">
             {credits(plan.usedEver)} used in all.{' '}
-            {plan.renews ? <>Your plan {plan.plan === 'plus' ? 'renews' : 'ends'} on <LocalTime ms={plan.renews} />. Monthly credits don’t carry over; credits you add do.</> : 'Subscribe to design with AI: $7.50 a month for 500 credits.'}
+            {plan.renews ? <>Your plan {plan.plan === 'plus' ? 'renews' : 'ends'} on <LocalTime ms={plan.renews} />. Monthly credits don’t carry over; credits you add do.</> : 'A plan is $7.50 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
           </p>
           <div className="row">
             {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $7.50 a month', true)}

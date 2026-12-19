@@ -154,7 +154,24 @@ export interface AccountState {
   used?: number;
   usedEver?: number;
   renews?: number | null;
+  /**
+   * Has what comes with paying (a plan, AI bought on top, or an admin): Bold and Ultra, the thinking settings, themes
+   * without the lifetime limit. Absent: the server did not say (an older server), and nothing is shown as locked.
+   */
+  paying?: boolean;
+  admin?: boolean;
+  /** Introductory AI left (inside `left`), in millionths of a dollar. */
+  intro?: number;
+  /** Decorative library themes they may still take without paying; null: no limit. */
+  themesLeft?: number | null;
+  /** Everyone's free AI together is at its ceiling: their introductory credit waits until `resets`. */
+  paused?: { kind: 'day' | 'week'; resets: number } | null;
 }
+
+/** The intensity levels there are without paying (Subtle and Themed); Bold and Ultra come with paying. The server decides (server/src/core/money.ts PLAN.freeLevels). */
+export const FREE_LEVELS = 2;
+/** Nothing is locked for this account: its server said it pays (or is an admin), or did not say (an older server). */
+export const hasFull = (a: AccountState | null | undefined): boolean => !a || a.paying !== false;
 
 export interface Settings {
   /** Anthropic API key (Claude models). */
@@ -163,7 +180,12 @@ export interface Settings {
   openaiKey: string;
   /** Gemini API key (the design engine; development builds only: with an account our server holds the key). */
   geminiKey?: string;
+  /** The model that designs (the chat, the element box). */
   model: string;
+  /** The model that draws the pictures a design names (the illustrator). */
+  artModel: string;
+  /** How hard each of them thinks at each intensity level. */
+  thinking: ThinkingPlan;
   theme: ThemeId;
   /** Save blurred previews of designs (on by default). Previews hold no text or detail. */
   previews: boolean;
@@ -171,18 +193,62 @@ export interface Settings {
   pageScripts?: boolean;
 }
 
-/** Web Whimsy chooses the model for each request (router.ts). */
+/** What "Web Whimsy chooses" was saved as, before people chose the designer and the illustrator themselves: read as the recommended designer. */
 export const AUTO_MODEL = 'auto';
-export const DEFAULT_MODEL = AUTO_MODEL;
 
-export const MODEL_OPTIONS: { id: string; label: string; vision: boolean; provider: Provider }[] = [
-  { id: AUTO_MODEL, label: 'Default (Web Whimsy chooses)', vision: true, provider: 'anthropic' },
-  { id: 'claude-fable-5-1', label: 'Fable 5.1 (most capable)', vision: true, provider: 'anthropic' },
-  { id: 'claude-opus-5-5', label: 'Opus 5.5', vision: true, provider: 'anthropic' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (balanced)', vision: true, provider: 'anthropic' },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5 (fastest, cheapest)', vision: true, provider: 'anthropic' },
-  // (GPT models are not offered for the chats for now; the OpenAI key is for generated images only)
+/** A model people can choose, with the word shown beside its name: "Gemini Helium (recommended)". */
+export interface ModelChoice {
+  id: string;
+  name: string;
+  note: string;
+}
+/**
+ * The designers, the recommended one first (owner's decisions, 2026-12-19, from the comparison in
+ * docs/spec-claude-agent.md section 9). Every one of them made sound designs in testing; the notes say what sets it apart.
+ */
+export const DESIGNER_MODELS: ModelChoice[] = [
+  { id: 'gemini-helium', name: 'Gemini Helium', note: 'recommended' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'cheap and fast' },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', note: 'elegant, slower' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'fast' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', note: 'fuller designs' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'expensive' },
+  { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', note: 'most capable, expensive' },
 ];
+/** The illustrators, the recommended one first. */
+export const ART_MODELS: ModelChoice[] = [
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', note: 'recommended, slower' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'fast' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'cheap and fast' },
+  { id: 'gemini-helium', name: 'Gemini Helium', note: 'detailed' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'expensive' },
+];
+export const DEFAULT_MODEL = DESIGNER_MODELS[0].id;
+export const DEFAULT_ART_MODEL = ART_MODELS[0].id;
+export const choiceLabel = (m: ModelChoice): string => `${m.name} (${m.note})`;
+/** A stored choice as one of the list (an old or unknown one becomes the recommended). */
+export const designerModel = (id: unknown): string => (DESIGNER_MODELS.some((m) => m.id === id) ? (id as string) : DEFAULT_MODEL);
+export const artModel = (id: unknown): string => (ART_MODELS.some((m) => m.id === id) ? (id as string) : DEFAULT_ART_MODEL);
+
+/** How hard a model thinks about a request (each provider has its own name for it; thinking is paid for as output). */
+export type Thinking = 'low' | 'medium' | 'high';
+export const THINKING: Thinking[] = ['low', 'medium', 'high'];
+/** For the designer and for the illustrator: how hard it thinks at each intensity level (Subtle, Themed, Bold, Ultra). */
+export interface ThinkingPlan {
+  designer: Thinking[];
+  art: Thinking[];
+}
+export const DEFAULT_THINKING: ThinkingPlan = { designer: ['low', 'low', 'low', 'medium'], art: ['low', 'low', 'low', 'medium'] };
+/** A stored plan as a whole one (anything missing or unknown is the default). */
+export function thinkingPlan(raw: unknown): ThinkingPlan {
+  const row = (v: unknown, d: Thinking[]): Thinking[] => d.map((x, i) => (Array.isArray(v) && THINKING.includes(v[i] as Thinking) ? (v[i] as Thinking) : x));
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { designer?: unknown; art?: unknown };
+  return { designer: row(r.designer, DEFAULT_THINKING.designer), art: row(r.art, DEFAULT_THINKING.art) };
+}
+/** How hard `who` thinks at this intensity level. */
+export const thinkingAt = (plan: ThinkingPlan, who: keyof ThinkingPlan, level: number | undefined): Thinking => plan[who][Math.min(4, Math.max(1, Math.round(level ?? 2))) - 1] ?? 'low';
+
+export const MODEL_OPTIONS: { id: string; label: string; vision: boolean; provider: Provider }[] = DESIGNER_MODELS.map((m) => ({ id: m.id, label: choiceLabel(m), vision: true, provider: /^claude/i.test(m.id) ? 'anthropic' : 'openai' }));
 
 /** Which provider serves a model id. Anything that is not a Claude id (or the default) is treated as an OpenAI model. */
 export const providerOf = (modelId: string): Provider => (/^(claude|auto$)/i.test(modelId.trim()) ? 'anthropic' : 'openai');
@@ -302,6 +368,8 @@ export type BackgroundMessage = {
   level?: number;
   /** Images for THIS message only: reference uploads and/or a screenshot. Requires an image-capable model. */
   images?: ImageAttachment[];
+  /** "Adapt to this page" (a new chat only): the saved design whose look this page is to get. */
+  adapt?: { host: string; id: string };
 };
 
 export type CancelMessage = { type: 'ww:cancel'; requestId: string };
@@ -428,6 +496,8 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** (assistant) This reply told the user a painted picture would have to be painted again, and asked: the next message is their answer. */
+  asksRepaint?: boolean;
   createdAt: number;
   /** This turn included a screenshot of the page (the image itself is not stored). */
   screenshot?: boolean;

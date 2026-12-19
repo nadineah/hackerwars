@@ -29,7 +29,7 @@ function holdsPicture(el: Element): boolean {
 }
 
 /** How much an element hides what is behind it, 0 to 1. */
-function covers(el: Element): number {
+export function covers(el: Element): number {
   const cs = getComputedStyle(el);
   const opacity = Number(cs.opacity || 1);
   if (el.matches(MEDIA) || hasPicture(cs)) return opacity;

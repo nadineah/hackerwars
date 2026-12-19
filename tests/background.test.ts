@@ -75,7 +75,7 @@ const drawsFirst = (design: any): any[] => [
   await import('../src/background/index');
   // the page needs no moment to settle in these tests
   (await import('../src/background/versions')).settle.ms = 0;
-  const { saveModelSettings, getSettings: readSettings } = await import('../src/shared/storage');
+  const { saveModelSettings, saveThinking, getSettings: readSettings } = await import('../src/shared/storage');
   /** The settings (keys and model) as if saved in the panel. */
   const useSettings = async (st: any) => {
     mem.settings = { ...st };
@@ -901,7 +901,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     tabs.get = realGet;
   }
 
-  // the model: Default has the balanced one make the call; one chosen in Settings is always used
+  // the model: the one chosen in Settings, always (the old "Web Whimsy chooses" is read as the recommended designer)
   const boxBody = async (handed?: unknown) => {
     lastBody = null;
     await send({ type: 'ww:claude', prompt: 'rounder buttons', requestId: 'box' + handed, handed });
@@ -909,12 +909,17 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   };
   const offers = (body: any) => body.tools.some((t: any) => t.name === 'hand_over');
   await useSettings({ apiKey: 'k', model: 'auto' });
-  const boxed = [await boxBody(), await boxBody(true), await boxBody('yes')];
-  ok('box, Default: the balanced model, or the best once handed over', boxed.map((b) => b.model).join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-sonnet-5-5' && boxed.every(offers), boxed.map((b) => b.model));
+  const read = await readSettings();
+  ok('with only a Claude key of one’s own, "Web Whimsy chooses" goes on with Claude (the recommended designer would need a key that is not there)', read.model === 'claude-sonnet-5-5', read.model);
+  mem.settings = { model: 'auto' };
+  await (await import('../src/shared/secrets')).writeKeys({ apiKey: 'k', geminiKey: 'g' });
+  const withGemini = await readSettings();
+  await (await import('../src/shared/secrets')).writeKeys({ geminiKey: '' });
+  ok('a model saved as "Web Whimsy chooses" is read as the recommended designer when there is a key for it; the illustrator and the thinking have their defaults', withGemini.model === 'gemini-helium' && read.artModel === 'gpt-6.2-sol' && read.thinking.designer.join() === 'low,low,low,medium' && read.thinking.art.join() === 'low,low,low,medium', read);
   await useSettings({ apiKey: 'k', model: 'claude-haiku-5-5' });
   const fixed = await boxBody(true);
-  ok('box, a chosen model: always that one, with nothing to hand over', fixed.model === 'claude-haiku-5-5' && !offers(fixed), fixed.model);
-  await useSettings({ apiKey: 'k', model: 'auto' });
+  ok('box: the chosen model, with nothing to hand over', fixed.model === 'claude-haiku-5-5' && !offers(fixed), fixed.model);
+  await useSettings({ apiKey: 'k', model: 'claude-sonnet-5-5' });
   const chatRun = async (queue: any[], msg: any) => {
     log().length = 0;
     (globalThis as any).__antQueue = [...queue, ['__end', 'Done.']];
@@ -923,16 +928,50 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     return { r, ran, models: ran.map((c) => c.body.model) };
   };
   const firstRun = await chatRun([['submit_design', { name: 'First', reply: 'R', css: 'a{color:green}' }]], { prompt: 'a theme', requestId: 'ho0' });
-  ok('chat, Default: a first design is made by the best model', firstRun.r.ok && firstRun.models.length > 0 && firstRun.models.every((m: string) => m === 'claude-opus-5-5'), firstRun.models);
+  ok('chat: a first design is made by the chosen model, thinking as Settings says for its level (low at Themed)', firstRun.r.ok && firstRun.models.length > 0 && firstRun.models.every((m: string) => m === 'claude-sonnet-5-5') && firstRun.ran.every((c: any) => c.body.output_config?.effort === 'low' && !offers(c.body)), [firstRun.models, firstRun.ran.map((c: any) => c.body.output_config)]);
   const sameChat = { conversationId: firstRun.r.conversation.id };
   const edit = { change: 'edit', name: 'First', reply: 'R' };
   const small = await chatRun([['submit_design', { ...edit, css: 'b{color:red}' }]], { ...sameChat, prompt: 'red bold', requestId: 'ho2' });
-  ok('...a follow-up is the balanced model\'s call: it may do it itself', small.r.ok && small.models.every((m: string) => m === 'claude-sonnet-5-5') && /b\s*\{color:\s*red/.test(small.r.design.css), [small.models, small.r.design?.css]);
-  const over = await chatRun([['hand_over', { doing: 'Planning' }], ['submit_design', { ...edit, css: 'a{color:blue}' }]], { ...sameChat, prompt: 'all gothic', requestId: 'ho1' });
-  ok('...or hand it over: the best model goes on with the same conversation', over.r.ok && over.models[0] === 'claude-sonnet-5-5' && over.models.slice(1).every((m: string) => m === 'claude-opus-5-5') && over.models.length > 1 && JSON.stringify(over.ran[1].body.messages).includes('you are the more capable model now') && JSON.stringify(over.ran[0].body.tools) === JSON.stringify(over.ran[1].body.tools), over.models);
-  const finish = await chatRun([['submit_design', { ...edit, css: 'u{color:red}' }]], { ...sameChat, prompt: 'finish', whole: true, requestId: 'ho4' });
-  ok('...finishing a page is the best model\'s', finish.models.length > 0 && finish.models.every((m: string) => m === 'claude-opus-5-5'), finish.models);
-  ok('tokens are counted under the model that used them, never "auto"', !!mem.usage.byModel['claude-opus-5-5'] && !mem.usage.byModel.auto, Object.keys(mem.usage.byModel));
+  ok('...and so are its follow-ups', small.r.ok && small.models.every((m: string) => m === 'claude-sonnet-5-5') && /b\s*\{color:\s*red/.test(small.r.design.css), [small.models, small.r.design?.css]);
+  const worded = await chatRun([], { ...sameChat, prompt: 'can you make the painted teapot blue?', requestId: 'ho6' });
+  ok('a follow-up answered in words alone is that turn\'s reply, with the design left as it is (not an error)', worded.r.ok && worded.r.conversation.messages.at(-1).text === 'Done.' && worded.r.design.css === small.r.design.css, [worded.r.ok, worded.r.error, worded.r.conversation?.messages.at(-1).text]);
+  // a painted picture is painted again only with the user's yes
+  await useSettings({ apiKey: 'k', openaiKey: 'o', model: 'claude-sonnet-5-5' });
+  const repaint = ['paint_picture', { id: 'teapot', prompt: 'a blue teapot', replaces: 'ww-asset-art:0123456789ab' }];
+  const unasked = await chatRun([repaint, ['submit_design', { ...edit, reply: 'It would have to be painted again. Shall I go ahead?' }]], { ...sameChat, prompt: 'make the teapot blue', illustrations: true, requestId: 'rp1' });
+  const toldUnasked = JSON.stringify(unasked.ran[1]?.body.messages.at(-1) ?? '');
+  ok('painting over an existing painted picture is refused while the user has not been asked', unasked.r.ok && /Not painted: the user has not said yes/.test(toldUnasked) && !log().some((c) => c.u.includes('images')), toldUnasked.slice(0, 300));
+  ok('...and the reply that asks is marked, so the next message counts as the answer', unasked.r.conversation.messages.at(-1).asksRepaint === true, unasked.r.conversation.messages.at(-1));
+  const agreed = await chatRun([repaint, ['submit_design', { ...edit, reply: 'Painted again.' }]], { ...sameChat, prompt: 'yes, go ahead', illustrations: true, requestId: 'rp2' });
+  const toldAgreed = JSON.stringify(agreed.ran[1]?.body.messages.at(-1) ?? '');
+  ok('once they were asked and said yes, the next turn may paint it', !/the user has not said yes/.test(toldAgreed), toldAgreed.slice(0, 300));
+  // asked again (the reply before offered it), and this time the answer is not a yes
+  const reAsk = await chatRun([repaint, ['submit_design', { ...edit, reply: 'It would have to be painted again. Shall I go ahead?' }]], { ...sameChat, prompt: 'make the teapot red', illustrations: true, requestId: 'rp3' });
+  const refusedNo = await chatRun([repaint, ['submit_design', { ...edit, reply: 'Left as it is.' }]], { ...sameChat, prompt: 'no, leave it as it is', illustrations: true, requestId: 'rp4' });
+  const toldNo = JSON.stringify(refusedNo.ran[1]?.body.messages.at(-1) ?? '');
+  ok('an answer that is not a yes is no consent: painting it again is still refused', reAsk.r.conversation.messages.at(-1).asksRepaint === true && /Not painted: the user has not said yes/.test(toldNo), [reAsk.r.conversation.messages.at(-1), toldNo.slice(0, 300)]);
+  const other = await chatRun([repaint, ['submit_design', { ...edit, reply: 'Done.' }]], { ...sameChat, prompt: 'make the heading bigger', illustrations: true, requestId: 'rp5' });
+  ok('...nor is a request about something else', /Not painted: the user has not said yes/.test(JSON.stringify(other.ran[1]?.body.messages.at(-1) ?? '')));
+  await useSettings({ apiKey: 'k', model: 'claude-sonnet-5-5' });
+  await saveThinking({ designer: ['low', 'low', 'low', 'high'], art: ['low', 'low', 'low', 'medium'] });
+  const ultra = await chatRun([['submit_design', { name: 'Deep', reply: 'R', css: 'a{color:navy}' }]], { prompt: 'a deep theme', level: 4, requestId: 'ho5' });
+  ok('...at Ultra it thinks as hard as Settings says for Ultra', ultra.r.ok && ultra.ran.length > 0 && ultra.ran.every((c: any) => c.body.output_config?.effort === 'high'), ultra.ran.map((c: any) => c.body.output_config));
+  await saveThinking({ designer: ['low', 'low', 'low', 'medium'], art: ['low', 'low', 'low', 'medium'] });
+  // "Adapt to this site": a design made for another page is the brief for a new one here
+  const balloon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Cellipse cx='60' cy='60' rx='50' ry='56' fill='%23b5533c'/%3E%3Cpath d='M40 110h40l-8 30H48z' fill='%238a5a2b'/%3E%3Ccircle cx='60' cy='60' r='20' fill='%23f1e3bd'/%3E%3C/svg%3E";
+  const cloud = balloon.replace('120', '200').replace('b5533c', 'ffffff');
+  const srcCss = `body{background:#123456}.side::after{content:"";background:url("${balloon}") no-repeat}.sky{background:url("${cloud}")}.sky2{background:url("${balloon}")}`;
+  mem['site:other.example'] = [{ id: 'src1', host: 'other.example', scope: 'site', name: 'Moss Garden', prompt: 'a mossy forest', css: srcCss, ops: [], level: 3, enabled: true, createdAt: 1, updatedAt: 1 }];
+  const adapted = await chatRun([['submit_design', { name: 'Moss Garden', reply: 'R', css: 'a{color:#123456}' }]], { prompt: 'Give this site the look of “Moss Garden”.', adapt: { host: 'other.example', id: 'src1' }, level: 1, requestId: 'ad1' });
+  const adaptSent = JSON.stringify(adapted.ran[0]?.body ?? '');
+  ok('Adapt to this site: the theme is the brief (its name, its CSS as a reference), and the new design is this site’s own', adapted.r.ok && adaptSent.includes('<adapt_from name=\\"Moss Garden\\">') && adaptSent.includes('background:#123456') && /compose the theme for this page/.test(adaptSent) && adapted.r.design.host !== 'other.example' && mem['site:other.example'][0].css === srcCss, [adapted.r.ok, adapted.r.error, adaptSent.slice(0, 200)]);
+  // (the instructions carry an example token of their own: left out)
+  const adaptTokens = (adaptSent.match(/ww-asset-[0-9a-f]{8}:\d+/g) ?? []).filter((t: string) => !t.startsWith('ww-asset-1a2b3c4d'));
+  ok('...the pictures written into its CSS go as short tokens to reuse (each picture one token), never as their data', new Set(adaptTokens).size === 2 && !adaptSent.includes('ellipse') && /write a token exactly as it stands/.test(adaptSent) && /It has 2 pictures and nothing that moves/.test(adaptSent), [...new Set(adaptTokens)]);
+  ok('...at the intensity the theme has (stored Bold, and it looks near it), whatever the slider says', adapted.r.ok && adapted.r.design.level === 3 && /Intensity: Bold/.test(adaptSent), adapted.r.design?.level);
+  const gone = await send({ type: 'ww:generate', tabId: 1, scope: 'site', prompt: 'x', adapt: { host: 'other.example', id: 'nope' }, requestId: 'ad2' });
+  ok('...a design that no longer exists says so', !gone.ok && /no longer exists/.test(gone.error), gone);
+  ok('tokens are counted under the model that used them, never "auto"', !!mem.usage.byModel['claude-sonnet-5-5'] && !mem.usage.byModel.auto, Object.keys(mem.usage.byModel));
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

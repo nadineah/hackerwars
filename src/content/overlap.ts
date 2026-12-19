@@ -1,4 +1,5 @@
 import type { Box } from '../engine/types';
+import { covers } from './pictureShows';
 
 /**
  * A design's own pictures against the page's words, with no AI. An ornament takes no clicks, so nothing stops working
@@ -115,6 +116,10 @@ export interface PlacedPicture {
   /** A name for it the design's author knows: the selector of its rule, or the inserted element. */
   name: string;
   box: Box;
+  /** It was placed behind the page (a z-index below 0). */
+  behind?: boolean;
+  /** The element it belongs to (the inserted element, or the one its ::before / ::after is of). */
+  host?: Element;
   /** It stays in the window while the page scrolls. */
   floating: boolean;
 }
@@ -147,14 +152,16 @@ const nameOf = (el: Element): string => `${el.tagName.toLowerCase()}${el.id ? `#
  * and ::before / ::after of its rules that are placed by position with a picture. Not a backdrop (most of the window,
  * or behind the page: how much of that shows is another check), nothing off screen, nothing see-through.
  */
-export function placedPictures(max = 8): PlacedPicture[] {
+export function placedPictures(max = 8, behind = false): PlacedPicture[] {
   const out: PlacedPicture[] = [];
   const windowArea = innerWidth * innerHeight;
-  const take = (name: string, b: Box, cs: CSSStyleDeclaration): void => {
+  const take = (name: string, b: Box, cs: CSSStyleDeclaration, host: Element): void => {
     if (out.length >= max || b[2] < 20 || b[3] < 12 || b[2] * b[3] > windowArea * 0.4) return;
     if (b[0] + b[2] <= 0 || b[1] + b[3] <= 0 || b[0] >= innerWidth || b[1] >= innerHeight) return;
-    if (Number(cs.zIndex) < 0 || Number(cs.opacity || 1) < 0.15 || cs.visibility === 'hidden') return;
-    out.push({ name, box: b, floating: cs.position === 'fixed' });
+    if (Number(cs.opacity || 1) < 0.15 || cs.visibility === 'hidden') return;
+    // (over the page, or behind it: the two are asked for apart)
+    if (Number(cs.zIndex) < 0 !== behind) return;
+    out.push({ name, box: b, floating: cs.position === 'fixed', ...(behind ? { behind: true } : {}), host });
   };
   for (const el of document.querySelectorAll('[data-ww]')) {
     if (el instanceof HTMLStyleElement || el.closest('ww-editor,ww-act')) continue;
@@ -162,7 +169,7 @@ export function placedPictures(max = 8): PlacedPicture[] {
     if (cs.display === 'none' || !/^(fixed|absolute|sticky)$/.test(cs.position)) continue;
     if (!(hasPicture(cs) || el.matches('img,svg') || el.querySelector('img,svg'))) continue;
     const r = el.getBoundingClientRect();
-    take(nameOf(el), [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], cs);
+    take(nameOf(el), [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], cs, el);
   }
   const seen = new Set<string>();
   const rulesOf = (list: CSSRuleList, depth: number): void => {
@@ -191,7 +198,7 @@ export function placedPictures(max = 8): PlacedPicture[] {
             const cs = getComputedStyle(anchor, `::${m[2]}`);
             if (!hasPicture(cs)) continue;
             const b = pseudoBox(anchor, `::${m[2]}`);
-            if (b) take(`${base.slice(0, 60)}::${m[2]}`, b, cs);
+            if (b) take(`${base.slice(0, 60)}::${m[2]}`, b, cs, anchor);
           }
         }
       } else if ('cssRules' in rule && depth < 3) rulesOf((rule as CSSGroupingRule).cssRules, depth + 1);
@@ -199,6 +206,38 @@ export function placedPictures(max = 8): PlacedPicture[] {
   };
   for (const sheet of document.querySelectorAll<HTMLStyleElement>('style[data-whimsyweb]')) if (sheet.sheet) rulesOf(sheet.sheet.cssRules, 0);
   return out;
+}
+
+/**
+ * The design's pictures placed BEHIND the page (a z-index below 0) that cannot be seen: at most of the points across
+ * each, some part of the page that is not see-through lies over it. (Seen 2026-12-19: a balloon and a corner flourish
+ * put behind a document's desk, which has a ground of its own, and described to the user as there.)
+ */
+export function picturesUnseen(): string[] {
+  const lines: string[] = [];
+  for (const p of placedPictures(8, true)) {
+    let points = 0;
+    let hidden = 0;
+    const over = new Map<string, number>();
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        const x = p.box[0] + ((i + 0.5) * p.box[2]) / 3;
+        const y = p.box[1] + ((j + 0.5) * p.box[3]) / 3;
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+        points++;
+        // (behind the page: whatever of the page is at the point and is not see-through lies over it)
+        const cover = document.elementsFromPoint(x, y).find((el) => el !== document.documentElement && el !== document.body && !el.matches(OURS) && covers(el) >= 0.6);
+        if (!cover) continue;
+        hidden++;
+        const name = `${cover.tagName.toLowerCase()}${cover.id ? `#${cover.id}` : ''}${[...cover.classList].slice(0, 2).map((c) => `.${c}`).join('')}`;
+        over.set(name, (over.get(name) ?? 0) + 1);
+      }
+    }
+    if (!points || hidden / points < 0.6) continue;
+    const by = [...over].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'the page';
+    lines.push(`Picture not seen (${p.name}, ${p.box[2]}x${p.box[3]} at ${p.box[0]},${p.box[1]}): it is placed behind the page (z-index ${'below 0'}) and ${by} covers it. Give it a z-index above the page's parts with pointer-events: none, where there are no words, or make it the background of a part that shows.`);
+  }
+  return lines;
 }
 
 /** The design's pictures that lie over the page's words now, each with where there is room instead. */

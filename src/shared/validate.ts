@@ -139,6 +139,50 @@ function hasViolation(ast: CssNode): boolean {
   return bad;
 }
 
+/**
+ * A picture embedded in CSS, written in quotes. The CSS library writes url(data:…) bare, with every space, quote and
+ * bracket of an SVG escaped by a backslash: a third longer, and whoever reads the CSS afterwards (the picture tokens,
+ * the SVG editor, a person) has to undo it. Here each bare data: URL is unescaped and quoted with whichever quote it
+ * does not contain (one that contains both, or a line break, is left as it is). Strings and comments are stepped over.
+ */
+export function quoteDataUrls(css: string): string {
+  if (!/url\(\s*data:/i.test(css)) return css;
+  let out = '';
+  let i = 0;
+  const n = css.length;
+  while (i < n) {
+    const c = css[i];
+    if (c === '/' && css[i + 1] === '*') {
+      const e = css.indexOf('*/', i + 2);
+      const end = e < 0 ? n : e + 2;
+      out += css.slice(i, end);
+      i = end;
+    } else if (c === '"' || c === "'") {
+      let k = i + 1;
+      while (k < n && css[k] !== c) k += css[k] === '\\' ? 2 : 1;
+      out += css.slice(i, Math.min(k + 1, n));
+      i = Math.min(k + 1, n);
+    } else if ((c === 'u' || c === 'U') && /^url\(\s*data:/i.test(css.slice(i, i + 24))) {
+      const start = css.indexOf('(', i) + 1;
+      let k = start;
+      while (k < n && css[k] !== ')') k += css[k] === '\\' ? 2 : 1;
+      if (k >= n) {
+        out += css.slice(i);
+        break;
+      }
+      const raw = css.slice(start, k).trim();
+      const plain = raw.replace(/\\([\s\S])/g, '$1');
+      const quote = /[\n\r\f]/.test(plain) ? '' : !plain.includes('"') ? '"' : !plain.includes("'") ? "'" : '';
+      out += quote ? `url(${quote}${plain}${quote})` : css.slice(i, k + 1);
+      i = k + 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
 function sanitize(input: string, context: 'stylesheet' | 'declarationList', exclusion = '', ancestorExclusion = ''): string {
   let css = String(input ?? '').slice(0, MAX_CSS).replace(/\0/g, '');
   // Keep model output from breaking out of the <style> element it is injected into.
@@ -183,7 +227,7 @@ function sanitize(input: string, context: 'stylesheet' | 'declarationList', excl
         },
       });
     }
-    const out = generate(ast);
+    const out = quoteDataUrls(generate(ast));
     // Belt and braces: our own output must parse back to a tree with nothing left to remove.
     if (hasViolation(parse(out, opts))) return '';
     return out;

@@ -56,7 +56,11 @@ if (!url || !prompts.length) {
   console.log(`Usage: node scripts/e2e/live.mjs --site <${Object.keys(SITES).join('|')}|url> --prompt "<text>" [--prompt "<follow-up>"] [--designer model] [--reviewer model|off] [--max-usd 0.6] [--looks 2] [--level 2] [--cap 10] [--label name]`);
   process.exit(2);
 }
-const provider = (model) => (model === 'mock' ? 'mock' : /^claude/.test(model) ? 'anthropic' : /^gemini/.test(model) ? 'gemini' : null);
+const provider = (model) => (model === 'mock' ? 'mock' : /^claude/.test(model) ? 'anthropic' : /^gemini/.test(model) ? 'gemini' : /^gpt-/.test(model) ? 'openai' : null);
+// --illustrator <model>: that model draws the pictures (Settings: the illustrator)
+const illustratorModel = one('illustrator', '');
+// --adapt-to <site>: after the design is made, the tab goes to that site and "Adapt to this site" is asked there
+const adaptTo = one('adapt-to', '');
 const designerModel = one('designer', 'gemini-3.8-flash');
 const reviewerModel = one('reviewer', 'off');
 const maxUsd = Number(one('max-usd', '0.6'));
@@ -79,8 +83,8 @@ const keyOf = (name) => {
     return '';
   }
 };
-const needs = new Set([provider(designerModel), reviewerModel === 'off' ? null : provider(reviewerModel)].filter((p) => p && p !== 'mock'));
-const keys = { gemini: needs.has('gemini') ? keyOf('gemini') : '', anthropic: needs.has('anthropic') ? keyOf('anthropic') : '', openai: images ? keyOf('openai') || (fs.existsSync(path.join(HOME, 'openai.key.txt')) ? fs.readFileSync(path.join(HOME, 'openai.key.txt'), 'utf8').trim() : '') : '' };
+const needs = new Set([provider(designerModel), reviewerModel === 'off' ? null : provider(reviewerModel), illustratorModel ? provider(illustratorModel) : null].filter((p) => p && p !== 'mock'));
+const keys = { gemini: needs.has('gemini') ? keyOf('gemini') : '', anthropic: needs.has('anthropic') ? keyOf('anthropic') : '', openai: images || needs.has('openai') ? keyOf('openai') || (fs.existsSync(path.join(HOME, 'openai.key.txt')) ? fs.readFileSync(path.join(HOME, 'openai.key.txt'), 'utf8').trim() : '') : '' };
 if (images && !keys.openai && !argv.includes('--online')) {
   console.log('BLOCKED: --images needs the OpenAI key in ' + path.join(HOME, 'openai.key'));
   process.exit(2);
@@ -152,6 +156,7 @@ try {
   }
   const reviewer = reviewerModel === 'off' ? { provider: 'off', model: '' } : { provider: provider(reviewerModel), model: reviewerModel };
   const designer = designerModel === 'mock' ? { provider: 'mock', model: 'mock-designer' } : { provider: provider(designerModel), model: designerModel };
+  if (illustratorModel) await panel.run(`chrome.storage.local.get('settings').then((s) => chrome.storage.local.set({ settings: { ...(s.settings || {}), artModel: ${JSON.stringify(illustratorModel)} } })).then(() => 'ok')`);
   if (classic) await panel.run(`chrome.storage.local.get('settings').then((s) => chrome.storage.local.set({ settings: { ...(s.settings || {}), model: ${JSON.stringify(designerModel)} } })).then(() => 'ok')`);
   await panel.run(`chrome.storage.local.set({ engine: ${JSON.stringify({ enabled: !classic, designer, reviewer, reviewConsent: reviewer.provider !== 'off', reviewAt: one('review-at', 'stages'), limits: { maxSessionUsd: maxUsd, maxPrimaryScreenshots: looks }, thinking: one('thinking', 'low') })} })`);
 
@@ -222,6 +227,31 @@ try {
     }
     return lean({ streamed: true, candidates: [{ content: { parts }, finishReason }], usageMetadata });
   };
+  /** A streamed OpenAI reply (Responses API): the finished response its last event carries, as a Claude record is kept. */
+  const openaiStream = (text) => {
+    let done = null;
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('data:')) continue;
+      try {
+        const e = JSON.parse(line.slice(5));
+        if (e.type === 'response.completed' || e.type === 'response.incomplete') done = e.response;
+      } catch {
+        /* not a whole event */
+      }
+    }
+    const items = done?.output ?? [];
+    const written = items.flatMap((o) => o.content ?? []).filter((c) => c.type === 'output_text').map((c) => c.text).join('');
+    const calls = items.filter((o) => o.type === 'function_call').map((o) => {
+      let input = {};
+      try {
+        input = JSON.parse(o.arguments ?? '{}');
+      } catch {
+        /* kept empty */
+      }
+      return { name: o.name, chars: (o.arguments ?? '').length, input };
+    });
+    return { openai: true, usage: done?.usage ?? {}, calls, words: written.length, stop: done?.status ?? '', text: written };
+  };
   const parse = (text) => {
     try {
       return lean(JSON.parse(text));
@@ -229,6 +259,7 @@ try {
       const raw = String(text ?? '');
       if (/^event: /m.test(raw) && raw.includes('message_start')) return claudeStream(raw);
       if (/^data: /m.test(raw) && raw.includes('"candidates"')) return geminiStream(raw);
+      if (/^event: response\./m.test(raw)) return openaiStream(raw);
       return raw.slice(0, 4000);
     }
   };
@@ -367,6 +398,35 @@ try {
     say(`  design "${turn.design ?? ''}" with ${turn.edits} edits; page marks ${turn.page.marks}, sideways scroll ${turn.page.wide > 0 ? `${turn.page.wide}px` : 'none'}, ${turn.pageErrors.length} page errors`);
     if (out.cost) say(`  cost saved with the reply: AI $${out.cost.llm.toFixed(4)} + images $${out.cost.image.toFixed(4)} (${out.cost.model || '?'}, ${out.cost.arch || '?'})`);
     say(`  reply: ${String(turn.reply).split('\n').join(' / ').slice(0, 600)}`);
+  }
+
+  // ---- "Adapt to this page": the same tab on another site, asked to take the look of the design just made
+  if (adaptTo) {
+    const there = SITES[adaptTo] ?? (/^https?:\/\//.test(adaptTo) ? adaptTo : '');
+    if (!there) throw new Error('--adapt-to: no such site');
+    await page.cmd('Page.navigate', { url: there });
+    for (let i = 0; i < 40; i++) {
+      await sleep(500);
+      if ((await page.run('document.readyState').catch(() => '')) === 'complete') break;
+    }
+    await sleep(5000);
+    await shot('adapt-before');
+    const t0 = Date.now();
+    const out = await panel
+      .run(`(async () => {
+        const all = await chrome.storage.local.get(null);
+        const src = Object.entries(all).filter(([k, v]) => k.startsWith('site:') && Array.isArray(v) && v.length).map(([, v]) => v[0])[0];
+        if (!src) return JSON.stringify({ ok: false, error: 'no design to adapt' });
+        const r = await chrome.runtime.sendMessage({ type: 'ww:generate', tabId: ${tabId}, prompt: 'Give this site the look of “' + src.name + '”.', scope: 'site', requestId: 'live-${stamp}-adapt', level: 1, adapt: { host: src.host, id: src.id } }).catch((e) => ({ ok: false, error: String(e) }));
+        const messages = r && r.conversation ? r.conversation.messages : [];
+        return JSON.stringify({ ok: !!(r && r.ok), error: r && r.error, from: src.name, name: r && r.design && r.design.name, level: r && r.design && r.design.level, reply: messages.length ? messages.at(-1).text : '', cost: messages.length ? messages.at(-1).cost || null : null });
+      })()`)
+      .then(JSON.parse);
+    await sleep(1500);
+    await shot('adapted');
+    const usd = out.cost ? out.cost.llm + out.cost.image : 0;
+    report.adapt = { to: there, ok: out.ok, error: out.error, from: out.from, design: out.name, level: out.level, seconds: (Date.now() - t0) / 1000, usd, reply: out.reply };
+    say(`\nadapted "${out.from}" to ${adaptTo} -> ${out.ok ? 'done' : 'FAILED'} in ${report.adapt.seconds.toFixed(1)}s, ${usd.toFixed(4)}, as "${out.name ?? ''}" at level ${out.level ?? '?'}${out.error ? `\n  error: ${out.error}` : ''}`);
   }
 
   // ---- write it down

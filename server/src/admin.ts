@@ -3,6 +3,8 @@ import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { AggregateField, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { balance, freshAccount, type Account } from './core/account';
 import { contactFrom } from './core/contact';
+import { freeUsed } from './core/freecap';
+import { PLAN } from './core/money';
 import { cleanSettings } from './core/settings';
 import { lastDays, report, STEPS, type Day, type Journey } from './core/stats';
 import type { Store } from './core/store';
@@ -42,6 +44,11 @@ export function adminDesk(db: Firestore, store: Store) {
         emails: (door.get('emails') as string[] | undefined) ?? [],
         aiOn: ai.get('on') !== false,
         dailyCapUsd: (ai.get('dailyCapUsd') as number | undefined) ?? 25,
+        // free (introductory) AI by everyone together: its ceilings, and what is used of them (with what is set aside for requests under way)
+        freeDayCapUsd: (ai.get('freeDayCapUsd') as number | undefined) ?? PLAN.freeCaps.day / 1_000_000,
+        freeWeekCapUsd: (ai.get('freeWeekCapUsd') as number | undefined) ?? PLAN.freeCaps.week / 1_000_000,
+        freeUse: await store.freeUse((u) => freeUsed(u, Date.now())),
+        adminToday: Number((await db.collection('days').doc(new Date().toISOString().slice(0, 10)).get()).get('adminSpent') ?? 0),
         admins: await admins(),
         contact: contactFrom((await config('contact').get()).data()),
         spentToday: spent,
@@ -127,7 +134,7 @@ export function adminDesk(db: Firestore, store: Store) {
       const c = cleanSettings(raw, me);
       if (typeof c === 'string') return c;
       const door = { ...(c.open !== undefined ? { open: c.open } : {}), ...(c.emails ? { emails: c.emails } : {}) };
-      const ai = { ...(c.aiOn !== undefined ? { on: c.aiOn } : {}), ...(c.dailyCapUsd !== undefined ? { dailyCapUsd: c.dailyCapUsd } : {}) };
+      const ai = { ...(c.aiOn !== undefined ? { on: c.aiOn } : {}), ...(c.dailyCapUsd !== undefined ? { dailyCapUsd: c.dailyCapUsd } : {}), ...(c.freeDayCapUsd !== undefined ? { freeDayCapUsd: c.freeDayCapUsd } : {}), ...(c.freeWeekCapUsd !== undefined ? { freeWeekCapUsd: c.freeWeekCapUsd } : {}) };
       if (Object.keys(door).length) await config('door').set(door, { merge: true });
       if (Object.keys(ai).length) await config('ai').set(ai, { merge: true });
       if (c.contact) await config('contact').set(c.contact);

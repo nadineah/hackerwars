@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AccountState } from '../shared/types';
+import { hasFull, type AccountState } from '../shared/types';
+import { freeLimitWords } from '../shared/resets';
 import { SITE_URL } from '../shared/site';
+import { LockIcon } from './Icons';
 
 const ask = <T,>(type: string, more: object = {}): Promise<T | null> => chrome.runtime.sendMessage({ type, ...more }).catch(() => null);
 
@@ -19,6 +21,34 @@ export function useAccount(): AccountState | null {
     };
   }, [refresh]);
   return account;
+}
+
+/**
+ * Something that comes with a plan, where it was asked for: what it is, and the way to the plan (Stripe's page for
+ * someone signed in; signing in first otherwise).
+ */
+export function Upgrade({ what, many, account, flash, onClose }: { what: string; /** More than one thing ("come with", not "comes with"). */ many?: boolean; account: AccountState | null; flash: (s: string) => void; onClose?: () => void }) {
+  const go = async () => {
+    if (!account?.email) return void ask('ww:account:signIn');
+    const problem = await ask<string>('ww:account:billing', { what: 'subscribe' });
+    if (problem) flash(problem);
+  };
+  return (
+    <div className="upgrade" role="note">
+      <LockIcon size={18} className="upgrade-lock" />
+      <p>
+        <strong>{what}</strong> {many ? 'come' : 'comes'} with a Web Whimsy plan, along with AI credits every month and unlimited themes.
+      </p>
+      <button className="primary" onClick={() => void go()}>
+        {account?.email ? 'See the plan' : 'Sign in'}
+      </button>
+      {onClose && (
+        <button className="upgrade-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** A credit is a cent of AI. */
@@ -54,6 +84,14 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
                 <div><strong>{credits(account.used ?? 0)}</strong> used this month</div>
               </div>
               <progress className="account-meter" max={1} value={(account.left ?? 0) + (account.used ?? 0) > 0 ? (account.used ?? 0) / ((account.left ?? 0) + (account.used ?? 0)) : 0} aria-label="Credits used this month" />
+              {account.paused && <p className="account-paused" role="status">{freeLimitWords(account.paused.kind, account.paused.resets)}</p>}
+              {!hasFull(account) && (
+                <p className="hint">
+                  {(account.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with, at Subtle and Themed. ' : ''}
+                  {typeof account.themesLeft === 'number' ? `${account.themesLeft} of 2 free decorative themes left; accessibility themes are always free. ` : ''}
+                  A plan adds credits every month, Bold and Ultra, the thinking settings and unlimited themes.
+                </p>
+              )}
               <p className="hint">
                 {credits(account.usedEver ?? 0)} used in all{account.renews ? `. Your plan ${account.plan === 'plus' ? 'renews' : 'ends'} on ${new Date(account.renews).toLocaleDateString()}` : ''}.
               </p>

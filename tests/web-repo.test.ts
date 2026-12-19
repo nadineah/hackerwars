@@ -486,7 +486,10 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   ok('saves of the deleted creator\'s themes disappear from other libraries', (await themes.listSaved(db, bob.id)).length < bobSavedBefore || bobSavedBefore === 0, [bobSavedBefore, (await themes.listSaved(db, bob.id)).length]);
   ok('the moderation log is kept, with the actor intact', (await moderation.listModerationLog(db, mod.id)).length >= 3);
   ok('reports about deleted themes are gone, not dangling', (await none('reports', 'themeId', d.id)) && (await none('reports', 'themeId', d3.id)));
-  ok('nothing of theirs is left', (await none('themes', 'ownerId', alice.id)) && (await none('media', 'ownerId', alice.id)) && (await none('saves', 'userId', alice.id)) && (await none('slugs', 'to', d.id)));
+  ok('nothing of theirs is left', (await none('themes', 'ownerId', alice.id)) && (await none('media', 'ownerId', alice.id)) && (await none('saves', 'userId', alice.id)));
+  // (a theme that was public leaves a small record so that it can still be reported, and its link stays its own: repo/gone.ts)
+  const leftBehind = await db.get('goneThemes', d.id);
+  ok('...but for the small record a public theme leaves (no stylesheet, no title), and its link, which no later theme gets', !!leftBehind && !('css' in leftBehind) && !('title' in leftBehind) && !(await none('slugs', 'to', d.id)), leftBehind);
   await throwsStatus('a deleted user is no longer authorized to do anything', 401, () => accounts.requireUser(db, alice.id));
 
   // =================================================================== helpers

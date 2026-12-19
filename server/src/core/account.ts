@@ -139,8 +139,10 @@ export function startMonth(a: Account, until: number): void {
   // an old payment reported late never shortens or refills a newer month
   if (until <= a.monthly.until) return;
   const owed = Math.min(0, a.topup);
+  // a renewal starts the count afresh; the first month of a plan keeps what was used before it, on the free credits
+  // (that was this month too, and what is left of them is still in what they have)
+  if (a.plan === 'plus' || a.monthly.until > 0) a.used.month = 0;
   a.plan = 'plus';
-  a.used.month = 0;
   a.monthly = { left: PLAN.monthly + owed, until };
   a.topup -= owed;
 }

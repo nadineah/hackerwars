@@ -84,6 +84,15 @@ void (async () => {
   settle(tight, 'fits', usd(0.55), WED);
   ok('...and with little left, a small request still starts while a larger one does not', why(() => hold(tight, 'more', usd(1), WED, usd(0.06))) === 'no_allowance' && hold(tight, 'less', usd(1), WED, usd(0.04)).free === true);
 
+  // subscribing after using some of the free credits: that use is still this month's
+  const joiner = freshAccount();
+  hold(joiner, 's1', usd(0.1), WED);
+  settle(joiner, 's1', usd(0.04), WED);
+  startMonth(joiner, WED + 30 * DAY);
+  ok('the first month of a plan still counts what was used on the free credits before it', joiner.used.month === usd(0.04) && joiner.used.ever === usd(0.04) && balance(joiner, WED) === PLAN.monthly + usd(0.56), joiner.used);
+  startMonth(joiner, WED + 60 * DAY);
+  ok('...and a renewal starts the count afresh', joiner.used.month === 0 && joiner.used.ever === usd(0.04));
+
   const over = freshAccount();
   hold(over, 'x', usd(0.6), WED);
   const overTook = settle(over, 'x', usd(0.75), WED);

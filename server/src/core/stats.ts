@@ -10,7 +10,7 @@ import type { Store } from './store';
 export type Happening =
   | 'visitors' | 'views' | 'themeViews' | 'waitlist' | 'joined'
   | 'previews' | 'downloads' | 'shared' | 'refused' | 'reported'
-  | 'aiRequests' | 'subscribed' | 'renewed' | 'cancelled' | 'topups'
+  | 'aiRequests' | 'adminRequests' | 'subscribed' | 'renewed' | 'cancelled' | 'topups'
   | Limit;
 /** Limits people run into: free AI used up, a plan's AI used up, the free themes used up, too fast, the day's ceiling, AI switched off, the ceiling on everyone's free AI, something that comes with paying. */
 export type Limit = 'noPlan' | 'ranOut' | 'themeLimit' | 'tooMany' | 'busyToday' | 'aiOff' | 'freeCap' | 'plusOnly';
@@ -23,8 +23,9 @@ export interface Day {
   /** All AI people used (admins apart), and the part of it that was introductory AI we gave away. */
   spent?: Micro;
   freeSpent?: Micro;
-  /** What admins used: never in `spent`, never against a ceiling. */
+  /** What admins used: never in `spent`, never against a ceiling; and what it went on, by model. */
   adminSpent?: Micro;
+  adminModels?: Record<string, Micro>;
   /** What our own AI checks of shared themes cost. */
   checks?: Micro;
   revenue?: Micro;
@@ -61,6 +62,7 @@ export interface Report {
   checks: Micro;
   revenue: Micro;
   models: [string, Micro][];
+  adminModels: [string, Micro][];
   n: Partial<Record<Happening, number>>;
   /** Of the people who first did one thing in this time, how many did the other afterwards. */
   led: Record<'joinedPaid' | 'previewedDownloaded' | 'previewedPaid' | 'freeAiPaid' | 'noPlanPaid' | 'themeLimitPaid', Conversion>;
@@ -71,9 +73,11 @@ export function report(days: string[], data: Map<string, Day>, journeys: Journey
   const all = days.map((day) => ({ day, ...data.get(day) }));
   const sum = (f: (d: Day) => number | undefined): number => all.reduce((total, d) => total + (f(d) ?? 0), 0);
   const models = new Map<string, Micro>();
+  const adminModels = new Map<string, Micro>();
   const n: Report['n'] = {};
   for (const d of all) {
     for (const [model, cost] of Object.entries(d.models ?? {})) models.set(model, (models.get(model) ?? 0) + cost);
+    for (const [model, cost] of Object.entries(d.adminModels ?? {})) adminModels.set(model, (adminModels.get(model) ?? 0) + cost);
     for (const [what, times] of Object.entries(d.n ?? {}) as [Happening, number][]) n[what] = (n[what] ?? 0) + times;
   }
   const led = (step: Step, to: Step): Conversion => {
@@ -89,6 +93,7 @@ export function report(days: string[], data: Map<string, Day>, journeys: Journey
     checks: sum((d) => d.checks),
     revenue: sum((d) => d.revenue),
     models: [...models].sort((a, b) => b[1] - a[1]),
+    adminModels: [...adminModels].sort((a, b) => b[1] - a[1]),
     n,
     led: { joinedPaid: led('joined', 'paid'), previewedDownloaded: led('previewed', 'downloaded'), previewedPaid: led('previewed', 'paid'), freeAiPaid: led('freeAi', 'paid'), noPlanPaid: led('noPlan', 'paid'), themeLimitPaid: led('themeLimit', 'paid') },
   };

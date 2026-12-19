@@ -83,6 +83,7 @@ export function adminDesk(db: Firestore, store: Store) {
       }
       const who = (uid: string): string => emails.get(uid) ?? '(deleted account)';
       const monthly = subscribers.docs.map((d) => d.get('monthly') as Account['monthly'] | undefined);
+      const adminEmails = await admins();
       return {
         ...report(days, new Map(dayDocs.map((d) => [d.id, (d.data() ?? {}) as Day])), [...new Map(journeys.flatMap((found) => found.docs.map((d) => [d.id, d.data() as Journey]))).values()]),
         spentEver: ever.data().spent,
@@ -94,7 +95,7 @@ export function adminDesk(db: Firestore, store: Store) {
         accounts: spenders.docs
           .map((d) => ({ uid: d.id, a: { ...freshAccount(), ...(d.data() as Partial<Account>) } }))
           .filter(({ a }) => a.used.ever > 0)
-          .map(({ uid, a }) => ({ email: who(uid), plan: a.plan, suspended: a.frozen || a.noSharing, month: a.used.month, ever: a.used.ever, left: Math.max(0, balance(a, now)) })),
+          .map(({ uid, a }) => ({ email: who(uid), admin: adminEmails.includes(who(uid).toLowerCase()), plan: a.plan, suspended: a.frozen || a.noSharing, month: a.used.month, ever: a.used.ever, left: Math.max(0, balance(a, now)) })),
         hits: hits.docs.map((d) => ({ email: who(String(d.get('uid'))), limit: String(d.get('limit')), at: Number(d.get('at')), times: Number(d.get('times')) })),
       };
     },

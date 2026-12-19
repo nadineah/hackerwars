@@ -24,7 +24,8 @@ export default async function Header() {
               { href: '/explore', label: 'Explore', icon: 'explore' },
               { href: '/library', label: 'Library', icon: 'library' },
               { href: '/publish', label: 'Share', icon: 'publish' },
-              ...(user.role === 'moderator' ? ([{ href: '/moderation', label: 'Moderate', icon: 'moderation' }] as const) : []),
+              // (admins only: moderating, and the dashboard, which is a page of its own and asks them to sign in there)
+              ...(user.role === 'moderator' ? ([{ href: '/moderation', label: 'Moderate', icon: 'moderation' }, { href: '/admin', label: 'Dashboard', icon: 'dashboard', outside: true }] as const) : []),
               { href: '/account', label: 'Account', icon: 'account', count: unread },
             ]}
           />

@@ -77,7 +77,7 @@ export function firestoreStore(db: Firestore): Store {
       const more = FieldValue.increment(cost);
       await Promise.all([
         // (an admin's use is kept apart: not in the day's total, so never against a ceiling)
-        day(d).set(as.admin ? { adminSpent: more } : { spent: more, models: { [what]: more }, n: { aiRequests: FieldValue.increment(1) }, ...(as.free ? { freeSpent: FieldValue.increment(as.free) } : {}) }, { merge: true }),
+        day(d).set(as.admin ? { adminSpent: more, adminModels: { [what]: more }, n: { adminRequests: FieldValue.increment(1) } } : { spent: more, models: { [what]: more }, n: { aiRequests: FieldValue.increment(1) }, ...(as.free ? { freeSpent: FieldValue.increment(as.free) } : {}) }, { merge: true }),
         account(uid).collection('spending').add({ what, cost, at: FieldValue.serverTimestamp(), ...(as.admin ? { admin: true } : {}), ...(as.free ? { free: as.free } : {}) }),
       ]);
     },

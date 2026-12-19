@@ -17,9 +17,10 @@ export interface Stats {
   openReports: number;
   incidents: number;
   models: [string, number][];
+  adminModels?: [string, number][];
   n: Record<string, number | undefined>;
   led: Record<string, Conversion>;
-  accounts: { email: string; plan: string; suspended: boolean; month: number; ever: number; left: number }[];
+  accounts: { email: string; admin?: boolean; plan: string; suspended: boolean; month: number; ever: number; left: number }[];
   hits: { email: string; limit: string; at: number; times: number }[];
 }
 
@@ -105,9 +106,10 @@ export function showStats(s: Stats): void {
   $('limits').replaceChildren(...table(['What happened', 'Times'], Object.entries(LIMITS).map(([k, label]) => [label, whole(n(k))])));
   $('hits').replaceChildren(...(s.hits.length ? table(['When', 'Who', 'What'], s.hits.map((h) => [new Date(h.at).toLocaleString(), h.email, `${LIMITS[h.limit] ?? h.limit}${h.times > 1 ? ` (${h.times} times)` : ''}`])) : [el('caption', 'Nobody yet.')]));
   $('models').replaceChildren(...(s.models.length ? table(['Model', 'Spent'], s.models.map(([m, cost]) => [m, dollars(cost)])) : [el('caption', 'Nothing yet.')]));
+  $('admin-models').replaceChildren(...(s.adminModels?.length ? table(['Model', 'Spent'], s.adminModels.map(([m, cost]) => [m, dollars(cost)])) : [el('caption', 'Nothing yet.')]));
   $('spenders').replaceChildren(
     ...(s.accounts.length
-      ? table(['Account', 'Plan', 'This month', 'Ever', 'Left'], s.accounts.map((a) => [a.email, `${a.plan === 'plus' ? 'Subscriber' : 'Free'}${a.suspended ? ', suspended' : ''}`, `${dollars(a.month)} (${credits(a.month)})`, `${dollars(a.ever)} (${credits(a.ever)})`, dollars(a.left)]))
+      ? table(['Account', 'Plan', 'This month', 'Ever', 'Left'], s.accounts.map((a) => [a.email, `${a.admin ? 'Admin' : a.plan === 'plus' ? 'Subscriber' : 'Free'}${a.admin && a.plan === 'plus' ? ', subscriber' : ''}${a.suspended ? ', suspended' : ''}`, `${dollars(a.month)} (${credits(a.month)})`, `${dollars(a.ever)} (${credits(a.ever)})`, dollars(a.left)]))
       : [el('caption', 'Nobody has used the AI yet.')]),
   );
 }

@@ -326,8 +326,8 @@ void (async () => {
   await wasStopped(s2.store, 'u9', 'free_cap_week', false, WED);
   await wasStopped(s2.store, 'u9', 'plus_only', false, WED);
   ok('running into a ceiling on free use, or into something that comes with paying, is counted', s2.seen.join() === 'freeCap,hit u9 freeCap,plusOnly,hit u9 plusOnly', s2.seen);
-  const r = report(['2026-12-15', '2026-12-16'], new Map([['2026-12-15', { spent: 500, freeSpent: 200, adminSpent: 70 }], ['2026-12-16', { spent: 100, adminSpent: 30 }]]), []);
-  ok('the numbers keep admins’ use apart', r.spent === 600 && r.freeSpent === 200 && r.adminSpent === 100, r);
+  const r = report(['2026-12-15', '2026-12-16'], new Map([['2026-12-15', { spent: 500, freeSpent: 200, adminSpent: 70, models: { opus: 500 }, adminModels: { haiku: 70 } }], ['2026-12-16', { spent: 100, adminSpent: 30, models: { opus: 100 }, adminModels: { haiku: 10, sol: 20 } }]]), []);
+  ok('the numbers keep admins’ use apart, by model too', r.spent === 600 && r.freeSpent === 200 && r.adminSpent === 100 && JSON.stringify(r.models) === '[["opus",600]]' && JSON.stringify(r.adminModels) === '[["haiku",80],["sol",20]]', r);
 
   // (the checks of a request are the same for everyone: what is not priced is not let through, whoever asks)
   ok('a model that is not priced is refused for everyone', !!why(() => cleanMessages(claude({ model: 'claude-mythos-5-2' }))) && !!why(() => cleanGemini({ model: 'gemini-ultra', body: { contents: [{}] } })) && !!why(() => cleanOpenAI({ model: 'gpt-7', body: { input: [{ role: 'user', content: 'x' }] } })));

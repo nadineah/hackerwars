@@ -5,7 +5,9 @@
 //         tester-connect.mjs, the website as it is signed in to in the test browser
 //   node scripts/e2e/states.mjs out | in [--ai] [--links]
 //     --ai: also makes one small design, to see credits being used
-//     --links: only the last part (the extension's link to the account page, and signing out of the extension)
+//     --links: only the extension's link to the account page, then its Sign out (does the website sign out too?)
+//     --site-out: only the website's Sign out (does the extension sign out too?)
+//   Signing out ends the website's sign-in, which only a person can make again: a plain run signs nothing out.
 import fs from 'node:fs';
 import path from 'node:path';
 import { start, sleep, costOf } from './flows-lib.mjs';
@@ -13,6 +15,7 @@ import { start, sleep, costOf } from './flows-lib.mjs';
 const phase = process.argv[2] ?? 'out';
 const AI = process.argv.includes('--ai');
 const LINKS = process.argv.includes('--links');
+const SITE_OUT = process.argv.includes('--site-out');
 const SITE = 'https://webwhimsy.com';
 const say = (...a) => console.log(...a);
 const f = await start({ who: phase === 'out' ? 'none' : 'tester', designer: 'claude-haiku-5-5', artist: 'claude-haiku-5-5', label: `states-${phase}` });
@@ -40,7 +43,7 @@ try {
   await sleep(1200);
 
   let web = f.page;
-  if (!LINKS) {
+  if (!LINKS && !SITE_OUT) {
     // ---------------------------------------------------------------- the extension
     say(`\n== the extension, ${phase === 'out' ? 'nobody signed in' : 'signed in'}`);
     const account = await f.panel.run(`chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((x) => JSON.stringify({ signedIn: !!x?.email, plan: x?.plan, paying: x?.paying, admin: x?.admin, left: x?.left, intro: x?.intro, themesLeft: x?.themesLeft, paused: x?.paused ?? null, renews: !!x?.renews, waiting: x?.waiting ?? false }))`).then(JSON.parse);
@@ -104,8 +107,27 @@ try {
       if (first) await visit(web, `${SITE}/themes/${first}`, 'web-theme');
     }
   }
+  // ---------------------------------------------------------------- the website's Sign out: does the extension sign out too?
+  if (phase !== 'out' && SITE_OUT) {
+    say('\n== the website: Sign out');
+    const signedIn = () => f.panel.run(`chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((x) => !!x?.email)`);
+    say('   the extension is signed in before:', await signedIn());
+    await web.cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }).catch(() => undefined);
+    await visit(web, `${SITE}/account`, 'web-account-before-sign-out');
+    const pressed = await web.run(`(() => { const b = [...document.querySelectorAll('form button')].find((x) => x.textContent.trim() === 'Sign out'); if (!b) return false; b.scrollIntoView({ block: 'center' }); b.click(); return true; })()`);
+    say('   pressed the website’s "Sign out":', pressed);
+    await sleep(6000);
+    say('   the website afterwards:', await web.run(`location.pathname + '  "' + (document.querySelector('h1')?.textContent?.trim() || document.title) + '"'`).catch(() => '?'), `(${await shot(web, 'web-after-sign-out')})`);
+    await sleep(1000);
+    say('   the extension is signed in after:', await signedIn());
+    await openSettings();
+    await sleep(900);
+    say('   Settings, account card:', await f.panel.run(`[...document.querySelectorAll('.set-card')][0]?.innerText?.replace(/\\n+/g, ' | ').slice(0, 200)`));
+    await shot(f.panel, 'ext-settings-after-website-sign-out');
+  }
+
   // ---------------------------------------------------------------- the extension's own account links, and signing out
-  if (phase !== 'out') {
+  if (phase !== 'out' && LINKS) {
     say('\n== the extension: its account link, and signing out');
     await openSettings();
     await sleep(900);

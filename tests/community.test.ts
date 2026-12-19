@@ -83,6 +83,7 @@ const deps: Deps = {
   tabsOn: async (h) => tabs.filter((t) => new URL(t.url).hostname === h),
   appliedIn: async (tabId, designId) => applied.has(`${tabId}:${designId}`),
   signIn: async () => false,
+  signOut: async () => false,
   downloadCss: async (_origin, id) => {
     const css = (respond('').body as { css?: string } | undefined)?.css;
     downloaded.push(id);
@@ -414,6 +415,12 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
 
   // the same CSS check the website uses runs inside the extension
   ok('the extension re-checks CSS with the shared validator', validateCommunityCss('body{color:red}').ok && !validateCommunityCss('@import "x.css";').ok);
+
+  // the website signed out: the extension is told who, and decides itself
+  let askedOut = '?';
+  const out: any = await handleExternal({ type: 'whimsyweb:sign-out', protocol: P, uid: 'u9' }, WEB, { ...deps, signOut: async (uid: string) => ((askedOut = uid), true) });
+  ok('the website signing out tells the extension who signed out', out.ok === true && out.signedOut === true && askedOut === 'u9', out);
+  ok('...and another website cannot sign it out', ((await handleExternal({ type: 'whimsyweb:sign-out', protocol: P, uid: 'u9' }, { origin: 'https://evil.example' }, deps)) as any).code === 'forbidden-origin');
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

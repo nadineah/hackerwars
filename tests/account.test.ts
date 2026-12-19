@@ -93,6 +93,20 @@ let life = '3600';
   ok('offline: said so, still signed in', /internet connection/.test(String(offline)) && (await a.isSignedIn()), offline);
   refresh = () => Response.json({ error: {} }, { status: 400 });
   ok('a sign-in that has ended signs out', (await a.askServer('/x')).status === 401 && !(await a.isSignedIn()));
+  ok('...without signing the website out (that was not the person signing out)', !calls.some((c) => c.url.endsWith('/api/session')));
+
+  // signing out on one side signs the other out, when both are the same person
+  refresh = () => Response.json({ id_token: jwt({ user_id: 'u3', email: 'cy@example.com' }), refresh_token: 'r3', expires_in: '3600' });
+  await a.startSignIn();
+  await a.finishSignIn(new URL(tabs.at(-1)!).searchParams.get('state')!, { refreshToken: 'r2' });
+  ok('the website signing out someone else leaves the extension signed in', (await a.signOutAs('u1')) === false && (await a.signOutAs('')) === false && (await a.isSignedIn()));
+  ok('the website signing out the same person signs the extension out, and does not call the website back', (await a.signOutAs('u3')) === true && !(await a.isSignedIn()) && !calls.some((c) => c.url.endsWith('/api/session')));
+  ok('...nobody signed in: nothing to do', (await a.signOutAs('u3')) === false);
+  await a.startSignIn();
+  await a.finishSignIn(new URL(tabs.at(-1)!).searchParams.get('state')!, { refreshToken: 'r3' });
+  await a.signOut(true);
+  const told = calls.at(-1)!;
+  ok('the extension’s own Sign out signs the website out too, for that person only', !(await a.isSignedIn()) && told.url.endsWith('/api/session') && told.body?.uid === 'u3', told);
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

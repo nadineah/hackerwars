@@ -96,6 +96,8 @@ export interface Deps {
   mayTake: (themeId: string) => Promise<string>;
   /** Signs the extension in, if it is the sign-in it asked for. */
   signIn: (state: string, given: { token: string } | { refreshToken: string }) => Promise<boolean>;
+  /** The website signed out: signs out when signed in as `uid` (true: it did). */
+  signOut: (uid: string) => Promise<boolean>;
   /** Does that tab's content script report this design as really applied right now? */
   appliedIn: (tabId: number, designId: string) => Promise<boolean>;
 }
@@ -153,6 +155,8 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
       return reviewPreview(msg, origin, deps);
     case 'whimsyweb:sign-in':
       return (await deps.signIn(String(msg.state), typeof msg.refreshToken === 'string' ? { refreshToken: msg.refreshToken } : { token: String(msg.token) })) ? { ok: true, signedIn: true } : err('declined', 'That sign-in has expired. Click “Sign in” in the extension again.');
+    case 'whimsyweb:sign-out':
+      return { ok: true, signedOut: await deps.signOut(typeof msg.uid === 'string' ? msg.uid : '') };
     default:
       return err('bad-request', 'Unknown request type.');
   }

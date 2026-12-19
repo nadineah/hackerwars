@@ -5,7 +5,7 @@ import type { ContentState, Design } from '../shared/types';
 import { confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from './external';
 import type { ExportedDraft } from '../../theme-core/src';
 
-import { downloadCss, downloadReview, finishSignIn, mayTakeTheme } from '../background/account';
+import { downloadCss, downloadReview, finishSignIn, signOutAs, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
 export { SITE_URL };
 
@@ -49,6 +49,7 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
     return tabs.filter((t) => t.id !== undefined && t.url).map((t) => ({ id: t.id!, url: t.url! }));
   },
   signIn: finishSignIn,
+  signOut: signOutAs,
   mayTake: mayTakeTheme,
   downloadCss,
   downloadReview,

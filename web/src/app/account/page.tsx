@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import DeleteAccount from '@/components/DeleteAccount';
 import Flash from '@/components/Flash';
 import PlanCard from '@/components/PlanCard';
+import SignOutButton from '@/components/SignOutButton';
 import { AvatarForm, EmailForm, ProfileForm } from '@/components/SettingsForms';
 import { contact } from '@/lib/contact';
 import { hasPlan } from '@/lib/close-account';
@@ -13,7 +14,7 @@ import { noticesFor } from '@/lib/review/pipeline';
 import { isAlert, partsOf } from '@/lib/notices';
 import NotificationCenter, { type NoticeItem } from '@/components/NotificationCenter';
 import { restrictionOf } from '@/lib/review/records';
-import { db } from '@/lib/server';
+import { db, extensionIds } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Account' };
@@ -94,11 +95,11 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <section className="card-surface stack" aria-labelledby="account">
         <h2 id="account">Sign out or leave</h2>
         <div className="row">
-          <form action={signOutAction}><button className="btn secondary small">Sign out</button></form>
-          <form action={signOutEverywhereAction}><button className="btn secondary small">Sign out everywhere</button></form>
+          <SignOutButton action={signOutAction} label="Sign out" uid={user.id} extensionIds={extensionIds()} />
+          <SignOutButton action={signOutEverywhereAction} label="Sign out everywhere" uid={user.id} extensionIds={extensionIds()} />
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          {sessions === 1 ? 'You are signed in on this browser only.' : `You are signed in on ${sessions} browsers.`} “Sign out everywhere” also signs the extension out, on every computer: use it if you signed in somewhere you no longer trust.
+          {sessions === 1 ? 'You are signed in on this browser only.' : `You are signed in on ${sessions} browsers.`} Signing out here also signs out the extension in this browser. “Sign out everywhere” signs you out of the website and the extension on every computer: use it if you signed in somewhere you no longer trust.
         </p>
         <p className="muted small">Your email is private and never shown on your profile.</p>
         <DeleteAccount hasPlan={await hasPlan(db(), user.id)} />

@@ -33,7 +33,9 @@ export type ReviewPreviewRequest = { type: 'whimsyweb:review-preview'; protocol:
 
 /** Signs the extension in as the person signed in on the website. `state` is what the extension sent them there with. */
 export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string } & ({ token: string } | { refreshToken: string });
-export type ExtRequest = SignInRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest | MyDesignsRequest | ShareDesignRequest | ReviewPreviewRequest;
+/** The website signed out: the extension does too, when it is signed in as the same person. */
+export type SignOutRequest = { type: 'whimsyweb:sign-out'; protocol: number; uid: string };
+export type ExtRequest = SignInRequest | SignOutRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest | MyDesignsRequest | ShareDesignRequest | ReviewPreviewRequest;
 
 export type ErrorCode =
   | 'bad-request'
@@ -113,7 +115,8 @@ export type MyDesignsResponse = { ok: true; designs: MyDesign[] };
 export type ShareDesignResponse = { ok: true; draftId: string };
 
 export type SignInResponse = { ok: true; signedIn: true };
-export type ExtResponse = SignInResponse | PingResponse | InstallResponse | PreviewResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | MyDesignsResponse | ShareDesignResponse | ExtError;
+export type SignOutResponse = { ok: true; signedOut: boolean };
+export type ExtResponse = SignInResponse | SignOutResponse | PingResponse | InstallResponse | PreviewResponse | StatusResponse | InstalledResponse | GetDraftResponse | UninstallResponse | MyDesignsResponse | ShareDesignResponse | ExtError;
 
 export const isExtError = (r: unknown): r is ExtError => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;
 

@@ -78,10 +78,24 @@ function claimsOf(jwt: string): { uid: string; email: string } | null {
   }
 }
 
-export async function signOut(): Promise<void> {
+/**
+ * Signs out. `website` (the extension's own Sign out): the website in this browser signs out too, when it is signed in
+ * as the same person. (A website session of someone else is left alone.)
+ */
+export async function signOut(website = false): Promise<void> {
+  const me = website ? await readSignedIn() : null;
   pass = null;
   await writeSignedIn(null);
   changed();
+  if (me && SITE_URL) await fetch(`${SITE_URL}/api/session`, { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uid: me.uid }) }).catch(() => undefined);
+}
+
+/** The website signed out: so does the extension, when it is signed in as the same person. */
+export async function signOutAs(uid: string): Promise<boolean> {
+  const me = await readSignedIn();
+  if (!me || !uid || me.uid !== uid) return false;
+  await signOut();
+  return true;
 }
 
 const changed = (): void => {
@@ -234,7 +248,7 @@ export function initAccount(): void {
     const run =
       msg.type === 'ww:account:get' ? accountState()
       : msg.type === 'ww:account:signIn' ? startSignIn()
-      : msg.type === 'ww:account:signOut' ? signOut()
+      : msg.type === 'ww:account:signOut' ? signOut(true)
       : msg.type === 'ww:account:billing' && PAGES.includes(msg.what) ? openBilling(msg.what as BillingPage)
       : null;
     if (!run) return;

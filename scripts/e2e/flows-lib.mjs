@@ -11,16 +11,37 @@ const HOME = path.join(os.homedir(), '.webwhimsy');
 const FIREBASE_WEB_KEY = 'AIzaSyD2KNTjKrHX1m66Mdm0DZ4jcp-81Jdmx7U'; // public by design (build.mjs)
 
 /** Starts the browser, signs the extension in to our server (account.txt) and sets the models. */
-export async function start({ designer = 'claude-haiku-5-5', artist = 'claude-sonnet-5-5', label = 'flow', headless = true } = {}) {
-  const [email, password] = fs.readFileSync(path.join(HOME, 'account.txt'), 'utf8').split(/\r?\n/).map((l) => l.trim());
-  const got = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_WEB_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) }).then((r) => r.json());
-  if (!got.refreshToken) throw new Error('signing in as the account in account.txt failed');
-  const account = { uid: got.localId, email: got.email, refreshToken: got.refreshToken };
+/**
+ * `who`: whose account the extension is signed in to. 'admin' (the usual): the test admin of account.txt. 'none':
+ * signed out. 'site': whoever is signed in to the website in the test browser, by the website's own pass for the
+ * extension (the person signed in there themselves; no password is handled here).
+ */
+export async function start({ designer = 'claude-haiku-5-5', artist = 'claude-sonnet-5-5', label = 'flow', headless = true, who = 'admin', site = 'https://webwhimsy.com' } = {}) {
+  let account = null;
+  if (who === 'admin') {
+    const [email, password] = fs.readFileSync(path.join(HOME, 'account.txt'), 'utf8').split(/\r?\n/).map((l) => l.trim());
+    const got = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_WEB_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) }).then((r) => r.json());
+    if (!got.refreshToken) throw new Error('signing in as the account in account.txt failed');
+    account = { uid: got.localId, email: got.email, refreshToken: got.refreshToken };
+  }
   const b = await launchSigned({ headless });
+  if (who === 'site') {
+    await b.page.cmd('Page.navigate', { url: `${site}/account` });
+    await sleep(6000);
+    const pass = await b.page.run(`fetch('/api/extension-token', { method: 'POST' }).then(async (r) => (r.ok ? (await r.json()).token : 'status ' + r.status), (e) => 'failed ' + e)`);
+    if (!/^ey/.test(String(pass))) {
+      await b.close();
+      throw new Error(`Nobody is signed in to ${site} in the test browser (${String(pass).slice(0, 40)}): sign in there first.`);
+    }
+    const got = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${FIREBASE_WEB_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: pass, returnSecureToken: true }) }).then((r) => r.json());
+    if (!got.refreshToken) throw new Error('the website’s pass for the extension was not accepted');
+    const claims = JSON.parse(Buffer.from(got.idToken.split('.')[1], 'base64url').toString());
+    account = { uid: claims.user_id ?? claims.sub, email: claims.email ?? '', refreshToken: got.refreshToken };
+  }
   const out = path.join('bench-out', 'flows', `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${label}`);
   fs.mkdirSync(out, { recursive: true });
   const { panel, page, worker } = b;
-  await panel.run(`new Promise((res, rej) => { const o = indexedDB.open('whimsyweb-account', 1); o.onupgradeneeded = () => o.result.createObjectStore('account'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('account', 'readwrite'); tx.objectStore('account').put(${JSON.stringify(account)}, 'me'); tx.oncomplete = () => (db.close(), res(true)); tx.onerror = () => rej(tx.error); }; })`);
+  if (account) await panel.run(`new Promise((res, rej) => { const o = indexedDB.open('whimsyweb-account', 1); o.onupgradeneeded = () => o.result.createObjectStore('account'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('account', 'readwrite'); tx.objectStore('account').put(${JSON.stringify(account)}, 'me'); tx.oncomplete = () => (db.close(), res(true)); tx.onerror = () => rej(tx.error); }; })`);
   if (process.env.WW_OWN_KEYS) {
     const key = (file) => (fs.existsSync(path.join(HOME, file)) ? fs.readFileSync(path.join(HOME, file), 'utf8').trim() : '');
     const keys = { apiKey: '', openaiKey: key('openai.key.txt'), geminiKey: key('gemini.key') };

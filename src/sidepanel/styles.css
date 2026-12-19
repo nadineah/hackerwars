@@ -760,6 +760,8 @@ textarea { scrollbar-gutter: auto; }
 .contact-list a { color: var(--plum); text-decoration: none; }
 .contact-list a:hover, .contact-list a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* (each paid action on a row of its own: the side panel is too narrow for two, and a price must never be cut off) */
+.account-actions > .primary { flex: 1 1 100%; white-space: nowrap; }
 
 /* "Polish this page", and its one-time tip just above it */
 .finish { position: relative; align-self: center; width: fit-content; max-width: 100%; }

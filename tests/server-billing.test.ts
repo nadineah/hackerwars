@@ -1,5 +1,6 @@
 // The server's money: allowances, the AI gateway and Stripe events (server/src/core), with no network and no database.
-import { addTopup, adminMonth, balance, endPlan, takeTheme, freshAccount as newAccount, hold, Refused, settle, startMonth, type Account } from '../server/src/core/account';
+import { addTopup, adminMonth, balance, endPlan, takeTheme, freshAccount as newAccount, hasPlan, hold, paying, Refused, settle, startMonth, type Account } from '../server/src/core/account';
+import { planWords } from '../server/src/core/planwords';
 import { freshFreeUse } from '../server/src/core/freecap';
 import { cleanImage, cleanMessages, image, messages, summary, type Ai } from '../server/src/core/ai';
 import { onStripeEvent, type StripeEvent } from '../server/src/core/billing';
@@ -242,7 +243,29 @@ function memory() {
   await refund('p1', 250, 0, false);
   await refund('p2', 750, 250, true);
   ok('money sent back a part at a time is counted as it goes', s.seen.slice(was).join() === 'income -2500000,income -5000000' && left() === had, s.seen.slice(was));
+  // cancelled or paused in Stripe's portal (customer.subscription.updated)
+  const subEvent = (id: string, created: number, more: object) => onStripeEvent(s.store, { id, type: 'customer.subscription.updated', created, data: { object: { customer: 'cus_1', status: 'active', items: { data: [{ price: { id: 'price_plan' }, current_period_end: MONTH / 1000 }] }, cancel_at_period_end: false, cancel_at: null, pause_collection: null, ...more } } } as StripeEvent, 'price_plan');
+  const said = async () => summary({ ...ai, store: s.store }, 'u1');
+  await subEvent('c1', 100, { cancel_at_period_end: true });
+  const cancelled = await said();
+  ok('cancelled to stop at the month’s end: said, with when', cancelled.ends === MONTH && cancelled.planPaused === null && cancelled.renews === MONTH, cancelled);
+  ok('...in the words both apps show', planWords(cancelled, () => 'D') === 'Your plan is cancelled and ends on D. Until then you keep its credits, Bold and Ultra.');
+  await subEvent('c2', 99, { cancel_at_period_end: false });
+  ok('...a late message never undoes a newer one', (await said()).ends === MONTH);
+  await subEvent('c3', 101, { cancel_at_period_end: false });
+  ok('...undone (renewed again): renews', (await said()).ends === null && planWords(await said(), () => 'D') === 'Your plan renews on D.');
+  await subEvent('c4', 102, { pause_collection: { behavior: 'void', resumes_at: (MONTH + 30 * 86_400_000) / 1000 } });
+  const pausedNow = await said();
+  ok('paused: said, with when it resumes', pausedNow.planPaused?.resumes === MONTH + 30 * 86_400_000 && /^Your plan is paused until R: no payments are taken and no new monthly credits come\. This month’s credits, Bold and Ultra last until M\.$/.test(planWords(pausedNow, (ms) => (ms === MONTH ? 'M' : 'R'))), pausedNow);
+  const pausedAcc = s.accounts.get('u1')!;
+  ok('...a paused plan keeps its paid month', paying(pausedAcc, NOW) && hasPlan(pausedAcc, MONTH - 1));
+  ok('...but nothing after it', !hasPlan(pausedAcc, MONTH + 1));
+  ok('...while a plan that is not paused is still had between its months (the next payment is on its way)', hasPlan({ ...pausedAcc, sub: undefined }, MONTH + 1));
+  await subEvent('c5', 103, { pause_collection: null });
+  ok('...resumed: renews again', (await said()).planPaused === null && hasPlan(s.accounts.get('u1')!, MONTH + 1));
+  ok('another product’s subscription is not ours', (await subEvent('c6', 104, { items: { data: [{ price: { id: 'price_other' } }] } })) === 'not ours');
   await send('e9', 'customer.subscription.deleted', {});
+  ok('...a plan that has ended says nothing of being cancelled or paused', (await said()).ends === null && (await said()).planPaused === null);
   ok('after cancelling, the month already paid for stays usable', s.accounts.get('u1')!.plan === 'free' && left() === PLAN.monthly);
   await send('e10', 'charge.dispute.created', {});
   ok('a disputed payment freezes the account', why(() => hold(s.accounts.get('u1')!, 'q', 1, NOW)) === 'frozen');

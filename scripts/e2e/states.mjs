@@ -16,6 +16,7 @@ const phase = process.argv[2] ?? 'out';
 const AI = process.argv.includes('--ai');
 const LINKS = process.argv.includes('--links');
 const SITE_OUT = process.argv.includes('--site-out');
+const BOLD = process.argv.includes('--bold');
 const SITE = 'https://webwhimsy.com';
 const say = (...a) => console.log(...a);
 const f = await start({ who: phase === 'out' ? 'none' : 'tester', designer: 'claude-haiku-5-5', artist: 'claude-haiku-5-5', label: `states-${phase}` });
@@ -67,6 +68,7 @@ try {
       await shot(f.panel, 'ext-chat-bold-pressed');
     }
     if (phase === 'out' || AI) {
+      if (BOLD) say('   chose Bold:', !!(await f.press('/Bold/')), JSON.stringify((await panelSays()).levels));
       say('   sent a request:', await f.type('Make the page a soft cream with a brown serif heading.'));
       const w = await f.waitDone(180_000);
       const after = await f.chat();

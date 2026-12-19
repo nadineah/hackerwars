@@ -35,6 +35,11 @@ export interface Account {
   claimKey?: string;
   /** Requests begun in this minute. */
   rate: { minute: number; count: number };
+  /**
+   * What Stripe last said of the plan's future: `ends`, cancelled (it stops then); `paused`, no payments until `resumes`
+   * (null: until resumed). `at`: when Stripe said it, so that a late message never undoes a newer one.
+   */
+  sub?: { ends: number | null; paused: { resumes: number | null } | null; at: number };
 }
 
 export const freshAccount = (): Account => ({ plan: 'free', frozen: false, noSharing: false, monthly: { left: 0, until: 0 }, topup: 0, intro: PLAN.intro, used: { month: 0, ever: 0 }, holds: {}, themes: { had: [], sorted: true, month: '', count: 0 }, rate: { minute: 0, count: 0 } });
@@ -57,7 +62,8 @@ export class Refused extends Error {
 
 const monthlyLeft = (a: Account, now: number): Micro => (now < a.monthly.until ? a.monthly.left : 0);
 /** Has a plan (someone who cancelled keeps what they paid for until the month is over). */
-export const hasPlan = (a: Account, now: number): boolean => a.plan === 'plus' || now < a.monthly.until;
+/** A month paid for and not over; or a plan between its months (the next payment is on its way), unless it is paused. */
+export const hasPlan = (a: Account, now: number): boolean => (a.plan === 'plus' && !a.sub?.paused) || now < a.monthly.until;
 /** What was paid for and is left (below zero: owed). */
 export const paidLeft = (a: Account, now: number): Micro => monthlyLeft(a, now) + a.topup;
 export const introLeft = (a: Account): Micro => Math.max(0, a.intro ?? 0);
@@ -207,4 +213,13 @@ export function takeTheme(a: Account, theme: string, now: number, kind: { open?:
 }
 
 /** The subscription ended: the month already paid for, and top-ups, stay usable. */
-export const endPlan = (a: Account): void => void (a.plan = 'free');
+export const endPlan = (a: Account): void => {
+  a.plan = 'free';
+  delete a.sub;
+};
+
+/** Stripe said what is to become of the plan (cancelled, paused, or neither any more), at `at`. */
+export function planChanged(a: Account, said: { ends: number | null; paused: { resumes: number | null } | null }, at: number): void {
+  if (a.sub && at < a.sub.at) return;
+  a.sub = { ...said, at };
+}

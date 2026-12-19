@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import LocalTime from './LocalTime';
+import { planWords } from '../../../server/src/core/planwords';
 
 interface Plan {
   plan: 'free' | 'plus';
@@ -9,6 +10,8 @@ interface Plan {
   used: number;
   usedEver: number;
   renews: number | null;
+  ends?: number | null;
+  planPaused?: { resumes: number | null } | null;
   /** (the server says these since the free tier; an older answer has none of them) */
   paying?: boolean;
   intro?: number;
@@ -74,7 +77,7 @@ export default function PlanCard() {
           )}
           <p className="hint">
             {monthly && <>{creditsUsed(plan.usedEver)} used in all.{' '}</>}
-            {plan.renews ? <>Your plan {plan.plan === 'plus' ? 'renews' : 'ends'} on <LocalTime ms={plan.renews} />. Monthly credits don’t carry over; credits you add do.</> : 'A plan is $7.50 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
+            {plan.renews ? `${planWords(plan, (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))} Monthly credits don’t carry over; credits you add do.` : 'A plan is $7.50 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
           </p>
           <div className="row">
             {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $7.50 a month', true)}

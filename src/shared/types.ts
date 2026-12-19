@@ -154,6 +154,10 @@ export interface AccountState {
   used?: number;
   usedEver?: number;
   renews?: number | null;
+  /** The plan is cancelled and stops at this time. */
+  ends?: number | null;
+  /** The plan is paused: no payments, no new monthly credits, until `resumes` (null: until resumed). */
+  planPaused?: { resumes: number | null } | null;
   /**
    * Has what comes with paying (a plan, AI bought on top, or an admin): Bold and Ultra, the thinking settings, themes
    * without the lifetime limit. Absent: the server did not say (an older server), and nothing is shown as locked.

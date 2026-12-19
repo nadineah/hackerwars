@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { hasFull, type AccountState } from '../shared/types';
 import { freeLimitWords } from '../shared/resets';
+import { planWords } from '../../server/src/core/planwords';
 import { SITE_URL } from '../shared/site';
 import { LockIcon } from './Icons';
 
@@ -100,16 +101,16 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
               {(monthly || account.renews) && (
                 <p className="hint">
                   {monthly ? `${creditsUsed(account.usedEver ?? 0)} used in all. ` : ''}
-                  {account.renews ? `Your plan ${account.plan === 'plus' ? 'renews' : 'ends'} on ${new Date(account.renews).toLocaleDateString()}.` : ''}
+                  {account.renews ? `${planWords({ plan: account.plan ?? 'free', renews: account.renews, ends: account.ends, planPaused: account.planPaused }, (ms) => new Date(ms).toLocaleDateString())} Monthly credits don’t carry over; credits you add do.` : ''}
                 </p>
               )}
             </>
           )}
           <div className="account-actions">
             {account.plan === 'free' && <button className="primary" onClick={() => void billing('subscribe')}>Subscribe</button>}
-            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add credits, $5</button>}
-            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add credits, $10</button>}
-            {account.plan === 'plus' && <button onClick={() => void billing('manage')}>Manage plan</button>}
+            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add 400 credits, $5</button>}
+            {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add 850 credits, $10</button>}
+            {account.plan === 'plus' && <button onClick={() => void billing('manage')}>Manage or cancel plan</button>}
             {/* (profile, email address, notifications and leaving are on the website) */}
             <button onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/account` })}>Your account on Web Whimsy</button>
             <button onClick={() => void ask('ww:account:signOut')}>Sign out</button>

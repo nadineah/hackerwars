@@ -1,4 +1,4 @@
-import { addTopup, endPlan, startMonth, takeBackTopup, type Account } from './account';
+import { addTopup, endPlan, planChanged, startMonth, takeBackTopup, type Account } from './account';
 import { isTopupSize } from './money';
 import { dayOf, quietly, type Happening } from './stats';
 import type { Store } from './store';
@@ -10,6 +10,8 @@ import type { Store } from './store';
 export interface StripeEvent {
   id: string;
   type: string;
+  /** When Stripe made it, in seconds. */
+  created?: number;
   /** `previous_attributes`: what changed, as it was before. */
   data: { object: Record<string, any>; previous_attributes?: { amount_refunded?: unknown } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
@@ -48,6 +50,16 @@ export async function onStripeEvent(store: Store, event: StripeEvent, planPrice:
       return once((a) => addTopup(a, size), o.amount_total, () => 'topups');
     case 'customer.subscription.deleted':
       return once(endPlan, 0, () => 'cancelled');
+    // cancelled (to stop at the month's end, or at a set time), paused, or either undone
+    case 'customer.subscription.updated': {
+      const items: Record<string, any>[] = o.items?.data ?? []; // eslint-disable-line @typescript-eslint/no-explicit-any
+      const item = items.find((i) => idOf(i.price) === planPrice);
+      if (!item || o.status === 'canceled') return 'not ours';
+      const periodEnd = Number(item.current_period_end ?? o.current_period_end) * 1000;
+      const ends = Number(o.cancel_at) > 0 ? Number(o.cancel_at) * 1000 : o.cancel_at_period_end === true && periodEnd > 0 ? periodEnd : null;
+      const paused = o.pause_collection ? { resumes: Number(o.pause_collection.resumes_at) > 0 ? Number(o.pause_collection.resumes_at) * 1000 : null } : null;
+      return once((a) => planChanged(a, { ends, paused }, Number(event.created ?? 0) * 1000));
+    }
     // money went back: a top-up's AI goes with it. A dispute stops the account until someone has looked at it
     case 'charge.refunded':
       // (a part at a time: Stripe says how much has gone back in all, and how much had before)

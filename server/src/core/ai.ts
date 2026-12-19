@@ -634,6 +634,9 @@ export async function summary(ai: Ai, asker: string | Who) {
     used: a.used.month,
     usedEver: a.used.ever,
     renews: now < a.monthly.until ? a.monthly.until : null,
+    // (cancelled or paused: said only while there is a plan to say it of)
+    ends: a.plan === 'plus' ? (a.sub?.ends ?? null) : null,
+    planPaused: a.plan === 'plus' && a.sub?.paused ? { resumes: a.sub.paused.resumes } : null,
     paying: admin || paying(a, now),
     admin,
     intro: introLeft(a),

@@ -60,7 +60,8 @@ const creditsUsed = (micros: number): string => Math.max(0, Math.ceil(micros / 1
 export function AccountCard({ account, flash }: { account: AccountState | null; flash: (s: string) => void }) {
   if (!account?.available) return null;
   // credits come every month only on a plan: without one, what was used is all that was ever used
-  const monthly = account.plan === 'plus';
+  // (a plan that has stopped can still have a paid month to run: that is counted by the month too)
+  const monthly = account.plan === 'plus' || !!account.renews;
   const used = (monthly ? account.used : account.usedEver) ?? 0;
   const billing = async (what: 'subscribe' | 'topup5' | 'topup10' | 'manage') => {
     const problem = await ask<string>('ww:account:billing', { what });

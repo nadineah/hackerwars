@@ -28,7 +28,8 @@ export default function PlanCard() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState('');
-  const monthly = plan?.plan === 'plus';
+  // (a plan that has stopped can still have a paid month to run: that is counted by the month too)
+  const monthly = plan?.plan === 'plus' || !!plan?.renews;
   const used = (monthly ? plan?.used : plan?.usedEver) ?? 0;
 
   useEffect(() => {

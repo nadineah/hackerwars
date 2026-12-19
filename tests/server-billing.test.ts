@@ -68,6 +68,7 @@ function memory() {
       if (as.free) seen.push('free spending');
     },
     freeUse: async (fn) => fn(freeUse),
+    claim: async () => undefined,
     note: async (_d, what) => void seen.push(what),
     income: async (_d, amount) => void seen.push(`income ${amount}`),
     first: async (uid, step) => {

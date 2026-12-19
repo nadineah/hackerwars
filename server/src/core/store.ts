@@ -21,6 +21,11 @@ export interface Store {
    * kept apart: not in the day's total (so never against a ceiling), in a total of its own.
    */
   addSpend(day: string, uid: string, what: string, cost: Micro, as: { free?: Micro; admin?: boolean }): Promise<void>;
+  /**
+   * An account used for the first time: its address's record of what is free (claims.ts, kept under `key`) is read and
+   * applied to it, all or nothing. Nothing happens for an account that was through this before.
+   */
+  claim(uid: string, key: string, now: number): Promise<void>;
   /** Everyone's free use together (freecap.ts): read, changed by `change` and saved, all or nothing. May run `change` again. */
   freeUse<T>(change: (u: FreeUse) => T): Promise<T>;
   /** For the dashboard (stats.ts): something happened; money came in (or went back); an account's first time at something (false: not the first); a limit someone ran into. */

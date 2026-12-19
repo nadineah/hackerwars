@@ -9,6 +9,7 @@ import type { Response } from 'express';
 import Stripe from 'stripe';
 import { adminMonth, paying, Refused, sortThemes, takeTheme } from './core/account';
 import { BadRequest, gemini, openai, image, messages, summary, type Ai, type Out } from './core/ai';
+import { claimKey } from './core/claims';
 import { onStripeEvent, type StripeEvent } from './core/billing';
 import { contactFrom } from './core/contact';
 import { countVisit, joinWaitlist, letIn } from './core/door';
@@ -223,6 +224,9 @@ async function admin(path: string, req: Request, res: Response, who: { uid: stri
   }
 }
 
+/** Accounts (with the mark of their address) this instance knows were through their first use (the account itself remembers for good). */
+const claimed = new Set<string>();
+
 async function route(req: Request, res: Response): Promise<void> {
   const path = pathOf(req);
   if (path === 'POST /stripe') return stripeWebhook(req, res);
@@ -256,6 +260,14 @@ async function route(req: Request, res: Response): Promise<void> {
   if (/^[A-Z]+ \/admin(\/|$)/.test(path)) return admin(path, req, res, who);
   const isAdmin = await desk.isAdmin(who.email);
   if (!isAdmin && !letIn(await store.door(), who.email) && !(await store.invited(who.email))) return void res.status(403).json({ code: 'not_open' });
+  // what is free is free once for each person: an account's first use looks at its address's record (claims.ts)
+  // (and again when its address has changed: the new address's record is then this account's too)
+  const addressKey = claimKey(who.email, STRIPE_WEBHOOK.value());
+  if (!claimed.has(`${who.uid} ${addressKey}`)) {
+    await store.claim(who.uid, addressKey, Date.now());
+    if (claimed.size > 20_000) claimed.clear();
+    claimed.add(`${who.uid} ${addressKey}`);
+  }
   // (an admin's AI comes without a plan or a top-up: a monthly amount of its own)
   if (isAdmin) await store.change(who.uid, (a) => adminMonth(a, PLAN.admin, Date.now()));
   await quietly(store.first(who.uid, 'joined', Date.now()).then((isFirst) => (isFirst ? store.note(dayOf(Date.now()), 'joined') : undefined)), warn);

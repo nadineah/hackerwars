@@ -210,8 +210,22 @@ export interface Account {
   /** Stopped altogether; or suspended: may not share, and nothing of theirs is shown. */
   frozen?: boolean;
   noSharing?: boolean;
-  /** Themes they have downloaded. */
-  themes?: { had?: string[] };
+  /** Themes they have downloaded (`open`: the accessibility ones among them; `before`: decorative ones an earlier account of theirs took). */
+  themes?: { had?: string[]; open?: string[]; before?: number; sorted?: boolean };
+  /** Introductory AI left (the server's: server/src/core/account.ts). */
+  intro?: number;
+}
+/**
+ * What is free once for each person (the server's: server/src/core/claims.ts), kept under a one-way mark of an address.
+ * Written here only when an account is deleted: what it had left. `gone`: when Firestore deletes the record by itself.
+ */
+export interface ClaimDoc {
+  id: string;
+  uid: string;
+  intro: number;
+  themes: number;
+  at: number;
+  gone?: Date;
 }
 /** When an account first took each step (the server's too: server/src/core/stats.ts), and the limits it ran into. */
 export type JourneyDoc = Journey & { id: string };

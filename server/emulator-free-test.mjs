@@ -17,9 +17,9 @@ const call = async (method, path, token, body, headers = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
   return { status: r.status, body: await r.json().catch(() => null) };
 };
-const signIn = async (uid) => {
-  await getAuth().createUser({ uid, email: `${uid}@example.com`, emailVerified: true, password: 'test-only-password' });
-  const r = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: `${uid}@example.com`, password: 'test-only-password', returnSecureToken: true }) });
+const signIn = async (uid, email = `${uid}@example.com`) => {
+  await getAuth().createUser({ uid, email, emailVerified: true, password: 'test-only-password' });
+  const r = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'test-only-password', returnSecureToken: true }) });
   return (await r.json()).idToken;
 };
 /** The switches are remembered by the server for ten seconds. */
@@ -200,8 +200,41 @@ await db.collection('caps').doc('free').set({ week: '2000-01-03' }, { merge: tru
 r = await call('POST', '/ai/messages', waiting, claude());
 ok('...a new week does', r.status === 200 && (await freeUse()).weekSpent === COST.opus, r);
 
+// ---- what is free is free once for each person
+const kim = await signIn('kim1', 'kim.lee@gmail.com');
+r = await call('GET', '/account', kim);
+ok('the first account of an address has its free credit and themes', r.body.intro === 600_000 && r.body.themesLeft === 2, r);
+await call('POST', '/ai/messages', kim, claude());
+await take(kim, 1);
+const twin = await signIn('kim2', 'K.i.m.Lee+promo@googlemail.com');
+r = await call('GET', '/account', twin);
+ok('a second account for the same mailbox (dots, a +tag, Gmail’s other domain) starts with nothing free', r.status === 200 && r.body.intro === 0 && r.body.left === 0 && r.body.themesLeft === 0, r);
+ok('...no free AI, no free decorative theme; accessibility themes as for anyone', (await call('POST', '/ai/messages', twin, claude())).body?.code === 'no_allowance' && (await take(twin, 2)).status === 402 && (await take(twin, 11)).status === 200);
+const claims = await db.collection('claims').where('uid', '==', 'kim1').get();
+ok('the record is kept under a mark of the address, never the address', claims.size === 1 && /^[0-9a-f]{40}$/.test(claims.docs[0].id) && !/lee|gmail|@/i.test(claims.docs[0].id + JSON.stringify(claims.docs[0].data())), claims.docs.map((d) => [d.id, d.data()]));
+// the account is deleted, as the website does it (web/src/lib/close-account.ts): the record is left word, the account goes
+const had = await account('kim1');
+await claims.docs[0].ref.set({ uid: '', intro: had.intro, themes: had.themes.had.length - (had.themes.open?.length ?? 0) + (had.themes.before ?? 0), at: Date.now(), gone: new Date(Date.now() + 365 * DAY) });
+await db.collection('accounts').doc('kim1').delete();
+await getAuth().deleteUser('kim1');
+const again = await signIn('kim3', 'kimlee@gmail.com');
+r = await call('GET', '/account', again);
+ok('made again with the same address: it goes on from what the deleted account had left', r.body.intro === 600_000 - COST.opus && r.body.left === 600_000 - COST.opus && r.body.themesLeft === 1, r);
+const now3 = (await db.collection('claims').doc(claims.docs[0].id).get()).data();
+ok('...and holds the record from then on (with no day on which it is deleted)', now3.uid === 'kim3' && now3.gone === undefined, now3);
+ok('...one more decorative theme, then none', (await take(again, 2)).status === 200 && (await take(again, 3)).status === 402);
+// its address changes: it holds the new address's record too, and keeps what it has
+await getAuth().updateUser('kim3', { email: 'kim.new@example.com', emailVerified: true });
+const moved = (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'kim.new@example.com', password: 'test-only-password', returnSecureToken: true }) })).json()).idToken;
+r = await call('GET', '/account', moved);
+const held = await db.collection('claims').where('uid', '==', 'kim3').get();
+ok('an account whose address changes keeps what it has and holds both addresses’ records', r.status === 200 && r.body.intro === 600_000 - COST.opus && held.size === 2, [r.body, held.size]);
+const oldAddress = await signIn('kim4', 'kim.lee@gmail.com');
+r = await call('GET', '/account', oldAddress);
+ok('...so a new account with the old address gets nothing free', r.body.intro === 0 && r.body.themesLeft === 0, r.body);
+
 // ---- a browser going straight to the database
-const direct = await Promise.all(['caps/free', 'config/ai', 'accounts/f1'].map((doc) => fetch(`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/${doc}`, { headers: { authorization: `Bearer ${f1}` } }).then((x) => x.status)));
+const direct = await Promise.all(['caps/free', 'config/ai', 'accounts/f1', `claims/${claims.docs[0].id}`].map((doc) => fetch(`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/${doc}`, { headers: { authorization: `Bearer ${f1}` } }).then((x) => x.status)));
 const write = await fetch(`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/accounts/f1?updateMask.fieldPaths=intro`, { method: 'PATCH', headers: { authorization: `Bearer ${f1}`, 'content-type': 'application/json' }, body: JSON.stringify({ fields: { intro: { integerValue: '999000000' } } }) });
 ok('nobody can read the limits or a balance directly, or give themselves credit', direct.every((s) => s === 403) && write.status === 403 && (await account('f1')).intro < 600_000, [direct, write.status]);
 

@@ -62,3 +62,23 @@ gave away is counted. So requests arriving together cannot pass a limit between 
 Bold and Ultra carry a padlock and pressing one shows the way to the plan; the thinking sliders are locked at low; a
 design made at Bold or Ultra, or a fuller theme being adapted, is carried on at Themed; the background asks for nothing
 the server would refuse (`accountFull`). A build with one's own keys has everything.
+
+## Once for each person, not once for each account (2026-12-19)
+
+`server/src/core/claims.ts`. For every address that signs in, a record is kept in `claims/` under a one-way mark of the
+address (an HMAC with a server secret, never the address): which account holds its free allowance.
+
+- One mailbox is one address: lower case, no `+tag`, and for Gmail no dots in the name and one name for gmail.com and
+  googlemail.com (`normalEmail`).
+- An account's first use looks at the record (`store.claim`, one transaction; the account is then marked `claimed`):
+  no record: it holds it, with everything free. A record another live account holds: this one starts with no
+  introductory credit and no free decorative themes (`themes.before`). A record a deleted account left: this one goes
+  on from what was left (never more than it has).
+- Deleting an account on the website (`web/src/lib/close-account.ts`) leaves word in the record it held: the
+  introductory credit left and the decorative themes taken, with `gone`, the day the record is to be deleted (a year
+  on). The server ignores such a record after a year by itself. **Owner step:** a Firestore TTL policy on `claims.gone`
+  deletes them for real (as for `counts.gone`).
+- The mark is made with the Stripe webhook secret (as the visitor marks are). If that secret is ever replaced, the
+  records no longer match and everyone is first again.
+- Not stopped: someone with several different email addresses. The shared limits on free AI are the backstop.
+- Tests: `tests/server-claims.test.ts`; in the emulator, `server/emulator-free-test.mjs`.

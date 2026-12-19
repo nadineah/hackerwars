@@ -1,3 +1,4 @@
+import { CLAIM_KEEP_MS } from '../../../server/src/core/claims';
 import { markOf } from '../../../server/src/core/remake';
 import { contact } from './contact';
 import { inParts, type Db, type Reads } from './db';
@@ -19,6 +20,22 @@ export async function closeAccount(db: Db, userId: string, opts: { cancelPlan: b
   if (held) throw new AppError(409, `Your account can’t be deleted right now. Write to ${(await contact(db)).support} and we’ll help.`);
   const customers = await db.find('customers', ['uid', '==', userId]);
   for (const c of customers) await cancelPlans(c.id, deps);
+  // What is free is free once for each person: the record kept under a one-way mark of their address (never the
+  // address) is left word of what this account had used, for a year. An account made again with that address goes on
+  // from there (server/src/core/claims.ts).
+  // (an account from before the free tier may never have had its themes sorted: its accessibility themes are not counted)
+  const before = await db.get('accounts', userId);
+  const easy = new Set(before?.themes?.open ?? []);
+  if (before && !before.themes?.sorted) for (const id of (before.themes?.had ?? []).slice(0, 400)) if ((await db.get('themes', id))?.tags?.includes('accessibility')) easy.add(id);
+  const now = Date.now();
+  // In one step: the account is stopped (the server starts nothing more for it, so what is recorded is what it had),
+  // and the record is left its word. Nobody can take the allowance over while the old account can still spend it.
+  await db.tx(async (t) => {
+    const a = await t.get('accounts', userId);
+    if (a) t.set('accounts', { ...a, frozen: true });
+    const decorative = (a?.themes?.had ?? []).filter((id) => !easy.has(id) && !(a?.themes?.open ?? []).includes(id)).length + (a?.themes?.before ?? 0);
+    for (const c of await t.find('claims', ['uid', '==', userId])) t.set('claims', { id: c.id, uid: '', intro: Math.max(0, a?.intro ?? 0), themes: Math.max(0, decorative), at: now, gone: new Date(now + CLAIM_KEEP_MS) });
+  });
   // what they had and used, and who they are to Stripe (which keeps its own records of payments, as it has to)
   await db.wipe('accounts', userId);
   await db.wipe('journeys', userId);

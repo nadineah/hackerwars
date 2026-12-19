@@ -139,6 +139,12 @@ export default async function Privacy() {
         copyright cases and the evidence they need can be kept after an account is deleted while a case is open, and as long as the law
         requires afterwards. Evidence of child sexual abuse material is kept for at least a year after it is reported.
       </p>
+      <p>
+        Free credits and free themes are given once to each person. So that they aren’t given again, we keep a scrambled record of your
+        email address (one that can’t be turned back into the address) with how much of them you had used. If you delete your account, that
+        record is kept for a year and then deleted; if you sign up again with the same address in that time, you go on from where you left
+        off. Addresses that deliver to the same mailbox (a “+tag”, or dots in a Gmail name) count as one.
+      </p>
 
       <h2>Your choices</h2>
       <ul className="stack">
@@ -146,7 +152,8 @@ export default async function Privacy() {
         <li>You can sign out of one browser, or of every browser and the extension at once, in Settings.</li>
         <li>
           Deleting your account cancels your plan and removes your account, profile, likes, themes, screenshots, uploaded files and
-          credit history. Pictures our AI made that we kept stay, linked to nobody.
+          credit history. Pictures our AI made that we kept stay, linked to nobody, and the scrambled record of your email address
+          described above stays for a year.
         </li>
         <li>
           To see, correct or delete what we hold about you, or for any other privacy request, write to{' '}

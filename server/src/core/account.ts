@@ -28,7 +28,11 @@ export interface Account {
    * never counted); and how many new decorative ones this month. `sorted`: `open` is known for everything in `had` (an
    * account from before the free tier has themes in `had` that were never sorted: sortThemes).
    */
-  themes: { had: string[]; open?: string[]; sorted?: boolean; month: string; count: number };
+  themes: { had: string[]; open?: string[]; sorted?: boolean; /** Decorative themes an earlier account of the same person had taken (claims.ts). */ before?: number; month: string; count: number };
+  /** Its address's record of what is free was looked at (claims.ts): done once, the first time the account is used. */
+  claimed?: boolean;
+  /** The mark of the address it was last looked at under (an address that changes is looked at again). */
+  claimKey?: string;
   /** Requests begun in this minute. */
   rate: { minute: number; count: number };
 }
@@ -162,7 +166,7 @@ export function sortThemes(a: Account, isOpen: (theme: string) => boolean): void
 }
 
 /** Decorative themes taken, ever (accessibility themes are not counted). */
-export const decorativeHad = (a: Account): number => a.themes.had.length - (a.themes.open?.length ?? 0);
+export const decorativeHad = (a: Account): number => a.themes.had.length - (a.themes.open?.length ?? 0) + (a.themes.before ?? 0);
 /** How many more decorative themes someone who does not pay may take (null: no such limit). */
 export const themesLeft = (a: Account, now: number, admin = false): number | null => (admin || paying(a, now) ? null : Math.max(0, PLAN.themes.free - decorativeHad(a)));
 

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { freshAccount, type Account } from './core/account';
+import { takeClaim, type Claim } from './core/claims';
 import { freshFreeUse, type FreeUse } from './core/freecap';
 import { PLAN, usd } from './core/money';
 import type { Store } from './core/store';
@@ -80,6 +81,21 @@ export function firestoreStore(db: Firestore): Store {
         account(uid).collection('spending').add({ what, cost, at: FieldValue.serverTimestamp(), ...(as.admin ? { admin: true } : {}), ...(as.free ? { free: as.free } : {}) }),
       ]);
     },
+    claim: (uid, key, now) =>
+      db.runTransaction(async (t) => {
+        const mine = await t.get(account(uid));
+        const a = read(mine.data());
+        // (looked at before, under this same address)
+        if (a.claimed && a.claimKey === key) return;
+        const doc = db.collection('claims').doc(key);
+        const kept = (await t.get(doc)).data() as Claim | undefined;
+        const claim = kept ? { uid: String(kept.uid ?? ''), intro: Number(kept.intro) || 0, themes: Number(kept.themes) || 0, at: Number(kept.at) || 0 } : null;
+        const holderGone = !!claim?.uid && claim.uid !== uid && !(await t.get(account(claim.uid))).exists;
+        const next = takeClaim(a, uid, claim, holderGone, now, key);
+        t.set(account(uid), a);
+        // (whole: a record with a holder has no day on which Firestore is to delete it)
+        if (next) t.set(doc, next);
+      }),
     // one record for everyone's free use: a transaction on it is what keeps requests arriving together under the ceilings
     freeUse: (change) =>
       db.runTransaction(async (t) => {

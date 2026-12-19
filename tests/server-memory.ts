@@ -25,6 +25,7 @@ export function memoryStore(intro = 0): Store {
     hit: async () => undefined,
     limits: async () => ({ on: true, dailyCap: usd(25), freeDay: usd(15), freeWeek: usd(75) }),
     freeUse: async (fn) => fn(free),
+    claim: async () => undefined,
   };
   return store as Store;
 }

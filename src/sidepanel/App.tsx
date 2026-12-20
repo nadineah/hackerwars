@@ -439,6 +439,16 @@ export function App() {
     chrome.runtime.onMessage.addListener(onMsg);
     return () => chrome.runtime.onMessage.removeListener(onMsg);
   }, []);
+  // "May Web Whimsy click and type here?" is open on the page: the design waits for that answer (content/acting.ts)
+  const [asking, setAsking] = useState<string | null>(null);
+  useEffect(() => {
+    const onMsg = (m: { type?: string; site?: unknown; open?: unknown }) => {
+      if (m?.type !== 'ww:asking' || typeof m.site !== 'string') return;
+      setAsking(m.open === true ? m.site : null);
+    };
+    chrome.runtime.onMessage.addListener(onMsg);
+    return () => chrome.runtime.onMessage.removeListener(onMsg);
+  }, []);
   const [navBusy, setNavBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The request that just failed for a passing reason (no connection, a busy AI): "Try again" sends the same again. */
@@ -1829,6 +1839,11 @@ export function App() {
             <div className="calm-note" role="status">
               <span>This theme is off on this page. Sending a message turns it back on.</span>
               <button className="calm-btn" onClick={() => void turnThemeOn(currentDesign)}>Turn it on</button>
+            </div>
+          )}
+          {asking && (
+            <div className="calm-note" role="status">
+              <span>Web Whimsy is asking on the page whether it may click and type on {asking}. Answer there; without an answer it carries on in a moment without clicking.</span>
             </div>
           )}
           {OWN_KEYS && <DevBar messages={current?.messages ?? []} />}

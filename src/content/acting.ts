@@ -64,7 +64,13 @@ async function savePrefs(change: ActChange): Promise<void> {
   await chrome.runtime.sendMessage({ type: 'ww:act', change }).catch(() => undefined);
 }
 
-/** The person is asked on the page; resolves with their answer (no answer in 3 minutes: not allowed). */
+/** How long an unanswered question holds a design up (then: not allowed, and the design carries on without). */
+const ASK_MS = 45_000;
+
+/**
+ * The person is asked on the page; resolves with their answer (no answer in ASK_MS: not allowed). The side panel is told
+ * while the question is open, so someone looking there knows the design is waiting for them, and where.
+ */
 function ask(site: string, warn: boolean): Promise<'once' | 'always' | 'no'> {
   const r = mount();
   const box = document.createElement('div');
@@ -99,15 +105,18 @@ function ask(site: string, warn: boolean): Promise<'once' | 'always' | 'no'> {
   const always = btn(`Always on ${site}`, 'main');
   box.append(row);
   r.append(box);
+  const tell = (open: boolean) => void chrome.runtime.sendMessage({ type: 'ww:asking', site, open, until: Date.now() + ASK_MS }).catch(() => undefined);
+  tell(true);
   return new Promise((resolve) => {
     const done = (v: 'once' | 'always' | 'no') => {
       clearTimeout(timer);
       box.remove();
+      tell(false);
       if (answerAsk === done) answerAsk = null;
       resolve(v);
     };
     answerAsk = done;
-    const timer = setTimeout(() => done('no'), 180_000);
+    const timer = setTimeout(() => done('no'), ASK_MS);
     no.onclick = (e) => e.isTrusted && done('no');
     onceB.onclick = (e) => e.isTrusted && done('once');
     always.onclick = (e) => e.isTrusted && done('always');

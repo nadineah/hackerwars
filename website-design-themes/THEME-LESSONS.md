@@ -251,6 +251,18 @@ themes and other sites: check each theme against this list. Fixes that belong to
 - **Things on a picture need a solid box of their own** (Pinterest's "Search image": plum words in a half-clear box
   over a dark photo, 1.6:1).
 
+## Google Docs (2026-12-19: Storybook Sunrise, Rose Petal, Blush Ribbon)
+
+- **Checking it.** Signed in (`inject.mjs signedInSite`, the sweep profile) on the test document `bench-out/flows/doc.txt` (filled with made-up writing by `_tools/docs-fill.mjs`: it pastes formatted HTML, since keys typed one by one raced Docs' shortcuts). `sweep.mjs` has Docs views (the document, File/Format/Insert menus, the font and style lists, comments, Share, the home page); `docs-perf.mjs` measures what matters there, typing and scrolling, same page, theme off and on; `docs-look.mjs` / `docs-probe.mjs` picture and read the page. A theme's public address is Docs' home page, never the test document. Public pictures hide the account (`anon-docs.js`); the home page lists the account's own documents: never in a public picture.
+- **Speed.** None of the three costs anything measurable in typing (about 13 ms of work a key either way, 90 fps) or scrolling. Docs draws the writing on a canvas: a theme dresses the room round the page, not the text, so it never touches what costs most.
+- **Google's tokens.** Most of Docs follows `--gm3-sys-color-*` set on `body,html`; the old-style menus (`.goog-menu`), the toolbar's pill (`#docs-toolbar-wrapper`), the room round the page (`.kix-appview-editor` and friends) and the old tooltips do not.
+- **The toolbar.** Each button has a fill of its own: colour it on the wrapper and give the buttons a transparent background, or the bar becomes a row of tiles. What is switched on is `.goog-toolbar-button-checked` / `-toggle-button-checked` (Bold was Google's blue).
+- **The title.** Docs sizes the title field by a hidden copy (`.docs-title-input-label`, `-inner`): a font on the field only doubles the letters.
+- **Small words in the palette's colour.** The outline's current heading (`.navigation-item.location-indicator-highlight`), the chosen comments tab and the font list's section names are small: deepen the colour toward the ink until 4.5:1 (`kits/docs.mjs readable()`).
+- **Dialogs.** Docs' dimming layer (`.modal-dialog-bg`) sits where a page decoration cannot get under it: a fixed picture stays bright over a dialog.
+- **What the extension's AI cannot see.** Making a theme in the extension, it only sees the document as it is: menus, the comments panel and dialogs it cannot open stay Google's (white menus, blue badges, a blue Add comment) until the person says so; a wrong guess at a class (`docos-stream-add-comment-button` for `docos-streampane-zero-state-add-comment-button`) goes unnoticed. Setting Google's primary token fixed what the guess missed. It also said once that it had added a gingham that did not show (a no-repeat on the layer): told so, it found and fixed it.
+- **2x pictures.** In `shoot.mjs --final` (2x) Docs lays out the toolbar's right end differently (no collapse arrow), and a decoration there may not show; at 1x it does.
+
 ## Known issues per website (check every theme for that site against its list)
 
 The same problems come back on every theme for a site, because they come from the site, not the look. Before a theme

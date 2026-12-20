@@ -4033,5 +4033,85 @@
     "compatNotes": "Checked signed out on English Wikipedia's Main Page, articles with infoboxes, tables and maths, a talk page, a page's history, search results and the editor, with the menus open, in Wikipedia's light mode. Nothing is moved or hidden; the stars behind the page twinkle, and keep still when your device asks for reduced motion.",
     "targetUrl": "https://en.wikipedia.org/wiki/The_Starry_Night",
     "previewAlt": "Wikipedia"
+  },
+  {
+    "file": "blush-ribbon-themed-docs.css",
+    "title": "Blush Ribbon for Google Docs · Themed",
+    "collection": "Blush Ribbon",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "docs.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Google Docs tied with satin bows: blush pink and cream all round, a soft pink gingham behind the page, little ribbon bows on the page's top corners and at both ends of the toolbar, and rose for the tabs, the outline and the buttons. The page you write on stays white and calm.",
+    "tags": [
+      "blush-ribbon",
+      "themed",
+      "pink",
+      "bows",
+      "ribbon",
+      "gingham",
+      "girly",
+      "soft"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Made in the Web Whimsy extension on a Google Docs document, signed in, and checked on its menus, the toolbar's lists, comments, the Share dialog and the Docs home page. What you type keeps its own colours and fonts.",
+    "targetUrl": "https://docs.google.com/document/u/0/",
+    "previewAlt": "Google Docs"
+  },
+  {
+    "file": "rose-petal-subtle-docs.css",
+    "title": "Rose Petal for Google Docs · Subtle",
+    "collection": "Rose Petal",
+    "intensity": "Subtle",
+    "official": true,
+    "hostname": "docs.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Google Docs in soft rose: blush pink pages, deep rose for what you can press, and warm plum words. Colours only: the layout, type and pictures stay as they are.",
+    "tags": [
+      "rose-petal",
+      "subtle",
+      "palette",
+      "colours-only",
+      "light",
+      "pink",
+      "soft",
+      "romantic"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Checked signed in on a document (its menus, the toolbar's lists, comments and the Share dialog) and on the Docs home page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+    "targetUrl": "https://docs.google.com/document/u/0/",
+    "previewAlt": "Google Docs"
+  },
+  {
+    "file": "storybook-sunrise-themed-docs.css",
+    "title": "Storybook Sunrise for Google Docs · Themed",
+    "collection": "Storybook Sunrise",
+    "intensity": "Themed",
+    "official": true,
+    "hostname": "docs.google.com",
+    "pathScope": {
+      "mode": "all"
+    },
+    "description": "Your document as a page from a storybook: warm parchment around a cream page with gilt flourishes at its corners, a sunrise sky with drifting clouds and a hot air balloon over the title bar, the menus and toolbar in parchment and gold, and headings in a book serif.",
+    "tags": [
+      "storybook-sunrise",
+      "themed",
+      "storybook",
+      "fairytale",
+      "sunrise",
+      "gold",
+      "serif"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "Made in the Web Whimsy extension on a Google Docs document and finished by hand on its menus, toolbar lists, comments, the Share dialog and the Docs home page, signed in. What you type keeps its own colours and fonts: the theme dresses the page around your writing, not the writing itself.",
+    "targetUrl": "https://docs.google.com/document/u/0/",
+    "previewAlt": "Google Docs"
   }
 ]

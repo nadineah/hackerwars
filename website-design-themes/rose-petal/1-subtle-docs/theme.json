@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "id": "rose-petal-subtle-docs",
+  "title": "Rose Petal for Google Docs · Subtle",
+  "collection": "Rose Petal",
+  "collectionSlug": "rose-petal",
+  "official": true,
+  "creator": {
+    "username": "whimsyweb-studio",
+    "displayName": "Web Whimsy Studio"
+  },
+  "intensity": "Subtle",
+  "site": "Google Docs",
+  "hostname": "docs.google.com",
+  "pathScope": {
+    "mode": "all"
+  },
+  "appearance": "light",
+  "license": "cc0",
+  "description": "Google Docs in soft rose: blush pink pages, deep rose for what you can press, and warm plum words. Colours only: the layout, type and pictures stay as they are.",
+  "tags": [
+    "rose-petal",
+    "subtle",
+    "palette",
+    "colours-only",
+    "light",
+    "pink",
+    "soft",
+    "romantic"
+  ],
+  "compatNotes": "Checked signed in on a document (its menus, the toolbar's lists, comments and the Share dialog) and on the Docs home page. Colours only: nothing is moved, hidden or animated, and photos and videos keep their own colours.",
+  "targetUrl": "https://docs.google.com/document/u/0/",
+  "previewAlt": "Google Docs",
+  "hash": "54e4d347d15cb44def50b6df1c5fc70597eb2ddfa23f0eb5b271150dc8d9ab9d",
+  "cssBytes": 4707,
+  "pictures": [],
+  "drawings": [],
+  "screenshots": [],
+  "css": "/* Google's design tokens, on the page and the home page */\nbody,html{--gm3-sys-color-background:#fae6ec!important;--gm3-sys-color-surface:#fae6ec!important;--gm3-sys-color-surface-bright:#fdf5f7!important;--gm3-sys-color-surface-container-lowest:#fdf5f7!important;--gm3-sys-color-surface-container-low:#f8dee5!important;--gm3-sys-color-surface-container:#f5d7e0!important;--gm3-sys-color-surface-container-high:#f5d6de!important;--gm3-sys-color-surface-container-highest:#f2ccd6!important;--gm3-sys-color-surface-variant:#dfcad1!important;--gm3-sys-color-on-background:#3d2731!important;--gm3-sys-color-on-surface:#3d2731!important;--gm3-sys-color-on-surface-variant:#715b64!important;--gm3-sys-color-outline:#d1bcc3!important;--gm3-sys-color-outline-variant:#dfcad1!important;--gm3-sys-color-primary:#b8436a!important;--gm3-sys-color-on-primary:#ffffff!important;--gm3-sys-color-primary-container:#f2ccd6!important;--gm3-sys-color-on-primary-container:#943c59!important;--gm3-sys-color-secondary:#943c59!important;--gm3-sys-color-on-secondary:#ffffff!important;--gm3-sys-color-secondary-container:#f2ccd6!important;--gm3-sys-color-on-secondary-container:#3d2731!important;--gm3-sys-color-tertiary:#b8436a!important;--gm3-sys-color-inverse-surface:#3d2731!important;--gm3-sys-color-inverse-on-surface:#fae6ec!important}\n/* the room round the page: the window, the header, the ruler and the space the page sits in */\nbody.docs-gm,#docs-chrome,#docs-header,#docs-header-container,#docs-chrome-cover-container,.docs-titlebar-container{background:#fae6ec!important}\n.kix-appview-editor,#kix-appview,.kix-zoom-scrollable-container,.docs-editor-container,#docs-editor-container,#docs-editor{background:#fae6ec!important}\n#kix-horizontal-ruler,.docs-ruler-background-inner,#kix-vertical-ruler{background:#fae6ec!important}\n/* the page keeps its white, with a soft edge in the palette's colour */\n.kix-page-paginated{box-shadow:0 1px 3px rgba(26,14,19,.12),0 0 0 1px #dfcad1!important}\n/* the toolbar's pill, its buttons, and what is switched on */\n#docs-toolbar-wrapper{background:#f5d7e0!important}\n#docs-toolbar-wrapper :is(.goog-toolbar-button,.goog-toolbar-menu-button,.goog-toolbar-combo-button):hover,.docs-toolbar-more-bubble :is(.goog-toolbar-button,.goog-toolbar-menu-button):hover{background-color:#f5d6de!important}\n:is(#docs-toolbar-wrapper,.docs-toolbar-more-bubble) :is(.goog-toolbar-button-checked,.goog-toolbar-toggle-button-checked,.goog-toolbar-menu-button-open){background-color:#f2ccd6!important;color:#943c59!important}\n.docs-toolbar-more-bubble,.docs-toolbar-more-bubble .goog-toolbar{background:#fdf5f7!important}\n/* the menu bar, and the menus it opens (Docs' older menus ignore the tokens) */\n#docs-menubar .menu-button:hover,#docs-menubar .menu-button.goog-control-open{background:#f5d7e0!important}\n.goog-menu,.docs-material-menu,.goog-menu-vertical{background:#fdf5f7!important;border:1px solid #dfcad1!important}\n:is(.goog-menuitem,.goog-tristatemenuitem,.goog-filterobsmenuitem):hover,.goog-menuitem-highlight{background:#f5d7e0!important}\n.goog-menuitem,.goog-menuitem-content,.goog-menuitem-label{color:#3d2731!important}\n.goog-menuitem-accel,.docs-fonts-section-header{color:#715b64!important}\n.goog-menuseparator{border-color:#dfcad1!important}\n/* (quieter than the rest, still legible: about 3:1, as faint as an item that cannot be chosen should be) */\n.goog-menuitem-disabled,.goog-menuitem-disabled :is(.goog-menuitem-label,.goog-menuitem-content,.goog-menuitem-accel){color:#927f86!important}\n/* Share and the other strong buttons; the comments button */\n.jfk-button-action,span#docs-titlebar-share-client-button .jfk-button{background:#b8436a!important;border-color:#b8436a!important;color:#ffffff!important}\n.jfk-button-action:hover,span#docs-titlebar-share-client-button .jfk-button:hover{background:#a64062!important}\n/* the document tabs and outline on the left: the chosen one */\n.navigation-widget,.navigation-widget-unified-styling{background:transparent!important}\n.docs-navigation-tab-active{background:#f2ccd6!important}\n/* the heading you are at, in the outline, and the chosen comments tab: the palette's colour, deep enough to read */\n.navigation-item.location-indicator-highlight .navigation-item-content,.docos-streampane-tabbar [aria-selected=\"true\"] .docs-tabbar-tablabel{color:#983d5b!important}\n/* tooltips (old and new) and scrollbars */\n.jfk-tooltip,.jfk-tooltip-contentId,.javascriptMaterialdesignGm3WizTooltipPlain-tooltip__surface{background:#3d2731!important;color:#fae6ec!important;border-color:#3d2731!important}\n::-webkit-scrollbar-thumb{background:#da8ea2!important;border-radius:8px}\n::-webkit-scrollbar-track{background:transparent!important}\n"
+}

@@ -2,4 +2,5 @@
 import { paletteCollection } from '../palette.mjs';
 import { PALETTES } from '../palettes.mjs';
 
-export default paletteCollection(PALETTES.find((p) => p.slug === 'rose-petal'));
+// (and Google Docs, since 2026-12-19: a subtle pink for writing)
+export default paletteCollection({ ...PALETTES.find((p) => p.slug === 'rose-petal'), sites: ['youtube', 'twitch', 'roblox', 'spotify', 'docs'] });

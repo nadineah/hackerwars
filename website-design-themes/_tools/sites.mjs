@@ -47,4 +47,6 @@ export const SITES = {
   // (coloured through its own design tokens, set by the theme: no colour variables read from it)
   wikipedia: { hostname: 'en.wikipedia.org', name: 'Wikipedia', default: 'light' },
   calendar: { hostname: 'calendar.google.com', name: 'Google Calendar', default: 'light', brand: [250, 270], brandL: 0.55, brandC: 0.18 },
+  // (coloured through Google's own design tokens, set by the theme; Docs on the web has no dark mode of its own)
+  docs: { hostname: 'docs.google.com', name: 'Google Docs', default: 'light' },
 };

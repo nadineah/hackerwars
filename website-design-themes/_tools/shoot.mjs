@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { buildTheme, loadCollections, themeDir, themeId, withPictures } from './build.mjs';
 import { HIT_GRID, launch, sleep } from './cdp.mjs';
 import { asExtension } from './extension.mjs';
-import { SWEEP_PROFILE } from './inject.mjs';
+import { SWEEP_PROFILE, TEST_DOC } from './inject.mjs';
 
 /** Ads, by site: hidden (not removed, so the page lays out as if they were not there). */
 const HIDE_ADS = {
@@ -56,17 +56,18 @@ console.log(themeId(c, t), `${s.bytes}B, drawings ${s.dataUriChars}, pictures ${
 // (as the extension applies it: extension.mjs)
 const css = asExtension(withPictures(built));
 
-const url = opt('--url', t.url);
+// (Docs: the test document, never a theme's public address)
+const url = opt('--url', t.site === 'docs' && TEST_DOC ? TEST_DOC : t.url);
 const dark = flag('--dark') ? true : flag('--light') ? false : !!(t.palette ?? c.palette).dark;
 const [w, h] = (opt('--size', '1440x900')).split('x').map(Number);
 // Pinterest and Calendar show nothing useful signed out: the hidden checks' own signed-in profile (inject.mjs)
-const signedIn = ['pinterest', 'calendar'].includes(t.site) || flag('--signed-in');
+const signedIn = ['pinterest', 'calendar', 'docs'].includes(t.site) || flag('--signed-in');
 const profile = signedIn ? SWEEP_PROFILE : undefined;
 const b = await launch({ width: w, height: h, profile, ...(opt('--port') ? { port: Number(opt('--port')) } : {}) });
 const { page } = b;
 // Pinterest shows the account's own picture: hidden in every picture (screenshots are public). Calendar is left as it is
 // (the owner, 2026-12-15: the events on it are fine to show); --anon makes it up as before.
-const anonFile = { pinterest: 'anon-pinterest.js', ...(flag('--anon') ? { calendar: 'anon-calendar.js' } : {}) }[t.site];
+const anonFile = { pinterest: 'anon-pinterest.js', docs: 'anon-docs.js', ...(flag('--anon') ? { calendar: 'anon-calendar.js' } : {}) }[t.site];
 const anon = anonFile && signedIn ? fs.readFileSync(path.join(import.meta.dirname, anonFile), 'utf8') : null;
 const anonymise = async () => {
   if (anon) console.log('anonymised:', JSON.stringify(await page.eval(anon)));

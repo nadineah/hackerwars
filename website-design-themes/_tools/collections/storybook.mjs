@@ -1,5 +1,8 @@
 // Storybook Sunrise: an illustrated fairytale. Warm cream paper, gold trim, muted peach and dusty blue; a book's serif type.
+import fs from 'node:fs';
+import path from 'node:path';
 import { scenePng, sprite, svgDoc } from '../art.mjs';
+import { DOCS_POLISH } from './_storybook-docs-polish.mjs';
 import { hexa } from '../color.mjs';
 import { calendar } from '../kits/calendar.mjs';
 import { roblox } from '../kits/roblox.mjs';
@@ -389,6 +392,21 @@ ${[['next', 'right', 90], ['prev', 'left', 270]].map(([side, edge, deg]) => `.rb
 };
 
 // ---------------------------------------------------------------------------------------------- Twitch, Ultra
+/**
+ * Made in the extension on 2026-12-19 with "Adapt to this site" from the Calendar theme, on a new Google Docs document, and
+ * three short follow-ups (its pictures are the Calendar theme's own drawings). Its stylesheet lives beside this file as the
+ * extension saved it; DOCS_POLISH (_storybook-docs-polish.mjs) finishes the states and pages it never saw.
+ */
+const docsThemed = {
+  site: 'docs',
+  intensity: 'themed',
+  title: 'Storybook Sunrise for Google Docs · Themed',
+  description: 'Your document as a page from a storybook: warm parchment around a cream page with gilt flourishes at its corners, a sunrise sky with drifting clouds and a hot air balloon over the title bar, the menus and toolbar in parchment and gold, and headings in a book serif.',
+  url: 'https://docs.google.com/document/u/0/',
+  compatNotes: 'Made in the Web Whimsy extension on a Google Docs document and finished by hand on its menus, toolbar lists, comments, the Share dialog and the Docs home page, signed in. What you type keeps its own colours and fonts: the theme dresses the page around your writing, not the writing itself.',
+  css: () => fs.readFileSync(path.join(import.meta.dirname, 'storybook-docs-themed.css'), 'utf8') + DOCS_POLISH,
+};
+
 const twitchUltra = {
   site: 'twitch',
   intensity: 'ultra',
@@ -445,6 +463,6 @@ export default {
     sunrise: (sharp) => scenePng(sharp, 'storybook', { width: 1920, wash: { color: PAGE, stops: [[0, 0.62], [0.5, 0.5], [1, 0.25]] } }),
   },
   drawings: { ornament, sparkles, clouds },
-  themes: [spotifySubtle, calendarThemed, robloxBold, twitchUltra],
+  themes: [spotifySubtle, calendarThemed, robloxBold, twitchUltra, docsThemed],
 };
 export { T, D, KEYFRAMES, SERIF, ornament, sparkles, clouds, frame, cover, dusk, INK, PAGE, PAPER, GOLD, NAVY, RUST, PEACH, DUSTY };

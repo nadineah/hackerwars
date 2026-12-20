@@ -1,0 +1,34 @@
+/* Google's design tokens, on the page and the home page */
+body,html{--gm3-sys-color-background:#fae6ec!important;--gm3-sys-color-surface:#fae6ec!important;--gm3-sys-color-surface-bright:#fdf5f7!important;--gm3-sys-color-surface-container-lowest:#fdf5f7!important;--gm3-sys-color-surface-container-low:#f8dee5!important;--gm3-sys-color-surface-container:#f5d7e0!important;--gm3-sys-color-surface-container-high:#f5d6de!important;--gm3-sys-color-surface-container-highest:#f2ccd6!important;--gm3-sys-color-surface-variant:#dfcad1!important;--gm3-sys-color-on-background:#3d2731!important;--gm3-sys-color-on-surface:#3d2731!important;--gm3-sys-color-on-surface-variant:#715b64!important;--gm3-sys-color-outline:#d1bcc3!important;--gm3-sys-color-outline-variant:#dfcad1!important;--gm3-sys-color-primary:#b8436a!important;--gm3-sys-color-on-primary:#ffffff!important;--gm3-sys-color-primary-container:#f2ccd6!important;--gm3-sys-color-on-primary-container:#943c59!important;--gm3-sys-color-secondary:#943c59!important;--gm3-sys-color-on-secondary:#ffffff!important;--gm3-sys-color-secondary-container:#f2ccd6!important;--gm3-sys-color-on-secondary-container:#3d2731!important;--gm3-sys-color-tertiary:#b8436a!important;--gm3-sys-color-inverse-surface:#3d2731!important;--gm3-sys-color-inverse-on-surface:#fae6ec!important}
+/* the room round the page: the window, the header, the ruler and the space the page sits in */
+body.docs-gm,#docs-chrome,#docs-header,#docs-header-container,#docs-chrome-cover-container,.docs-titlebar-container{background:#fae6ec!important}
+.kix-appview-editor,#kix-appview,.kix-zoom-scrollable-container,.docs-editor-container,#docs-editor-container,#docs-editor{background:#fae6ec!important}
+#kix-horizontal-ruler,.docs-ruler-background-inner,#kix-vertical-ruler{background:#fae6ec!important}
+/* the page keeps its white, with a soft edge in the palette's colour */
+.kix-page-paginated{box-shadow:0 1px 3px rgba(26,14,19,.12),0 0 0 1px #dfcad1!important}
+/* the toolbar's pill, its buttons, and what is switched on */
+#docs-toolbar-wrapper{background:#f5d7e0!important}
+#docs-toolbar-wrapper :is(.goog-toolbar-button,.goog-toolbar-menu-button,.goog-toolbar-combo-button):hover,.docs-toolbar-more-bubble :is(.goog-toolbar-button,.goog-toolbar-menu-button):hover{background-color:#f5d6de!important}
+:is(#docs-toolbar-wrapper,.docs-toolbar-more-bubble) :is(.goog-toolbar-button-checked,.goog-toolbar-toggle-button-checked,.goog-toolbar-menu-button-open){background-color:#f2ccd6!important;color:#943c59!important}
+.docs-toolbar-more-bubble,.docs-toolbar-more-bubble .goog-toolbar{background:#fdf5f7!important}
+/* the menu bar, and the menus it opens (Docs' older menus ignore the tokens) */
+#docs-menubar .menu-button:hover,#docs-menubar .menu-button.goog-control-open{background:#f5d7e0!important}
+.goog-menu,.docs-material-menu,.goog-menu-vertical{background:#fdf5f7!important;border:1px solid #dfcad1!important}
+:is(.goog-menuitem,.goog-tristatemenuitem,.goog-filterobsmenuitem):hover,.goog-menuitem-highlight{background:#f5d7e0!important}
+.goog-menuitem,.goog-menuitem-content,.goog-menuitem-label{color:#3d2731!important}
+.goog-menuitem-accel,.docs-fonts-section-header{color:#715b64!important}
+.goog-menuseparator{border-color:#dfcad1!important}
+/* (quieter than the rest, still legible: about 3:1, as faint as an item that cannot be chosen should be) */
+.goog-menuitem-disabled,.goog-menuitem-disabled :is(.goog-menuitem-label,.goog-menuitem-content,.goog-menuitem-accel){color:#927f86!important}
+/* Share and the other strong buttons; the comments button */
+.jfk-button-action,span#docs-titlebar-share-client-button .jfk-button{background:#b8436a!important;border-color:#b8436a!important;color:#ffffff!important}
+.jfk-button-action:hover,span#docs-titlebar-share-client-button .jfk-button:hover{background:#a64062!important}
+/* the document tabs and outline on the left: the chosen one */
+.navigation-widget,.navigation-widget-unified-styling{background:transparent!important}
+.docs-navigation-tab-active{background:#f2ccd6!important}
+/* the heading you are at, in the outline, and the chosen comments tab: the palette's colour, deep enough to read */
+.navigation-item.location-indicator-highlight .navigation-item-content,.docos-streampane-tabbar [aria-selected="true"] .docs-tabbar-tablabel{color:#983d5b!important}
+/* tooltips (old and new) and scrollbars */
+.jfk-tooltip,.jfk-tooltip-contentId,.javascriptMaterialdesignGm3WizTooltipPlain-tooltip__surface{background:#3d2731!important;color:#fae6ec!important;border-color:#3d2731!important}
+::-webkit-scrollbar-thumb{background:#da8ea2!important;border-radius:8px}
+::-webkit-scrollbar-track{background:transparent!important}

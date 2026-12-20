@@ -7,7 +7,7 @@
 import type { VisualEdit } from '../shared/edits';
 import { CLOSED_KEY, FIELDS, INTERACTIVE, KEPT_KEY, LIVE_TYPES, type Behavior } from '../shared/behaviors';
 import { resolveTarget } from './identity';
-import { cleanPomo, FOCUS_KEY, normalizeFocus, TIME_KEY } from '../shared/focus';
+import { answerCounting, cleanPomo, countsHere, FOCUS_KEY, normalizeFocus, TIME_KEY } from '../shared/focus';
 import { pomodoroView, readTimes, timeTodayView } from './focusView';
 
 /** The site's own controls that already go somewhere when clicked. */
@@ -73,7 +73,7 @@ function ensureStyle(): void {
     `${p('list')}{list-style:none;margin:0;padding:0;display:grid;gap:.35em}`,
     // the focus timer and today's time (content/focusView.ts): a design may restyle every part
     `${p('pomodoro')}{display:flex;gap:.8em;align-items:center}${p('face')}{flex:none;width:3.6em;height:3.6em}${p('text')}{display:grid;gap:.1em}${p('phase')}{font-weight:600;opacity:.85}${p('pomodoro')} ${p('value')}{font-size:1.8em;line-height:1.1}${p('rounds')}{font-size:.7em;letter-spacing:.2em}${p('pomodoro')} ${p('controls')}{margin:.3em 0 0}`,
-    `${p('today')}{display:grid;gap:.4em}${p('open')}{justify-self:start;font:inherit;color:inherit;cursor:pointer;padding:.15em .7em;border:1px solid currentColor;border-radius:999px;background:transparent}${p('today')} li{display:grid;grid-template-columns:minmax(5em,8em) 1fr auto;gap:.6em;align-items:center}${p('bar')}{height:.4em;border-radius:.4em;background:currentColor;opacity:.6;width:calc(var(--ww-share) * 100%)}${p('today')} li[data-ww-here]{font-weight:700}`,
+    `${p('today')}{display:grid;gap:.4em}${p('note')}{font-size:.85em;opacity:.75}${p('choices')}{display:flex;gap:.5em;flex-wrap:wrap}${p('choice')}{font:inherit;font-size:.9em;color:inherit;cursor:pointer;padding:.2em .8em;border:1px solid currentColor;border-radius:999px;background:transparent}${p('open')}{justify-self:start;font:inherit;color:inherit;cursor:pointer;padding:.15em .7em;border:1px solid currentColor;border-radius:999px;background:transparent}${p('today')} li{display:grid;grid-template-columns:minmax(5em,8em) 1fr auto;gap:.6em;align-items:center}${p('bar')}{height:.4em;border-radius:.4em;background:currentColor;opacity:.6;width:calc(var(--ww-share) * 100%)}${p('today')} li[data-ww-here]{font-weight:700}`,
     `${p('list')} label{display:flex;gap:.55em;align-items:baseline;cursor:pointer}`,
     `${p('list')} input:checked+span{text-decoration:line-through;opacity:.65}`,
     `${p('note')}{display:block;box-sizing:border-box;width:100%;min-height:5em;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:.5em;resize:vertical}`,
@@ -325,20 +325,24 @@ function pomodoroLive(b: Of<'pomodoro'>, key: string): Live {
 
 /** Today's time on this site (and today's sites), read again every 15 seconds while it is on screen. */
 function timeTodayLive(b: Of<'time_today'>): Live {
-  let tracking = false;
-  let view = timeTodayView({ top: b.top, words: b.words, host: location.hostname, tracking });
+  const host = location.hostname;
+  let counting: 'on' | 'ask' | 'off' | null = null;
+  // (asked here, the first time: only the person's own click answers, and only this site is counted)
+  const make = (c: 'on' | 'ask' | 'off') => timeTodayView({ top: b.top, words: b.words, host, counting: c, answer: (yes) => void answerCounting(host, yes).then(() => refresh(Date.now()), () => undefined) });
+  let view = make('off');
   const box = document.createElement('div');
   box.append(view.root);
   let last = 0;
   const refresh = async (now: number) => {
     last = now;
     try {
-      const on = normalizeFocus((await chrome.storage.local.get(FOCUS_KEY))[FOCUS_KEY]).track;
-      if (on !== tracking) {
-        tracking = on;
-        const next = timeTodayView({ top: b.top, words: b.words, host: location.hostname, tracking });
-        view.root.replaceWith(next.root);
-        view = next;
+      const s = normalizeFocus((await chrome.storage.local.get(FOCUS_KEY))[FOCUS_KEY]);
+      const next = countsHere(s, host) ? 'on' : s.declined.includes(host) ? 'off' : 'ask';
+      if (next !== counting) {
+        counting = next;
+        const made = make(next);
+        view.root.replaceWith(made.root);
+        view = made;
       }
     } catch {
       /* the extension was reloaded: keep what shows */

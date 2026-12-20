@@ -15,7 +15,7 @@ import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { POP_STYLE, colourPop, type ColourPop } from '../shared/colourPop';
 import { appliesOn, layerOf } from '../shared/scope';
 import { getDesignsForHost, getSettings, holdArt, saveEditorAi } from '../shared/storage';
-import { ModelSelect, modelName } from './ModelPickers';
+import { ModelSelect } from './ModelPickers';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import { applySvgEdits, colorsOf, hasLines, NO_EDITS, PART_MARK, partColorsOf, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
@@ -3996,15 +3996,11 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
       )}
       {error && <p className="hint ed-reply" role="alert">{error}</p>}
       <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
-      {/* Edit Mode's own models (the same control as in Settings); no intensity here: it works on the design as it is */}
-      <details className="ed-models">
-        <summary title="The models Edit Mode's AI uses. Change them here or in Settings.">
-          <SparkleIcon size={13} /> {modelName(ai.model, EDITOR_DESIGNER_MODELS)} <span className="muted-inline">designs,</span> {modelName(ai.artModel, EDITOR_ART_MODELS)} <span className="muted-inline">draws</span>
-        </summary>
+      {/* Edit Mode's own models (how hard it thinks is in Settings); no intensity here: it works on the design as it is */}
+      <div className="model-row ed-model-row">
         <ModelSelect label="Designer" value={ai.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => chooseAi({ model: id })} disabled={!!busy} />
-        <ModelSelect label="Illustrator" value={ai.artModel} options={EDITOR_ART_MODELS} onChange={(id) => chooseAi({ artModel: id })} disabled={!!busy} hint="Draws the pictures a change needs." />
-        <p className="hint">Thinking: {ai.effort} (Editor AI effort, under Advanced in Settings).</p>
-      </details>
+        <ModelSelect label="Illustrator" value={ai.artModel} options={EDITOR_ART_MODELS} onChange={(id) => chooseAi({ artModel: id })} disabled={!!busy} />
+      </div>
       {/* as in the chat: Allow non-vector images first, then what goes with the message, then Screenshot | Snip */}
       <PaintSwitch painting={painting} />
       {shots.length > 0 && (

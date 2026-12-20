@@ -8,7 +8,7 @@ import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
 import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL } from '../../server/src/core/contact';
 import { AccountCard, Upgrade, useAccount } from './Account';
-import { ModelSelect } from './ModelPickers';
+import { ModelSelect, Stepper } from './ModelPickers';
 import { CheckIcon, ChatIcon, LockIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import { GeminiKey } from './GeminiKey';
@@ -42,7 +42,6 @@ import {
 import { ACT_KEY, applyActChange, type ActChange, type ActPrefs } from '../shared/act';
 import { isPrivateHost } from '../shared/network';
 import { mutate as sendMutate } from './mutate';
-import { FocusTools } from './FocusTools';
 import {
   DEFAULT_MODEL,
   MAX_ATTACHMENTS,
@@ -1830,6 +1829,11 @@ export function App() {
             </div>
           )}
           {OWN_KEYS && <DevBar messages={current?.messages ?? []} />}
+          {/* which models design and draw, beside the box (how hard they think is in Settings) */}
+          <div className="model-row">
+            <ModelSelect label="Designer" value={settings.model} options={DESIGNER_MODELS} onChange={(id) => void chooseModel(id)} disabled={busy} />
+            <ModelSelect label="Illustrator" value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} disabled={busy} />
+          </div>
           <textarea
             rows={3}
             value={input}
@@ -2145,18 +2149,16 @@ export function App() {
 
   /** With an account, the model is the only thing to choose, and saves straight away. */
   const chooseModel = async (model: string) => {
-    const next = { apiKey: settings.apiKey, openaiKey: settings.openaiKey, model };
+    const next = { apiKey: savedModels?.apiKey ?? settings.apiKey, openaiKey: savedModels?.openaiKey ?? settings.openaiKey, model };
     setSettings((cur) => ({ ...cur, model }));
     setSavedModels(next);
     await saveModelSettings(next);
-    flash('Saved');
   };
 
   /** The illustrator, and how hard the models think: each saves as it is picked. */
   const chooseArtModel = async (artModel: string) => {
     setSettings((cur) => ({ ...cur, artModel }));
     await saveArtModel(artModel);
-    flash('Saved');
   };
   /** Edit Mode's AI: its own designer, illustrator and effort, each saved as it is picked. */
   const chooseEditorAi = async (patch: Partial<EditorAi>) => {
@@ -2204,70 +2206,48 @@ export function App() {
         </div>
       </section>
 
-      <section className="set-card" aria-labelledby="set-models">
+      <section className="set-card" aria-labelledby="set-thinking">
         <div className="set-head">
-          <h2 id="set-models">AI models</h2>
-          <p className="set-sub">The designer writes the design; the illustrator draws its pictures. {OWN_KEYS ? 'Press Save to apply the designer and the keys; the rest applies as you pick it.' : 'Applies as soon as you pick one.'}</p>
-        </div>
-        <ModelSelect label="Designer" value={settings.model} options={DESIGNER_MODELS} onChange={(id) => (OWN_KEYS ? setSettings({ ...settings, model: id }) : void chooseModel(id))} />
-        <ModelSelect label="Illustrator" value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} hint="A design waits for its pictures, so a slower illustrator makes a slower design." />
-        <div className="set-sub-head">
-          <h3>In Edit Mode</h3>
-          <p className="set-sub">The AI box in Edit Mode makes one change at a time, so it has its own models: quick and inexpensive ones by default. You can also change them there.</p>
-        </div>
-        <ModelSelect label="Designer in Edit Mode" value={settings.editor.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => void chooseEditorAi({ model: id })} />
-        <ModelSelect label="Illustrator in Edit Mode" value={settings.editor.artModel} options={EDITOR_ART_MODELS} onChange={(id) => void chooseEditorAi({ artModel: id })} />
-        <details className={locked ? 'advanced locked' : 'advanced'}>
-          <summary>
-            Advanced: how hard they think
+          <h2 id="set-thinking">
+            How hard the AI thinks
             {locked && (
               <span className="plan-badge">
                 <LockIcon size={12} /> Plan
               </span>
             )}
-          </summary>
-          <p className="set-sub">More thinking can give better results and takes longer. It is paid for like writing, so High can use several times as much of your allowance.</p>
-          {locked && <Upgrade what="Choosing how hard they think" account={account} flash={flash} />}
-          {locked && <p className="set-sub">Without a plan, both think at Low at every intensity.</p>}
-          <div className="think-grid" role="group" aria-label="Thinking at each intensity">
-            <span />
-            <span className="think-head">Designer</span>
-            <span className="think-head">Illustrator</span>
-            {INTENSITY_LEVELS.map((l, i) => (
-              <Fragment key={l.level}>
-                <span className="think-level">{l.name}</span>
-                {(['designer', 'art'] as const).map((who) => (
-                  <span key={who} className="think-cell">
-                    <input
-                      type="range"
-                      min={0}
-                      max={2}
-                      step={1}
-                      value={locked ? 0 : THINKING.indexOf(settings.thinking[who][i])}
-                      disabled={locked}
-                      aria-label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at ${l.name}`}
-                      aria-valuetext={locked ? 'low' : settings.thinking[who][i]}
-                      onChange={(e) => void chooseThinking(who, i, THINKING[Number(e.target.value)] ?? 'low')}
-                    />
-                    <span className="hint">{locked ? 'low' : settings.thinking[who][i]}</span>
-                  </span>
+          </h2>
+          <p className="set-sub">More thinking can give better results and takes longer. It is paid for like writing, so High can use several times as much of your allowance. Which models design and draw is chosen beside each chat box.</p>
+        </div>
+        {locked && <Upgrade what="Choosing how hard they think" account={account} flash={flash} />}
+        {locked && <p className="set-sub">Without a plan, both think at Low at every intensity.</p>}
+        <div className={locked ? 'advanced locked' : 'advanced'}>
+          {(['designer', 'art'] as const).map((who) => (
+            <div key={who} className="think-group" role="group" aria-label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at each intensity`}>
+              <span className="think-head">{who === 'designer' ? 'Designer' : 'Illustrator'}</span>
+              <div className="think-grid">
+                {INTENSITY_LEVELS.map((l, i) => (
+                  <Fragment key={l.level}>
+                    <span className="think-level">{l.name}</span>
+                    <Stepper label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at ${l.name}`} value={locked ? 'low' : settings.thinking[who][i]} options={THINKING} disabled={locked} onChange={(t) => void chooseThinking(who, i, t)} />
+                  </Fragment>
                 ))}
-              </Fragment>
-            ))}
-          </div>
-          <label className="editor-effort">
-            Editor AI effort
-            <select value={locked ? 'low' : settings.editor.effort} disabled={locked} onChange={(e) => void chooseEditorAi({ effort: e.target.value as Thinking })}>
-              {THINKING.map((t) => (
-                <option key={t} value={t}>
-                  {t[0].toUpperCase() + t.slice(1)}
-                </option>
-              ))}
-            </select>
+              </div>
+            </div>
+          ))}
+          <div className="editor-effort">
+            <span className="think-head">Editor AI effort</span>
+            <Stepper label="Editor AI effort" value={locked ? 'low' : settings.editor.effort} options={THINKING} disabled={locked} onChange={(t) => void chooseEditorAi({ effort: t })} />
             <span className="hint">How hard the AI in Edit Mode thinks about a change. It is one setting of its own: it does not follow the intensity levels above.</span>
-          </label>
-        </details>
-        {OWN_KEYS && <>
+          </div>
+        </div>
+      </section>
+
+      {OWN_KEYS && (
+        <section className="set-card" aria-labelledby="set-keys">
+          <div className="set-head">
+            <h2 id="set-keys">API keys</h2>
+            <p className="set-sub">This development build uses your own keys. Press Save to apply them.</p>
+          </div>
           <label>
             Anthropic API key
             <input type="password" value={settings.apiKey} placeholder="sk-ant-…" onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })} />
@@ -2278,19 +2258,19 @@ export function App() {
             <span className="hint">Used for generated images, when Allow non-vector images is on.</span>
           </label>
           <GeminiKey flash={flash} />
-        </>}
-        {OWN_KEYS && <div className="set-actions">
-          <button className="primary save-btn" onClick={() => void saveModels()} disabled={!modelsDirty}>
-            Save
-          </button>
-          {modelsDirty && (
-            <button className="ghost" onClick={discardModels}>
-              Discard changes
+          <div className="set-actions">
+            <button className="primary save-btn" onClick={() => void saveModels()} disabled={!modelsDirty}>
+              Save
             </button>
-          )}
-          {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
-        </div>}
-      </section>
+            {modelsDirty && (
+              <button className="ghost" onClick={discardModels}>
+                Discard changes
+              </button>
+            )}
+            {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
+          </div>
+        </section>
+      )}
 
       <section className="set-card" aria-labelledby="set-readability">
         <div className="set-head">
@@ -2375,7 +2355,6 @@ export function App() {
           <span>Let Web Whimsy run its own code in the page while it designs</span>
         </label>
         <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only what it makes for the design is kept.</p>
-        <FocusTools flash={flash} />
       </section>
 
       <section className="set-card" aria-labelledby="set-usage">

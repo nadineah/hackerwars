@@ -1,5 +1,5 @@
 /**
- * The floating focus widget (Settings → Page scripts → Built-in tools → "Show the focus timer on every page"): a small round button in
+ * The floating focus widget (no longer offered in Settings since 2026-12-19: one switched on before is switched off at the update, shared/focus.ts parkFocus): a small round button in
  * a corner of the window that opens into a pomodoro and, when time tracking is on, today's time per site. One timer
  * for every tab (shared/focus.ts FOCUS_STATE_KEY): started on one site, it keeps running on the next. It sits in its
  * own shadow root, so the page's styles cannot reach it and its styles cannot reach the page.
@@ -76,7 +76,7 @@ function mount(s: FocusSettings): void {
     void chrome.storage.local.set({ [FOCUS_STATE_KEY]: st }).catch(() => undefined);
   };
   const pomo = pomodoroView({ config: s, look: s.look, words: DEFAULT_WORDS, chime: s.chime, save });
-  const today = timeTodayView({ top: 6, words: 'Here today', host: location.hostname, tracking: s.track });
+  const today = timeTodayView({ top: 6, words: 'Here today', host: location.hostname, counting: s.track ? 'on' : 'off' });
 
   const card = document.createElement('div');
   card.className = 'card';

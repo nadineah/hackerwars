@@ -37,6 +37,25 @@ const button = (text: string, label: string, onClick: () => void): HTMLButtonEle
   return b;
 };
 
+/** A choice only a person can make: a click made by the page's own scripts is not an answer. */
+const personButton = (text: string, onPress: () => void): HTMLButtonElement => {
+  const b = part('button', 'choice', text);
+  b.type = 'button';
+  b.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.isTrusted) onPress();
+  });
+  return b;
+};
+
+/** The last line of today's list on a design: "Stop counting" (which also forgets what was counted here). */
+const stopItem = (onStop: () => void): HTMLLIElement => {
+  const li = part('li', 'stop');
+  li.append(personButton('Stop counting', onStop));
+  return li;
+};
+
 /** "24:05" */
 export const clock = (ms: number): string => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -206,7 +225,11 @@ export const cycleWords = (c: PomoConfig): string => `${c.rounds} × ${c.focus} 
 // ---- today's time
 
 /** "12 min here today", and a list of today's sites under a button. `load` reads the store; `host` is this page's. */
-export function timeTodayView(o: { top: number; words: string; host: string; tracking: boolean }): { root: HTMLElement; show: (store: TimeStore, now: number) => void } {
+/**
+ * Today's time on this site. `counting`: 'on' shows it; 'ask' asks whether to count ("time today" on a design, the first
+ * time); 'off' says it is not counted. `answer` (a design's): the person's yes or no, also "Turn on" and "Stop counting".
+ */
+export function timeTodayView(o: { top: number; words: string; host: string; counting: 'on' | 'ask' | 'off'; answer?: (yes: boolean) => void }): { root: HTMLElement; show: (store: TimeStore, now: number) => void } {
   const root = part('div', 'today');
   const line = part('span', 'value');
   const open = button('Today ▾', 'Show today’s sites', () => {
@@ -219,11 +242,24 @@ export function timeTodayView(o: { top: number; words: string; host: string; tra
   open.setAttribute('aria-expanded', 'false');
   const list = part('ol', 'list');
   list.hidden = true;
-  root.append(line, open, list);
+  const note = part('span', 'note');
+  const choices = part('div', 'choices');
+  root.append(line, note, choices, open, list);
   const show = (store: TimeStore, now: number) => {
-    if (!o.tracking) {
-      line.textContent = 'Time tracking is off (Web Whimsy → Settings → Page scripts).';
-      open.hidden = true;
+    note.hidden = choices.hidden = true;
+    if (o.counting === 'ask') {
+      line.textContent = 'Count your time on this site?';
+      note.textContent = 'Web Whimsy keeps it in this browser only; nothing is sent anywhere.';
+      choices.replaceChildren(personButton('Count my time', () => o.answer?.(true)), personButton('No thanks', () => o.answer?.(false)));
+      note.hidden = choices.hidden = false;
+      open.hidden = list.hidden = true;
+      return;
+    }
+    if (o.counting === 'off') {
+      line.textContent = 'Not counting time here.';
+      if (o.answer) choices.replaceChildren(personButton('Turn on', () => o.answer?.(true)));
+      choices.hidden = !o.answer;
+      open.hidden = list.hidden = true;
       return;
     }
     open.hidden = false;
@@ -245,6 +281,8 @@ export function timeTodayView(o: { top: number; words: string; host: string; tra
             return li;
           })
         : [part('li', 'empty', 'Nothing counted yet today.')]),
+      // (stopping forgets what was counted here)
+      ...(o.answer ? [stopItem(() => o.answer?.(false))] : []),
     );
   };
   return { root, show };

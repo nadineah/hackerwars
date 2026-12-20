@@ -8,9 +8,9 @@ try {
   await sleep(800);
   if (!(await f.panel.run(`!!document.querySelector('.settings-page')`))) await f.panel.run(`(() => { const b = document.querySelector('button[aria-label="Settings"]'); if (b) b.click(); })()`);
   await sleep(900);
-  await f.panel.run(`(() => { const d = document.querySelector('details.advanced'); if (d) d.open = true; document.getElementById('set-models')?.scrollIntoView({ block: 'start' }); })()`);
+  await f.panel.run(`(() => { const d = document.querySelector('.advanced'); if (d) d.open = true; document.getElementById('set-thinking')?.scrollIntoView({ block: 'start' }); })()`);
   await sleep(400);
-  console.log(await f.panel.run(`JSON.stringify({ selects: [...document.querySelectorAll('#set-models, .set-card')].length, models: [...document.querySelectorAll('.model-select')].map((l) => l.childNodes[0].textContent.trim() + ': ' + l.querySelector('select').selectedOptions[0].textContent), effort: document.querySelector('.editor-effort select')?.value, effortDisabled: document.querySelector('.editor-effort select')?.disabled })`));
+  console.log(await f.panel.run(`JSON.stringify({ selects: [...document.querySelectorAll('#set-thinking, .set-card')].length, models: [...document.querySelectorAll('.model-select')].map((l) => l.childNodes[0].textContent.trim() + ': ' + l.querySelector('select').selectedOptions[0].textContent), effort: document.querySelector('.editor-effort select')?.value, effortDisabled: document.querySelector('.editor-effort button')?.disabled })`));
   await f.shot(f.panel, '1-models');
   await f.panel.run(`document.querySelector('.editor-effort')?.scrollIntoView({ block: 'center' })`);
   await sleep(300);

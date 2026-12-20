@@ -27,7 +27,7 @@ export type Behavior =
   | { type: 'note'; text: string }
   /** Focus, rest, focus, … and a long rest after `rounds` (minutes); a little drawing fills as time passes. */
   | { type: 'pomodoro'; focus: number; rest: number; longRest: number; rounds: number; look: FocusLook; focusWords: string; restWords: string; chime: boolean }
-  /** Time spent on this site today, and today's sites under a button (only when time tracking is switched on). */
+  /** Time spent on this site today, and today's sites under a button (it asks the person first, on the page). */
   | { type: 'time_today'; top: number; words: string };
 
 export type ClockFormat = 'time' | 'date' | 'both';

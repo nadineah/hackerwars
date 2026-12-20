@@ -88,12 +88,7 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
   return (
     <section className="set-card" aria-labelledby="set-account">
       {!account.email ? (
-        <>
-          <div className="set-head">
-            <h2 id="set-account">Sign in or create an account</h2>
-          </div>
-          <button className="primary sign-in" onClick={() => void ask('ww:account:signIn')}>Continue</button>
-        </>
+        <button id="set-account" className="primary sign-in" onClick={() => void ask('ww:account:signIn')}>Sign in or create an account</button>
       ) : (
         <>
           <div className="set-head">
@@ -142,7 +137,7 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add 850 credits, $10</button>}
             {account.plan === 'plus' && <button onClick={() => void billing('manage')}>Manage or cancel plan</button>}
             {/* (profile, email address, notifications and leaving are on the website) */}
-            <button onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/account` })}>Your account on Web Whimsy</button>
+            <button onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/account` })}>View account</button>
             <button onClick={() => void ask('ww:account:signOut')}>Sign out</button>
           </div>
         </>

@@ -746,7 +746,7 @@ textarea { scrollbar-gutter: auto; }
 .account-email { overflow-wrap: anywhere; }
 /* the sign-in button: the one thing to do here, so it is big and easy to hit */
 /* (flex: none: the card lays out in a column, where the usual flex: 1 would squash it to the height of its text) */
-.set-card button.primary.sign-in { flex: none; align-self: flex-start; width: auto; padding: 8px 24px; }
+.set-card button.primary.sign-in { flex: none; align-self: center; width: auto; padding: 9px 26px; }
 .account-left { margin: 0; font-size: 16px; }
 .account-unreachable { margin: 0; font-size: 14px; color: var(--muted); }
 .account-credits { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 15px; }
@@ -1233,20 +1233,6 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .dev-bar .dev-seg button + button { border-left: 1px solid var(--line); }
 .dev-bar .dev-seg button.on { background: var(--plum); color: var(--on-accent); font-weight: 600; }
 
-/* Settings → Page scripts → Built-in tools (FocusTools.tsx) */
-.page-tools { margin-top: 10px; }
-.page-tools[open] > summary { margin-bottom: 6px; }
-.focus-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 10px 0 4px; }
-.focus-num { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
-.focus-num input, .focus-num select { width: 100%; box-sizing: border-box; }
-.focus-chime { align-self: end; margin-bottom: 4px; }
-.focus-today { margin-top: 12px; }
-.focus-today h3 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #6b6470); }
-.focus-today ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.focus-today li { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
-.focus-site { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.focus-bar { height: 7px; border-radius: 7px; background: var(--plum); opacity: .7; }
-.focus-mins { font-variant-numeric: tabular-nums; color: var(--muted, #6b6470); }
 
 /* Settings, AI models: the thinking sliders, tucked under Advanced */
 /* Something that comes with a plan: a padlock on it, and where it was asked for, what it is and the way to the plan */
@@ -1265,23 +1251,36 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .account-paused { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--accent-soft); font-size: 14px; line-height: 1.4; }
 .set-sub-head { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .set-sub-head h3 { margin: 0; font-size: 15px; }
-.editor-effort { margin-top: 12px; }
+.editor-effort { margin-top: 14px; display: grid; gap: 6px; }
+.editor-effort .stepper { max-width: 260px; }
+/* the three-way choices of how hard the AI thinks (Stepper): the Intensity look, smaller */
+.stepper button { flex: 1 1 0; padding: 5px 6px; font-size: 12.5px; }
+/* the model menus beside a chat box: two side by side, small */
+.model-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 6px; }
+.model-row .model-select { display: grid; gap: 3px; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.model-row .model-select select { width: 100%; min-width: 0; padding: 5px 8px; font-size: 13px; font-weight: 500; color: var(--ink); }
 /* Edit Mode's models in its AI box: one quiet line that opens */
-.ed-models { margin: 4px 0 6px 2px; }
-.ed-models > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); padding: 4px 0; }
-.ed-models > summary svg { vertical-align: -2px; color: var(--plum); }
-.ed-models .model-select { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; font-weight: 600; }
-.ed-models .model-select select { width: 100%; }
-.ed-models .hint { margin: 2px 0 6px; }
 .advanced { margin-top: 2px; }
 .advanced > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }
 .advanced[open] > summary { color: inherit; }
-.think-grid { display: grid; grid-template-columns: max-content 1fr 1fr; gap: 8px 14px; align-items: center; margin-top: 10px; }
+.think-group { display: grid; gap: 6px; margin-top: 12px; }
+.think-grid { display: grid; grid-template-columns: 4.5em 1fr; gap: 6px 12px; align-items: center; }
 .think-head { font-size: 12px; font-weight: 600; color: var(--muted); }
 .think-level { font-size: 13px; font-weight: 600; }
 .think-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .think-cell input[type="range"] { flex: 1; min-width: 0; margin: 0; }
-.think-cell .hint { width: 4.2em; text-transform: capitalize; }
+/* the panel's own colours, not the browser's blue: a filled track to the handle (--fill, set inline) and a handle in the accent */
+.think-cell input[type="range"] {
+  -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(to right, var(--plum) var(--fill, 0%), var(--line) var(--fill, 0%));
+}
+.think-cell input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--plum); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--plum);
+}
+.think-cell input[type="range"]:focus-visible { outline: 2px solid var(--plum); outline-offset: 4px; }
+.think-cell input[type="range"]:disabled { cursor: not-allowed; }
+.settings-page .set-card .think-cell .hint { width: 4.6em; margin: 0; font-size: 13px; line-height: 1; text-transform: capitalize; }
 
 /* Library: quick actions under an active design (the rest stays behind the row's menu) */
 .drow-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

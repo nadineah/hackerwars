@@ -40,12 +40,12 @@ try {
 
   say('settings:', await f.press('/Settings/'));
   await sleep(900);
-  await f.panel.run(`(() => { const d = document.querySelector('details.advanced'); if (d) d.open = true; return !!d; })()`);
+  await f.panel.run(`(() => { const d = document.querySelector('.advanced'); if (d) d.open = true; return !!d; })()`);
   await sleep(300);
   say('account card:', await f.panel.run(`[...document.querySelectorAll('.set-card')].find((c) => /Account/.test(c.textContent))?.innerText?.replace(/\\n+/g, ' | ').slice(0, 600)`));
-  say('thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('details.advanced')?.classList.contains('locked'), badge: document.querySelector('.plan-badge')?.textContent?.trim(), sliders: [...document.querySelectorAll('.think-grid input')].map((i) => i.disabled + ':' + i.value).join(' '), upgrade: document.querySelector('details.advanced .upgrade')?.textContent?.trim() })`));
+  say('thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('.advanced')?.classList.contains('locked'), badge: document.querySelector('.plan-badge')?.textContent?.trim(), sliders: [...document.querySelectorAll('.think-grid input')].map((i) => i.disabled + ':' + i.value).join(' '), upgrade: document.querySelector('details.advanced .upgrade')?.textContent?.trim() })`));
   await f.shot(f.panel, '3-free-settings');
-  await f.panel.run(`document.querySelector('details.advanced')?.scrollIntoView({ block: 'center' })`);
+  await f.panel.run(`document.querySelector('.advanced')?.scrollIntoView({ block: 'center' })`);
   await sleep(300);
   await f.shot(f.panel, '4-free-thinking');
 
@@ -59,7 +59,7 @@ try {
   // with a plan: nothing locked
   await as({ ...FREE, plan: 'plus', left: 5600000, paying: true, themesLeft: null, renews: Date.now() + 20 * 86400000 });
   await sleep(800);
-  say('with a plan, thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('details.advanced')?.classList.contains('locked'), sliders: [...document.querySelectorAll('.think-grid input')].map((i) => i.disabled + ':' + i.value).join(' ') })`));
+  say('with a plan, thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('.advanced')?.classList.contains('locked'), sliders: [...document.querySelectorAll('.think-grid input')].map((i) => i.disabled + ':' + i.value).join(' ') })`));
   await f.shot(f.panel, '6-plan-settings');
   say('written:', path.resolve(f.out));
 } finally {

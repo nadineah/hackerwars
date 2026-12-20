@@ -81,7 +81,7 @@ async function select(js) {
 /** Edit Mode's own models, chosen in its box. */
 async function models(designer, artist) {
   return f.panel.run(`(() => {
-    const d = document.querySelector('.ed-models');
+    const d = document.querySelector('.ed-model-row');
     if (!d) return 'no model controls';
     d.open = true;
     const [a, b] = d.querySelectorAll('select');

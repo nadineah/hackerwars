@@ -53,9 +53,9 @@ try {
     await sleep(900);
     say('   Settings, account card:', await f.panel.run(`[...document.querySelectorAll('.set-card')][0]?.innerText?.replace(/\\n+/g, ' | ').slice(0, 500)`));
     await shot(f.panel, 'ext-settings-account');
-    await f.panel.run(`(() => { const d = document.querySelector('details.advanced'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } })()`);
+    await f.panel.run(`(() => { const d = document.querySelector('.advanced'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } })()`);
     await sleep(400);
-    say('   thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('details.advanced')?.classList.contains('locked') ?? null, editorEffortDisabled: document.querySelector('.editor-effort select')?.disabled ?? null })`));
+    say('   thinking settings:', await f.panel.run(`JSON.stringify({ locked: document.querySelector('.advanced')?.classList.contains('locked') ?? null, editorEffortDisabled: document.querySelector('.editor-effort button')?.disabled ?? null })`));
     await shot(f.panel, 'ext-settings-thinking');
     await back();
     await sleep(800);
@@ -133,7 +133,7 @@ try {
     say('\n== the extension: its account link, and signing out');
     await openSettings();
     await sleep(900);
-    say('   pressed "Your account on Web Whimsy":', !!(await f.press('/Your account on Web Whimsy/')));
+    say('   pressed "View account":', !!(await f.press('/^\\s*View account\\s*$/')));
     const tab = await f.attach((t) => /webwhimsy\.com\/(account|sign-in|$)/.test(t.url) && t.type === 'page' && !t.url.includes('states=1'), 12).catch(() => null);
     if (tab) {
       await sleep(3500);

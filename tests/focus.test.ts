@@ -7,9 +7,9 @@ const g = globalThis as any;
 for (const k of ['window', 'document', 'Node', 'Element', 'HTMLElement', 'SVGElement', 'Text', 'getComputedStyle', 'CSS', 'location']) g[k] = (dom.window as any)[k];
 if (!g.CSS?.escape) g.CSS = { escape: (s: string) => s.replace(/([^\w-])/g, '\\$1') };
 const store: Record<string, unknown> = {};
-g.chrome = { storage: { local: { get: async (k: string) => ({ [k]: store[k] }), set: async (o: Record<string, unknown>) => Object.assign(store, o) } } };
+g.chrome = { storage: { local: { get: async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).map((x) => [x, store[x]])), set: async (o: Record<string, unknown>) => Object.assign(store, o) } } };
 
-import { addTime, catchUp, cleanPomo, cleanTimes, dayKey, freshPomo, minutesText, normalizeFocus, remaining, siteName, skip, startPause, TIME_DAYS, topSites, type PomoConfig } from '../src/shared/focus';
+import { addTime, answerCounting, catchUp, cleanPomo, cleanTimes, countsHere, dayKey, freshPomo, minutesText, normalizeFocus, remaining, siteName, skip, startPause, TIME_DAYS, topSites, type PomoConfig } from '../src/shared/focus';
 import { BEHAVIOR_FIELDS, cleanBehavior, describeBehavior } from '../src/shared/behaviors';
 import { applyBehaviors } from '../src/content/behaviors';
 import type { VisualEdit } from '../src/shared/edits';
@@ -83,13 +83,34 @@ await new Promise((r) => setTimeout(r, 450));
 const keptAll = store['ww-kept'] as Record<string, any> | undefined;
 const keptState = keptAll && Object.entries(keptAll).find(([k]) => k.endsWith('|pomodoro'))?.[1];
 ok('starting it keeps its state on this device (a reload carries on)', !!keptState && typeof keptState.since === 'number', keptAll);
-ok('time today on the page: this site\'s minutes and a closed list of today\'s sites', /Today on this site: 25 min/.test(p2.textContent ?? '') && (p2.querySelector('[data-ww-part="list"]') as HTMLElement).hidden && p2.querySelectorAll('[data-ww-part="list"] li').length === 2 && !!p2.querySelector('li[data-ww-here]'), p2.textContent);
+ok('time today on the page: this site\'s minutes and a closed list of today\'s sites', /Today on this site: 25 min/.test(p2.textContent ?? '') && (p2.querySelector('[data-ww-part="list"]') as HTMLElement).hidden && p2.querySelectorAll('[data-ww-part="list"] li:not([data-ww-part="stop"])').length === 2 && !!p2.querySelector('li[data-ww-here]') && /Stop counting/.test(p2.querySelector('[data-ww-part="stop"]')?.textContent ?? ''), p2.textContent);
 store['ww-focus'] = { track: false };
 document.body.innerHTML = '<div id="e9a9b9c9"></div>';
 const p3 = document.getElementById('e9a9b9c9')!;
 applyBehaviors([added('e9a9b9c9', tb)], new Map([['e9a9b9c9', [p3]]]));
 await new Promise((r) => setTimeout(r, 30));
-ok('with tracking off it says so and lists nothing', /Time tracking is off/.test(p3.textContent ?? '') && !p3.querySelector('li'), p3.textContent);
+ok('not agreed to yet: the design asks, and lists nothing', /Count your time on this site\?/.test(p3.textContent ?? '') && /in this browser only/.test(p3.textContent ?? '') && !p3.querySelector('li'), p3.textContent);
+const choice = (name: string) => [...p3.querySelectorAll('[data-ww-part="choice"]')].find((x) => x.textContent === name) as HTMLButtonElement | undefined;
+ok('...with Count my time and No thanks', !!choice('Count my time') && !!choice('No thanks'));
+choice('Count my time')!.click();
+await new Promise((r) => setTimeout(r, 30));
+ok('...a click made by a script is not an answer', normalizeFocus(store['ww-focus']).sites.length === 0 && /Count your time/.test(p3.textContent ?? ''));
+
+// the person's answer (a real click calls answerCounting)
+store['ww-time'] = { [dayKey(Date.now())]: { 'www.youtube.com': 600, 'news.example': 300 } };
+await answerCounting('www.youtube.com', true);
+const yes = normalizeFocus(store['ww-focus']);
+ok('yes: this site is counted, and no other', countsHere(yes, 'www.youtube.com') && !countsHere(yes, 'news.example') && !yes.track);
+await answerCounting('www.youtube.com', false);
+const no = normalizeFocus(store['ww-focus']);
+ok('no (or Stop counting): not counted, not asked again, and what was counted here is forgotten', !countsHere(no, 'www.youtube.com') && no.declined.includes('www.youtube.com') && store['ww-time'][dayKey(Date.now())]['www.youtube.com'] === undefined && store['ww-time'][dayKey(Date.now())]['news.example'] === 300, store['ww-time']);
+document.body.innerHTML = '<div id="e9a9b9d0"></div>';
+const p4 = document.getElementById('e9a9b9d0')!;
+applyBehaviors([added('e9a9b9d0', tb)], new Map([['e9a9b9d0', [p4]]]));
+await new Promise((r) => setTimeout(r, 30));
+ok('...the design then says it is not counting, with Turn on', /Not counting time here/.test(p4.textContent ?? '') && [...p4.querySelectorAll('[data-ww-part="choice"]')].some((x) => x.textContent === 'Turn on'), p4.textContent);
+ok('an old count-everything switch is still honoured', countsHere(normalizeFocus({ track: true }), 'any.example'));
+ok('site lists are checked', normalizeFocus({ sites: ['ok.example', 'bad host', 3, 'ok.example'] }).sites.join() === 'ok.example');
 
 console.log(fails ? `\n${fails} failed` : '\nall passed');
 process.exit(fails ? 1 : 0);

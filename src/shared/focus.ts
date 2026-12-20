@@ -4,7 +4,7 @@
  * (hostname) and day, in this browser's storage, and only when the person switched tracking on.
  */
 
-/** The person's choices (Settings → Page scripts → Built-in tools). Kept apart from the main settings: content scripts read only this. */
+/** The person's choices (once in Settings; no longer offered there: parkFocus). Kept apart from the main settings: content scripts read only this. */
 export const FOCUS_KEY = 'ww-focus';
 /** The floating widget's timer, shared by every tab (a timer started on one site keeps running on the next). */
 export const FOCUS_STATE_KEY = 'ww-focus-state';
@@ -28,15 +28,30 @@ export interface PomoConfig {
 export interface FocusSettings extends PomoConfig {
   /** The floating timer on every page. */
   widget: boolean;
-  /** Count the minutes spent on each site (on this device only). */
+  /** Count the minutes spent on every site (on this device only). No longer offered: see `sites`. */
   track: boolean;
+  /** Sites where the person said yes to counting their time, when a design there asked ("time today"). */
+  sites: string[];
+  /** Sites where they said no thanks: the design does not ask again. */
+  declined: string[];
   corner: Corner;
   look: FocusLook;
   /** A soft chime when a session ends. */
   chime: boolean;
 }
 
-export const DEFAULT_FOCUS: FocusSettings = { widget: false, track: false, corner: 'br', look: 'tomato', chime: true, focus: 25, rest: 5, longRest: 15, rounds: 4 };
+/**
+ * The floating timer and time per site are no longer offered in Settings (2026-12-19): one switched on before is
+ * switched off when the extension updates, since nothing could turn it off any more. Designs that show a timer or
+ * time today are not affected (they are part of a design, and go with it).
+ */
+export async function parkFocus(): Promise<void> {
+  const got = await chrome.storage.local.get(FOCUS_KEY).catch(() => ({}) as Record<string, unknown>);
+  const s = normalizeFocus(got[FOCUS_KEY]);
+  if (s.widget || s.track) await chrome.storage.local.set({ [FOCUS_KEY]: { ...s, widget: false, track: false } });
+}
+
+export const DEFAULT_FOCUS: FocusSettings = { widget: false, track: false, sites: [], declined: [], corner: 'br', look: 'tomato', chime: true, focus: 25, rest: 5, longRest: 15, rounds: 4 };
 
 const num = (v: unknown, min: number, max: number, fallback: number): number => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
@@ -49,11 +64,36 @@ export function normalizeFocus(raw: unknown): FocusSettings {
   return {
     widget: r.widget === true,
     track: r.track === true,
+    sites: hostList(r.sites),
+    declined: hostList(r.declined),
     corner: r.corner === 'bl' || r.corner === 'tr' || r.corner === 'tl' ? r.corner : 'br',
     look: isLook(r.look) ? r.look : DEFAULT_FOCUS.look,
     chime: r.chime !== false,
     ...pomoConfig(r),
   };
+}
+
+/** A list of site names (hosts), checked: at most 300. */
+const hostList = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((h): h is string => typeof h === 'string' && /^[a-z0-9.-]{1,253}$/i.test(h)))].slice(0, 300) : []);
+
+/** Whether time on `host` is counted: the person said yes there (or, from before, to every site). */
+export const countsHere = (s: FocusSettings, host: string): boolean => s.track || s.sites.includes(host);
+
+/**
+ * The person's answer on a design that shows "time today": yes counts this site from now on; no stops (and, if it was
+ * counted, forgets what was counted here) and the design does not ask again.
+ */
+export async function answerCounting(host: string, yes: boolean): Promise<void> {
+  const got = await chrome.storage.local.get([FOCUS_KEY, TIME_KEY]);
+  const s = normalizeFocus(got[FOCUS_KEY]);
+  const sites = s.sites.filter((h) => h !== host);
+  const declined = s.declined.filter((h) => h !== host);
+  await chrome.storage.local.set({ [FOCUS_KEY]: { ...s, sites: yes ? [...sites, host] : sites, declined: yes ? declined : [...declined, host] } });
+  if (!yes) {
+    const times = cleanTimes(got[TIME_KEY]);
+    for (const day of Object.keys(times)) delete times[day][host];
+    await chrome.storage.local.set({ [TIME_KEY]: times });
+  }
 }
 
 /** Minutes checked: focus 1–180, rests 1–60, rounds 1–12. */

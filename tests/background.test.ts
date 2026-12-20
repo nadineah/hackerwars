@@ -973,6 +973,19 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ok('...a design that no longer exists says so', !gone.ok && /no longer exists/.test(gone.error), gone);
   ok('tokens are counted under the model that used them, never "auto"', !!mem.usage.byModel['claude-sonnet-5-5'] && !mem.usage.byModel.auto, Object.keys(mem.usage.byModel));
 
+  // a design's chat goes with it, however it is deleted; chats left behind before are cleared
+  const { deleteDesignAndChat, dropOrphanChats } = await import('../src/shared/storage');
+  mem['site:keep.example'] = [{ id: 'd-keep', host: 'keep.example', name: 'Kept', css: '', enabled: true, scope: 'site', createdAt: 1, updatedAt: 1 }];
+  mem['site:gone.example'] = [{ id: 'd-gone', host: 'gone.example', name: 'Gone', css: '', enabled: true, scope: 'site', createdAt: 1, updatedAt: 1 }];
+  mem['convo:c-keep'] = { id: 'c-keep', host: 'keep.example', designId: 'd-keep', messages: [], createdAt: 1, updatedAt: 1 };
+  mem['convo:c-gone'] = { id: 'c-gone', host: 'gone.example', designId: 'd-gone', messages: [], createdAt: 1, updatedAt: 1 };
+  mem['convo:c-orphan'] = { id: 'c-orphan', host: 'old.example', designId: 'd-deleted-long-ago', messages: [], createdAt: 1, updatedAt: 1 };
+  mem['convo:c-none'] = { id: 'c-none', host: 'old.example', messages: [], createdAt: 1, updatedAt: 1 };
+  await deleteDesignAndChat('gone.example', 'd-gone');
+  ok('deleting a design (from the panel, or a website theme removed) deletes its chat', !sites().some((d) => d.id === 'd-gone') && !mem['convo:c-gone'] && !!mem['convo:c-keep']);
+  const dropped = await dropOrphanChats();
+  ok('the clean-up deletes only chats whose design is gone; a chat of an existing design, or with no design named, stays', dropped === 1 && !mem['convo:c-orphan'] && !!mem['convo:c-keep'] && !!mem['convo:c-none'], { dropped, left: convos().map((c) => c.id) });
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

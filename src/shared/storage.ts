@@ -241,6 +241,28 @@ export async function setDesignEdits(host: string, id: string, edits: Design['ed
   return { found: true, version };
 }
 
+/** Deletes a design and its chat (one chat per design): every way of deleting a design goes through here. */
+export async function deleteDesignAndChat(host: string, id: string): Promise<void> {
+  await removeDesign(host, id);
+  for (const c of await getAllConversations()) if (c.designId === id) await deleteConversation(c.id);
+}
+
+/**
+ * Chats whose design no longer exists (deleted before its chat went with it, or a website theme removed): deleted.
+ * Run once when the extension updates. A chat with no design named is left alone. Returns how many went.
+ */
+export async function dropOrphanChats(): Promise<number> {
+  const ids = new Set((await getAllDesigns()).map((d) => d.id));
+  let n = 0;
+  for (const c of await getAllConversations()) {
+    if (c.designId && !ids.has(c.designId)) {
+      await deleteConversation(c.id);
+      n++;
+    }
+  }
+  return n;
+}
+
 export async function removeDesign(host: string, id: string): Promise<void> {
   const list = await getDesignsForHost(host);
   const gone = list.find((d) => d.id === id);

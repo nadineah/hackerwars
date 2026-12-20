@@ -16,6 +16,8 @@ import {
   migrateDropFolders,
   putConversation,
   removeDesign,
+  deleteDesignAndChat,
+  dropOrphanChats,
   CHAT_UNDO,
   CHAT_UNDO_MS,
   resetUsage,
@@ -144,6 +146,8 @@ chrome.runtime.onInstalled.addListener((details) => {
   if (details?.reason === 'update') {
     void parkEngine().catch(() => undefined);
     void parkFocus().catch(() => undefined);
+    // chats left behind by designs deleted before their chat went with them
+    void dropOrphanChats().catch(() => undefined);
   }
   // Tabs that were open before this install or update have no page script yet: attach it, so they need no reload.
   void attachOpenTabs();
@@ -452,9 +456,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       return;
     }
     case 'delete': {
-      await removeDesign(msg.host, msg.id);
-      // its chat goes with it (one chat per design)
-      for (const c of await getAllConversations()) if (c.designId === msg.id) await deleteConversation(c.id);
+      await deleteDesignAndChat(msg.host, msg.id);
       await chrome.storage.local.remove(CHAT_UNDO + msg.id); // a cleared chat's backup
       await gcArt().catch(() => undefined);
       return;

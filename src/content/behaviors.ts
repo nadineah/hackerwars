@@ -64,6 +64,9 @@ function ensureStyle(): void {
   const p = (name: string) => `[${PART_ATTR}="${name}"]`;
   st.textContent = [
     `[${DO_ATTR}]{cursor:pointer}[${HIDDEN_ATTR}],[${CLOSED_ATTR}]{display:none!important}`,
+    // a part that is hidden stays hidden, whatever a design's CSS gives it (a design styling [data-ww-part="note"] as a
+    // box would otherwise show an empty one)
+    `[${PART_ATTR}][hidden]{display:none!important}`,
     // a bar: the element is the track, its text colour the bar
     `${p('fill')}{display:block;height:100%;min-height:4px;width:0;background:currentColor;border-radius:inherit;transition:width .4s ease}`,
     `[${LIVE_ATTR}="scroll_progress"] ${p('fill')}{transition:none}`,

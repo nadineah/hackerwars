@@ -1,5 +1,5 @@
 import { tokensIn } from '../shared/art';
-import { getAllDesigns, getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, removeDesign } from '../shared/storage';
+import { getAllDesigns, getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, deleteDesignAndChat } from '../shared/storage';
 import { bringIn, fetchPictures, forSharing } from './pictures';
 import type { ContentState, Design } from '../shared/types';
 import { confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from './external';
@@ -43,7 +43,8 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   draftOf,
   // Storage writes go through the same serialized queue as every other design change.
   install: (design) => enqueue(() => installCommunityDesign(design)),
-  remove: (host, id) => enqueue(() => removeDesign(host, id)),
+  // (its chat goes with it, as when it is deleted in the panel)
+  remove: (host, id) => enqueue(() => deleteDesignAndChat(host, id)),
   tabsOn: async (hostname) => {
     const tabs = await chrome.tabs.query({ url: [`https://${hostname}/*`, `http://${hostname}/*`] });
     return tabs.filter((t) => t.id !== undefined && t.url).map((t) => ({ id: t.id!, url: t.url! }));

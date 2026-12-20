@@ -82,7 +82,8 @@ export function FileMenu({
     <div className="file-wrap" ref={root} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), renaming ? setRenaming(false) : showRecent ? setShowRecent(false) : close())}>
       <button ref={btn} className={on || !file ? 'file-btn' : 'file-btn off'} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title="The design this page is working on: the chat and Edit Mode both change it">
         <span className="file-kicker">File</span>
-        <span className="file-name">{file ? file.name : 'None yet'}</span>
+        {/* (nothing saved yet: a new design, which gets its name from the first chat, or "My design N" when saved in Edit Mode) */}
+        <span className={file ? 'file-name' : 'file-name unsaved'}>{file ? file.name : 'New design'}</span>
         {file && !on && <span className="file-off">off</span>}
         <span className="file-chev" aria-hidden="true">
           <ChevronIcon size={14} />

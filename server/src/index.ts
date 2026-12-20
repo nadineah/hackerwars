@@ -86,9 +86,11 @@ async function personOf(req: Request): Promise<{ uid: string; email: string; sin
 
 async function customerFor(who: { uid: string; email: string }): Promise<string> {
   const known = await store.customerOf(who.uid);
-  if (known) return known;
+  // (one Stripe does not know: made in the sandbox before the switch to live payments, or removed at Stripe; a new one
+  // is made below and linked in its place)
+  if (known && (await stripe().customers.retrieve(known).then((c) => !('deleted' in c && c.deleted), (e: { code?: string }) => (e?.code === 'resource_missing' ? false : Promise.reject(e))))) return known;
   // asked twice at once, Stripe answers with the same customer
-  const made = await stripe().customers.create({ email: who.email, metadata: { uid: who.uid } }, { idempotencyKey: `customer-${who.uid}` });
+  const made = await stripe().customers.create({ email: who.email, metadata: { uid: who.uid } }, { idempotencyKey: `customer-${who.uid}${known ? `-after-${known}` : ''}` });
   await store.linkCustomer(who.uid, made.id);
   return made.id;
 }

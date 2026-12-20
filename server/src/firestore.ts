@@ -71,7 +71,14 @@ export function firestoreStore(db: Firestore): Store {
       const found = await db.collection('customers').where('uid', '==', uid).limit(1).get();
       return found.docs[0]?.id ?? null;
     },
-    linkCustomer: async (uid, customer) => void (await db.collection('customers').doc(customer).set({ uid })),
+    // (one customer per account: a link to one Stripe no longer knows goes as the new one is made)
+    linkCustomer: async (uid, customer) => {
+      const old = await db.collection('customers').where('uid', '==', uid).get();
+      const batch = db.batch();
+      for (const d of old.docs) if (d.id !== customer) batch.delete(d.ref);
+      batch.set(db.collection('customers').doc(customer), { uid });
+      await batch.commit();
+    },
     spentOn,
     addSpend: async (d, uid, what, cost, as) => {
       const more = FieldValue.increment(cost);

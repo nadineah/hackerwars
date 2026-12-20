@@ -2214,8 +2214,16 @@ export function App() {
         </div>
       </section>
 
-      <section className="set-card" aria-labelledby="set-thinking">
+      <section className="set-card" aria-labelledby="set-usage">
         <div className="set-head">
+          <h2 id="set-usage">Token usage</h2>
+          <p className="set-sub">What your requests have used so far, from the providers' own counts.</p>
+        </div>
+        <UsageSection usage={usage} selected={providerOf(settings.model)} onReset={resetUsageCounts} />
+      </section>
+
+      <details className="set-card set-fold">
+        <summary className="set-head">
           <h2 id="set-thinking">
             How hard the AI thinks
             {locked && (
@@ -2225,7 +2233,7 @@ export function App() {
             )}
           </h2>
           <p className="set-sub">More thinking can give better results and takes longer. It is paid for like writing, so High can use several times as much of your allowance. Which models design and draw is chosen beside each chat box.</p>
-        </div>
+        </summary>
         {locked && <Upgrade what="Choosing how hard they think" account={account} flash={flash} />}
         {locked && <p className="set-sub">Without a plan, both think at Low at every intensity.</p>}
         <div className={locked ? 'advanced locked' : 'advanced'}>
@@ -2248,14 +2256,14 @@ export function App() {
             <span className="hint">How hard the AI in Edit Mode thinks about a change. It is one setting of its own: it does not follow the intensity levels above.</span>
           </div>
         </div>
-      </section>
+      </details>
 
       {OWN_KEYS && (
-        <section className="set-card" aria-labelledby="set-keys">
-          <div className="set-head">
+        <details className="set-card set-fold">
+          <summary className="set-head">
             <h2 id="set-keys">API keys</h2>
             <p className="set-sub">This development build uses your own keys. Press Save to apply them.</p>
-          </div>
+          </summary>
           <label>
             Anthropic API key
             <input type="password" value={settings.apiKey} placeholder="sk-ant-…" onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })} />
@@ -2277,14 +2285,14 @@ export function App() {
             )}
             {!modelsDirty && <span className="hint set-clean">Nothing to save</span>}
           </div>
-        </section>
+        </details>
       )}
 
-      <section className="set-card" aria-labelledby="set-readability">
-        <div className="set-head">
+      <details className="set-card set-fold">
+        <summary className="set-head">
           <h2 id="set-readability">Readability and borders</h2>
           <p className="set-sub">Applies as soon as you change it.</p>
-        </div>
+        </summary>
         <label className="check-row">
           <input type="checkbox" checked={contrastFix} onChange={(e) => void setContrastPref(e.target.checked)} />
           <span>Fix text that is hard to read</span>
@@ -2305,13 +2313,13 @@ export function App() {
           <span>Also tidy themes from the website</span>
         </label>
         <p className="hint">Borders and video players are tidied on designs Web Whimsy's AI made or changed. Themes installed from the website were drawn and checked by hand, so they are left as they are unless this is on. Skipping it keeps pages quicker.</p>
-      </section>
+      </details>
 
-      <section className="set-card" aria-labelledby="set-act">
-        <div className="set-head">
+      <details className="set-card set-fold">
+        <summary className="set-head">
           <h2 id="set-act">Clicking and typing</h2>
           <p className="set-sub">To test a design, Web Whimsy can click things and type into fields (like a search box). The first time on a site, it asks you on the page.</p>
-        </div>
+        </summary>
         <label className="check-row">
           <input
             type="checkbox"
@@ -2336,13 +2344,13 @@ export function App() {
             </button>
           </div>
         )}
-      </section>
+      </details>
 
-      <section className="set-card" aria-labelledby="set-previews">
-        <div className="set-head">
+      <details className="set-card set-fold">
+        <summary className="set-head">
           <h2 id="set-previews">Design previews</h2>
           <p className="set-sub">The small pictures in your Library. Applies as soon as you change it.</p>
-        </div>
+        </summary>
         <label className="check-row">
           <input type="checkbox" checked={settings.previews} onChange={(e) => void setPreviews(e.target.checked)} />
           <span>Save a blurred preview of each design</span>
@@ -2351,27 +2359,20 @@ export function App() {
         <div className="set-actions">
           <button onClick={() => void clearPreviews()}>Clear all previews</button>
         </div>
-      </section>
+      </details>
 
-      <section className="set-card" aria-labelledby="set-scripts">
-        <div className="set-head">
+      <details className="set-card set-fold">
+        <summary className="set-head">
           <h2 id="set-scripts">Page scripts</h2>
           <p className="set-sub">Code that Web Whimsy can run in a page, beyond a design’s own styles. All of it is off until you turn it on.</p>
-        </div>
+        </summary>
         <label className="check-row">
           <input type="checkbox" checked={settings.pageScripts === true} onChange={(e) => void setPageScripts(e.target.checked)} />
           <span>Let Web Whimsy run its own code in the page while it designs</span>
         </label>
         <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only what it makes for the design is kept.</p>
-      </section>
+      </details>
 
-      <section className="set-card" aria-labelledby="set-usage">
-        <div className="set-head">
-          <h2 id="set-usage">Token usage</h2>
-          <p className="set-sub">What your requests have used so far, from the providers' own counts.</p>
-        </div>
-        <UsageSection usage={usage} selected={providerOf(settings.model)} onReset={resetUsageCounts} />
-      </section>
 
       <section className="set-card" aria-labelledby="set-contact">
         <div className="set-head">

@@ -116,6 +116,25 @@ let life = '3600';
   await a.signOut(true);
   const told = calls.at(-1)!;
   ok('the extension’s own Sign out signs the website out too, for that person only', !(await a.isSignedIn()) && told.url.endsWith('/api/session') && told.body?.uid === 'u3', told);
+
+  // the account was deleted on the website: our server refuses the pass, and Firebase says the account is gone
+  refresh = () => Response.json({ id_token: jwt({ user_id: 'u4', email: 'dee@example.com' }), refresh_token: 'r4', expires_in: '3600' });
+  await a.startSignIn();
+  await a.finishSignIn(new URL(tabs.at(-1)!).searchParams.get('state')!, { refreshToken: 'r3' });
+  ok('(signed in, and nothing has ended)', (await a.isSignedIn()) && (await a.accountState()).ended === undefined);
+  server = () => Response.json({ code: 'sign_in' }, { status: 401 });
+  refresh = () => Response.json({ error: { message: 'USER_NOT_FOUND' } }, { status: 400 });
+  const deleted = await a.accountState();
+  ok('a deleted account: signed out, and the panel is told it no longer exists (not "try again in a moment")', deleted.email === null && deleted.ended === 'gone' && deleted.unreachable === undefined && !(await a.isSignedIn()), deleted);
+  ok('...still said when the panel asks again', (await a.accountState()).ended === 'gone');
+  refresh = () => Response.json({ id_token: jwt({ user_id: 'u5', email: 'eve@example.com' }), refresh_token: 'r5', expires_in: '3600' });
+  await a.startSignIn();
+  await a.finishSignIn(new URL(tabs.at(-1)!).searchParams.get('state')!, { refreshToken: 'r4' });
+  server = () => Response.json({ plan: 'free', left: 1 });
+  ok('...and no longer after signing in again', (await a.accountState()).ended === undefined);
+  server = () => Response.json({ code: 'sign_in' }, { status: 401 });
+  refresh = () => Response.json({ error: { message: 'TOKEN_EXPIRED' } }, { status: 400 });
+  ok('signed out everywhere: said as the sign-in having ended', (await a.accountState()).ended === 'ended');
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

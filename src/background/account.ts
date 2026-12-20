@@ -47,7 +47,8 @@ const renew = async (refreshToken: string) => {
 const post = async (path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {
   const res = await fetch(`${ACCOUNT.auth}${path}?key=${encodeURIComponent(ACCOUNT.key)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw Object.assign(new Error('Sign-in failed'), { status: res.status });
+  // (Firebase says why: USER_NOT_FOUND, USER_DISABLED, TOKEN_EXPIRED, …)
+  if (!res.ok) throw Object.assign(new Error('Sign-in failed'), { status: res.status, reason: String((json.error as { message?: unknown } | undefined)?.message ?? '') });
   return json;
 };
 
@@ -63,6 +64,7 @@ export async function finishSignIn(state: string, given: { token: string } | { r
   const claims = got ? claimsOf(String(got.id)) : null;
   if (!got || !claims) return false;
   await writeSignedIn({ uid: claims.uid, email: claims.email, refreshToken: String(got.refresh) });
+  await chrome.storage.session.remove(ENDED_KEY).catch(() => undefined);
   pass = { uid: claims.uid, token: String(got.id), until: Date.now() + Number(got.life) * 1000 };
   changed();
   return true;
@@ -122,6 +124,13 @@ export async function accountFull(): Promise<boolean> {
 
 export const isSignedIn = async (): Promise<boolean> => !!ACCOUNT.api && !!(await readSignedIn());
 
+/** Why the last sign-in ended by itself, for the account card: 'gone' (the account no longer exists) or 'ended'. Kept until the next sign-in. */
+const ENDED_KEY = 'ww-signin-ended';
+const endedWhy = async (): Promise<'gone' | 'ended' | undefined> => {
+  const v = (await chrome.storage.session.get(ENDED_KEY).catch(() => ({}) as Record<string, unknown>))[ENDED_KEY];
+  return v === 'gone' || v === 'ended' ? v : undefined;
+};
+
 /** A pass to our server, or null (signed out, or the sign-in has ended). */
 async function serverPass(): Promise<string | null> {
   const me = await readSignedIn();
@@ -134,7 +143,11 @@ async function serverPass(): Promise<string | null> {
     return pass.token;
   } catch (e) {
     // the account is gone or was signed out everywhere; being offline changes nothing
-    if (e instanceof Error && 'status' in e && e.status === 400) await signOut();
+    if (e instanceof Error && 'status' in e && e.status === 400) {
+      const reason = 'reason' in e ? String(e.reason) : '';
+      await chrome.storage.session.set({ [ENDED_KEY]: /USER_NOT_FOUND|USER_DISABLED/.test(reason) ? 'gone' : 'ended' }).catch(() => undefined);
+      await signOut();
+    }
     // (no connection: a passing fault, said as one)
     else throw new AiFailure('offline');
     return null;
@@ -170,8 +183,15 @@ export async function askServer(path: string, init: { method?: string; body?: st
 
 export async function accountState(): Promise<AccountState> {
   const me = ACCOUNT.api ? await readSignedIn() : null;
-  if (!me) return { available: !!ACCOUNT.api, email: null };
-  const res = await askServer('/account', { method: 'GET' }).catch(() => null);
+  if (!me) return { available: !!ACCOUNT.api, email: null, ended: await endedWhy() };
+  let res = await askServer('/account', { method: 'GET' }).catch(() => null);
+  // our server refuses the pass (the account was deleted, or signed out everywhere, within the hour it lasts): asked
+  // afresh of Firebase, which says whether the sign-in still stands
+  if (res?.status === 401 && (await readSignedIn())) {
+    pass = null;
+    res = await askServer('/account', { method: 'GET' }).catch(() => null);
+    if (!(await readSignedIn())) return { available: true, email: null, ended: await endedWhy() };
+  }
   if (res?.status === 403 && ((await res.json().catch(() => null)) as { code?: unknown } | null)?.code === 'not_open') return { available: true, email: me.email, waiting: true };
   const a = res?.ok ? ((await res.json()) as { plan?: unknown; left?: unknown; used?: unknown; usedEver?: unknown; renews?: unknown; ends?: unknown; planPaused?: { resumes?: unknown } | null; paymentFailed?: unknown; paying?: unknown; admin?: unknown; intro?: unknown; themesLeft?: unknown; paused?: { kind?: unknown; resets?: unknown } | null }) : null;
   // (what comes with paying, for accountFull: an older server does not say, and then nothing is held back)

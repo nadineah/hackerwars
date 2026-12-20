@@ -113,7 +113,18 @@ export async function deleteAccountAction(_prev: ActionState, fd: FormData): Pro
     const user = await requireUserOrThrow();
     if (str(fd, 'confirm').trim().toLowerCase() !== 'delete') throw new AppError(400, 'Type "delete" to confirm.', 'confirm');
     const who = await session();
-    await closeAccount(db(), user.id, { cancelPlan: str(fd, 'cancelPlan') === 'on' });
+    // The sign-in is switched off first: nothing (the extension, another tab) can reach the server as them while their
+    // records go, which would make a fresh account record. Switched back on if closing stops partway.
+    if (who) {
+      await adminAuth().updateUser(who.uid, { disabled: true });
+      await adminAuth().revokeRefreshTokens(who.uid).catch(() => undefined);
+    }
+    try {
+      await closeAccount(db(), user.id, { cancelPlan: str(fd, 'cancelPlan') === 'on' });
+    } catch (e) {
+      if (who) await adminAuth().updateUser(who.uid, { disabled: false }).catch(() => undefined);
+      throw e;
+    }
     if (who) await adminAuth().deleteUser(who.uid).catch((e) => console.error('[close account] sign-in left behind', e instanceof Error ? e.message : e));
   });
   if (state?.error) return state;

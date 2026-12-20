@@ -88,7 +88,14 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
   return (
     <section className="set-card" aria-labelledby="set-account">
       {!account.email ? (
-        <button id="set-account" className="primary sign-in" onClick={() => void ask('ww:account:signIn')}>Sign in or create an account</button>
+        <>
+          {account.ended && (
+            <p className="account-unreachable sign-in-ended" role="status">
+              {account.ended === 'gone' ? 'That account no longer exists, so you were signed out.' : 'Your sign-in ended (signed out everywhere, or the password changed). Sign in again.'}
+            </p>
+          )}
+          <button id="set-account" className="primary sign-in" onClick={() => void ask('ww:account:signIn')}>Sign in or create an account</button>
+        </>
       ) : (
         <>
           <div className="set-head">

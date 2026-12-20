@@ -67,7 +67,16 @@ try {
       say('   pressed Bold:', await f.panel.run(`document.querySelector('.upgrade')?.textContent?.trim() || '(nothing shown)'`));
       await shot(f.panel, 'ext-chat-bold-pressed');
     }
-    if (phase === 'out' || AI) {
+    if (phase === 'out') {
+      // signed out: the main button says to sign in first, and does
+      const main = await f.panel.run(`[...document.querySelectorAll('button.primary')].map((b) => b.textContent.trim()).find((t) => /Sign in to start|Transform|Send/.test(t)) || ''`);
+      say('   the main button says:', JSON.stringify(main));
+      await shot(f.panel, 'ext-chat-sign-in-to-start');
+      await f.press('/^Sign in to start$/');
+      const tab = await f.attach((t) => t.type === 'page' && /webwhimsy\.com\/(connect|sign-in)/.test(t.url), 20).catch(() => null);
+      say('   pressing it opens the website to sign in:', !!tab);
+    }
+    if (AI) {
       if (BOLD) say('   chose Bold:', !!(await f.press('/Bold/')), JSON.stringify((await panelSays()).levels));
       say('   sent a request:', await f.type('Make the page a soft cream with a brown serif heading.'));
       const w = await f.waitDone(180_000);

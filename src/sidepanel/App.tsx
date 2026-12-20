@@ -217,7 +217,7 @@ const CONTACTS = [
   ['Report a theme or a person', ABUSE_EMAIL],
   ['Say hello', HELLO_EMAIL],
 ];
-const NEEDS_FOR_IMAGES = OWN_KEYS ? 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.' : 'Sign in first, in Settings.';
+const NEEDS_FOR_IMAGES = 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.';
 const PROVIDER_LABEL: Record<Provider, string> = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI (GPT)' };
 
 /** A proportional bar. Segments with no tokens are not drawn. */
@@ -474,7 +474,8 @@ export function App() {
   // (while paying) is kept for later, and Themed is used meanwhile.
   const locked = !OWN_KEYS && !!account?.email && !hasFull(account);
   const levelNow = locked ? Math.min(level, FREE_LEVELS) : level;
-  const imageKeyOn = OWN_KEYS ? !!(savedModels?.openaiKey ?? settings.openaiKey).trim() : !!account?.email;
+  // (with accounts it is always allowed: signed out nothing is sent anyway, and the main button says to sign in)
+  const imageKeyOn = OWN_KEYS ? !!(savedModels?.openaiKey ?? settings.openaiKey).trim() : true;
   const illustrations = allowImages && imageKeyOn;
   const [dragOver, setDragOver] = useState(false);
   const [newScope, setNewScope] = useState<DesignScope>('site');
@@ -721,7 +722,9 @@ export function App() {
   // Still checking whether the page script answers (a tab just switched to, or still loading): a draft can be typed,
   // but nothing is sent until the page is known to be reachable, so a request never starts on a tab that then needs a reload.
   const checking = !!host && reach === 'pending';
-  const canSend = canType && !checking;
+  // (signed out, in a build with accounts: nothing can be made until there is one; said above Transform)
+  const signedOut = !OWN_KEYS && !!account?.available && !account.email;
+  const canSend = canType && !checking && !signedOut;
   const { attachments, setAttachments, addFiles, addScreenshot, snipping } = useAttachments({ tab, tabIdRef, hostRef, visionOk, canSend, setError });
 
   // A closed tab's pinned chat and unsent draft go with it.
@@ -1710,7 +1713,7 @@ export function App() {
             <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
             <span>
               Allow non-vector images
-              {!imageKeyOn && <span className="muted-inline"> {OWN_KEYS ? '(needs an OpenAI key in Settings)' : '(sign in first)'}</span>}
+              {!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}
             </span>
           </label>
           {attachments.length > 0 && (
@@ -1869,6 +1872,11 @@ export function App() {
             <button className="primary stop" onClick={stop} title="Stop this request (Esc)">
               <StopIcon size={16} />
               Stop
+            </button>
+          ) : signedOut ? (
+            // (nothing can be made without an account: the button starts signing in; what was typed stays in the box)
+            <button className="primary" onClick={() => void chrome.runtime.sendMessage({ type: 'ww:account:signIn' }).catch(() => undefined)}>
+              Sign in to start
             </button>
           ) : (
             <button className="primary" disabled={!canSend || navBusy || (!input.trim() && !attachments.length)} onClick={() => void send()} title={checking ? 'Connecting to this page…' : undefined}>

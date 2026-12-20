@@ -145,6 +145,8 @@ export interface AccountState {
   available: boolean;
   /** Signed in as; null: signed out. */
   email: string | null;
+  /** Signed out because the sign-in ended by itself: the account no longer exists ('gone'), or the sign-in ended. */
+  ended?: 'gone' | 'ended';
   /** Signed in, but Web Whimsy is not open to them yet. */
   waiting?: boolean;
   /** (absent: our server could not be reached) */

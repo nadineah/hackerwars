@@ -3429,7 +3429,7 @@ function PaintSwitch({ painting }: { painting: Painting }) {
   return (
     <label className="art-check ed-paint" title={painting.can ? 'Web Whimsy may have pictures painted where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
       <input type="checkbox" checked={painting.can && painting.checked} disabled={!painting.can} onChange={(e) => painting.set(e.target.checked)} />
-      <span>Allow non-vector images{!painting.can && <span className="muted-inline"> {OWN_KEYS ? '(needs an OpenAI key in Settings)' : '(sign in first)'}</span>}</span>
+      <span>Allow non-vector images{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
     </label>
   );
 }

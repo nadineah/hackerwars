@@ -58,7 +58,9 @@ export async function onStripeEvent(store: Store, event: StripeEvent, planPrice:
       const periodEnd = Number(item.current_period_end ?? o.current_period_end) * 1000;
       const ends = Number(o.cancel_at) > 0 ? Number(o.cancel_at) * 1000 : o.cancel_at_period_end === true && periodEnd > 0 ? periodEnd : null;
       const paused = o.pause_collection ? { resumes: Number(o.pause_collection.resumes_at) > 0 ? Number(o.pause_collection.resumes_at) * 1000 : null } : null;
-      return once((a) => planChanged(a, { ends, paused }, Number(event.created ?? 0) * 1000));
+      // (past_due: a renewal's payment failed and Stripe is trying again; unpaid: it has stopped trying)
+      const unpaid = o.status === 'past_due' || o.status === 'unpaid';
+      return once((a) => planChanged(a, { ends, paused, unpaid }, Number(event.created ?? 0) * 1000));
     }
     // money went back: a top-up's AI goes with it. A dispute stops the account until someone has looked at it
     case 'charge.refunded':

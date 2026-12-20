@@ -158,6 +158,10 @@ export interface AccountState {
   ends?: number | null;
   /** The plan is paused: no payments, no new monthly credits, until `resumes` (null: until resumed). */
   planPaused?: { resumes: number | null } | null;
+  /** The last renewal's payment failed. */
+  paymentFailed?: boolean;
+  /** Our server could not be asked: no connection ('offline'), or it answered with an error ('server'). */
+  unreachable?: 'offline' | 'server';
   /**
    * Has what comes with paying (a plan, AI bought on top, or an admin): Bold and Ultra, the thinking settings, themes
    * without the lifetime limit. Absent: the server did not say (an older server), and nothing is shown as locked.

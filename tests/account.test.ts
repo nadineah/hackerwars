@@ -72,6 +72,15 @@ let life = '3600';
   server = () => Response.json({ plan: 'free', left: 0 });
   const old = await a.accountState();
   ok('a server that does not say (an older one): nothing is held back', old.paying === undefined && (await a.accountFull()) === true, old);
+  server = () => Response.json({}, { status: 503 });
+  const troubled = await a.accountState();
+  ok('our server in trouble: the panel is told so, not shown less', troubled.unreachable === 'server' && troubled.email === 'bea@example.com' && troubled.plan === undefined, troubled);
+  ok('...and a payment page that cannot be opened says to try again', /Try again in a moment/.test(await a.openBilling('topup5')));
+  server = () => {
+    throw new Error('offline');
+  };
+  ok('no connection: the panel is told so', (await a.accountState()).unreachable === 'offline');
+  ok('...and a payment page says to check the connection', /Check your internet connection/.test(await a.openBilling('topup5')));
   server = () => Response.json({ code: 'theme_limit' }, { status: 402 });
   ok('the free themes used up: said with what is still free', /Accessibility themes are always free/.test(await a.mayTakeTheme('7b0a5c9e-0000-4000-8000-000000000001')));
   const noon = new Date(2026, 11, 16, 12).getTime();

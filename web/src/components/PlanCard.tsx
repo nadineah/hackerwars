@@ -12,6 +12,7 @@ interface Plan {
   renews: number | null;
   ends?: number | null;
   planPaused?: { resumes: number | null } | null;
+  paymentFailed?: boolean;
   /** (the server says these since the free tier; an older answer has none of them) */
   paying?: boolean;
   intro?: number;
@@ -31,6 +32,7 @@ export default function PlanCard() {
   // (a plan that has stopped can still have a paid month to run: that is counted by the month too)
   const monthly = plan?.plan === 'plus' || !!plan?.renews;
   const used = (monthly ? plan?.used : plan?.usedEver) ?? 0;
+  const planLine = plan ? planWords(plan, (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })) : '';
 
   useEffect(() => {
     void fetch('/api/account')
@@ -70,7 +72,7 @@ export default function PlanCard() {
               Web Whimsy has reached its free AI usage limit for {plan.paused.kind === 'day' ? 'today' : 'this week'}. Your remaining credits are safe and will be available again when the limit resets, on <LocalTime ms={plan.paused.resets} />.
             </div>
           )}
-          {plan.paying === false && (
+          {plan.paying === false && plan.plan !== 'plus' && (
             <p className="hint">
               {(plan.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with, at the Subtle and Themed levels. ' : ''}
               {typeof plan.themesLeft === 'number' ? `${plan.themesLeft} of 2 free decorative themes left; accessibility themes are always free.` : ''}
@@ -78,7 +80,7 @@ export default function PlanCard() {
           )}
           <p className="hint">
             {monthly && <>{creditsUsed(plan.usedEver)} used in all.{' '}</>}
-            {plan.renews ? `${planWords(plan, (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))} Monthly credits don’t carry over; credits you add do.` : 'A plan is $7.50 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
+            {planLine ? `${planLine}${plan.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}` : 'A plan is $7.50 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
           </p>
           <div className="row">
             {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $7.50 a month', true)}

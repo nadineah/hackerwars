@@ -748,6 +748,7 @@ textarea { scrollbar-gutter: auto; }
 /* (flex: none: the card lays out in a column, where the usual flex: 1 would squash it to the height of its text) */
 .set-card button.primary.sign-in { flex: none; width: 100%; height: 54px; font-size: 17px; }
 .account-left { margin: 0; font-size: 16px; }
+.account-unreachable { margin: 0; font-size: 14px; color: var(--muted); }
 .account-credits { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 15px; }
 .account-credits strong { font-size: 20px; }
 .account-meter { width: 100%; height: 10px; accent-color: var(--plum); margin: 6px 0 2px; }

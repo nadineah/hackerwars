@@ -637,6 +637,7 @@ export async function summary(ai: Ai, asker: string | Who) {
     // (cancelled or paused: said only while there is a plan to say it of)
     ends: a.plan === 'plus' ? (a.sub?.ends ?? null) : null,
     planPaused: a.plan === 'plus' && a.sub?.paused ? { resumes: a.sub.paused.resumes } : null,
+    paymentFailed: a.plan === 'plus' && !!a.sub?.unpaid,
     paying: admin || paying(a, now),
     admin,
     intro: introLeft(a),

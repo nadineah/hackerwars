@@ -10,9 +10,15 @@ export interface PlanState {
   ends?: number | null;
   /** Paused: no payments, and no new monthly credits, until `resumes` (null: until they resume it). */
   planPaused?: { resumes: number | null } | null;
+  /** The last renewal's payment failed; Stripe is trying again. */
+  paymentFailed?: boolean;
 }
 
 export function planWords(p: PlanState, day: (ms: number) => string): string {
+  if (p.plan === 'plus' && p.paymentFailed) {
+    const month = p.renews ? ` This month’s credits, Bold and Ultra last until ${day(p.renews)}.` : ' Bold, Ultra and new monthly credits are on hold until a payment goes through.';
+    return `Your last payment didn’t go through. Update your card under Manage or cancel plan to keep your plan.${month}`;
+  }
   if (p.plan === 'plus' && p.planPaused) {
     const until = p.planPaused.resumes ? ` until ${day(p.planPaused.resumes)}` : '';
     const month = p.renews ? ` This month’s credits, Bold and Ultra last until ${day(p.renews)}.` : '';

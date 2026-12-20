@@ -263,6 +263,15 @@ function memory() {
   ok('...while a plan that is not paused is still had between its months (the next payment is on its way)', hasPlan({ ...pausedAcc, sub: undefined }, MONTH + 1));
   await subEvent('c5', 103, { pause_collection: null });
   ok('...resumed: renews again', (await said()).planPaused === null && hasPlan(s.accounts.get('u1')!, MONTH + 1));
+  // a renewal whose payment failed: Stripe tries again (past_due), and may stop trying (unpaid)
+  await subEvent('f1', 110, { status: 'past_due' });
+  const failed = await said();
+  ok('a failed renewal payment is said, with what to do', failed.paymentFailed === true && /^Your last payment didn’t go through\. Update your card under Manage or cancel plan to keep your plan\. This month’s credits, Bold and Ultra last until M\.$/.test(planWords(failed, () => 'M')), failed);
+  ok('...past the paid month: nothing, and said so', !hasPlan(s.accounts.get('u1')!, MONTH + 1) && planWords({ ...failed, renews: null }, () => 'M') === 'Your last payment didn’t go through. Update your card under Manage or cancel plan to keep your plan. Bold, Ultra and new monthly credits are on hold until a payment goes through.');
+  await subEvent('f2', 111, { status: 'unpaid' });
+  ok('...still so once Stripe stops trying', (await said()).paymentFailed === true);
+  await subEvent('f3', 112, { status: 'active' });
+  ok('...paid after all: renews again', (await said()).paymentFailed === false && hasPlan(s.accounts.get('u1')!, MONTH + 1));
   ok('another product’s subscription is not ours', (await subEvent('c6', 104, { items: { data: [{ price: { id: 'price_other' } }] } })) === 'not ours');
   await send('e9', 'customer.subscription.deleted', {});
   ok('...a plan that has ended says nothing of being cancelled or paused', (await said()).ends === null && (await said()).planPaused === null);

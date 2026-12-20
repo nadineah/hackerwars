@@ -7,6 +7,9 @@ import { LockIcon } from './Icons';
 
 const ask = <T,>(type: string, more: object = {}): Promise<T | null> => chrome.runtime.sendMessage({ type, ...more }).catch(() => null);
 
+/** Asks for the account again (the account card's "Try again"). */
+const REFRESH = 'ww-account-refresh';
+
 /** The account, kept up to date: when signing in or out, and when the panel is looked at again (after paying, say). */
 export function useAccount(): AccountState | null {
   const [account, setAccount] = useState<AccountState | null>(null);
@@ -16,9 +19,11 @@ export function useAccount(): AccountState | null {
     const onMsg = (m: { type?: string }) => void (m?.type === 'ww:account:changed' && refresh());
     chrome.runtime.onMessage.addListener(onMsg);
     window.addEventListener('focus', refresh);
+    window.addEventListener(REFRESH, refresh);
     return () => {
       chrome.runtime.onMessage.removeListener(onMsg);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener(REFRESH, refresh);
     };
   }, [refresh]);
   return account;
@@ -58,11 +63,21 @@ const credits = (micros: number): string => Math.max(0, Math.floor(micros / 10_0
 const creditsUsed = (micros: number): string => Math.max(0, Math.ceil(micros / 10_000)).toLocaleString();
 
 export function AccountCard({ account, flash }: { account: AccountState | null; flash: (s: string) => void }) {
-  if (!account?.available) return null;
+  // (still looking the account up: said, rather than the card appearing only later)
+  if (!account) return (
+    <section className="set-card" aria-labelledby="set-account" aria-busy="true">
+      <div className="set-head">
+        <h2 id="set-account">Account</h2>
+        <p className="set-sub">Looking up your account…</p>
+      </div>
+    </section>
+  );
+  if (!account.available) return null;
   // credits come every month only on a plan: without one, what was used is all that was ever used
   // (a plan that has stopped can still have a paid month to run: that is counted by the month too)
   const monthly = account.plan === 'plus' || !!account.renews;
   const used = (monthly ? account.used : account.usedEver) ?? 0;
+  const planLine = account.plan ? planWords({ plan: account.plan, renews: account.renews ?? null, ends: account.ends, planPaused: account.planPaused, paymentFailed: account.paymentFailed }, (ms) => new Date(ms).toLocaleDateString()) : '';
   const billing = async (what: 'subscribe' | 'topup5' | 'topup10' | 'manage') => {
     const problem = await ask<string>('ww:account:billing', { what });
     if (problem) flash(problem);
@@ -84,6 +99,16 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
             <p className="set-sub account-email">{account.email}</p>
           </div>
           {account.waiting && <p className="account-left">Web Whimsy isn’t open yet. We’ll email you when it is.</p>}
+          {account.unreachable && (
+            <>
+              <p className="account-unreachable" role="status">
+                Your credits can’t be shown right now. {account.unreachable === 'offline' ? 'Check your internet connection.' : 'Try again in a moment.'}
+              </p>
+              <div className="set-actions">
+                <button onClick={() => window.dispatchEvent(new Event(REFRESH))}>Try again</button>
+              </div>
+            </>
+          )}
           {account.plan && (
             <>
               <div className="account-credits">
@@ -92,17 +117,18 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
               </div>
               <progress className="account-meter" max={1} value={(account.left ?? 0) + used > 0 ? used / ((account.left ?? 0) + used) : 0} aria-label={monthly ? 'Credits used this month' : 'Credits used'} />
               {account.paused && <p className="account-paused" role="status">{freeLimitWords(account.paused.kind, account.paused.resets)}</p>}
-              {!hasFull(account) && (
+              {!hasFull(account) && account.plan !== 'plus' && (
                 <p className="hint">
                   {(account.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with, at Subtle and Themed. ' : ''}
                   {typeof account.themesLeft === 'number' ? `${account.themesLeft} of 2 free decorative themes left; accessibility themes are always free. ` : ''}
                   A plan adds credits every month, Bold and Ultra, the thinking settings and unlimited themes.
                 </p>
               )}
-              {(monthly || account.renews) && (
+              {(monthly || planLine) && (
                 <p className="hint">
                   {monthly ? `${creditsUsed(account.usedEver ?? 0)} used in all. ` : ''}
-                  {account.renews ? `${planWords({ plan: account.plan ?? 'free', renews: account.renews, ends: account.ends, planPaused: account.planPaused }, (ms) => new Date(ms).toLocaleDateString())} Monthly credits don’t carry over; credits you add do.` : ''}
+                  {planLine}
+                  {account.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}
                 </p>
               )}
             </>

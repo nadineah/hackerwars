@@ -173,12 +173,12 @@ export async function accountState(): Promise<AccountState> {
   if (!me) return { available: !!ACCOUNT.api, email: null };
   const res = await askServer('/account', { method: 'GET' }).catch(() => null);
   if (res?.status === 403 && ((await res.json().catch(() => null)) as { code?: unknown } | null)?.code === 'not_open') return { available: true, email: me.email, waiting: true };
-  const a = res?.ok ? ((await res.json()) as { plan?: unknown; left?: unknown; used?: unknown; usedEver?: unknown; renews?: unknown; ends?: unknown; planPaused?: { resumes?: unknown } | null; paying?: unknown; admin?: unknown; intro?: unknown; themesLeft?: unknown; paused?: { kind?: unknown; resets?: unknown } | null }) : null;
+  const a = res?.ok ? ((await res.json()) as { plan?: unknown; left?: unknown; used?: unknown; usedEver?: unknown; renews?: unknown; ends?: unknown; planPaused?: { resumes?: unknown } | null; paymentFailed?: unknown; paying?: unknown; admin?: unknown; intro?: unknown; themesLeft?: unknown; paused?: { kind?: unknown; resets?: unknown } | null }) : null;
   // (what comes with paying, for accountFull: an older server does not say, and then nothing is held back)
   if (a) full = { at: Date.now(), uid: me.uid, yes: a.paying !== false };
   // (signed out meanwhile: the sign-in had ended)
   if (!(await readSignedIn())) return { available: true, email: null };
-  return { available: true, email: me.email, ...(a ? { plan: a.plan === 'plus' ? 'plus' : 'free', left: Number(a.left) || 0, used: Number(a.used) || 0, usedEver: Number(a.usedEver) || 0, renews: typeof a.renews === 'number' ? a.renews : null, ends: typeof a.ends === 'number' ? a.ends : null, planPaused: a.planPaused && typeof a.planPaused === 'object' ? { resumes: typeof a.planPaused.resumes === 'number' ? a.planPaused.resumes : null } : null, ...(typeof a.paying === 'boolean' ? { paying: a.paying, admin: a.admin === true, intro: Number(a.intro) || 0, themesLeft: typeof a.themesLeft === 'number' ? a.themesLeft : null, paused: a.paused && (a.paused.kind === 'day' || a.paused.kind === 'week') && typeof a.paused.resets === 'number' ? { kind: a.paused.kind, resets: a.paused.resets } : null } : {}) } : {}) };
+  return { available: true, email: me.email, ...(a ? { plan: a.plan === 'plus' ? 'plus' : 'free', left: Number(a.left) || 0, used: Number(a.used) || 0, usedEver: Number(a.usedEver) || 0, renews: typeof a.renews === 'number' ? a.renews : null, ends: typeof a.ends === 'number' ? a.ends : null, planPaused: a.planPaused && typeof a.planPaused === 'object' ? { resumes: typeof a.planPaused.resumes === 'number' ? a.planPaused.resumes : null } : null, paymentFailed: a.paymentFailed === true, ...(typeof a.paying === 'boolean' ? { paying: a.paying, admin: a.admin === true, intro: Number(a.intro) || 0, themesLeft: typeof a.themesLeft === 'number' ? a.themesLeft : null, paused: a.paused && (a.paused.kind === 'day' || a.paused.kind === 'week') && typeof a.paused.resets === 'number' ? { kind: a.paused.kind, resets: a.paused.resets } : null } : {}) } : { unreachable: res ? ('server' as const) : ('offline' as const) }) };
 }
 
 /** Takes a theme from the library: '' if they may, else why not. (In a build without accounts there is no limit.) */
@@ -235,6 +235,7 @@ export type BillingPage = 'subscribe' | 'topup5' | 'topup10' | 'manage';
 const PAGES: readonly unknown[] = ['subscribe', 'topup5', 'topup10', 'manage'] satisfies BillingPage[];
 export async function openBilling(what: BillingPage): Promise<string> {
   const res = await askServer(`/billing/${what}`).catch(() => null);
+  if (!res) return 'That page could not be opened. Check your internet connection and try again.';
   const url = res?.ok ? String(((await res.json()) as { url?: unknown }).url) : '';
   if (!/^https:\/\/(checkout|billing)\.stripe\.com\//.test(url)) return 'That page could not be opened. Try again in a moment.';
   await chrome.tabs.create({ url });

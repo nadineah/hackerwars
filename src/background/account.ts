@@ -146,7 +146,7 @@ const WORDS: Record<string, string> = {
   sign_in: 'Sign in to Web Whimsy to use AI (Settings, Account).',
   not_open: 'Web Whimsy isn’t open yet. We’ll email you when it is.',
   theme_limit: 'You’ve used your free themes. Accessibility themes are always free, and the themes you already have can be installed again. Subscribe in Settings, Account for unlimited themes.',
-  no_allowance: 'You’ve used up your AI credits. Add more in Settings, Account.',
+  no_allowance: 'You’ve used up your AI credits. Subscribe for more, or add credits to your plan, in Settings, Account.',
   plus_only: 'Bold, Ultra and the thinking settings come with a Web Whimsy plan. Subscribe in Settings, Account, or use Subtle or Themed.',
   free_cap_day: freeLimitWords('day'),
   free_cap_week: freeLimitWords('week'),

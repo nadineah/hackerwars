@@ -170,6 +170,8 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   r = await attempt(good);
   const over = await decide(r.requestId, true, deps);
   ok('past the limit, its CSS is not even downloaded', !over.ok && over.message === limit && downloaded.length === 0 && (await getAllDesigns()).length === 0, over);
+  const told: any = await handleExternal({ type: 'whimsyweb:status', protocol: P, requestId: r.requestId }, WEB, deps);
+  ok('...and the website is told why, not that they declined', told.state === 'failed' && told.code === 'not-allowed' && told.message === limit, told);
   limit = '';
   const cases: [string, any, string][] = [
     ['a private address', await payload({ hostname: 'printer.local' }), 'unsupported-target'],

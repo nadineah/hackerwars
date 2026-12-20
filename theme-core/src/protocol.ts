@@ -50,6 +50,7 @@ export type ErrorCode =
   | 'unsupported-target' // not a website themes can be for
   | 'busy'
   | 'declined'
+  | 'not-allowed' // not for this account (its free themes used, say): the message says why and what to do
   | 'failed';
 
 export type ExtError = { ok: false; code: ErrorCode; message: string };

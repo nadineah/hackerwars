@@ -19,6 +19,9 @@ interface Plan {
   themesLeft?: number | null;
   paused?: { kind: 'day' | 'week'; resets: number } | null;
 }
+/** Fewer than this (2 credits) is not enough for a request (server/src/core/account.ts MIN_TO_START). */
+const TOO_FEW = 20_000;
+
 /** A credit is a cent of AI. */
 const credits = (micros: number): string => Math.max(0, Math.floor(micros / 10_000)).toLocaleString();
 /** What was used is rounded up (what is left, down), so that the two always add up to what there was. */
@@ -63,10 +66,11 @@ export default function PlanCard() {
         <>
           {/* (credits come every month only on a plan: without one, what was used is all that was ever used) */}
           <div className="credits">
-            <div><b>{credits(plan.left)}</b> {monthly ? 'AI credits left' : (plan.intro ?? 0) > 0 ? 'free AI credits left' : 'AI credits left'}</div>
+            <div><b>{credits(plan.left)}</b> {monthly ? '' : (plan.intro ?? 0) > 0 ? 'free ' : ''}{credits(plan.left) === '1' ? 'AI credit left' : 'AI credits left'}</div>
             <div><b>{creditsUsed(used)}</b> {monthly ? 'used this month' : 'used'}</div>
           </div>
           <progress max={1} value={plan.left + used > 0 ? used / (plan.left + used) : 0} aria-label={monthly ? 'Credits used this month' : 'Credits used'} />
+          {plan.left > 0 && plan.left < TOO_FEW && <p className="hint" role="status">That isn’t enough for a request: each needs at least 2 credits.</p>}
           {plan.paused && (
             <div className="alert" role="status">
               Web Whimsy has reached its free AI usage limit for {plan.paused.kind === 'day' ? 'today' : 'this week'}. Your remaining credits are safe and will be available again when the limit resets, on <LocalTime ms={plan.paused.resets} />.

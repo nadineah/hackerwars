@@ -57,6 +57,9 @@ export function Upgrade({ what, many, account, flash, onClose }: { what: string;
   );
 }
 
+/** Fewer than this (2 credits) is not enough for a request (server/src/core/account.ts MIN_TO_START). */
+const TOO_FEW = 20_000;
+
 /** A credit is a cent of AI. */
 const credits = (micros: number): string => Math.max(0, Math.floor(micros / 10_000)).toLocaleString();
 /** What was used is rounded up (what is left, down), so that the two always add up to what there was. */
@@ -112,10 +115,11 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
           {account.plan && (
             <>
               <div className="account-credits">
-                <div><strong>{credits(account.left ?? 0)}</strong> {monthly ? 'AI credits left' : (account.intro ?? 0) > 0 ? 'free AI credits left' : 'AI credits left'}</div>
+                <div><strong>{credits(account.left ?? 0)}</strong> {monthly ? '' : (account.intro ?? 0) > 0 ? 'free ' : ''}{credits(account.left ?? 0) === '1' ? 'AI credit left' : 'AI credits left'}</div>
                 <div><strong>{creditsUsed(used)}</strong> {monthly ? 'used this month' : 'used'}</div>
               </div>
               <progress className="account-meter" max={1} value={(account.left ?? 0) + used > 0 ? used / ((account.left ?? 0) + used) : 0} aria-label={monthly ? 'Credits used this month' : 'Credits used'} />
+              {(account.left ?? 0) > 0 && (account.left ?? 0) < TOO_FEW && <p className="account-paused" role="status">That isn’t enough for a request: each needs at least 2 credits.</p>}
               {account.paused && <p className="account-paused" role="status">{freeLimitWords(account.paused.kind, account.paused.resets)}</p>}
               {!hasFull(account) && account.plan !== 'plus' && (
                 <p className="hint">

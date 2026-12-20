@@ -535,7 +535,8 @@ async function answer(requestId: string, approve: boolean, deps: Deps): Promise<
   }
   // (one they had before, or a newer version of it, is not another theme)
   const whyNot = await deps.mayTake(p.themeId);
-  if (whyNot) return fail('declined', whyNot);
+  // (not 'declined': that is the person saying no, and the website would say so instead of why)
+  if (whyNot) return fail('not-allowed', whyNot);
   const got = await deps.downloadCss(r.origin, p.themeId, p.versionId);
   if ('whyNot' in got) return fail('network', got.whyNot);
   const problem = await cssProblem(got.css, p);

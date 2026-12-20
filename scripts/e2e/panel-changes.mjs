@@ -108,7 +108,7 @@ try {
   for (let i = 0; i < 30 && !(await f.panel.run(`!!document.querySelector('.ed-head')`)); i++) await sleep(500);
   await sleep(1500);
   for (let i = 0; i < 12 && !(await f.panel.run(`!!document.querySelector('.ed-claude')`)); i++) {
-    await f.panel.run(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /Add or modify with Web Whimsy/.test(x.textContent || '')); if (b) b.click(); })()`);
+    await f.panel.run(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /Add or modify with AI/.test(x.textContent || '')); if (b) b.click(); })()`);
     await sleep(500);
   }
   const ed = await selects('.ed-model-row select');

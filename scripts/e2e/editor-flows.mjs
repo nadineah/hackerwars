@@ -50,8 +50,8 @@ async function designAt(level) {
 }
 
 const inEdit = () => f.panel.run(`!!document.querySelector('.ed-claude')`);
-/** The AI box is in the last card ("Add or modify with Web Whimsy"), which may be closed. */
-const openBox = () => f.panel.run(`(() => { if (document.querySelector('.ed-claude')) return true; const b = [...document.querySelectorAll('button')].find((x) => /Add or modify with Web Whimsy/.test(x.textContent || '')); if (!b) return false; b.click(); return true; })()`);
+/** The AI box is in the last card ("Add or modify with AI"), which may be closed. */
+const openBox = () => f.panel.run(`(() => { if (document.querySelector('.ed-claude')) return true; const b = [...document.querySelectorAll('button')].find((x) => /Add or modify with AI/.test(x.textContent || '')); if (!b) return false; b.click(); return true; })()`);
 async function enterEdit() {
   if (await inEdit()) return true;
   await f.panel.run(`(() => { const b = document.querySelector('button[aria-label="Back"]'); if (b) b.click(); })()`);

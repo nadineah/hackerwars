@@ -673,7 +673,8 @@ textarea { scrollbar-gutter: auto; }
 .ed-details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .ed-ask { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ed-ask h3 { color: var(--plum); }
-.ed-ask textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 12px; resize: vertical; }
+.ed-ask textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14.5px; line-height: 1.4; padding: 12px 14px; border-radius: 14px; resize: vertical; }
+.ed-card-title svg { color: var(--plum); vertical-align: -2px; margin-right: 6px; }
 .ed-reply { font-size: 13.5px; }
 .ed-empty { display: flex; flex-direction: column; gap: 4px; padding: 18px; border: 1px dashed var(--line); border-radius: 18px; color: var(--muted); font-size: 14px; text-align: center; }
 .ed-empty strong { color: var(--ink); font-size: 15px; }
@@ -1269,7 +1270,7 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .advanced[open] > summary { color: inherit; }
 .think-group { display: grid; gap: 6px; margin-top: 12px; }
 .think-grid { display: grid; grid-template-columns: 4.5em 1fr; gap: 6px 12px; align-items: center; }
-.think-head { font-size: 12px; font-weight: 600; color: var(--muted); }
+.think-head { font-size: 14px; font-weight: 700; color: var(--ink); }
 .think-level { font-size: 13px; font-weight: 600; }
 .think-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .think-cell input[type="range"] { flex: 1; min-width: 0; margin: 0; }
@@ -1289,6 +1290,8 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 /* Library: quick actions under an active design (the rest stays behind the row's menu) */
 .drow-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .quick-btn { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; line-height: 1.2; background: transparent; border: 1px solid var(--line); color: var(--ink); }
+/* (a border that stands out from the row behind it, in every look) */
+.quick-btn { border-color: color-mix(in srgb, var(--muted) 75%, transparent); }
 .quick-btn:hover:not(:disabled) { border-color: var(--plum); color: var(--plum); }
 .quick-btn:disabled { opacity: 0.55; }
 .quick-btn.spark > span { color: var(--plum); }

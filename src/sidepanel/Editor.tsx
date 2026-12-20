@@ -1490,7 +1490,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
         </div>
       )}
       {ready && !lookMode && (
-        <Card id="claude" title="Add or modify with Web Whimsy" hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
+        <Card id="claude" title="Add or modify with AI" icon={<SparkleIcon size={15} />} hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
           <ClaudeBox tabId={tabId} swapPicture={swapPicture} info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
         </Card>
       )}
@@ -2650,14 +2650,17 @@ const readCards = (): Record<string, boolean> => {
 };
 
 /** One card of options: a heading that opens and closes it. */
-function Card({ id, title, hint, open, onToggle, children }: { id: string; title: string; hint?: string; open: boolean; onToggle: (id: string) => void; children: React.ReactNode }) {
+function Card({ id, title, icon, hint, open, onToggle, children }: { id: string; title: string; /** Shown before the title. */ icon?: React.ReactNode; hint?: string; open: boolean; onToggle: (id: string) => void; children: React.ReactNode }) {
   return (
     <section className={open ? 'ed-card open' : 'ed-card'}>
       <button className="ed-card-head" aria-expanded={open} aria-controls={`ed-card-${id}`} onClick={() => onToggle(id)}>
         <span className="ed-chev" aria-hidden="true">
           <ChevronIcon size={15} />
         </span>
-        <span className="ed-card-title">{title}</span>
+        <span className="ed-card-title">
+          {icon}
+          {title}
+        </span>
         {hint && <span className="ed-card-hint">{hint}</span>}
       </button>
       {open && (
@@ -4031,7 +4034,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
       <div className="composer ed-composer">
         {/* as in the chat: you can write your next message while Claude works (it is sent once Claude is done) */}
         <textarea
-          rows={2}
+          rows={3}
           value={text}
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}

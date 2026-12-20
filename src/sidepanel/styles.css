@@ -746,7 +746,7 @@ textarea { scrollbar-gutter: auto; }
 .account-email { overflow-wrap: anywhere; }
 /* the sign-in button: the one thing to do here, so it is big and easy to hit */
 /* (flex: none: the card lays out in a column, where the usual flex: 1 would squash it to the height of its text) */
-.set-card button.primary.sign-in { flex: none; width: 100%; height: 54px; font-size: 17px; }
+.set-card button.primary.sign-in { flex: none; align-self: flex-start; width: auto; padding: 8px 24px; }
 .account-left { margin: 0; font-size: 16px; }
 .account-unreachable { margin: 0; font-size: 14px; color: var(--muted); }
 .account-credits { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 15px; }

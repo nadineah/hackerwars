@@ -91,7 +91,6 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
         <>
           <div className="set-head">
             <h2 id="set-account">Sign in or create an account</h2>
-            <p className="set-sub">One account for the website and the extension.</p>
           </div>
           <button className="primary sign-in" onClick={() => void ask('ww:account:signIn')}>Continue</button>
         </>

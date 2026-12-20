@@ -7,7 +7,7 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 1. A developer account (https://chrome.google.com/webstore/devconsole, $5 once), in the LLC's name.
 2. Screenshots (below). They have to show the real extension.
 3. Stripe in live mode, and sign-ups open or a test account for the reviewers (below).
-4. Upload as **unlisted** first. The store gives it an id: put that id in `EXTENSION_IDS` (`web/.env.web-whimsy`) and `EXTENSIONS` (`site/build.mjs`), and the store's address in `EXTENSION_STORE_URL` (`web/.env.web-whimsy`), then deploy. **Until then the store's copy cannot sign in.** Take the development id out of both lists at launch: its key is public.
+4. Upload as **unlisted** first. The store gives it an id: put that id in `EXTENSION_IDS` (`web/.env.web-whimsy`), and the store's address in `EXTENSION_STORE_URL` (`web/.env.web-whimsy`), then deploy the website (`functions:library`). **Until then the store's copy cannot sign in** (the website's Connect page only hands a sign-in to the ids it knows). Take the development id out of that list at launch: its key is public. (The old static connect page's `EXTENSIONS` list in `site/build.mjs` is gone since 2026-12-19.)
 
 ## Listing
 

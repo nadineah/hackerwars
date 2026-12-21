@@ -21,7 +21,8 @@ ok('Simple follows the brief without mandatory decoration counts', /one clear vi
 ok('no minimum animation count at any level', [1, 2, 3].every((l) => !/at least three animated/.test(systemPromptFor('anthropic', true, l))));
 for (const provider of ['anthropic', 'openai'] as const) {
   const prompts = [1, 2, 3].map((level) => systemPromptFor(provider, false, level));
-  const chosen = /\n\nThe user chose Intensity: (\w+)\.$/;
+  // (a first Bold or Ultra design hears its must-haves on the same, last line)
+  const chosen = /\n\nThe user chose Intensity: (\w+)\.[^\n]*$/;
   ok(`${provider}: every level explains all three, and says which one the user chose, last`, prompts.map((p) => chosen.exec(p)?.[1]).join() === 'Subtle,Themed,Bold' && prompts.every((p) => /- Subtle: [^\n]*existing|- Subtle: [^\n]*layout, visual hierarchy and local contrast/.test(p) && /- Themed: /.test(p) && /- Bold: recompose the page/.test(p)));
   ok(`${provider}: the levels share one text, only the choice differs`, new Set(prompts.map((p) => p.replace(chosen, ''))).size === 1);
   ok(`${provider}: Subtle keeps art beside text; Themed allows readable backdrops`, /- Subtle: [^\n]*surface directly behind text solid/.test(prompts[0]) && /- Themed: [^\n]*Artwork can sit behind text that has a readable backing/.test(prompts[0]));
@@ -29,7 +30,7 @@ for (const provider of ['anthropic', 'openai'] as const) {
   ok(`${provider}: a refinement keeps the levels and the choice, without the first-design brief`, /The user chose Intensity: Themed\.$/.test(systemPromptFor(provider, false, 2, true)) && !/one clear visual idea/.test(systemPromptFor(provider, false, 2, true)));
 }
 ok('without a level, Subtle', /The user chose Intensity: Subtle\.$/.test(systemPromptFor('anthropic', false)));
-ok('OpenAI with images gets the art director and how to ask for pictures; without, the CSS designer pointing at Allow non-vector images', /visual art director/.test(systemPromptFor('openai', true, 1)) && /"illustrations" field/.test(systemPromptFor('openai', true, 1)) && /checking "Allow non-vector images"/.test(systemPromptFor('openai', false, 3)) && !/"illustrations" field/.test(systemPromptFor('openai', false, 3)));
+ok('OpenAI with images gets the art director and how to ask for pictures; without, the CSS designer pointing at Allow AI Raster Images', /visual art director/.test(systemPromptFor('openai', true, 1)) && /"illustrations" field/.test(systemPromptFor('openai', true, 1)) && /checking "Allow AI Raster Images"/.test(systemPromptFor('openai', false, 3)) && !/"illustrations" field/.test(systemPromptFor('openai', false, 3)));
 
 ok('old five-step levels map to the three: 1-2 Subtle, 3-4 Themed, 5 Bold; a new level wins; unknown stays unknown', [1, 2, 3, 4, 5].map((i) => levelOf({ intensity: i })).join() === '1,1,2,2,3' && levelOf({ level: 2, intensity: 5 }) === 2 && levelOf({}) === undefined && levelOf(undefined) === undefined);
 
@@ -48,9 +49,10 @@ ok('...and a follow-up, or a request with a picture, is never told', dir('enchan
 ok('the model is pointed at the site’s colour variables and the listed parts', /site's own colour variables/.test(systemPromptFor('anthropic', false)) && /lists the page's parts/.test(systemPromptFor('anthropic', false)));
 
 // Ultra: an extra level that goes as far as it can (owner, 2026-12-18)
-ok('Ultra is the fourth level, explained in every prompt, and said last when chosen', INTENSITY_LEVELS.length === 4 && INTENSITY_LEVELS[3].name === 'Ultra' && /- Ultra: /.test(systemPromptFor('anthropic', false, 1)) && /The user chose Intensity: Ultra.$/.test(systemPromptFor('anthropic', false, 4)));
+ok('Ultra is the fourth level, explained in every prompt, and said last when chosen', INTENSITY_LEVELS.length === 4 && INTENSITY_LEVELS[3].name === 'Ultra' && /- Ultra: /.test(systemPromptFor('anthropic', false, 1)) && /The user chose Intensity: Ultra\. An Ultra design must have all three[^\n]*$/.test(systemPromptFor('anthropic', false, 4)));
+ok('a follow-up is not told the must-haves again', /The user chose Intensity: Ultra\.$/.test(systemPromptFor('anthropic', false, 4, true)) && /The user chose Intensity: Bold\.$/.test(systemPromptFor('anthropic', false, 3, true)));
 ok('...shown apart from the others, with a warning about tokens', INTENSITY_LEVELS[3].extra === true && /warning/i.test(INTENSITY_LEVELS[3].hint) && /tokens/.test(INTENSITY_LEVELS[3].hint) && INTENSITY_LEVELS.slice(0, 3).every((l) => !('extra' in l)));
-ok('...told to go further than Bold over a few rounds, only at Ultra', /This is Ultra: /.test(systemPromptFor('anthropic', false, 4)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 3)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 4, true)));
+ok('...told to look once in a screenshot and fix (no open-ended rounds), only at Ultra', /This is Ultra: [^\n]*look at it once in a screenshot/.test(systemPromptFor('anthropic', false, 4)) && !/over a few rounds|over several rounds/.test(systemPromptFor('anthropic', false, 4)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 3)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 4, true)));
 ok('...without the caution of a first design, and free to turn the page dark or light', !/first design of this conversation/.test(systemPromptFor('anthropic', false, 4)) && firstDirection({ pageContext: light, prompt: 'enchanted forest', level: 4 } as Parameters<typeof firstDirection>[0]) === '' && /stays light/.test(firstDirection({ pageContext: light, prompt: 'enchanted forest', level: 3 } as Parameters<typeof firstDirection>[0])));
 ok('...and never reached by a number out of range (9 is Bold, 4 is Ultra)', clampLevel(9) === 3 && clampLevel(4) === 4 && clampLevel(0) === 1 && clampLevel('x') === 1);
 

@@ -9,6 +9,30 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
   console.log(cond ? 'ok  ' : 'FAIL', name, cond ? '' : JSON.stringify(extra)?.slice(0, 400));
 };
 
+{
+  // what holds a player: a rule that could dim or block it from outside is kept off the holder, but a ::before/::after
+  // layer's own settings never reach the player (YouTube's whole app holds one: its backdrop layer was dropped)
+  const P = ':where(:not([data-ww-player],[data-ww-player] *))';
+  const H = ':where(:not([data-ww-holds-player]))';
+  const out = sanitizeCss('ytd-app::before{content:"";position:fixed;inset:0;pointer-events:none}ytd-app{opacity:.5}#a::after{opacity:.3}#b{pointer-events:none}#c{color:red}', P, H);
+  ok('a backdrop layer of what holds a player is kept (pointer-events on the layer only)', /ytd-app:where\(:not\(\[data-ww-player\],\[data-ww-player\] \*\)\)::before\{/.test(out), out);
+  ok('...and so is an ::after layer with opacity', /#a:where\(:not\(\[data-ww-player\],\[data-ww-player\] \*\)\)::after\{/.test(out), out);
+  ok('opacity or pointer-events on the holder itself is still kept off it', /ytd-app:where\(:not\(\[data-ww-player\],\[data-ww-player\] \*\)\):where\(:not\(\[data-ww-holds-player\]\)\)\{opacity/.test(out) && /#b:where\(:not\(\[data-ww-player\],\[data-ww-player\] \*\)\):where\(:not\(\[data-ww-holds-player\]\)\)\{pointer-events/.test(out), out);
+  ok('a colour needs no holder guard', /#c:where\(:not\(\[data-ww-player\],\[data-ww-player\] \*\)\)\{color/.test(out), out);
+}
+
+{
+  // what made designs sluggish is taken out (measured on YouTube, 2026-12-20)
+  const out = sanitizeCss('ytd-app,ytd-browse{background-attachment:fixed;background-image:linear-gradient(red,blue)}#a{background:url(ww-asset-art:0123456789ab) center/cover fixed no-repeat}html{background-attachment:fixed}html,body{background-attachment:fixed}');
+  ok('a fixed background on a part of the page scrolls instead (repainted at every scroll step)', /ytd-app,ytd-browse\{background-attachment:scroll/.test(out) && /#a\{background:url\([^)]*\) ?center\/cover scroll no-repeat/.test(out), out);
+  ok('...the page root keeps it', /html\{background-attachment:fixed\}/.test(out) && /html,body\{background-attachment:fixed\}/.test(out), out);
+  const anim = sanitizeCss('@keyframes glow{0%,to{box-shadow:0 0 4px gold}50%{box-shadow:0 0 18px gold}}@keyframes float{0%{transform:none}to{transform:translateY(4px);opacity:.8}}@media (prefers-reduced-motion:no-preference){.a{animation:glow 5s ease-in-out infinite}.b{animation:float 6s infinite}.c{animation:float 6s infinite,glow 4s infinite}.d{animation-name:glow;animation-duration:3s;animation-iteration-count:infinite}}');
+  ok('a never-ending animation that repaints (a glowing shadow) runs a few times and rests', /\.a\{animation:glow 5s ease-in-out 3\}/.test(anim) && /\.d\{[^}]*animation-iteration-count:3/.test(anim), anim);
+  ok('...transform and opacity keep moving for ever (the graphics card moves them)', /\.b\{animation:float 6s infinite\}/.test(anim), anim);
+  ok('...one layer at a time', /\.c\{animation:float 6s infinite,glow 4s 3\}/.test(anim), anim);
+  ok('...the keyframes themselves are unchanged', /@keyframes glow\{/.test(anim) && /box-shadow:0 0 18px gold/.test(anim), anim);
+}
+
 const g: Gradient = { kind: 'linear', angle: 135, stops: ['#7a5ea8', '#f6c177'] };
 ok('writes a linear gradient', gradientCss(g) === 'linear-gradient(135deg, #7a5ea8, #f6c177)', gradientCss(g));
 ok('writes a radial one', gradientCss({ ...g, kind: 'radial' }) === 'radial-gradient(circle, #7a5ea8, #f6c177)');

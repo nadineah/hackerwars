@@ -134,6 +134,74 @@ function clean(ast: CssNode): number {
   return doomed.length;
 }
 
+/** What a browser animates without redrawing the page: the graphics card moves the finished picture. */
+const CHEAP_TO_ANIMATE = /^(transform|translate|rotate|scale|opacity|visibility|offset(-[a-z]+)*|animation-timing-function)$/;
+/** How often a never-ending animation that redraws the page runs before it rests. */
+const COSTLY_RUNS = '3';
+/** The page itself, where a still background is worth keeping (there it would otherwise stretch over the whole page). */
+const PAGE_ROOT = /^(html|:root|body)$/i;
+
+/**
+ * Takes out the two things that made designs sluggish (measured on YouTube, 2026-12-20, same page, theme switched):
+ * - background-attachment:fixed on a part of the page: repainted at every step of a scroll (Shab-e Yalda had it on
+ *   five layers: +60% work while scrolling; with it gone, as no theme). Parts scroll their background instead; the
+ *   page root keeps it. A still picture behind the page is a position:fixed layer, which costs nothing to scroll.
+ * - a never-ending animation of anything but transform and opacity (a glowing box-shadow, a filter, a moving
+ *   background-position): the page is restyled and repainted every frame, also when nobody touches it (+53% work
+ *   while idle). It runs a few times and rests.
+ * The AI is told the same (anthropic.ts); this catches what it writes anyway, and themes made before.
+ */
+function easeTheLoad(ast: CssNode): void {
+  const costly = new Set<string>();
+  walk(ast, {
+    visit: 'Atrule',
+    enter(node) {
+      if (!/keyframes$/i.test(node.name) || !node.prelude || !node.block) return;
+      let heavy = false;
+      walk(node.block, { visit: 'Declaration', enter(d) { if (!CHEAP_TO_ANIMATE.test(canon(d.property))) heavy = true; } });
+      if (heavy) costly.add(generate(node.prelude).trim().replace(/^["']|["']$/g, ''));
+    },
+  });
+  /** Every identifier `from` in a value (not inside a url or a string) becomes `to`. */
+  const swap = (value: CssNode, from: string, to: CssNode) => walk(value, {
+    visit: 'Identifier',
+    enter(node, item, list) { if (node.name.toLowerCase() === from && item && list) list.replace(item, list.createItem({ ...to } as CssNode)); },
+  });
+  walk(ast, {
+    visit: 'Rule',
+    enter(rule) {
+      if (rule.prelude.type !== 'SelectorList' || /keyframes$/i.test(this.atrule?.name ?? '')) return;
+      const rootOnly = generate(rule.prelude).split(',').every((s) => PAGE_ROOT.test(s.trim()));
+      const named = (value: CssNode): boolean => {
+        let hit = false;
+        walk(value, { visit: 'Identifier', enter(n) { if (costly.has(n.name)) hit = true; } });
+        return hit;
+      };
+      const decls = rule.block.children.toArray().filter((n): n is CssNode & { type: 'Declaration' } => n.type === 'Declaration');
+      const animatesCostly = decls.some((d) => /^animation(-name)?$/.test(canon(d.property)) && named(d.value));
+      for (const d of decls) {
+        const prop = canon(d.property);
+        if (!rootOnly && /^background(-attachment)?$/.test(prop)) swap(d.value, 'fixed', { type: 'Identifier', name: 'scroll' } as CssNode);
+        if (prop === 'animation-iteration-count' && animatesCostly) swap(d.value, 'infinite', { type: 'Number', value: COSTLY_RUNS } as CssNode);
+        if (prop === 'animation' && d.value.type === 'Value') {
+          // (one layer at a time: "glow 4s infinite, float 6s infinite" rests only the glow)
+          let layer: Array<ListItem<CssNode>> = [];
+          const finish = () => {
+            if (layer.some((i) => i.data.type === 'Identifier' && costly.has(i.data.name)))
+              for (const i of layer) if (i.data.type === 'Identifier' && i.data.name.toLowerCase() === 'infinite') i.data = { type: 'Number', value: COSTLY_RUNS } as CssNode;
+            layer = [];
+          };
+          d.value.children.forEach((n, item) => {
+            if (n.type === 'Operator' && n.value === ',') finish();
+            else layer.push(item);
+          });
+          finish();
+        }
+      }
+    },
+  });
+}
+
 /** True if the tree still contains anything the cleaner would remove (used to re-check our output). */
 function hasViolation(ast: CssNode): boolean {
   let bad = false;
@@ -198,6 +266,7 @@ function sanitize(input: string, context: 'stylesheet' | 'declarationList', excl
     const opts = { context, parseCustomProperty: true, positions: false, onParseError: () => undefined } as const;
     const ast = parse(css, opts);
     clean(ast);
+    if (context === 'stylesheet') easeTheLoad(ast);
     if (exclusion) {
       const guard = parse(exclusion, { context: 'selector' });
       if (guard.type !== 'Selector' || !guard.children.first) return '';
@@ -218,14 +287,23 @@ function sanitize(input: string, context: 'stylesheet' | 'declarationList', excl
           rule.prelude.children.forEach((selector) => {
             if (selector.type !== 'Selector') return;
             let before: ListItem<CssNode> | null = null;
+            // (a ::before or ::after layer: what it sets stays on the layer and never reaches a player inside the
+            // element, so it needs no guard for holders; a backdrop layer of YouTube's whole app, with
+            // pointer-events:none, was dropped because the app holds a player)
+            let layer = false;
             selector.children.forEach((part, item) => {
-              if (part.type === 'Combinator') before = null;
-              else if (!before && (part.type === 'PseudoElementSelector' ||
-                (part.type === 'PseudoClassSelector' && /^(before|after|first-line|first-letter)$/i.test(part.name)))) before = item;
+              if (part.type === 'Combinator') {
+                before = null;
+                layer = false;
+              } else if (!before && (part.type === 'PseudoElementSelector' ||
+                (part.type === 'PseudoClassSelector' && /^(before|after|first-line|first-letter)$/i.test(part.name)))) {
+                before = item;
+                layer = /^(before|after)$/i.test(part.name);
+              }
             });
             if (before) {
               selector.children.insertData(condition, before);
-              if (affectsSubtree && ancestorCondition) selector.children.insertData(ancestorCondition, before);
+              if (affectsSubtree && ancestorCondition && !layer) selector.children.insertData(ancestorCondition, before);
             } else {
               selector.children.appendData(condition);
               if (affectsSubtree && ancestorCondition) selector.children.appendData(ancestorCondition);

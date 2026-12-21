@@ -44,6 +44,9 @@ export async function launch({ port = Number(process.env.CDP_PORT) || 9400 + Mat
   const dir = profile ?? fs.mkdtempSync(path.join(os.tmpdir(), 'ww-themes-'));
   const args = [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--autoplay-policy=user-gesture-required', `--window-size=${width},${height}`, '--lang=en-US', '--disable-blink-features=AutomationControlled'];
   if (headless) args.push('--headless=new');
+  // (CHROME_ARGS: more switches, e.g. "--enable-gpu --use-angle=d3d11" to draw with the graphics card as a person's Chrome
+  // does: without one, animations the card would move are done by the page itself, and measure much dearer)
+  if (process.env.CHROME_ARGS) args.push(...process.env.CHROME_ARGS.split(/\s+/).filter(Boolean));
   const child = spawn(exe, [...args, 'about:blank'], { stdio: 'ignore' });
   let list = [];
   for (let i = 0; i < 60 && !list.length; i++) {

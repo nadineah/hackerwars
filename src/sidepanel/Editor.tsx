@@ -117,7 +117,7 @@ function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): voi
  */
 export const Editor = memo(EditorView);
 
-function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, onTarget, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; /** Whether Edit Mode is being left (not just moving to another tab or page). */ exiting: () => boolean; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow non-vector images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
+function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, onTarget, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; /** Whether Edit Mode is being left (not just moving to another tab or page). */ exiting: () => boolean; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow AI Raster Images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
   const fileRef = useRef(fileId);
   fileRef.current = fileId;
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -3423,16 +3423,16 @@ async function storePicture(host: string, file: File): Promise<string | undefine
 /** The page for the Claude box: its main parts (refs to tree ids, and what a change to each keeps), its look and language. */
 type PageOutline = { text: string; refs: Record<string, string>; bases: Record<string, EditBase>; look: string; lang: string };
 
-/** Allow non-vector images, shared with the chat: the image model may paint pictures (whether to is the AI's call); without it, it draws them. */
+/** Allow AI Raster Images, shared with the chat: the image model may paint pictures (whether to is the AI's call); without it, it draws them. */
 export type ImagesSetting = { allowed: boolean; can: boolean; set: (on: boolean) => void };
 type Painting = { can: boolean; on: boolean; checked: boolean; set: (on: boolean) => void };
 
-/** Allow non-vector images, as in the chat (the same setting). */
+/** Allow AI Raster Images, as in the chat (the same setting). */
 function PaintSwitch({ painting }: { painting: Painting }) {
   return (
     <label className="art-check ed-paint" title={painting.can ? 'Web Whimsy may have pictures painted where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
       <input type="checkbox" checked={painting.can && painting.checked} disabled={!painting.can} onChange={(e) => painting.set(e.target.checked)} />
-      <span>Allow non-vector images{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
+      <span>Allow AI Raster Images{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
     </label>
   );
 }
@@ -4004,7 +4004,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
         <ModelSelect label="Designer" value={ai.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => chooseAi({ model: id })} disabled={!!busy} />
         <ModelSelect label="Illustrator" value={ai.artModel} options={EDITOR_ART_MODELS} onChange={(id) => chooseAi({ artModel: id })} disabled={!!busy} />
       </div>
-      {/* as in the chat: Allow non-vector images first, then what goes with the message, then Screenshot | Snip */}
+      {/* as in the chat: Allow AI Raster Images first, then what goes with the message, then Screenshot | Snip */}
       <PaintSwitch painting={painting} />
       {shots.length > 0 && (
         <div className="thumbs ed-shots">

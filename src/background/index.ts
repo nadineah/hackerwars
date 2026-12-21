@@ -1087,7 +1087,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   };
 
   // A chat is one design session. The first turn uses the Intensity the user chose; later turns keep it (Claude scopes
-  // each refinement itself). Images are allowed per message (Allow non-vector images): whether to paint, and how much, is the
+  // each refinement itself). Images are allowed per message (Allow AI Raster Images): whether to paint, and how much, is the
   // model's call. Claude paints as it works; OpenAI models list pictures in their answer. Both use the OpenAI key.
   const imageKey = settings.openaiKey;
   // a chat with nothing asked in it yet (a design started from the File menu or in Edit Mode) is still a new session

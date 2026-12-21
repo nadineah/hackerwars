@@ -427,6 +427,16 @@ summary:not(.btn) { padding-block: 9px; cursor: pointer; }
 .notice { position: relative; }
 .notice-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .notice-x:hover { background: var(--surface-2); color: var(--ink); }
+/* an older notice, folded to one line (title and date) until opened */
+.notice.folded { padding: 0; }
+.notice.folded summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 44px 10px 16px; cursor: pointer; list-style: none; }
+.notice.folded summary::-webkit-details-marker { display: none; }
+.notice.folded summary::before { content: "›"; color: var(--muted); transition: transform 0.15s; display: inline-block; }
+.notice.folded details[open] summary::before { transform: rotate(90deg); }
+.notice.folded summary strong { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice.folded summary:hover { background: var(--surface-2); border-radius: var(--radius-sm); }
+.notice.folded .notice-open { padding: 0 16px 14px 32px; }
+.notice.folded .notice-x { top: 4px; }
 .notice .nav-count:empty { min-width: 10px; width: 10px; height: 10px; padding: 0; }
 .alert.flash { position: relative; padding-right: 44px; }
 .alert.flash .notice-x { top: 50%; transform: translateY(-50%); }

@@ -407,7 +407,7 @@ export type BackgroundMessage = {
   requestId?: string;
   /** Work on a whole page ("Polish this page"): for the best model, when Web Whimsy chooses it. */
   whole?: boolean;
-  /** Allow non-vector images: Claude may have pictures painted for this message (whether and how many is its call). */
+  /** Allow AI Raster Images: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
   /** How far the redesign goes, 1-4 (see INTENSITY_LEVELS): the first message of a chat only. */
   level?: number;

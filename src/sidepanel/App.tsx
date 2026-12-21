@@ -391,7 +391,7 @@ export function App() {
   const [histQuery, setHistQuery] = useState('');
   const faviconTried = useRef(new Set<string>());
   const [input, setInput] = useState('');
-  // Intensity 1-3, and Allow non-vector images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
+  // Intensity 1-3, and Allow AI Raster Images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
   const [level, setLevel] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('ww.level');
@@ -694,7 +694,7 @@ export function App() {
     if (fileOn) setOffFile((m) => ({ ...m, [host]: file.id }));
     await run(file.host, { action: 'activate', id: file.id, enabled: !fileOn });
   };
-  /** A new design session: no chat yet. Only then is Intensity offered (Allow non-vector images is per message). */
+  /** A new design session: no chat yet. Only then is Intensity offered (Allow AI Raster Images is per message). */
   // a chat with nothing asked in it yet (a new design from the File menu or Edit Mode) still starts its session
   const newSession = !current || (!current.session && !current.messages.some((m) => m.role === 'user'));
   // ---- linear design history of this chat (Back / Forward)
@@ -1220,7 +1220,7 @@ export function App() {
         ...(newSession || adapt ? { level: levelNow } : {}),
         ...(adapt ? { adapt: { host: adapt.host, id: adapt.id } } : {}),
         ...(ready === FINISH_PAGE ? { whole: true } : {}),
-        // Allow non-vector images (and an OpenAI key): the model may have pictures painted
+        // Allow AI Raster Images (and an OpenAI key): the model may have pictures painted
         illustrations,
         images: sentImages.map(({ mediaType, data, label }) => ({
           mediaType,
@@ -1712,7 +1712,7 @@ export function App() {
           >
             <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
             <span>
-              Allow non-vector images
+              Allow AI Raster Images
               {!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}
             </span>
           </label>
@@ -2271,7 +2271,7 @@ export function App() {
           <label>
             OpenAI API key for illustrations
             <input type="password" value={settings.openaiKey} placeholder="sk-… (optional)" onChange={(e) => setSettings({ ...settings, openaiKey: e.target.value })} />
-            <span className="hint">Used for generated images, when Allow non-vector images is on.</span>
+            <span className="hint">Used for generated images, when Allow AI Raster Images is on.</span>
           </label>
           <GeminiKey flash={flash} />
           <div className="set-actions">

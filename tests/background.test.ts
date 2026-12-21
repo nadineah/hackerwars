@@ -545,7 +545,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   log().length = 0;
   const artNoKey = await send({ type: "ww:generate", tabId: 1, prompt: "claude look", scope: "site", requestId: "a4", illustrations: true });
   const noKeyTools = (log().find((c) => c.u.includes('anthropic.com'))?.body.tools ?? []).map((t: any) => t.name);
-  ok('Allow non-vector images without an OpenAI key: the design is made without painting', artNoKey.ok && !noKeyTools.includes('paint_picture') && !log().some((c) => c.u.includes('/images/generations')), noKeyTools);
+  ok('Allow AI Raster Images without an OpenAI key: the design is made without painting', artNoKey.ok && !noKeyTools.includes('paint_picture') && !log().some((c) => c.u.includes('/images/generations')), noKeyTools);
   await useSettings({ apiKey: 'sk-ant', openaiKey: 'sk-oai', model: 'claude-sonnet-5-5' });
   log().length = 0;
   (globalThis as any).__antQueue = [
@@ -696,7 +696,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   }
   delete (globalThis as any).__targets;
   (globalThis as any).__antQueue = undefined;
-  // Intensity (three levels, all explained, the chosen one said last) and Allow non-vector images are separate
+  // Intensity (three levels, all explained, the chosen one said last) and Allow AI Raster Images are separate
   const sysFor = async (level: number, images: boolean, id: string) => {
     log().length = 0;
     (globalThis as any).__antQueue = [['submit_design', { name: 'L' + level, plan: 'p', reply: 'r', css: 'a{color:#123}', checklist: [] }]];
@@ -706,12 +706,18 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   };
   const subtleArt = await sysFor(1, true, 'i1');
   const boldPlain = await sysFor(3, false, 'i3');
-  const without = (s: string) => s.replace(/The user chose Intensity: \w+\./, '').replace(/(The user ticked the box for painted pictures|Images are not allowed)[^\n]*/, '');
+  const without = (s: string) => s.replace(/The user chose Intensity: \w+\.[^\n]*/, '').replace(/(The user ticked the box for painted pictures|Images are not allowed)[^\n]*/, '');
   ok('Subtle with images allowed: a painted picture is expected (the user ticked the box); which and how many is left to Claude', subtleArt.tools.includes('paint_picture') && /the pictures you name in <picture> lines are painted by the image model/.test(subtleArt.sys) && /a new design has at least one/.test(subtleArt.sys) && /Which and how many is your call/.test(subtleArt.sys) && /The user chose Intensity: Subtle\./.test(subtleArt.sys), subtleArt.tools);
   ok('Bold without images: no painting, CSS and SVG', !boldPlain.tools.includes('paint_picture') && /Images are not allowed for this request: draw with CSS and SVG/.test(boldPlain.sys) && /The user chose Intensity: Bold\./.test(boldPlain.sys) && boldPlain.tools === 'outline,inspect,screenshot,interact,design,check,behavior,picture,submit_design', boldPlain.tools);
   ok('every level gets the same instructions (all three explained); only the choice and the images line differ', without(subtleArt.sys).replace(/, paint_picture[^.]*?gives you/, '') === without(boldPlain.sys) && /- Subtle: /.test(boldPlain.sys) && /- Themed: /.test(boldPlain.sys) && /- Bold: /.test(boldPlain.sys));
   ok('the common brief and usability floor at every level, and the cost of pictures is explained instead of capped', /one clear visual idea/.test(boldPlain.sys) && /Never make any link, button/.test(boldPlain.sys) && /a painted picture costs about as much as a step or two/.test(subtleArt.sys) && !/Keep CSS under/.test(subtleArt.sys) && !/Keep ops few/.test(subtleArt.sys));
   const odd = await sysFor(9 as any, false, 'i9');
+  ok('a first Bold design must have a background picture behind the whole page (a header alone is not Bold); Subtle has no must-have', /The user chose Intensity: Bold\. A Bold design must have a background picture behind the whole page/.test(boldPlain.sys) && /The user chose Intensity: Subtle\.$/m.test(subtleArt.sys));
+  const ultraSys = await sysFor(4, false, 'i4');
+  ok('a first Ultra design must have a background scene, buttons redrawn as SVG and its own scrollbar', /The user chose Intensity: Ultra\. An Ultra design must have all three: a background scene behind the whole page, the buttons redrawn as SVG, and its own scrollbar; look at a screenshot to see that each shows\./.test(ultraSys.sys));
+  ok('pictures get a place woven into the design: several ideas and no default banner', /no one placement is the default/.test(boldPlain.sys) && /just beneath the header/.test(boldPlain.sys) && /a row of buttons or chips turned into matching little pictures/.test(boldPlain.sys) && /beside the search bar/.test(boldPlain.sys) && !/the surest is a band at the top/.test(boldPlain.sys) && !/a banner or a few decorations/.test(boldPlain.sys));
+  ok('...a banner is one of the ideas, not ruled out', /a banner across the top of the content/.test(boldPlain.sys));
+  ok('motion with transform and opacity only, and a still backdrop as a fixed layer, never background-attachment:fixed', /Move things only with transform and opacity/.test(boldPlain.sys) && /never background-attachment:fixed/.test(boldPlain.sys));
   ok('an out-of-range level is clamped (9 becomes Bold)', /The user chose Intensity: Bold\./.test(odd.sys));
   (globalThis as any).__antQueue = undefined;
   await useSettings({ apiKey: 'sk-ant', openaiKey: '', model: 'claude-sonnet-5-5' });

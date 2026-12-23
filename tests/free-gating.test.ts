@@ -122,6 +122,22 @@ const designer = () => asked.filter((a) => a.path === '/ai/messages' && JSON.str
   ok('with a plan: Bold is made, at the thinking the sliders say', full.ok && designer().length > 0 && designer().every((a) => a.body.level === 3 && a.body.output_config?.effort === 'high'), [full.error, designer().map((a) => [a.body.level, a.body.output_config])]);
   ok('...and the prompt is the Bold one', /The user chose Intensity: Bold/.test(JSON.stringify(designer()[0].body.system)));
 
+  // ---- Simplified mode: the default designer and thinking for that request, Advanced's choices kept, the plan rules the same
+  const { getSettings } = await import('../src/shared/storage');
+  const { DEFAULT_MODEL } = await import('../src/shared/types');
+  const kept = JSON.stringify(await getSettings());
+  asked.length = 0;
+  await send({ type: 'ww:generate', tabId: 1, prompt: 'a bold forest', scope: 'page', level: 3, requestId: 'g11', simple: true });
+  ok('Simplified: the default designer is asked (not the chosen Sonnet)', asked.length > 0 && asked.every((a) => a.path === '/ai/gemini' && a.body.model === DEFAULT_MODEL), asked.map((a) => [a.path, a.body.model]));
+  ok("...and Advanced mode's stored designer and thinking are unchanged", JSON.stringify(await getSettings()) === kept);
+  asked.length = 0;
+  await send({ type: 'ww:generate', tabId: 1, prompt: 'make it green', conversationId: 'c9', requestId: 'g12' });
+  ok('the next Advanced request uses the chosen designer again', designer().length > 0, asked.map((a) => a.path));
+  await signIn('free', FREE);
+  asked.length = 0;
+  const simpleBold = await send({ type: 'ww:generate', tabId: 1, prompt: 'a bold forest', scope: 'site', level: 3, requestId: 'g13', simple: true });
+  ok('Simplified without a plan: Bold is still refused, and no AI is asked', !simpleBold.ok && /come with a Web Whimsy plan/.test(simpleBold.error) && asked.length === 0, [simpleBold, asked.length]);
+
   // ---- an older server (it does not say who pays): nothing is held back
   await signIn('old', { plan: 'free', left: 1_000_000 });
   asked.length = 0;

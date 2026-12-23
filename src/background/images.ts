@@ -77,18 +77,25 @@ const toBase64 = (buf: ArrayBuffer): string => {
 export async function shrinkArt(b64: string, shape: Shape, size?: DisplaySize, quality?: Quality): Promise<{ data: string; w: number; h: number }> {
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const bmp = await createImageBitmap(new Blob([bin]));
-  const scale = Math.min(1, edgeFor(shape, size, quality) / Math.max(bmp.width, bmp.height));
-  const w = Math.max(1, Math.round(bmp.width * scale));
-  const h = Math.max(1, Math.round(bmp.height * scale));
-  const canvas = new OffscreenCanvas(w, h);
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bmp, 0, 0, w, h);
-  bmp.close();
-  for (const q of [0.92, 0.85, 0.75, 0.62, 0.45]) {
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: q });
-    const data = `data:image/webp;base64,${toBase64(await blob.arrayBuffer())}`;
-    if (data.length <= MAX_ART_DATA_CHARS) return { data, w, h };
+  const fit = Math.min(1, edgeFor(shape, size, quality) / Math.max(bmp.width, bmp.height));
+  try {
+    // too large to keep: a little smaller before much more compressed (a 2048 picture at 85% looks better than a
+    // 2560 one at 45%); the last steps as before, so a picture is kept whenever it was
+    for (const [step, qs] of [[1, [0.92, 0.85, 0.75]], [0.8, [0.85, 0.75]], [0.64, [0.85, 0.75, 0.62, 0.45]]] as const) {
+      const w = Math.max(1, Math.round(bmp.width * fit * step));
+      const h = Math.max(1, Math.round(bmp.height * fit * step));
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bmp, 0, 0, w, h);
+      for (const q of qs) {
+        const blob = await canvas.convertToBlob({ type: 'image/webp', quality: q });
+        const data = `data:image/webp;base64,${toBase64(await blob.arrayBuffer())}`;
+        if (data.length <= MAX_ART_DATA_CHARS) return { data, w, h };
+      }
+    }
+  } finally {
+    bmp.close();
   }
   throw new Error('The picture was too large to keep.');
 }

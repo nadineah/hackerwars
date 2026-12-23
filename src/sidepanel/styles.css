@@ -388,7 +388,7 @@ body { overflow-x: hidden; }
 .bubble.user .bubble-foot { color: inherit; }
 .scope { gap: 8px; }
 .scope > .hint:first-child { font-size: 14px; margin-right: 2px; }
-.seg { padding: 7px 16px; font-size: 14px; border-radius: 999px; border-color: var(--muted); background: transparent; }
+.seg { padding: 7px 14px; font-size: 14px; border-radius: 999px; border-color: var(--muted); background: transparent; }
 .seg.active { background: var(--active-pill); border-color: var(--active-pill); color: var(--on-active); font-weight: 600; }
 .scope-note { font-size: 13px; }
 .toolbar { gap: 0; flex-wrap: wrap; justify-content: flex-start; margin: 2px 0 2px -9px; }
@@ -747,7 +747,8 @@ textarea { scrollbar-gutter: auto; }
 
 /* ======================================================================== the chat follows the tab */
 /* where the chat's theme lives: as big as the chat text, full contrast */
-.scope-place { margin: 2px 2px 0; font-size: 15px; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
+/* (in the Apply to row: it moves to a line of its own, whole, when it does not fit beside the buttons) */
+.scope-place { flex: 0 1 auto; max-width: 100%; margin-left: 2px; font-size: 14px; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
 .scope-place strong { font-weight: 700; }
 
 /* the account, in Settings */
@@ -1058,15 +1059,32 @@ body .cp { width: 244px; }
 .level-seg button:hover:not(:disabled):not(.on) { color: var(--ink); background: var(--accent-soft); }
 .level-seg button.on { background: var(--active-pill); color: var(--on-active); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
 .level-seg button:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
-/* the levels in a row, with the extra one (Ultra) beside them: smaller and quiet, easy to miss on purpose */
-.level-row { display: flex; align-items: center; gap: 8px; }
+/* the levels in a row, with the extra one (Ultra) beside them: its own pill, a little larger, clearly a choice */
+.level-row { display: flex; align-items: center; gap: 10px; --burst: #e0a43a; }
 .level-row .level-seg { flex: 1; min-width: 0; }
-.level-extra { flex: none; padding: 3px 9px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; text-transform: lowercase; letter-spacing: .02em; opacity: .7; }
-.level-extra:hover:not(:disabled):not(.on) { color: var(--ink); opacity: 1; }
-/* chosen, Ultra looks chosen as the other levels do (its warning is the line above, in red) */
-.level-extra.on { border-style: solid; border-color: var(--active-pill); background: var(--active-pill); color: var(--on-active); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); opacity: 1; }
-.level-extra:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
-.intensity-hint.warn { color: var(--danger); font-weight: 600; }
+/* (the same border and padding chosen or not, so choosing it never moves anything) */
+.level-extra { position: relative; flex: none; padding: 7px 15px; border: 1.5px solid var(--active-pill); border-radius: 999px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: .01em; }
+.level-extra:hover:not(:disabled):not(.on) { background: var(--accent-soft); }
+.level-extra.on { background: var(--active-pill); color: var(--on-active); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.level-extra:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+.intensity-hint.extra { color: var(--plum); font-weight: 600; }
+/* Ultra's word about tokens, under the row */
+.intensity-warn { display: flex; align-items: center; gap: 6px; margin: 8px 2px 0; font-size: 13px; color: var(--danger); }
+.intensity-warn svg { flex: none; }
+/* Ultra just chosen: the pill pops a little and thin golden lines shoot out and fade (transform and opacity only; over its neighbours, taking no room) */
+.level-extra.burst { animation: ultra-pop 420ms cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes ultra-pop { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.ultra-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.ultra-burst i { position: absolute; left: -1px; top: -5px; width: 2.5px; height: 11px; border-radius: 2px; background: var(--burst); opacity: 0; animation: ultra-ray 400ms ease-out forwards; }
+@keyframes ultra-ray {
+  0% { opacity: 1; transform: translate(var(--x0), var(--y0)) rotate(var(--deg)) scaleY(.5); }
+  55% { opacity: .95; }
+  100% { opacity: 0; transform: translate(var(--x1), var(--y1)) rotate(var(--deg)) scaleY(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .level-extra.burst { animation: none; }
+  .ultra-burst { display: none; }
+}
 /* the File menu: Open recent, and a line above the current design's own actions */
 .file-sub { padding: 8px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .file-pop .menu-item.file-recent { padding-left: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1304,3 +1322,25 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .quick-btn:disabled { opacity: 0.55; }
 .quick-btn.spark > span { color: var(--plum); }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Advanced mode: a small switch under New theme (the editor's switch look) */
+.composer button.mode-switch { align-self: center; display: inline-flex; align-items: center; gap: 8px; background: none; border: none; padding: 4px 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.composer button.mode-switch:hover { color: var(--ink); background: none; }
+.composer button.mode-switch.on { color: var(--ink); }
+.composer button.mode-switch.on .ed-switch { background: var(--plum); }
+.composer button.mode-switch.on .ed-switch::after { transform: translateX(12px); }
+.composer button.mode-switch:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; border-radius: 999px; }
+
+/* Edit Mode: the heading says "Edit Mode" (shown even in a narrow panel) and Exit leads back to the chat */
+.topbar header.editing .brand-name { display: block; flex: none; font-size: 18px; }
+.topbar header.editing .brand-row { flex: none; gap: 10px; }
+.exit-btn { flex: none; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--plum); background: var(--plum); color: var(--on-accent); font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.exit-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--plum) 85%, var(--ink)); border-color: var(--plum); color: var(--on-accent); }
+.exit-btn:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+/* (the Theme pill gives way to Exit: it shrinks to the room left and cuts its name short) */
+.topbar header.editing .header-actions .file-btn { max-width: 100%; }
+/* (narrow: in Edit Mode the heading says what this is, so the pill leaves out its THEME tag and keeps the name) */
+@media (max-width: 520px) {
+  .topbar header.editing .file-kicker { display: none; }
+  .topbar header.editing .exit-btn { padding: 0 14px; }
+}

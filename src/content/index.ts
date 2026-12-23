@@ -9,6 +9,8 @@ import { clearScheme, syncScheme } from './scheme';
 import { clearLogos, fixLogos, fixLogosSoon } from './logo';
 import { pictureShows } from './pictureShows';
 import { pageChecks } from './checks';
+import { structuralRisks } from './structural';
+import { clearSeeThrough, keepSeeThrough } from './seeThrough';
 import { wordsOnPictures } from './bareText';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
@@ -99,6 +101,13 @@ async function polish(): Promise<void> {
     const epoch = visibilityEpoch;
     const canRun = () => canWork(epoch) && measuredKey === readabilityKey && !fullPending;
     const on = !original && hasActive() && shownDesigns.length > 0;
+    // (the site's see-through boxes over the page stay see-through, unless the design paints one itself: seeThrough.ts)
+    try {
+      if (on) keepSeeThrough();
+      else clearSeeThrough();
+    } catch {
+      /* a page that cannot be measured keeps its boxes as they are */
+    }
     if (on && bordersWanted()) await dedupeBorders(canRun);
     else clearBorders();
     if (!canRun()) return;
@@ -580,8 +589,12 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
         /* a logo that cannot be looked at stays as it is */
       }
       // (words straight on a busy picture: the picture is looked at, which takes a moment, so this one answers later)
-      void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn), bare].filter(Boolean).join('\n')));
+      void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn, { before: msg.before && typeof msg.before.css === 'string' && typeof msg.before.id === 'string' ? msg.before : null, changed: Array.isArray(msg.changed) ? msg.changed.filter((x): x is string => typeof x === 'string').slice(0, 40) : [] }), bare].filter(Boolean).join('\n')));
       return true;
+    case 'ww:structural':
+      // (a follow-up edit about to change a container's position, stacking or clipping: which of these matter to others)
+      sendResponse(structuralRisks(Array.isArray(msg.selectors) ? msg.selectors.filter((x): x is string => typeof x === 'string').slice(0, 20) : []));
+      return;
     case 'ww:live':
       // a design shown while it is being written (not while the person looks at the site as it is)
       // (and only on the site it is being written for: the tab may have gone elsewhere meanwhile)

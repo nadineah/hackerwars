@@ -1,4 +1,5 @@
 import { parseColor, ratio } from '../shared/contrast';
+import { nameOf, withoutDesign } from './designOff';
 
 /**
  * Text a design made show twice, with no AI. Many sites size a text field with a second copy of its words: the words
@@ -10,12 +11,6 @@ import { parseColor, ratio } from '../shared/contrast';
  * unseenCopyOf is asked by the readability fixes (contrast.ts), so they leave such a field's words alone; doubledText
  * is a line in the page's checks for when a design's own rules made both show.
  */
-
-const SAFE = /^[\w-]{1,40}$/;
-const nameOf = (el: Element): string => {
-  const cls = Array.from(el.classList).filter((c) => SAFE.test(c));
-  return `${el.tagName.toLowerCase()}${el.id && SAFE.test(el.id) ? `#${el.id}` : cls.length ? `.${cls[0]}` : ''}`;
-};
 
 /** The colour painted behind an element (the nearest one that is not see-through), or null. */
 function groundOf(el: Element): ReturnType<typeof parseColor> {
@@ -42,28 +37,61 @@ function showsWords(el: Element): boolean {
 const same = (a: string, b: string): boolean => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
 /**
- * For a text field with words in it: the element lying under it that shows the very same words (so the field's own
- * copy is the one the site keeps unseen), or null.
+ * For a text field with words in it: the element lying where it lies that holds the very same words (the site's other
+ * copy), seen or not, or null. Found by where things are, not by what is under a point: a site's label usually lets
+ * the pointer through (pointer-events: none), and the browser's "what is here" skips such elements.
  */
-export function unseenCopyOf(field: Element): Element | null {
-  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || typeof document.elementsFromPoint !== 'function') return null;
+function copyBeside(field: Element): Element | null {
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return null;
   const words = (field.value ?? '').trim();
   if (words.length < 3) return null;
   const r = field.getBoundingClientRect();
   if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return null;
-  const x = Math.min(innerWidth - 1, Math.max(0, r.left + Math.min(r.width / 2, 40)));
-  const y = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2));
-  return document.elementsFromPoint(x, y).find((el) => el !== field && !el.contains(field) && !field.contains(el) && !el.querySelector('*:not(br)') && same(el.textContent ?? '', words) && showsWords(el)) ?? null;
+  // (a twin lies close: within the field's few nearest containers)
+  let near: Element = field;
+  for (let i = 0; i < 4 && near.parentElement && near.parentElement !== document.body; i++) near = near.parentElement;
+  for (const el of Array.from(near.querySelectorAll('*')).slice(0, 400)) {
+    if (el === field || el.contains(field) || field.contains(el) || el.querySelector('*:not(br)') || !same(el.textContent ?? '', words)) continue;
+    const q = el.getBoundingClientRect();
+    const w = Math.min(r.right, q.right) - Math.max(r.left, q.left);
+    const h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+    // (mostly over each other: a copy beside the field, or further down, is not its twin)
+    if (w > 0 && h > 0 && w * h >= 0.5 * Math.min(r.width * r.height, Math.max(1, q.width * q.height))) return el;
+  }
+  return null;
+}
+
+/** For a text field with words in it: the element lying under it that shows the very same words (so the field's own copy is the one the site keeps unseen), or null. */
+export function unseenCopyOf(field: Element): Element | null {
+  const twin = copyBeside(field);
+  return twin && showsWords(twin) ? twin : null;
+}
+
+/** Whether an element's words do not fit its box (or, for a label's words, the box holding them, short of `stop`'s own). */
+function cutOff(el: Element, stop?: Element): boolean {
+  let n: Element | null = el;
+  for (let i = 0; n && i < 3 && !(stop && n.contains(stop)); i++, n = n.parentElement) {
+    if (n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1) return true;
+  }
+  return false;
 }
 
 export function doubledText(max = 3): string[] {
   const lines: string[] = [];
   for (const field of Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type]), input[type="text"], input[type="search"], textarea')).slice(0, 60)) {
     if (lines.length >= max) break;
-    if (!showsWords(field)) continue;
-    const twin = unseenCopyOf(field);
+    const twin = copyBeside(field);
     if (!twin) continue;
-    lines.push(`Text shown twice (${nameOf(field)} over ${nameOf(twin)}, "${field.value.trim().slice(0, 30)}"): the site shows these words once, in ${nameOf(twin)}, and keeps the field's own copy unseen; your rules made both show. Take the rules you wrote for ${nameOf(field)} that set its color (or opacity, visibility, display) out of the design (submit_design remove: their selectors; a new rule over them does not undo them), and hide neither of the two: the site sizes the field by them. Give both the same font, size and weight.`);
+    const fieldShows = showsWords(field);
+    const twinShows = showsWords(twin);
+    const words = `"${field.value.trim().slice(0, 30)}"`;
+    // (the site sizes the pair by the words in its own font: a wider face, size, weight or spacing does not fit)
+    const metrics = `leave the font, size, weight and letter spacing of both as the site has them (the site sizes the pair by its own font: a wider one is cut off), and colour them as you like`;
+    if (fieldShows && twinShows) {
+      lines.push(`Text shown twice (${nameOf(field)} over ${nameOf(twin)}, ${words}): the site shows these words once, in ${nameOf(twin)}, and keeps the field's own copy unseen; your rules made both show. Take the rules you wrote for ${nameOf(field)} that set its color (or opacity, visibility, display) out of the design (submit_design remove: their selectors; a new rule over them does not undo them), hide neither of the two, and ${metrics} (the words show in ${nameOf(twin)}).`);
+    } else if (((fieldShows && cutOff(field)) || (twinShows && cutOff(twin, field))) && !withoutDesign(() => cutOff(field) || cutOff(twin, field))) {
+      lines.push(`Text cut off (${nameOf(fieldShows ? field : twin)}, ${words}): ${metrics}. Take the rules that changed them out (submit_design remove: their selectors).`);
+    }
   }
   return lines;
 }

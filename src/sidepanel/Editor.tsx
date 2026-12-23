@@ -117,7 +117,7 @@ function scrollBelowBar(el: HTMLElement, behavior: ScrollBehavior = 'auto'): voi
  */
 export const Editor = memo(EditorView);
 
-function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, onTarget, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; /** Whether Edit Mode is being left (not just moving to another tab or page). */ exiting: () => boolean; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow AI Raster Images: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
+function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, onTarget, chat, claudeTurns, setClaudeTurns, images }: { tabId: number; host: string; path: string; onExit: (why?: string) => void; /** Whether Edit Mode is being left (not just moving to another tab or page). */ exiting: () => boolean; flash: (t: string) => void; pinTo?: HTMLElement | null; fileId?: string; onTarget?: (designId: string | null) => void; chat?: Conversation; /** The Claude box's conversation: kept by the panel for the whole Edit Mode session (other pages and tabs too). */ claudeTurns: ClaudeTurn[]; setClaudeTurns: React.Dispatch<React.SetStateAction<ClaudeTurn[]>>; /** Allow Artwork: the same setting as the chat's (and whether there is an OpenAI key for it). */ images: ImagesSetting }) {
   const fileRef = useRef(fileId);
   fileRef.current = fileId;
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -361,7 +361,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
     (next: VisualEdit[], label: string, fromPage = false) => {
       if (switchingRef.current || movingRef.current) {
         // the page already shows the change: it is shown as the kept list again, so it is not lost silently
-        flashRef.current(switchingRef.current ? 'One moment: opening the other design…' : 'One moment: changing the version…');
+        flashRef.current(switchingRef.current ? 'One moment: opening the other theme…' : 'One moment: changing the version…');
         send({ t: 'setEdits', edits: editsRef.current });
         return;
       }
@@ -1187,7 +1187,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
         if (stop) return;
         if (!lastSaveOk.current) {
           // never drop changes that did not save: stay on the design they belong to
-          setError(`Your last changes to “${targetRef.current?.name ?? 'this design'}” could not be saved, so Edit Mode stays on it. Try Save again before opening another design.`);
+          setError(`Your last changes to “${targetRef.current?.name ?? 'this theme'}” could not be saved, so Edit Mode stays on it. Try Save again before opening another theme.`);
           return;
         }
         const picked = await pickTarget(host, path, fileId);
@@ -1243,7 +1243,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
       <div className="ed-head">
         <div className="ed-title">
           <strong>Editing {host.replace(/^www\./, '')}</strong>
-          <span className="hint" title="Your edits are a design for this site. Find it under This site or in the Library, where you can turn it off, rename or delete it.">
+          <span className="hint" title="Your edits are a theme for this site. Find it under This site or in the Library, where you can turn it off, rename or delete it.">
             {saving === 'saving' ? 'Saving…' : saving === 'error' ? 'Not saved' : edits.length ? `${edits.length} edit${edits.length === 1 ? '' : 's'}${saving === 'saved' ? ' · saved' : ''}` : 'No edits yet'}
           </span>
         </div>
@@ -3423,16 +3423,16 @@ async function storePicture(host: string, file: File): Promise<string | undefine
 /** The page for the Claude box: its main parts (refs to tree ids, and what a change to each keeps), its look and language. */
 type PageOutline = { text: string; refs: Record<string, string>; bases: Record<string, EditBase>; look: string; lang: string };
 
-/** Allow AI Raster Images, shared with the chat: the image model may paint pictures (whether to is the AI's call); without it, it draws them. */
+/** Allow Artwork, shared with the chat: the image model may paint pictures (whether to is the AI's call); without it, it draws them. */
 export type ImagesSetting = { allowed: boolean; can: boolean; set: (on: boolean) => void };
 type Painting = { can: boolean; on: boolean; checked: boolean; set: (on: boolean) => void };
 
-/** Allow AI Raster Images, as in the chat (the same setting). */
+/** Allow Artwork, as in the chat (the same setting). */
 function PaintSwitch({ painting }: { painting: Painting }) {
   return (
-    <label className="art-check ed-paint" title={painting.can ? 'Web Whimsy may have pictures painted where they make it better. Whether to paint any is its call.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
+    <label className="art-check ed-paint" title={painting.can ? 'Allows the generation of raster artwork, such as detailed illustrations and background images. May use additional credits. Vector graphics remain available when disabled.' : 'Painting pictures uses OpenAI’s image model: add an OpenAI API key in Settings.'}>
       <input type="checkbox" checked={painting.can && painting.checked} disabled={!painting.can} onChange={(e) => painting.set(e.target.checked)} />
-      <span>Allow AI Raster Images{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
+      <span>Allow Artwork{!painting.can && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}</span>
     </label>
   );
 }
@@ -4004,7 +4004,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
         <ModelSelect label="Designer" value={ai.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => chooseAi({ model: id })} disabled={!!busy} />
         <ModelSelect label="Illustrator" value={ai.artModel} options={EDITOR_ART_MODELS} onChange={(id) => chooseAi({ artModel: id })} disabled={!!busy} />
       </div>
-      {/* as in the chat: Allow AI Raster Images first, then what goes with the message, then Screenshot | Snip */}
+      {/* as in the chat: Allow Artwork first, then what goes with the message, then Screenshot | Snip */}
       <PaintSwitch painting={painting} />
       {shots.length > 0 && (
         <div className="thumbs ed-shots">
@@ -4208,7 +4208,7 @@ function useBackgroundImage(host: string, info: SelectionInfo, change: Change, s
       )}
       {theirs && !inRow && (
         <div className="ed-note-row">
-          <span className="hint">{wordless(info) ? 'The picture comes from the site or the design.' : 'It has a picture or pattern behind it (from the site or the design).'}</span>
+          <span className="hint">{wordless(info) ? 'The picture comes from the site or the theme.' : 'It has a picture or pattern behind it (from the site or the theme).'}</span>
           <button className="ed-chip" onClick={remove}>
             Remove it
           </button>

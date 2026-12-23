@@ -80,17 +80,17 @@ export function FileMenu({
 
   return (
     <div className="file-wrap" ref={root} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), renaming ? setRenaming(false) : showRecent ? setShowRecent(false) : close())}>
-      <button ref={btn} className={on || !file ? 'file-btn' : 'file-btn off'} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title="The design this page is working on: the chat and Edit Mode both change it">
-        <span className="file-kicker">File</span>
-        {/* (nothing saved yet: a new design, which gets its name from the first chat, or "My design N" when saved in Edit Mode) */}
-        <span className={file ? 'file-name' : 'file-name unsaved'}>{file ? file.name : 'New design'}</span>
+      <button ref={btn} className={on || !file ? 'file-btn' : 'file-btn off'} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title="The theme this page is working on: the chat and Edit Mode both change it">
+        <span className="file-kicker">Theme</span>
+        {/* (nothing saved yet: a new theme, which gets its name from the first chat, or "My theme N" when saved in Edit Mode) */}
+        <span className={file ? 'file-name' : 'file-name unsaved'}>{file ? file.name : 'New theme'}</span>
         {file && !on && <span className="file-off">off</span>}
         <span className="file-chev" aria-hidden="true">
           <ChevronIcon size={14} />
         </span>
       </button>
       {open && (
-        <div className="file-pop" role="menu" aria-label="File">
+        <div className="file-pop" role="menu" aria-label="Theme">
           {/* the full name (the button may have to cut it short) */}
           {showRecent ? <div className="file-title">Open recent</div> : file && !renaming && <div className="file-title">{file.name}</div>}
           {showRecent ? (
@@ -120,8 +120,8 @@ export function FileMenu({
             />
           ) : (
             <>
-              <button role="menuitem" className="menu-item" onClick={pick(onNew)} title="An empty design for this site, called “My design” until it has a name. The one that is on now stays in the Library.">
-                New design
+              <button role="menuitem" className="menu-item" onClick={pick(onNew)} title="An empty theme for this site, called “My theme” until it has a name. The one that is on now stays in the Library.">
+                New theme
               </button>
               {recent.length > 0 && (
                 <button role="menuitem" className="menu-item file-more" aria-haspopup="menu" onClick={() => setShowRecent(true)}>
@@ -132,7 +132,7 @@ export function FileMenu({
                 </button>
               )}
               <button role="menuitem" className="menu-item" onClick={pick(onOpen)}>
-                Open another design… <span className="hint">Library</span>
+                Open another theme… <span className="hint">Library</span>
               </button>
               {file && (
                 <>
@@ -147,7 +147,7 @@ export function FileMenu({
                     {on ? 'Turn off here' : 'Turn on here'}
                   </button>
                   <div className="file-item-row">
-                    <button role="menuitem" className="menu-item" onClick={pick(onClearChat)} title="Start this design’s chat over. The design stays exactly as it is.">
+                    <button role="menuitem" className="menu-item" onClick={pick(onClearChat)} title="Start this theme’s chat over. The theme stays exactly as it is.">
                       Clear chat
                     </button>
                     {onUndoClearChat && (

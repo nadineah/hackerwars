@@ -9,7 +9,7 @@ import { Notices, type Notice } from './Notices';
 import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL } from '../../server/src/core/contact';
 import { AccountCard, Upgrade, useAccount } from './Account';
 import { ModelSelect, Stepper } from './ModelPickers';
-import { CheckIcon, ChatIcon, LockIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
+import { CheckIcon, ChatIcon, InfoIcon, LockIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import { GeminiKey } from './GeminiKey';
 import { costLine, DevBar } from './DevBar';
@@ -38,7 +38,9 @@ import {
   savePageScriptsSetting, savePreviewsSetting,
   saveTheme,
   siteKey,
+  simplified,
 } from '../shared/storage';
+import { readChatMode, saveChatMode, type ChatMode } from './chatMode';
 import { ACT_KEY, applyActChange, type ActChange, type ActPrefs } from '../shared/act';
 import { isPrivateHost } from '../shared/network';
 import { mutate as sendMutate } from './mutate';
@@ -73,6 +75,7 @@ import {
   totalTokens,
   INTENSITY_LEVELS,
   DEFAULT_LEVEL,
+  NEW_DESIGN_LEVEL,
   FREE_LEVELS,
   clampLevel,
   hasFull,
@@ -320,15 +323,34 @@ export function UsageSection({
 }
 
 /** A few levels as buttons side by side, one selected (Intensity): its description shows beside the label. */
-function LevelChoice({ label, levels, value, onChange, disabled, lockedAbove, onLocked }: { label: string; levels: readonly { level: number; name: string; hint: string; extra?: boolean }[]; value: number; onChange: (level: number) => void; disabled?: boolean; /** Levels above this one come with a plan: shown with a padlock, and pressing one says so (onLocked) instead of choosing it. */ lockedAbove?: number; onLocked?: () => void }) {
+function LevelChoice({ label, levels, value, onChange, disabled, lockedAbove, onLocked }: { label: string; levels: readonly { level: number; name: string; hint: string; warning?: string; extra?: boolean }[]; value: number; onChange: (level: number) => void; disabled?: boolean; /** Levels above this one come with a plan: shown with a padlock, and pressing one says so (onLocked) instead of choosing it. */ lockedAbove?: number; onLocked?: () => void }) {
   const cur = levels.find((l) => l.level === value) ?? levels[0];
+  /** The extra level was just chosen: its burst plays once (the class goes when the button's pop ends). */
+  const [burst, setBurst] = useState(false);
   const choice = (l: (typeof levels)[number], className: string) => {
     const locked = lockedAbove !== undefined && l.level > lockedAbove;
+    const bursting = burst && l.extra && l.level === value;
     return (
-      <button key={l.level} type="button" role="radio" aria-checked={l.level === value} aria-disabled={locked || undefined} className={`${className}${l.level === value ? ' on' : ''}${locked ? ' locked' : ''}`.trim()} disabled={disabled} title={locked ? `${l.name} comes with a plan` : l.hint} onClick={() => (locked ? onLocked?.() : onChange(l.level))}>
+      <button
+        key={l.level}
+        type="button"
+        role="radio"
+        aria-checked={l.level === value}
+        aria-disabled={locked || undefined}
+        className={`${className}${l.level === value ? ' on' : ''}${locked ? ' locked' : ''}${bursting ? ' burst' : ''}`.trim()}
+        disabled={disabled}
+        title={locked ? `${l.name} comes with a plan` : l.hint}
+        onClick={() => {
+          if (locked) return onLocked?.();
+          if (l.extra && l.level !== value) setBurst(true);
+          onChange(l.level);
+        }}
+        onAnimationEnd={(e) => e.target === e.currentTarget && setBurst(false)}
+      >
         {locked && <LockIcon size={12} className="level-lock" />}
         {l.name}
         {locked && <span className="sr-only"> (comes with a plan)</span>}
+        {bursting && <UltraBurst />}
       </button>
     );
   };
@@ -336,14 +358,37 @@ function LevelChoice({ label, levels, value, onChange, disabled, lockedAbove, on
     <div className={disabled ? 'intensity disabled' : 'intensity'}>
       <div className="intensity-head">
         <span className="intensity-label">{label}</span>
-        <span className={cur.extra ? 'intensity-hint warn' : 'intensity-hint'}>{cur.hint}</span>
+        <span className={cur.extra ? 'intensity-hint extra' : 'intensity-hint'}>{cur.hint}</span>
       </div>
       <div className="level-row" role="radiogroup" aria-label={label}>
         <div className="level-seg">{levels.filter((l) => !l.extra).map((l) => choice(l, ''))}</div>
-        {/* an extra level beside the others: small and quiet, with its warning as the hint */}
+        {/* an extra level beside the others, with its warning under the row */}
         {levels.filter((l) => l.extra).map((l) => choice(l, 'level-extra'))}
       </div>
+      {cur.warning && (
+        <p className="intensity-warn">
+          <InfoIcon size={14} />
+          {cur.warning}
+        </p>
+      )}
     </div>
+  );
+}
+
+/** Ultra's burst: thin golden lines out from around the button, once (only transforms and opacity, over what is beside it). */
+const BURST_RAYS = Array.from({ length: 10 }, (_, i) => {
+  const a = (i / 10) * Math.PI * 2 + Math.PI / 10;
+  // (around the pill, an ellipse: from just outside its edge, outwards)
+  const [rx, ry] = [Math.sin(a), -Math.cos(a)];
+  return { deg: (a * 180) / Math.PI, x0: rx * 38, y0: ry * 21, x1: rx * 54, y1: ry * 35 };
+});
+function UltraBurst() {
+  return (
+    <span className="ultra-burst" aria-hidden="true">
+      {BURST_RAYS.map((r, i) => (
+        <i key={i} style={{ '--deg': `${r.deg}deg`, '--x0': `${r.x0}px`, '--y0': `${r.y0}px`, '--x1': `${r.x1}px`, '--y1': `${r.y1}px` } as CSSProperties} />
+      ))}
+    </span>
   );
 }
 
@@ -391,15 +436,19 @@ export function App() {
   const [histQuery, setHistQuery] = useState('');
   const faviconTried = useRef(new Set<string>());
   const [input, setInput] = useState('');
-  // Intensity 1-3, and Allow AI Raster Images (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
+  // Intensity 1-3, and Allow Artwork (painting is up to Claude). Remembered between sessions; the panel works fine without storage.
   const [level, setLevel] = useState<number>(() => {
     try {
+      // (once: Subtle kept from when it was the default gives way to the new default, Themed; a choice made since stays)
+      if (localStorage.getItem('ww.levelSince') !== '2') {
+        if (localStorage.getItem('ww.level') === '1') localStorage.removeItem('ww.level');
+        localStorage.removeItem('ww.intensity');
+        localStorage.setItem('ww.levelSince', '2');
+      }
       const saved = localStorage.getItem('ww.level');
-      if (saved) return clampLevel(saved);
-      const old = localStorage.getItem('ww.intensity'); // the five-step slider
-      return old ? levelOf({ intensity: Number(old) }) ?? DEFAULT_LEVEL : DEFAULT_LEVEL;
+      return saved ? clampLevel(saved) : NEW_DESIGN_LEVEL;
     } catch {
-      return DEFAULT_LEVEL;
+      return NEW_DESIGN_LEVEL;
     }
   });
   /** What comes with a plan and was just asked for without one: said under the control, with the way to the plan. */
@@ -415,10 +464,15 @@ export function App() {
   };
   const [allowImages, setAllowImages] = useState<boolean>(() => {
     try {
-      // off unless chosen (painted pictures cost the most; drawn, vector ones are always allowed)
-      return localStorage.getItem('ww.paint') === '1';
+      // on unless turned off (painted pictures cost the most, and the box says so; drawn, vector ones are always allowed).
+      // (once: a choice saved while the box was off by default is forgotten, so everyone starts ticked; later choices are kept)
+      if (localStorage.getItem('ww.paintSince') !== '2') {
+        localStorage.removeItem('ww.paint');
+        localStorage.setItem('ww.paintSince', '2');
+      }
+      return localStorage.getItem('ww.paint') !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
   const chooseImages = useCallback((on: boolean) => {
@@ -429,6 +483,13 @@ export function App() {
       /* not remembered */
     }
   }, []);
+  // Simplified or Advanced (chatMode.ts): read at once, so the panel never shows the other mode first.
+  const [mode, setMode] = useState<ChatMode>(() => readChatMode());
+  const simple = mode === 'simple';
+  const chooseMode = (m: ChatMode) => {
+    setMode(m);
+    saveChatMode(m);
+  };
   // What each job is doing right now (Claude's own few words, and the tokens so far), shown in its waiting bubble.
   useEffect(() => {
     const onMsg = (m: { type?: string; requestId?: string; text?: string }) => {
@@ -476,9 +537,14 @@ export function App() {
   const levelNow = locked ? Math.min(level, FREE_LEVELS) : level;
   // (with accounts it is always allowed: signed out nothing is sent anyway, and the main button says to sign in)
   const imageKeyOn = OWN_KEYS ? !!(savedModels?.openaiKey ?? settings.openaiKey).trim() : true;
+  // (the same box in both chat modes)
   const illustrations = allowImages && imageKeyOn;
+  /** The chat's models: in Simplified mode the defaults, whatever Advanced has chosen. */
+  const chatSettings = simple ? simplified(settings) : settings;
   const [dragOver, setDragOver] = useState(false);
   const [newScope, setNewScope] = useState<DesignScope>('site');
+  /** Where a new design applies: Simplified always makes it for the whole site. */
+  const scopeForNew: DesignScope = simple ? 'site' : newScope;
   const [contrastFix, setContrastFix] = useState(true);
   const [borderFix, setBorderFix] = useState(true);
   const [playerColours, setPlayerColours] = useState(true);
@@ -566,7 +632,7 @@ export function App() {
 
   const hostConvos = convos.filter((c) => c.host === host);
   const pageDesigns = designs;
-  const visionOk = supportsImages(settings.model);
+  const visionOk = supportsImages(chatSettings.model);
   const currentDesign = current?.designId ? allDesigns.find((d) => d.id === current.designId) : undefined;
   // ---- the File: the one design this page is working on, the same in the chat and in Edit Mode: the open chat's
   // design, else the most specific design switched on here, else (so it can be turned back on) one switched off here
@@ -660,7 +726,7 @@ export function App() {
   };
   /** Clear chat (File menu, or a design in the Library): the design stays; its chat starts over. */
   const clearChatOf = async (d: Design) => {
-    if (!window.confirm(`Clear the chat of “${d.name}”? The design stays exactly as it is, but you can no longer go back to its earlier versions.`)) return;
+    if (!window.confirm(`Clear the chat of “${d.name}”? The theme stays exactly as it is, but you can no longer go back to its earlier versions.`)) return;
     try {
       const res = await mutate(d.host, { action: 'clearChat', id: d.id });
       // the chat on this tab shows it again if it was this design's
@@ -694,7 +760,7 @@ export function App() {
     if (fileOn) setOffFile((m) => ({ ...m, [host]: file.id }));
     await run(file.host, { action: 'activate', id: file.id, enabled: !fileOn });
   };
-  /** A new design session: no chat yet. Only then is Intensity offered (Allow AI Raster Images is per message). */
+  /** A new design session: no chat yet. Only then is Intensity offered (Allow Artwork is per message). */
   // a chat with nothing asked in it yet (a new design from the File menu or Edit Mode) still starts its session
   const newSession = !current || (!current.session && !current.messages.some((m) => m.role === 'user'));
   // ---- linear design history of this chat (Back / Forward)
@@ -1149,7 +1215,7 @@ export function App() {
     const sentImages = ready ? [] : attachments;
     if (!text && !sentImages.length) return;
     if (jobsRef.current.length >= MAX_JOBS) {
-      setError(`${MAX_JOBS} designs are already being made. Send this when one of them is done.`);
+      setError(`${MAX_JOBS} themes are already being made. Send this when one of them is done.`);
       return;
     }
 
@@ -1169,7 +1235,7 @@ export function App() {
 
     setError(null);
     if (jobsRef.current.length >= MAX_JOBS) {
-      setError(`${MAX_JOBS} designs are already being made. Send this when one of them is done.`);
+      setError(`${MAX_JOBS} themes are already being made. Send this when one of them is done.`);
       return;
     }
     const requestId = crypto.randomUUID();
@@ -1180,7 +1246,7 @@ export function App() {
       tabId: tab.id,
       host: host ?? '',
       path: tab.path,
-      scope: adapt?.scope ?? newScope,
+      scope: adapt?.scope ?? scopeForNew,
       convoId: continuing,
       key: continuing ? `c:${continuing}` : `t:${tab.id}`,
       text,
@@ -1214,13 +1280,14 @@ export function App() {
         tabId: tab.id,
         prompt: text,
         conversationId: continuing ?? undefined,
-        scope: adapt?.scope ?? newScope,
+        scope: adapt?.scope ?? scopeForNew,
         requestId,
+        ...(simple ? { simple: true } : {}),
         // the session settings go with the first design only; later messages are refinements
         ...(newSession || adapt ? { level: levelNow } : {}),
         ...(adapt ? { adapt: { host: adapt.host, id: adapt.id } } : {}),
         ...(ready === FINISH_PAGE ? { whole: true } : {}),
-        // Allow AI Raster Images (and an OpenAI key): the model may have pictures painted
+        // Allow Artwork (and an OpenAI key): the model may have pictures painted
         illustrations,
         images: sentImages.map(({ mediaType, data, label }) => ({
           mediaType,
@@ -1353,12 +1420,12 @@ export function App() {
   };
 
   const removeConvo = async (c: Conversation) => {
-    if (!window.confirm(`Delete the conversation "${c.title}"? Its design stays in your saved designs.`)) return;
+    if (!window.confirm(`Delete the conversation "${c.title}"? Its theme stays in your saved themes.`)) return;
     await run(c.host, { action: 'deleteConversation', id: c.id });
   };
 
   const rename = async (d: Design) => {
-    const name = window.prompt('Name this design', d.name)?.trim();
+    const name = window.prompt('Name this theme', d.name)?.trim();
     if (name && name !== d.name) await run(d.host, { action: 'rename', id: d.id, name });
   };
 
@@ -1376,7 +1443,7 @@ export function App() {
     let text: string;
     if (!host) text = `You’re not on a website right now. This chat is about ${label}.`;
     else if (current.host !== host) text = `This chat is about ${current.host}, but you’re on ${host}, so edits are turned off.`;
-    else text = `This chat’s design is for the page ${path}, and you’re on ${tab?.path ?? '/'}. Open that page to keep editing, or start a new chat here.`;
+    else text = `This chat’s theme is for the page ${path}, and you’re on ${tab?.path ?? '/'}. Open that page to keep editing, or start a new chat here.`;
     return { text, label, host: current.host, path, exact: current.scope === 'page' };
   })();
 
@@ -1456,7 +1523,8 @@ export function App() {
   const versionOf = (i: number) => (current ? versionName(current, i) : '');
   const goBackButton = (m: ChatMessage) => {
     const i = revIds.get(m.id);
-    if (!canNavigate || !m.snapshot || (i === activeRev && !editsPending) || (i === undefined && !m.discarded)) return null;
+    // (Simplified: versions are gone through with Undo and Redo only)
+    if (simple || !canNavigate || !m.snapshot || (i === activeRev && !editsPending) || (i === undefined && !m.discarded)) return null;
     const label = i === undefined ? 'Bring this version back' : `Go back to ${versionOf(i)}`;
     return (
       <button className="ver-go" onClick={() => void navigate({ action: 'restore', messageId: m.id })} aria-label={label} title={label}>
@@ -1653,7 +1721,8 @@ export function App() {
             addFiles(Array.from(e.dataTransfer.files));
           }}
         >
-          <div className="scope" role="group" aria-label="Apply to" title={chatLocked ? 'This chat stays with where it started. Start a new chat to apply a design somewhere else.' : undefined}>
+          {!simple && (
+          <div className="scope" role="group" aria-label="Apply to" title={chatLocked ? 'This chat stays with where it started. Start a new chat to apply a theme somewhere else.' : undefined}>
             <span className="hint">Apply to</span>
             <button className={scopeValue === 'page' ? 'seg active' : 'seg'} disabled={busy || !host || chatLocked} onClick={() => chooseScope('page')}>
               This page
@@ -1661,23 +1730,13 @@ export function App() {
             <button className={scopeValue === 'site' ? 'seg active' : 'seg'} disabled={busy || !host || chatLocked} onClick={() => chooseScope('site')}>
               Whole site
             </button>
+            {/* where this chat's theme lives, beside the buttons (a line of its own when it does not fit there) */}
+            <span className="scope-place" title={scopeValue === 'page' ? `${noteHost}${scopePath}` : noteHost}>
+              {/* ("Only" stays with the address: a long one breaks inside itself) */}
+              {scopeValue === 'page' ? <>Only{' '}{noteHost}{scopePath}</> : noteHost}
+            </span>
           </div>
-          {/* Where this chat's theme lives, said plainly and big enough to notice. */}
-          <p className="scope-place" title={scopeValue === 'page' ? `${noteHost}${scopePath}` : undefined}>
-            {scopeValue === 'page' ? (
-              <>
-                Only{' '}
-                <strong>
-                  {noteHost}
-                  {scopePath === '/' ? '/ (home page)' : scopePath}
-                </strong>
-              </>
-            ) : (
-              <>
-                Every page on <strong>{noteHost}</strong>
-              </>
-            )}
-          </p>
+          )}
           {canFinish && designOnHere && (
             <div className="finish">
               {finishTip && (
@@ -1706,13 +1765,13 @@ export function App() {
             className="art-check"
             title={
               imageKeyOn
-                ? 'Web Whimsy may paint pictures (like paintings and photos) where they make the design better. Whether to paint any is its call. Drawn, vector pictures are always allowed.'
+                ? 'Allows the generation of raster artwork, such as detailed illustrations and background images. May use additional credits. Vector graphics remain available when disabled.'
                 : NEEDS_FOR_IMAGES
             }
           >
             <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
             <span>
-              Allow AI Raster Images
+              Allow Artwork
               {!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}
             </span>
           </label>
@@ -1833,10 +1892,12 @@ export function App() {
           )}
           {OWN_KEYS && <DevBar messages={current?.messages ?? []} />}
           {/* which models design and draw, beside the box (how hard they think is in Settings) */}
+          {!simple && (
           <div className="model-row">
             <ModelSelect label="Designer" value={settings.model} options={DESIGNER_MODELS} onChange={(id) => void chooseModel(id)} disabled={busy} />
             <ModelSelect label="Illustrator" value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} disabled={busy} />
           </div>
+          )}
           <textarea
             rows={3}
             value={input}
@@ -1883,9 +1944,19 @@ export function App() {
               {current ? 'Send ✦' : 'Transform ✦'}
             </button>
           )}
-          <button className="new-chat" onClick={newChat} disabled={busy || !host || unreachable} title="An empty design for this site with its own chat. The one that is on now stays in the Library.">
+          <button className="new-chat" onClick={newChat} disabled={busy || !host || unreachable} title="An empty theme for this site with its own chat. The one that is on now stays in the Library.">
             <PlusIcon size={18} />
-            New design
+            New theme
+          </button>
+          <button
+            className={simple ? 'mode-switch' : 'mode-switch on'}
+            role="switch"
+            aria-checked={!simple}
+            onClick={() => chooseMode(simple ? 'advanced' : 'simple')}
+            title={simple ? 'Off: Web Whimsy picks the models and the theme covers the whole site. Turn on for every option: where the theme applies, models, going back to any version.' : 'On: every option is shown. Turn off for fewer options.'}
+          >
+            <span className="ed-switch" aria-hidden="true" />
+            Advanced mode
           </button>
           {blockedNote}
         </div>
@@ -1953,7 +2024,7 @@ export function App() {
     favicons,
     convoByDesign,
     working: workingConvos,
-    designerName: DESIGNER_MODELS.find((m) => m.id === settings.model)?.name,
+    designerName: DESIGNER_MODELS.find((m) => m.id === chatSettings.model)?.name,
     fallbackSrc: chrome.runtime.getURL(`fallback-${settings.theme}.webp`), // one per panel theme: light, dark, afterhours
     act: {
       activate: (d, enabled) =>
@@ -1983,7 +2054,7 @@ export function App() {
     <div className="lib">
       {!host ? (
         <div className="empty-note">
-          <strong>No website open</strong>Open a website to see its designs here.
+          <strong>No website open</strong>Open a website to see its themes here.
         </div>
       ) : onUploadPage(tab?.url) ? (
         <div className="empty-note">
@@ -1993,7 +2064,7 @@ export function App() {
             </>
           ) : (
             <>
-              <strong>Web Whimsy’s sharing page</strong>To share a design, open the website you restyled and press Share next to it.
+              <strong>Web Whimsy’s sharing page</strong>To share a theme, open the website you restyled and press Share next to it.
             </>
           )}
         </div>
@@ -2010,7 +2081,7 @@ export function App() {
           )}
           {outdated > 0 && applied && (
             <p className="hint">
-              {outdated === 1 ? 'One part of the design here no longer matches' : `${outdated} parts of the design here no longer match`} this page: the website seems to have changed since it was made. Ask in the chat to redo
+              {outdated === 1 ? 'One part of the theme here no longer matches' : `${outdated} parts of the theme here no longer match`} this page: the website seems to have changed since it was made. Ask in the chat to redo
               what looks off.
             </p>
           )}
@@ -2127,7 +2198,7 @@ export function App() {
     flash(on ? 'Page scripts on' : 'Page scripts off');
   };
   const clearPreviews = async () => {
-    if (!window.confirm('Delete every saved design preview? They are made again when you apply a design.')) return;
+    if (!window.confirm('Delete every saved theme preview? They are made again when you apply a theme.')) return;
     const r = await mutate(NO_SITE, { action: 'clearThumbs' });
     flash(`Cleared ${r.cleared ?? 0} ${r.cleared === 1 ? 'preview' : 'previews'}`);
   };
@@ -2137,7 +2208,7 @@ export function App() {
     if (!settings.previews) return;
     try {
       const r = await mutate(d.host, { action: 'capturePreview', id: d.id });
-      if (!quiet) flash(r.preview === 'saved' ? 'Preview updated' : r.reason === 'not-here' || r.reason === 'not-on' ? 'Open the site with the design on to update its preview' : r.reason === 'incognito' ? 'Previews are not made in private windows' : 'Could not update the preview');
+      if (!quiet) flash(r.preview === 'saved' ? 'Preview updated' : r.reason === 'not-here' || r.reason === 'not-on' ? 'Open the site with the theme on to update its preview' : r.reason === 'incognito' ? 'Previews are not made in private windows' : 'Could not update the preview');
     } catch {
       if (!quiet) flash('Could not update the preview');
     }
@@ -2271,7 +2342,7 @@ export function App() {
           <label>
             OpenAI API key for illustrations
             <input type="password" value={settings.openaiKey} placeholder="sk-… (optional)" onChange={(e) => setSettings({ ...settings, openaiKey: e.target.value })} />
-            <span className="hint">Used for generated images, when Allow AI Raster Images is on.</span>
+            <span className="hint">Used for generated images, when Allow Artwork is on.</span>
           </label>
           <GeminiKey flash={flash} />
           <div className="set-actions">
@@ -2307,18 +2378,18 @@ export function App() {
           <input type="checkbox" checked={playerColours} onChange={(e) => void setPlayerColoursPref(e.target.checked)} />
           <span>Keep video players in their own colours</span>
         </label>
-        <p className="hint">A design's colours and fonts stop at the edge of a video player, so its controls stay as the site made them.</p>
+        <p className="hint">A theme's colours and fonts stop at the edge of a video player, so its controls stay as the site made them.</p>
         <label className="check-row">
           <input type="checkbox" checked={siteThemesToo} onChange={(e) => void setSiteThemesTooPref(e.target.checked)} />
           <span>Also tidy themes from the website</span>
         </label>
-        <p className="hint">Borders and video players are tidied on designs Web Whimsy's AI made or changed. Themes installed from the website were drawn and checked by hand, so they are left as they are unless this is on. Skipping it keeps pages quicker.</p>
+        <p className="hint">Borders and video players are tidied on themes Web Whimsy's AI made or changed. Themes installed from the website were drawn and checked by hand, so they are left as they are unless this is on. Skipping it keeps pages quicker.</p>
       </details>
 
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-act">Clicking and typing</h2>
-          <p className="set-sub">To test a design, Web Whimsy can click things and type into fields (like a search box). The first time on a site, it asks you on the page.</p>
+          <p className="set-sub">To test a theme, Web Whimsy can click things and type into fields (like a search box). The first time on a site, it asks you on the page.</p>
         </summary>
         <label className="check-row">
           <input
@@ -2329,7 +2400,7 @@ export function App() {
               flash(e.target.checked ? 'Clicking and typing on' : 'Clicking and typing off');
             }}
           />
-          <span>Let Web Whimsy click and type to test designs</span>
+          <span>Let Web Whimsy click and type to test themes</span>
         </label>
         <p className="hint">It never submits forms, follows links away, buys, posts or deletes, and it never types into password, email or payment fields.</p>
         {!!act.sites?.length && (
@@ -2348,12 +2419,12 @@ export function App() {
 
       <details className="set-card set-fold">
         <summary className="set-head">
-          <h2 id="set-previews">Design previews</h2>
+          <h2 id="set-previews">Theme previews</h2>
           <p className="set-sub">The small pictures in your Library. Applies as soon as you change it.</p>
         </summary>
         <label className="check-row">
           <input type="checkbox" checked={settings.previews} onChange={(e) => void setPreviews(e.target.checked)} />
-          <span>Save a blurred preview of each design</span>
+          <span>Save a blurred preview of each theme</span>
         </label>
         <p className="hint">Saved previews are stored locally and never sent anywhere.</p>
         <div className="set-actions">
@@ -2364,13 +2435,13 @@ export function App() {
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-scripts">Page scripts</h2>
-          <p className="set-sub">Code that Web Whimsy can run in a page, beyond a design’s own styles. All of it is off until you turn it on.</p>
+          <p className="set-sub">Code that Web Whimsy can run in a page, beyond a theme’s own styles. All of it is off until you turn it on.</p>
         </summary>
         <label className="check-row">
           <input type="checkbox" checked={settings.pageScripts === true} onChange={(e) => void setPageScripts(e.target.checked)} />
           <span>Let Web Whimsy run its own code in the page while it designs</span>
         </label>
-        <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only what it makes for the design is kept.</p>
+        <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only what it makes for the theme is kept.</p>
       </details>
 
 
@@ -2394,7 +2465,7 @@ export function App() {
     <div className="app">
       {/* Pinned to the top so navigation is always reachable while the chat scrolls. */}
       <div className="topbar">
-        <header>
+        <header className={editMode && !settingsOpen ? 'editing' : undefined}>
           {settingsOpen ? (
             <>
               <button className="icon-btn back" onClick={closeSettings} aria-label="Back" title="Back">
@@ -2407,7 +2478,8 @@ export function App() {
             <>
               <div className="brand-row">
                 <img className="brand-logo" src={chrome.runtime.getURL('icons/icon48.png')} alt="" width={42} height={42} />
-                <h1 className="brand-name">Web Whimsy</h1>
+                {/* (in Edit Mode the heading says so: the way back is the Exit button) */}
+                <h1 className="brand-name">{editMode ? 'Edit Mode' : 'Web Whimsy'}</h1>
               </div>
               <span className="header-actions">
                 {host && (
@@ -2429,15 +2501,20 @@ export function App() {
                     }}
                   />
                 )}
-                <button
-                  className={editMode ? 'icon-btn edit-toggle active' : 'icon-btn edit-toggle'}
-                  onClick={() => (editMode ? setEditMode(false) : !tab?.host ? flash('Open a website to edit it') : reach === 'reload' ? flash('Reload this tab first') : reach === 'never' ? flash('This page can’t be changed') : reach === 'pending' ? flash('Still connecting to this page…') : setEditMode(true))}
-                  aria-pressed={editMode}
-                  aria-label={editMode ? 'Exit Edit Mode' : 'Edit Mode'}
-                  title={editMode ? 'Exit Edit Mode' : 'Edit Mode: select and change elements on the page'}
-                >
-                  <PencilIcon size={22} />
-                </button>
+                {editMode ? (
+                  <button className="exit-btn" onClick={() => setEditMode(false)} aria-label="Exit Edit Mode" title="Return to chat">
+                    Exit
+                  </button>
+                ) : (
+                  <button
+                    className="icon-btn edit-toggle"
+                    onClick={() => (!tab?.host ? flash('Open a website to edit it') : reach === 'reload' ? flash('Reload this tab first') : reach === 'never' ? flash('This page can’t be changed') : reach === 'pending' ? flash('Still connecting to this page…') : setEditMode(true))}
+                    aria-label="Edit Mode"
+                    title="Edit Mode: select and change elements on the page"
+                  >
+                    <PencilIcon size={22} />
+                  </button>
+                )}
                 <button className="icon-btn" onClick={() => (setEditMode(false), setSettingsOpen(true))} aria-label="Settings" title="Settings">
                   <GearIcon size={24} />
                 </button>

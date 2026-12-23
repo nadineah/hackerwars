@@ -74,7 +74,7 @@ function ask(site: string, warn: boolean): Promise<'once' | 'always' | 'no'> {
   const h = document.createElement('h2');
   h.textContent = 'Let Web Whimsy click and type here?';
   const p = document.createElement('p');
-  p.textContent = `To test your design on ${site}, Web Whimsy wants to click things and type into fields (like a search box). It never submits forms, follows links away, buys, posts or deletes, and puts what it typed back.`;
+  p.textContent = `To test your theme on ${site}, Web Whimsy wants to click things and type into fields (like a search box). It never submits forms, follows links away, buys, posts or deletes, and puts what it typed back.`;
   box.append(h, p);
   if (warn) {
     const ul = document.createElement('ul');
@@ -168,7 +168,7 @@ export function showActing(onStop: () => void): void {
     bar.className = 'bar';
     bar.setAttribute('role', 'status');
     const t = document.createElement('span');
-    t.textContent = '✦ Web Whimsy is clicking and typing to test the design';
+    t.textContent = '✦ Web Whimsy is clicking and typing to test the theme';
     const b = document.createElement('button');
     b.textContent = 'Stop';
     b.onclick = (e) => e.isTrusted && stop();

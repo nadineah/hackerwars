@@ -201,7 +201,7 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
         <button
           className={`apply-btn${on ? ' active' : ''}`}
           aria-pressed={on}
-          title={on ? 'On. Click to turn it off.' : 'Turn this design on'}
+          title={on ? 'On. Click to turn it off.' : 'Turn this theme on'}
           onClick={() => act.activate(d, !d.enabled)}
         >
           {on ? <><CheckIcon size={15} /> Active</> : 'Apply'}
@@ -217,7 +217,7 @@ export function GroupHead({ host, count, favicons }: { host: string; count: numb
     <h3 className="group-head">
       <Favicon host={host} favicons={favicons} />
       <span className="group-name" title={host}>{siteName(host)}</span>
-      <span className="count" aria-label={`${count} ${count === 1 ? 'design' : 'designs'}`}>· {count}</span>
+      <span className="count" aria-label={`${count} ${count === 1 ? 'theme' : 'themes'}`}>· {count}</span>
       <span className="rule" aria-hidden="true" />
     </h3>
   );
@@ -249,11 +249,11 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
   return (
     <div className="lib">
       {header}
-      <Search value={query} onChange={setQuery} label="Find a design or site…" />
+      <Search value={query} onChange={setQuery} label="Find a theme or site…" />
       {designs.length === 0 ? (
-        <div className="empty-note"><strong>No saved designs yet</strong>Describe a look in Chat and it will be saved here.</div>
+        <div className="empty-note"><strong>No saved themes yet</strong>Describe a look in Chat and it will be saved here.</div>
       ) : shown.length === 0 ? (
-        <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a design name.</div>
+        <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a theme name.</div>
       ) : (
         <SiteGroups list={shown} ctx={ctx} />
       )}
@@ -294,7 +294,7 @@ export function HistoryView({ convos, designsById, favicons, currentId, working,
     <div className="lib">
       <div className="search-row">
         <Search value={query} onChange={setQuery} label="Find a chat…" />
-        <button className="apply-btn new-chat-btn" onClick={onNew}>New design</button>
+        <button className="apply-btn new-chat-btn" onClick={onNew}>New theme</button>
       </div>
       {convos.length === 0 ? (
         <div className="empty-note"><strong>No chats yet</strong>Your conversations with Web Whimsy will show up here.</div>
@@ -323,7 +323,7 @@ export function HistoryView({ convos, designsById, favicons, currentId, working,
                         <span>{siteName(c.host)}</span>
                         <span>·</span>
                         <span>{timeOf(c.updatedAt)}</span>
-                        {c.designId && (design ? <><span>·</span><span title={design.name}>{snippet(design.name, 22)}</span></> : <><span>·</span><span className="gone">Design deleted</span></>)}
+                        {c.designId && (design ? <><span>·</span><span title={design.name}>{snippet(design.name, 22)}</span></> : <><span>·</span><span className="gone">Theme deleted</span></>)}
                       </span>
                     </button>
                     <button className="more-btn" aria-label={`Delete chat ${c.title}`} title="Delete chat" onClick={() => onRemove(c)}>

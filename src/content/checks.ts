@@ -10,12 +10,17 @@ import { popupsThemed } from './popups';
 import { checkLogo } from './logo';
 import { picturesOverWords, picturesUnseen } from './overlap';
 import { doubledText } from './doubled';
+import { blendedParts } from './blended';
+import { paintedCovers } from './seeThrough';
+import { layoutShifts } from './layout';
+import { splitControls } from './joined';
+import { siteColoursLeft } from './leftover';
 import { pictureShows } from './pictureShows';
 
 /** At most this many problems are named, each briefly. */
 const MAX_NAMED = 6;
 
-export function pageChecks(contrastOn: boolean): string {
+export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; css: string } | null; changed?: string[] } = {}): string {
   const lines: string[] = [];
   if (contrastOn) {
     const r = getContrastReport();
@@ -36,6 +41,14 @@ export function pageChecks(contrastOn: boolean): string {
     lines.push(...doubledText());
   } catch {
     /* a page that cannot be asked what lies at a point has no word on it */
+  }
+  // what the design changed that it did not mean to (each on its own: one that cannot be worked out leaves the others)
+  for (const check of [() => paintedCovers(), () => blendedParts(), () => layoutShifts(turn.before), () => splitControls(), () => siteColoursLeft(turn.changed ?? [])]) {
+    try {
+      lines.push(...check());
+    } catch {
+      /* nothing to say */
+    }
   }
   const wide = document.documentElement.scrollWidth - window.innerWidth;
   if (wide > 4) lines.push(`The page is ${wide}px wider than the window (a sideways scroll): something you added or sized overflows.`);

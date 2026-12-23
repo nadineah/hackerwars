@@ -60,6 +60,32 @@ const onSubmit = async (c: ToolCall) => (submitted.push(String(c.input.css)), { 
   await runAgent(setup, ended, 'submit_design', answer, async (c) => ({ id: c.id, text: 'saved', end: true }));
   ok('a submission answered as the end of the turn ends the run at once', steps === 1 && ended.pending.some((p) => p.id === 's1c0'), { steps });
 
+  // a follow-up that would change a container's layout: sent back once before it is saved, then saved as sent again
+  const asked: string[] = [];
+  const guarded = { ...setup, structural: async (css: string) => (asked.push(css), /position/.test(css) ? 'Not saved: this gives div#chrome position.' : '') };
+  replies = [[['submit_design', { css: '#chrome{position:relative}' }]], [['submit_design', { css: '#chrome{position:relative;z-index:2}' }]], []];
+  steps = 0;
+  submitted.length = 0;
+  const g1 = startRun([{ type: 'text', text: 'hi' }]);
+  await runAgent(guarded, g1, 'submit_design', answer, onSubmit);
+  ok('a follow-up changing a container\'s layout is sent back once, with what was found, and not saved', submitted[0] === '#chrome{position:relative;z-index:2}' && submitted.length === 1 && asked.length === 1, { submitted, asked });
+  replies = [[['submit_design', { css: '#chrome{position:relative}', layout: true }]], []];
+  steps = 0;
+  submitted.length = 0;
+  asked.length = 0;
+  await runAgent(guarded, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer, onSubmit);
+  ok('...marked as asked for by the user (layout: true), it is saved at once, without asking', submitted.join() === '#chrome{position:relative}' && asked.length === 0, { submitted, asked });
+  replies = [[['submit_design', { css: '#title{color:red}' }]], []];
+  steps = 0;
+  submitted.length = 0;
+  await runAgent(guarded, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer, onSubmit);
+  ok('...a change with nothing structural in it is saved as usual', submitted.join() === '#title{color:red}', submitted);
+  replies = [[['submit_design', { css: '#chrome{position:relative}' }]], []];
+  steps = 0;
+  submitted.length = 0;
+  await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer, onSubmit);
+  ok('...and a run without the guard (a new design) is never asked', submitted.join() === '#chrome{position:relative}', submitted);
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

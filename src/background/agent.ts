@@ -59,6 +59,12 @@ export interface AgentSetup {
    * page to show. With it, replies are streamed. `whole`: the reply is finished and this is all of it.
    */
   writing?: (css: string, whole?: boolean) => void;
+  /**
+   * A follow-up to a design the user has: given a submission's CSS and its change ("edit" or "redesign"), what to say
+   * when it would give a container position, z-index, overflow, transform or the like ('' when nothing matters). Asked
+   * once a run, before it is saved; a submission marked layout: true (the user asked for it) is not asked.
+   */
+  structural?: (css: string, change: string) => Promise<string>;
 }
 
 const total = (u: Usage) => u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0) + u.outputTokens;
@@ -170,6 +176,8 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
   let owed: { css: string; pictures: NamedPicture[] } | null = null;
   /** It submitted what it calls a design with no CSS written at all: sent back once. */
   let unwritten = false;
+  /** A follow-up that would change a container's layout was asked about already. */
+  let structured = false;
   for (;;) {
     if (s.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const { calls, text, css, pictures } = await step(s, run, submit);
@@ -202,6 +210,17 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         run.pending.push({ id: c.id, text: 'Not saved: this CSS shifts colours with a hue-rotate filter. If it is to recolour a picture, recolour the picture itself: picture tool, of: its token as it stands in the design, look at its parts and colours, then edits with recolor (from a colour to a colour); the token then stands for the recoloured picture and no CSS is needed for it. A filter shifts outlines and shadows too and leaves the picture as it was. If the filter is meant for something that is not a picture, submit it again as it is.', error: true });
         fresh++;
         continue;
+      }
+      if (c.name === submit && s.structural && !structured && c.input.layout !== true && typeof c.input.css === 'string' && c.input.css.trim()) {
+        // once: a follow-up that would move parts the user did not ask about (a container's position, stacking or
+        // clipping) goes back before it is saved; marked as asked for, or sent again, it is saved
+        const said = await s.structural(c.input.css, typeof c.input.change === 'string' ? c.input.change : 'edit').catch(() => '');
+        if (said) {
+          structured = true;
+          run.pending.push({ id: c.id, text: said, error: true });
+          fresh++;
+          continue;
+        }
       }
       if (c.name === submit && s.writing && !unwritten && claimsWithoutCss(c.input)) {
         unwritten = true;

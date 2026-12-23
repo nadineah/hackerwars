@@ -18,6 +18,10 @@ const several = dropRules(css, ['.docs-title-input-label.docs-title-untitled', '
 ok('several at once; a selector that is not there changes nothing else', several.removed === 3 && !/display:none/.test(several.css) && /\.a,\.b>span\{color:red\}/.test(several.css), several.css);
 ok('nothing named, or nothing found: the CSS comes back exactly as it was', dropRules(css, []).css === css && dropRules(css, ['.zzz']).css === css && dropRules(css, ['.zzz']).removed === 0);
 ok('CSS that cannot be read is left alone', dropRules('body{color:red', ['body']).removed <= 1);
+const saved = '#docs-chrome{position:relative!important;z-index:10!important}::-webkit-scrollbar-track{background:transparent!important}.keep{color:red}';
+const whole = dropRules(saved, ['#docs-chrome{position:relative!important;z-index:10!important}', '::-webkit-scrollbar-track{background:transparent!important}']);
+ok('a rule named whole, as the AI writes it, goes by its selector (the fix the user turned down is taken out)', whole.removed === 2 && whole.css === '.keep{color:red}', whole);
+ok('...and a list named as written ("a, b") takes each one out', dropRules('.a,.b{color:red}.c{color:blue}', ['.a, .b']).css === '.c{color:blue}');
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

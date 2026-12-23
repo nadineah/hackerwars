@@ -1,6 +1,7 @@
 import { watchActivation } from '../shared/tabguard';
 import { watchPictures } from './remake';
 import { appliesOn, copyName, isAutoName, layerOf, nextHandName, normalizePath, scopeLabel, scopeOf } from '../shared/scope';
+import { newRules, rulesOf, selectorsOf as ruleSelectors, setsColour, structuralProps } from '../shared/cssRules';
 import {
   activateDesign,
   addUsage,
@@ -32,6 +33,7 @@ import {
   gcArt,
   loadArtRecords,
   websiteOrigin,
+  simplified,
 } from '../shared/storage';
 import type {
   ClaudeMessage,
@@ -58,6 +60,7 @@ import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { sendAnthropicTurn } from './providers';
 import { adaptLevel, themeLook } from './adapt';
 import { admitsFault } from './faults';
+import { FAULT, faultKeys, faultsIn } from './faultLines';
 import { DRAW_SYSTEM, drawRequest } from '../engine/prompt';
 import { modelFor } from '../shared/router';
 import { saysYes } from './consent';
@@ -272,10 +275,10 @@ const newId = () => crypto.randomUUID();
 /** The first message of a design chat that did not start with a chat message: it says how the design began. */
 const handIntro = (name: string, how: 'new' | 'edited' | 'existing') =>
   how === 'new'
-    ? `A new design, starting from the site itself. Tell me how it should look (I’ll name it), or change things by hand in Edit Mode.`
+    ? `A new theme, starting from the site itself. Tell me how it should look (I’ll name it), or change things by hand in Edit Mode.`
     : how === 'edited'
-      ? `This is “${name}”, started by hand in Edit Mode. Your edits stay as they are: tell me what else to change and I’ll add it to this design.`
-      : `This is “${name}”. Tell me what to change and I’ll add it to this design; changes made by hand in Edit Mode stay as they are.`;
+      ? `This is “${name}”, started by hand in Edit Mode. Your edits stay as they are: tell me what else to change and I’ll add it to this theme.`
+      : `This is “${name}”. Tell me what to change and I’ll add it to this theme; changes made by hand in Edit Mode stay as they are.`;
 
 /**
  * A theme made by hand: named "My edits" (then "My edits 2", ...), with its own chat, so the chat continues the same
@@ -381,7 +384,7 @@ async function applyRevision(convo: Conversation, index: number): Promise<EditsN
   const revs = revisionsOf(convo);
   if (!Number.isInteger(index) || index < 0 || index >= revs.length) throw new Error('That version is no longer available.');
   const design = convo.designId ? await findDesign(convo.host, convo.designId) : undefined;
-  if (!design) throw new Error('This conversation’s design was deleted.');
+  if (!design) throw new Error('This conversation’s theme was deleted.');
   const from = activeIndex(convo);
   const snap = revs[index].snapshot!;
   const now = Date.now();
@@ -428,7 +431,7 @@ async function restoreVersion(convo: Conversation, messageId: string): Promise<E
 /** The chat a version action is for: by its id (the chat), or by its design (the editor). */
 async function versionChat(msg: { conversationId?: string; designId?: string }): Promise<Conversation> {
   const c = msg.conversationId ? await getConversation(String(msg.conversationId)) : msg.designId ? await chatOf(String(msg.designId)) : undefined;
-  if (!c?.designId) throw new Error('This chat has no design to go back to.');
+  if (!c?.designId) throw new Error('This chat has no theme to go back to.');
   return c;
 }
 
@@ -473,7 +476,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       return saveFavicon(msg.host, msg.dataUrl);
     case 'exportDraft': {
       const d = (await getDesignsForHost(msg.host)).find((x) => x.id === msg.id);
-      if (!d) throw new Error('That design no longer exists.');
+      if (!d) throw new Error('That theme no longer exists.');
       await chrome.tabs.create({ url: await exportDraftFor(d, community) });
       return;
     }
@@ -488,7 +491,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       if (msg.id) {
         const expect = typeof msg.expectVersion === 'number' ? msg.expectVersion : undefined;
         const r = await setDesignEdits(msg.host, msg.id, edits, expect);
-        if (!r.found) throw new Error('That design no longer exists.');
+        if (!r.found) throw new Error('That theme no longer exists.');
         if (r.conflict) return { designId: msg.id, conflict: r.conflict, version: r.version };
         await ensureChatFor(msg.host, msg.id);
         return { designId: msg.id, version: r.version };
@@ -501,7 +504,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
     case 'clearChat': {
       // the design's chat starts over from its current version (older versions can no longer be gone back to)
       const d = (await getDesignsForHost(msg.host)).find((x) => x.id === msg.id);
-      if (!d) throw new Error('That design no longer exists.');
+      if (!d) throw new Error('That theme no longer exists.');
       const chats = (await getAllConversations()).filter((c) => c.designId === d.id).sort((a, b) => b.updatedAt - a.updatedAt);
       const now = Date.now();
       const intro = `A fresh start for “${d.name}”: it stays exactly as it is. Tell me what to change next.`;
@@ -573,7 +576,7 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       // Applies a saved design somewhere new WITHOUT calling the model, then opens a conversation
       // so the user can say what to change. msg.host is the target site.
       const src = (await getDesignsForHost(String(msg.sourceHost))).find((d) => d.id === msg.sourceId);
-      if (!src) throw new Error('That design no longer exists.');
+      if (!src) throw new Error('That theme no longer exists.');
       const scope: DesignScope = msg.scope === 'page' ? 'page' : 'site';
       const path = normalizePath(String(msg.path || '/'));
       const now = Date.now();
@@ -700,7 +703,7 @@ async function paintOne(msg: PaintMessage, tally?: (u: Usage) => void): Promise<
   if (!/^[a-z0-9-]{1,30}$/.test(id) || !prompt) return { ok: false, error: 'A picture needs an id and a description.' };
   const shape = msg.shape === 'wide' || msg.shape === 'tall' ? msg.shape : 'square';
   const writes: Promise<unknown>[] = [];
-  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : msg.quality === 'low' ? 'low' : 'medium', ...(typeof msg.editOf === 'string' && msg.editOf ? { editOf: msg.editOf } : {}) } }], settings.openaiKey, (u) => (tally?.(u), writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined))));
+  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : msg.quality === 'low' ? 'low' : 'medium', ...(msg.size === 'small' || msg.size === 'medium' || msg.size === 'large' ? { size: msg.size } : {}), ...(typeof msg.editOf === 'string' && msg.editOf ? { editOf: msg.editOf } : {}) } }], settings.openaiKey, (u) => (tally?.(u), writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined))));
   await Promise.all(writes);
   const made = pictures[0];
   if (!made || !('token' in made)) return { ok: false, error: problems[0] ?? 'The picture could not be painted.' };
@@ -984,7 +987,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     .slice(0, MAX_ATTACHMENTS);
   if (!prompt && !images.length) return { ok: false, error: 'Write a message first.' };
 
-  const settings = await aiSettings();
+  // (Simplified mode: the default models and thinking for this request; the stored choices are left as they are)
+  const settings = msg.simple === true ? simplified(await aiSettings()) : await aiSettings();
   // The model decides the provider, and each provider has its own key.
   // (a Gemini model takes the same multi-step workflow as a Claude model, through geminiTurn.ts, with the Gemini key)
   const onGemini = /^gemini-/i.test(settings.model);
@@ -1032,7 +1036,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const designs = await getDesignsForHost(page.host);
   const base = existing?.designId ? designs.find((d) => d.id === existing.designId) : undefined;
   if (existing?.designId && !base) {
-    return { ok: false, error: 'This conversation’s design was deleted. Start a new chat to make another.' };
+    return { ok: false, error: 'This conversation’s theme was deleted. Start a new chat to make another.' };
   }
 
   // The design's own scope is authoritative once it exists; `msg.scope` only picks it for a new design.
@@ -1040,7 +1044,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   if (base && scopeOf(base) === 'page' && normalizePath(base.path ?? '/') !== page.path) {
     return {
       ok: false,
-      error: `This chat’s design is for the page ${normalizePath(base.path ?? '/')}. Open that page to continue it, or start a new chat.`,
+      error: `This chat’s theme is for the page ${normalizePath(base.path ?? '/')}. Open that page to continue it, or start a new chat.`,
     };
   }
 
@@ -1087,14 +1091,14 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   };
 
   // A chat is one design session. The first turn uses the Intensity the user chose; later turns keep it (Claude scopes
-  // each refinement itself). Images are allowed per message (Allow AI Raster Images): whether to paint, and how much, is the
+  // each refinement itself). Images are allowed per message (Allow Artwork): whether to paint, and how much, is the
   // model's call. Claude paints as it works; OpenAI models list pictures in their answer. Both use the OpenAI key.
   const imageKey = settings.openaiKey;
   // a chat with nothing asked in it yet (a design started from the File menu or in Edit Mode) is still a new session
   const fresh1 = !existing || (!existing.session && !existing.messages.some((m) => m.role === 'user'));
   // "Adapt to this page": a design the person has, made for another page, is the brief for a new one here
   const adaptSrc = fresh1 && !base && msg.adapt && typeof msg.adapt === 'object' ? (await getDesignsForHost(String(msg.adapt.host))).find((d) => d.id === msg.adapt!.id) : undefined;
-  if (fresh1 && !base && msg.adapt && !adaptSrc) return { ok: false, error: 'That design no longer exists.' };
+  if (fresh1 && !base && msg.adapt && !adaptSrc) return { ok: false, error: 'That theme no longer exists.' };
   // (at the intensity the theme itself has: judged from how it looks, its stored level a guide: adapt.ts)
   // Bold and Ultra, and thinking harder than low, come with paying (the server decides; nothing it would refuse is
   // asked for). A new design asked for at one of them is refused in words; adapting a fuller theme, or going on with a
@@ -1145,6 +1149,10 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     level,
     effort: full ? thinkingAt(settings.thinking, 'designer', level) : 'low',
     refinement: !!existing,
+    // (a follow-up to a design the user has: a change to a container's layout is asked about once, before it is saved)
+    ...(base && !fresh1 ? { structural: (css: string, change: string) => structuralNote(msg.tabId, base.css, css, change) } : {}),
+    // (and what the page's checks found before it changed anything: asked now, before a live preview can show)
+    ...(base?.css.trim() && !fresh1 ? { startReport: chrome.tabs.sendMessage(msg.tabId, { type: 'ww:checks' }).then((r: unknown) => (typeof r === 'string' ? r : '')).catch(() => '') } : {}),
     // no count in the instructions; this is only a safety stop against a runaway reply
     maxIllustrations: 24,
     artwork,
@@ -1264,7 +1272,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     rawCss = bindArtNames(rawCss, names);
     rawOps = rawOps.map((o) => (o.op === 'insert' ? { ...o, src: o.src ? bindArtNames(o.src, names) : o.src, style: o.style ? bindArtNames(o.style, names) : o.style } : o));
     if (made.problems.length) {
-      reply = `${reply} (I couldn’t make some of the illustrations: ${made.problems[0].replace(/[.\s]+$/, '')}. The rest of the design still applies.)`.slice(0, 800);
+      reply = `${reply} (I couldn’t make some of the illustrations: ${made.problems[0].replace(/[.\s]+$/, '')}. The rest of the theme still applies.)`.slice(0, 800);
     }
   }
 
@@ -1317,7 +1325,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
 
     // Something the user was editing was deleted while Web Whimsy was working: don't resurrect it.
     if (base && !latestBase) {
-      return { ok: false as const, error: 'That design was deleted while Web Whimsy was working, so nothing was saved.' };
+      return { ok: false as const, error: 'That theme was deleted while Web Whimsy was working, so nothing was saved.' };
     }
     if (existing && !latestExisting) {
       return { ok: false as const, error: 'That conversation was deleted while Web Whimsy was working, so nothing was saved.' };
@@ -1470,7 +1478,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     });
     // the design is saved and on the page (every later improvement was saved whole, or not at all): the person is told
     // that it is, and why the checking of it stopped
-    if (unchecked) await updateReply(ctx, (m) => ({ text: `${m.text}\n\nThe design is saved and applied, but I couldn’t finish checking it. ${unchecked}`.slice(0, 1200) })).catch(() => undefined);
+    if (unchecked) await updateReply(ctx, (m) => ({ text: `${m.text}\n\nThe theme is saved and applied, but I couldn’t finish checking it. ${unchecked}`.slice(0, 1200) })).catch(() => undefined);
     await chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'interact', input: { action: 'leave' } }).catch(() => undefined);
     // (development builds) the reply's cost was saved with the first design: the checking and refining after it count too
     if (turnCost) await updateReply(ctx, (m) => (m.cost ? { cost: { ...m.cost, llm: turnCost.llm, image: turnCost.image } } : {}));
@@ -1511,7 +1519,7 @@ function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, i
         pictures.repaint.asked();
         return { id: c.id, text: 'Not painted: the user has not said yes to having it painted again. Change nothing now: tell them in your reply that this picture would have to be painted again by the image model (a new picture, alike but not the same, for a little of their allowance), and ask whether to go ahead.', error: true };
       }
-      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? '') }, tally);
+      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? ''), size: String(c.input.size ?? '') }, tally);
       if (!r.ok) return { id: c.id, text: `It could not be painted: ${r.error}`, error: true };
       // (painted again with the user's yes: it takes the old one's place in the saved design)
       if (replaces) pictures?.swapped({ from: replaces, to: r.token });
@@ -1848,11 +1856,30 @@ function liveView(tabId: number, signal: AbortSignal, host: string): { show: (cs
   return view;
 }
 
-/** The page's own checks (readability, pop-ups, a background picture, overflow), for the AI. */
-async function pageReport(tabId: number): Promise<string> {
+/**
+ * The page's own checks (readability, pop-ups, a background picture, overflow, what the design changed by mistake), for
+ * the AI. turn: for a follow-up, the design's CSS when the turn began (what moved since) and the selectors just written.
+ */
+async function pageReport(tabId: number, turn: { before?: { id: string; css: string } | null; changed?: string[] } = {}): Promise<string> {
   await new Promise((r) => setTimeout(r, 700)); // the readability fixes run once the design is applied
-  const report: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:checks' }).catch(() => '');
+  const report: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:checks', ...(turn.before ? { before: turn.before } : {}), ...(turn.changed?.length ? { changed: turn.changed.slice(0, 40) } : {}) }).catch(() => '');
   return typeof report === 'string' && report ? `\nThe page's checks:\n${neutralize(report.slice(0, 2600))}` : '';
+}
+
+/**
+ * For a follow-up edit, before it is saved (asked once a turn, agent.ts): the rules it adds that give a container
+ * position, z-index, overflow, transform or the like, and whether the page finds such a container (a large region, or
+ * one holding positioned parts laid out against the page). Those change where parts the user did not ask about are
+ * placed, stacked or clipped; '' when nothing matters.
+ */
+async function structuralNote(tabId: number, baseCss: string, css: string, change: string): Promise<string> {
+  const rules = (change === 'redesign' ? newRules(baseCss, css) : rulesOf(css)).filter((r) => !/::?(before|after)\b/i.test(r.selector) && structuralProps(r.body).length);
+  if (!rules.length) return '';
+  const found: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:structural', selectors: ruleSelectors(rules) }).catch(() => []);
+  const risks = Array.isArray(found) ? found.filter((x): x is string => typeof x === 'string') : [];
+  if (!risks.length) return '';
+  const props = [...new Set(rules.flatMap((r) => structuralProps(r.body)))].join(', ');
+  return `Not saved: this gives ${neutralize(risks.join('; '))} ${props}. On a container that changes where the positioned parts inside it are placed, what they stack over and what is clipped, so parts the user did not ask about move. For a visual fix use colour, border, shadow, outline or background-clip instead. If the user asked for this layout change, send it again with layout: true.`;
 }
 
 /**
@@ -1959,13 +1986,6 @@ async function pngSize(dataUrl: string): Promise<{ w: number; h: number } | null
 
 /** The tools that look at the page: one of them, at least once after the design is saved, is Claude testing its work. */
 const LOOKS = new Set(['screenshot', 'check', 'inspect', 'outline', 'design', 'interact']);
-/** The lines of a saved-design message that name a measured fault: the checks' fault lines, and a background picture that hardly shows. */
-function faultsIn(text: string): string {
-  const lines = text.split('\n').filter((l) => FAULT.test(l));
-  const shows = /Measured: about (\d+)% of the background picture shows[^\n]*/.exec(text);
-  if (shows && Number(shows[1]) < 15) lines.push(`${shows[0].slice(0, 500)} Give the picture a place of its own (a band the CSS gives a height), or let the parts over it show it through.`);
-  return lines.join('\n').slice(0, 1500);
-}
 /** What the picture tool says of a painted picture: no change, no repaint without the user's yes. */
 const PAINTED_NOT_DRAWN = 'That picture is painted, not drawn: it cannot be changed part by part, and a filter over it is no substitute. Change nothing and paint nothing now: tell the user in your reply that it would have to be painted again by the image model (a new picture, alike but not the same, for a little of their allowance), and ask whether to go ahead.';
 /** A reply that tells the user a picture would have to be painted (or generated) again. */
@@ -1974,8 +1994,6 @@ const OFFERS_REPAINT = /\b(paint|painted|generate|generated|make|made|create|cre
 const AGENT_GPT = /^gpt-6/i;
 /** The key a model's requests go out with (signed in, the account stands for every one of them). */
 const keyFor = (s: Awaited<ReturnType<typeof getSettings>>, model: string): string => (/^gemini-/i.test(model) ? s.geminiKey ?? '' : providerOf(model) === 'openai' ? s.openaiKey : s.apiKey);
-/** A line of the page's checks that names a fault (checks.ts). */
-const FAULT = /still too faint|^Logo \(|^Picture over|^Picture not seen|^Text shown twice|^Words straight on a busy picture|wider than the window|keep the site's own colours/m;
 const LOOK_FIRST = 'Before you finish: test your work at least once. Look at the page as it is now (screenshot, or the check tool for numbers), fix anything that is wrong, then end with your summary for the user.';
 
 /**
@@ -2127,10 +2145,16 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     looked = true;
     return { id, text: `${text}\nThe picture: the window as the user sees it now.`, image: view.image };
   };
-  const firstReport = await pageReport(ctx.tabId);
+  // (a follow-up to a design with styles: what moved since the turn began, and what the rules just written style)
+  const turnStart = input.base?.css.trim() ? { id: ctx.designId, css: input.base.css } : null;
+  // (the faults the page had as the turn began: this turn is held open only for those it made)
+  const known = faultKeys(await (input.startReport ?? Promise.resolve('')));
+  // (a submission marked layout: true says the user asked for the move: its layout changes are not held for)
+  let layoutAsked = (agent.out.raw as { layout?: unknown }).layout === true;
+  const firstReport = await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(newRules(input.base?.css ?? '', savedCss).filter((r) => setsColour(r.body))) });
   // a small change to a design the user already has, which Claude called its last, and the page's checks find nothing:
   // the turn ends here, so a correction is quick (no further request to look at it and say so)
-  if (input.refinement && agent.out.change === 'edit' && (agent.out.raw as { last?: unknown }).last === true && !firstProblems.length && !FAULT.test(firstReport)) return;
+  if (input.refinement && agent.out.change === 'edit' && (agent.out.raw as { last?: unknown }).last === true && !firstProblems.length && !faultsIn(firstReport, known, layoutAsked)) return;
   const ultra = !input.refinement && input.level === ULTRA_LEVEL;
   // (a new design from Themed up with no picture in it yet: the user expects one, and the illustrator draws it)
   // (a picture written into the CSS counts: an adapted theme brings its own, and is not asked for another)
@@ -2139,7 +2163,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   /** What the page measured wrong after the latest save (its checks' fault lines, a picture that hardly shows). */
   let open = '';
   const note = (text: string): string => {
-    open = faultsIn(text);
+    open = faultsIn(text, known, layoutAsked);
     return text;
   };
   agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint one with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one. Describe it to the illustrator (picture: describe, w, h), then place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove; with last: true on a fix that needs no further look from you, the turn ends with its reply. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`)));
@@ -2192,11 +2216,12 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     lastCss = css;
     if (await waitForVersion(ctx, stamp).catch(() => false)) await settleLive(ctx.tabId, { css, ops });
-    const report = await pageReport(ctx.tabId);
+    const report = await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(newRules(design.css, css).filter((r) => setsColour(r.body))) });
     // its last change, and the page's checks find nothing: the turn ends here (no request to say so)
     rounds++;
+    if (call.input.layout === true) layoutAsked = true;
     // (a new Ultra design is taken further over a few rounds before a change may be its last)
-    if (call.input.last === true && looked && !behaved.problems.length && !FAULT.test(report) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
+    if (call.input.last === true && looked && !behaved.problems.length && !faultsIn(report, known, layoutAsked) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
     return saved(call.id, note(`Saved and applied.${drawnNow ? ` ${drawnNow}` : ''}${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}`));
   };
   let end = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);

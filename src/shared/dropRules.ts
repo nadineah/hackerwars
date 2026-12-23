@@ -2,6 +2,7 @@ import type { CssNode, List, ListItem } from 'css-tree';
 import generate from 'css-tree/generator';
 import parse from 'css-tree/parser';
 import walk from 'css-tree/walker';
+import { splitSelectors } from './cssRules';
 
 /**
  * Takes rules out of a design's CSS by their selectors. An edit only adds rules on top of the saved design, and a rule
@@ -14,7 +15,10 @@ import walk from 'css-tree/walker';
 const norm = (sel: string): string => sel.replace(/\s+/g, ' ').replace(/\s*([>+~,])\s*/g, '$1').trim().toLowerCase();
 
 export function dropRules(css: string, selectors: readonly string[]): { css: string; removed: number } {
-  const want = new Set(selectors.filter((x) => typeof x === 'string' && x.trim()).slice(0, 40).map(norm));
+  // (named as the AI writes them: a whole rule, "#a{position:relative}", is its selector; "a, b" is each of them.
+  // Seen 2026-12-22: a rule named whole was not taken out, and the fix the user had turned down stayed.)
+  const named = selectors.filter((x) => typeof x === 'string' && x.trim()).slice(0, 40).flatMap((x) => splitSelectors(x.split('{')[0]));
+  const want = new Set(named.map(norm).filter(Boolean));
   if (!want.size || !css.trim()) return { css, removed: 0 };
   let ast: CssNode;
   let failed = false;

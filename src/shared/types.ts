@@ -223,7 +223,7 @@ export const DESIGNER_MODELS: ModelChoice[] = [
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'cheap and fast' },
   { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', note: 'elegant, slower' },
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'fast' },
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', note: 'fuller designs' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', note: 'fuller themes' },
   { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'expensive' },
   { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', note: 'most capable, expensive' },
 ];
@@ -347,7 +347,10 @@ export type ContentMessage =
   | { type: 'ww:targets'; selectors: string[] }
   /** How much of the design's background picture can be seen now (words for the AI, '' without one). */
   | { type: 'ww:pictureShows' }
-  | { type: 'ww:checks' }
+  /** The page's checks. before: the design's CSS when this turn began (a follow-up edit: what moved since); changed: the selectors just written. */
+  | { type: 'ww:checks'; before?: { id: string; css: string }; changed?: string[] }
+  /** For a follow-up edit: which of these selectors find a container whose position, stacking or clipping matters to others. */
+  | { type: 'ww:structural'; selectors: string[] }
   /** A design shown while it is being written: the rules that are whole so far ('' takes it away). */
   | { type: 'ww:live'; css: string; /** The site it is being written for: shown nowhere else. */ host?: string }
   /** Live drawings to fade out: those kept as these pictures, or all when no list is given. */
@@ -407,7 +410,7 @@ export type BackgroundMessage = {
   requestId?: string;
   /** Work on a whole page ("Polish this page"): for the best model, when Web Whimsy chooses it. */
   whole?: boolean;
-  /** Allow AI Raster Images: Claude may have pictures painted for this message (whether and how many is its call). */
+  /** Allow Artwork: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
   /** How far the redesign goes, 1-4 (see INTENSITY_LEVELS): the first message of a chat only. */
   level?: number;
@@ -415,6 +418,8 @@ export type BackgroundMessage = {
   images?: ImageAttachment[];
   /** "Adapt to this page" (a new chat only): the saved design whose look this page is to get. */
   adapt?: { host: string; id: string };
+  /** Sent in Simplified mode: this request uses the default models and thinking, not the ones chosen in Advanced. */
+  simple?: boolean;
 };
 
 export type CancelMessage = { type: 'ww:cancel'; requestId: string };
@@ -521,7 +526,7 @@ export type ClaudeMessage = {
   spent?: number;
 };
 /** The Claude box: paint one picture now (Claude sees it before using it). */
-export type PaintMessage = { type: 'ww:paint'; id: string; prompt: string; shape?: string; transparent?: boolean; quality?: string; /** A stored picture's token: it is changed as the prompt says, the rest kept. */ editOf?: string };
+export type PaintMessage = { type: 'ww:paint'; id: string; prompt: string; shape?: string; transparent?: boolean; quality?: string; /** How large it shows (small, medium, large): it is kept at that size. */ size?: string; /** A stored picture's token: it is changed as the prompt says, the rest kept. */ editOf?: string };
 export type PaintResponse = { ok: true; token: string; image: string; w: number; h: number } | { ok: false; error: string };
 /**
  * One step of a Claude box request: lookups Claude asked for, an answer to apply (painted pictures already stored, drawn
@@ -603,12 +608,15 @@ export const INTENSITY_LEVELS = [
   { level: 1, name: 'Subtle', hint: 'New colours, fonts and shapes; the layout stays' },
   { level: 2, name: 'Themed', hint: 'A cohesive themed setting' },
   { level: 3, name: 'Bold', hint: 'A bold rework of the page' },
-  // (an extra beside the others, small and easy to miss on purpose: it goes as far as it can and costs accordingly)
-  { level: 4, name: 'Ultra', hint: 'Warning: this may use a lot of tokens', extra: true },
+  // (an extra beside the others: it goes as far as it can and costs accordingly, said under the row when chosen)
+  { level: 4, name: 'Ultra', hint: 'Maximum creative transformation', warning: 'May use significantly more tokens.', extra: true },
 ] as const;
 /** The level that goes as far as it can (shown apart from the others, with a warning). */
 export const ULTRA_LEVEL = 4;
+/** A design's level when none is known (designs from before levels were kept). */
 export const DEFAULT_LEVEL = 1;
+/** The level a new design starts at in the panel, until the person picks another: Themed. */
+export const NEW_DESIGN_LEVEL = 2;
 /** A safe level from anything (messages, storage): 1-4. Ultra only when it was asked for exactly: a number out of range never becomes the costly level. */
 export const clampLevel = (v: unknown): number => {
   const n = Math.round(Number(v));

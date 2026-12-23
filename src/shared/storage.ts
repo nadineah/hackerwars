@@ -4,7 +4,7 @@ import { artKey, isArtKey, isArtRecord, tokensIn, type ArtRecord } from './art';
 import { KEY_FIELDS, readKeys, writeKeys, type Keys } from './secrets';
 import { OWN_KEYS } from './site';
 import {
-  AUTO_MODEL, DEFAULT_MODEL, artModel, editorAi, thinkingPlan, type EditorAi, type ThinkingPlan,
+  AUTO_MODEL, DEFAULT_ART_MODEL, DEFAULT_MODEL, DEFAULT_THINKING, artModel, editorAi, thinkingPlan, type EditorAi, type ThinkingPlan,
   emptyTotals,
   normalizeTheme,
   type Conversation,
@@ -561,6 +561,12 @@ async function storedSettings(): Promise<StoredSettings> {
  * ever put in a Claude key goes on with Claude, as before there was a choice).
  */
 const startingModel = (keys: Keys): string => (!OWN_KEYS || keys.geminiKey?.trim() ? DEFAULT_MODEL : keys.apiKey?.trim() ? 'claude-sonnet-5-5' : keys.openaiKey?.trim() ? 'gpt-6.2-sol' : DEFAULT_MODEL);
+
+/**
+ * The chat's AI in Simplified mode: the recommended designer and illustrator and the usual thinking. Only for that
+ * request: what Advanced mode chose stays stored and comes back with it.
+ */
+export const simplified = <S extends Settings>(s: S): S => ({ ...s, model: startingModel({ apiKey: s.apiKey, openaiKey: s.openaiKey, geminiKey: s.geminiKey ?? '' }), artModel: DEFAULT_ART_MODEL, thinking: DEFAULT_THINKING });
 
 export async function getSettings(): Promise<Settings> {
   const s = await storedSettings();

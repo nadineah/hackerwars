@@ -10,8 +10,8 @@ dom.window.Element.prototype.getBoundingClientRect = function () {
   const b = (this.getAttribute('data-b') ?? '').split(',').map(Number);
   return b.length === 4 ? new dom.window.DOMRect(b[0], b[1], b[2], b[3]) : new dom.window.DOMRect(0, 0, 0, 0);
 };
-// what lies at a point: every element whose box holds it, the last in the document first
-(dom.window.document as any).elementsFromPoint = (x: number, y: number) => [...document.querySelectorAll('body *')].filter((el) => { const r = el.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }).reverse();
+// (no "what is at this point" here on purpose: the twin is found by where things lie, as a label that lets the pointer
+// through, like Google Docs' title, is never "at" a point)
 
 import { doubledText, unseenCopyOf } from '../src/content/doubled';
 
@@ -41,6 +41,24 @@ ok('...and it is known as a copy the site keeps unseen (the readability fixes le
 document.body.style.backgroundColor = '';
 document.body.innerHTML = '<input data-b="60,12,200,24" style="color: rgb(0, 0, 0)" value="cats"><p data-b="60,100,200,24" style="color: rgb(0, 0, 0)">cats</p>';
 ok('the same words elsewhere on the page are not a twin', doubledText().length === 0);
+
+// the field's words shown, its twin made unseen, and the field's own font wider than the twin's: the words are cut off
+page('color: rgb(43, 51, 88)', 'color: rgba(0, 0, 0, 0)');
+const field = document.querySelector('.title-input')!;
+// (the design is a style element; its wider face makes the words overflow only while it is on)
+const design = document.createElement('style');
+design.setAttribute('data-whimsyweb', 'd1');
+document.body.append(design);
+let tooWide = true;
+Object.defineProperty(field, 'scrollWidth', { configurable: true, get: () => (tooWide && !(design as HTMLStyleElement).disabled ? 206 : 199) });
+Object.defineProperty(field, 'clientWidth', { configurable: true, value: 199 });
+const cut = doubledText();
+ok('a field shown in place of its unseen twin, too narrow for its words, is told as cut off (not as shown twice)', cut.length === 1 && cut[0].startsWith('Text cut off (input.title-input') && /leave the font, size, weight and letter spacing of both as the site has them/.test(cut[0]), cut);
+ok('...and the design is switched on again after looking', !(design as HTMLStyleElement).disabled);
+tooWide = false;
+ok('...and nothing when the words fit', doubledText().length === 0, doubledText());
+Object.defineProperty(field, 'scrollWidth', { configurable: true, value: 206 });
+ok('...nor when the site itself cuts them off (as it is without the design)', doubledText().length === 0, doubledText());
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

@@ -210,3 +210,11 @@ export const KindIcon = ({ kind, size = 15 }: { kind: string; size?: number }) =
   };
   return <Base size={size}>{paths[kind] ?? paths.box}</Base>;
 };
+/** An i in a circle: a note to read (Ultra's word about tokens). */
+export const InfoIcon = (p: P) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5" />
+    <path d="M12 7.5h.01" />
+  </Base>
+);

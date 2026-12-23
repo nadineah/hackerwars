@@ -11,7 +11,8 @@ import { markArtFresh } from '../shared/storage';
 
 /** The pictures with painted ones stored (as tokens), and why any could not be painted. */
 export async function paintPictures(pictures: Picture[], imageKey: string, onUsage: (u: Usage) => void, signal?: AbortSignal): Promise<{ pictures: Picture[]; problems: string[] }> {
-  const specs = pictures.flatMap((p) => ('paint' in p ? [{ id: p.id, prompt: p.paint.prompt, shape: p.paint.shape, transparent: p.paint.transparent, quality: p.paint.quality === 'high' ? ('high' as const) : p.paint.quality === 'low' ? ('low' as const) : ('medium' as const), size: p.paint.quality === 'high' ? ('large' as const) : ('medium' as const), ...(p.paint.editOf ? { editOf: p.paint.editOf } : {}) }] : []));
+  const specs = pictures.flatMap((p) => ('paint' in p ? [{ id: p.id, prompt: p.paint.prompt, shape: p.paint.shape, transparent: p.paint.transparent, quality: p.paint.quality === 'high' ? ('high' as const) : p.paint.quality === 'low' ? ('low' as const) : ('medium' as const), // (kept as large as it shows: unsaid, as it was painted, so a background is not shrunk below what was paid for)
+      ...(p.paint.size ? { size: p.paint.size } : p.paint.quality === 'high' ? { size: 'large' as const } : {}), ...(p.paint.editOf ? { editOf: p.paint.editOf } : {}) }] : []));
   if (!specs.length) return { pictures, problems: [] };
   // (a picture to change is read from where pictures are kept; one that is not there is painted afresh)
   const existing = new Map<string, { data: string; made?: unknown; prompt?: string }>();

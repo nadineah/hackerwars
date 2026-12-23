@@ -20,7 +20,7 @@ class Crash extends Component<{ children: ReactNode }, { error: Error | null }> 
     return (
       <div className="app crash" role="alert">
         <h2>Something went wrong in this panel</h2>
-        <p className="hint">Your designs and edits are saved. Reopen the panel to carry on.</p>
+        <p className="hint">Your themes and edits are saved. Reopen the panel to carry on.</p>
         <pre className="crash-detail">{String(this.state.error.message || this.state.error)}</pre>
         <button className="primary" onClick={() => location.reload()}>
           Reopen the panel

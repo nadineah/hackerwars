@@ -13,3 +13,5 @@ nul
 .qa/
 dist-online
 dist-release
+
+dist-e2e-*

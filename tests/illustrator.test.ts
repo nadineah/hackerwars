@@ -110,7 +110,8 @@ const PEBBLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><g 
   ok('an account that pays has six made together, until our server turns one down: then three, so it is not asked for too many again', before === 6 && mostOpen === 3, { before, mostOpen });
 
   // ---- how much a drawing may write: lower where it was measured, the full most elsewhere
-  ok('GPT-6.2 Sol at low and medium: 8,000; at high, and every other illustrator: 16,000', drawingLimit('gpt-6.2-sol', 'low') === 8000 && drawingLimit('gpt-6.2-sol', 'medium') === 8000 && drawingLimit('gpt-6.2-sol', 'high') === 16000 && drawingLimit('claude-opus-5-5', 'low') === 16000 && drawingLimit('gemini-helium', 'medium') === 16000 && drawingLimit('gpt-6.2-sol', undefined) === 16000);
+  ok('Sol, Sonnet and Opus at low and medium: 8,000 (measured); at high, and for Helium, which writes more: 16,000', ['gpt-6.2-sol', 'claude-sonnet-5-5', 'claude-opus-5-5'].every((m) => drawingLimit(m, 'low') === 8000 && drawingLimit(m, 'medium') === 8000 && drawingLimit(m, 'high') === 16000) && drawingLimit('gemini-helium', 'low') === 16000 && drawingLimit('gemini-helium', 'medium') === 16000 && drawingLimit('gpt-6.2-sol', undefined) === 16000);
+  ok('Haiku, which wrote a drawing too long for 16,000 at high, may write the 20,000 our server takes, at every level', (['low', 'medium', 'high'] as const).every((l) => drawingLimit('claude-haiku-5-5', l) === 20000) && drawingLimit('claude-haiku-5-5', undefined) === 20000);
   const sent: number[] = [];
   const answers: Record<string, unknown>[] = [];
   const realFetch = globalThis.fetch;

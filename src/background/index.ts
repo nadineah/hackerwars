@@ -1,5 +1,4 @@
 import { watchActivation } from '../shared/tabguard';
-import { watchPictures } from './remake';
 import { appliesOn, copyName, isAutoName, layerOf, nextHandName, normalizePath, scopeLabel, scopeOf } from '../shared/scope';
 import { newRules, rulesOf, selectorsOf as ruleSelectors, setsColour, structuralProps, type Rule } from '../shared/cssRules';
 import { revertBackgrounds } from '../shared/dropRules';
@@ -60,13 +59,13 @@ import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } 
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { adaptLevel, themeLook } from './adapt';
 import { admitsFault } from './faults';
-import { FAULT, faultKeys, faultsIn } from './faultLines';
+import { backdropShare, FAULT, faultKeys, faultsIn, withoutOldBackdrop } from './faultLines';
 import { drawRequest } from '../engine/prompt';
-import { answersMouse, askIllustrator, changeRequest, INLINE_FOR_MOUSE, MAX_CHANGE_CHARS, MOTION, readChange } from './illustrator';
+import { answersMouse, askIllustrator, BOX_INLINE_FOR_MOUSE, changeRequest, INLINE_FOR_MOUSE, MAX_CHANGE_CHARS, MOTION, readChange } from './illustrator';
 import { modelFor } from '../shared/router';
 import { saysYes } from './consent';
 import { AiFailure, failureWords, passing } from '../shared/failure';
-import { accountFull, accountGemini as sharedAccountGemini, askServer, initAccount, isSignedIn, VIA_ACCOUNT, wordsFor } from './account';
+import { accountFull, accountGemini as sharedAccountGemini, initAccount, isSignedIn, VIA_ACCOUNT, wordsFor } from './account';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
@@ -85,7 +84,6 @@ import { svgFromDataUrl } from '../shared/svgEdit';
 import { costOf, dollars } from '../shared/prices';
 import { svgDataUrl } from '../shared/svgPicture';
 import type { PictureDone, PictureWork } from '../content/picture';
-import { plainWords } from '../shared/plainWords';
 import { capturePreview } from './preview';
 import { ACT_KEY, applyActChange, pageMayChange, type ActChange, type ActPrefs } from '../shared/act';
 import { effectiveConfig, getEngineConfig, parkEngine } from '../engine/config';
@@ -141,9 +139,6 @@ async function aiSettings(): ReturnType<typeof getSettings> {
   // (signed in: Claude, OpenAI and Gemini all go through our server, which holds the keys)
   return { ...s, apiKey: key, openaiKey: key, geminiKey: key };
 }
-
-// Remake: pictures our AI makes were sent in the background (docs/spec-remake.md); off now (remake.ts SENDING)
-watchPictures();
 
 chrome.runtime.onInstalled.addListener((details) => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
@@ -834,7 +829,7 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       writes.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
     };
     const step = await claudeStep({
-      provider, apiKey, model, effort, auto: false, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
+      provider, apiKey, model, effort, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
       // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
@@ -1154,7 +1149,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     // (a follow-up to a design the user has: a change to a container's layout is asked about once, before it is saved)
     ...(base && !fresh1 ? { structural: (css: string, change: string) => structuralNote(msg.tabId, base.css, css, change) } : {}),
     // (and what the page's checks found before it changed anything: asked now, before a live preview can show)
-    ...(base?.css.trim() && !fresh1 ? { startReport: chrome.tabs.sendMessage(msg.tabId, { type: 'ww:checks' }).then((r: unknown) => (typeof r === 'string' ? r : '')).catch(() => '') } : {}),
+    ...(base?.css.trim() && !fresh1 ? { startReport: Promise.all([chrome.tabs.sendMessage(msg.tabId, { type: 'ww:checks' }).catch(() => ''), chrome.tabs.sendMessage(msg.tabId, { type: 'ww:pictureShows' }).catch(() => '')]).then((r: unknown[]) => r.filter((x): x is string => typeof x === 'string' && !!x).join('\n')) } : {}),
     // no count in the instructions; this is only a safety stop against a runaway reply
     maxIllustrations: 24,
     artwork,
@@ -1513,7 +1508,6 @@ function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, i
   return async (c) => {
     // (every tool looks at, or works on, the page: on another site it would be the wrong one)
     if (!(await stillOn(tabId, origin))) throw new AiFailure('page', LEFT_THE_PAGE);
-    if (c.name === 'remake') return remakeAnswer(c);
     if (c.name === 'picture') {
       const a = await pictureAnswer(c, tabId, illustrate, pictures?.embedded, pictures?.repaint?.asked);
       // (a changed picture takes the old one's place in the saved design when the edit is submitted)
@@ -1999,7 +1993,7 @@ async function boxPicture(msg: { tabId: unknown; call: unknown }): Promise<ToolA
   const token = a.error ? undefined : /url\("(ww-asset-art:[0-9a-f]{12})"\)/.exec(a.text)?.[1];
   // (Edit Mode's AI does not rewrite the saved design: it shows a changed picture with a rule of its own)
   // (the panel puts it in the old one's place wherever its edits show it, and says so)
-  return { id: a.id, text: a.text.replace(SWAP_DEFAULT, '').replace(/\s{2,}/g, ' '), ...(a.error ? { error: true } : {}), ...(token ? { token } : {}), ...(a.swap ? { swap: a.swap } : {}) };
+  return { id: a.id, text: a.text.replace(SWAP_DEFAULT, '').replace(INLINE_FOR_MOUSE, BOX_INLINE_FOR_MOUSE).replace(/\s{2,}/g, ' '), ...(a.error ? { error: true } : {}), ...(token ? { token } : {}), ...(a.swap ? { swap: a.swap } : {}) };
 }
 
 /**
@@ -2015,48 +2009,6 @@ function swapInEdits<T>(edits: T[], swaps: { from: string; to: string }[]): T[] 
 
 /** What the picture tool says about a changed picture before there is a saved design to put it in. */
 const SWAP_DEFAULT = 'It takes the old one\'s place in the saved design by itself when this turn\'s work is saved: write no rule for the swap (in a redesign, use the new token).';
-
-/** Bytes as base64, a piece at a time (a whole drawing at once would overflow the stack). */
-function toBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
-/** The chat's remake: the collection searched, or one picture from it kept here to use as it is. */
-async function remakeAnswer(c: ToolCall): Promise<ToolAnswer> {
-  try {
-    const use = String(c.input.use ?? '').trim();
-    if (use) {
-      if (!/^[a-f0-9-]{8,40}$/.test(use)) return { id: c.id, text: 'That is not an id from a search.', error: true };
-      const r = await askServer(`/remake/picture?id=${encodeURIComponent(use)}`, { method: 'GET' });
-      const k = r.ok ? ((await r.json().catch(() => null)) as { kind: string; w: number; h: number; description: string; needsChange: boolean; data: string } | null) : null;
-      if (!k) return { id: c.id, text: 'That picture is not in the collection.', error: true };
-      const data = k.kind === 'drawn' ? `data:image/svg+xml;base64,${toBase64(new TextEncoder().encode(k.data))}` : `data:image/webp;base64,${k.data}`;
-      if (k.needsChange) return { id: c.id, text: 'That one may only be built on, not used as it is: draw your own from it.', error: true };
-      // (not sent back to the collection: it is not ours to collect again, unless the AI changes it)
-      const rec = { data, w: k.w, h: k.h, prompt: k.description.slice(0, 300) };
-      if (!isArtRecord(rec)) return { id: c.id, text: 'That picture could not be kept.', error: true };
-      const token = newArtToken();
-      await chrome.storage.local.set({ [artKey(token)]: rec });
-      await markArtFresh(artKey(token));
-      return { id: c.id, text: `Kept "${rec.prompt}" (${rec.w}x${rec.h}). Use it as url("${token}") in CSS, or as an inserted img's src "${token}".` };
-    }
-    // only a few plain words of what a picture shows leave here (plainWords: never anything else from the page)
-    const q = plainWords(c.input.search);
-    if (!q) return { id: c.id, text: 'Say what the picture should show, in a few plain words (search).', error: true };
-    const r = await askServer('/remake/search', { body: JSON.stringify({ q }) });
-    const got = (await r.json().catch(() => null)) as { found?: { id: string; kind: string; w: number; h: number; description: string; labels: string[]; needsChange: boolean; svg?: string; thumb?: string }[] } | null;
-    const found = got?.found ?? [];
-    if (!found.length) return { id: c.id, text: 'Nothing in the collection fits that. Draw or paint it as usual.' };
-    // the paintings' small pictures follow, in the order they are listed
-    const shown = found.filter((k) => k.kind === 'painted' && k.thumb && /^[A-Za-z0-9+/=]+$/.test(k.thumb)).map((k) => k.thumb!);
-    let n = 0;
-    return { id: c.id, images: shown, text: found.map((k) => `id ${k.id}: ${k.kind}, ${k.w}x${k.h}, "${k.description}"${k.labels.length ? ` (${k.labels.join(', ')})` : ''}${k.needsChange ? ', needs_change: build on it, do not use it as it is' : ''}${k.kind === 'painted' && k.thumb ? ` (picture ${++n} below)` : ''}${k.svg ? `\n${k.svg.length > 8000 ? `${k.svg.slice(0, 8000)}… (too long to show it all: build on what is here)` : k.svg}` : ''}`).join('\n\n') };
-  } catch {
-    return { id: c.id, text: 'The collection could not be reached just now. Draw or paint as usual.', error: true };
-  }
-}
 
 /** How much of the design's background picture shows, for Claude (after a moment for the page to settle). */
 /**
@@ -2154,7 +2106,10 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   // (a follow-up to a design with styles: what moved since the turn began, and what the rules just written style)
   const turnStart = input.base?.css.trim() ? { id: ctx.designId, css: input.base.css } : null;
   // (the faults the page had as the turn began: this turn is held open only for those it made)
-  const known = faultKeys(await (input.startReport ?? Promise.resolve('')));
+  const startReport = await (input.startReport ?? Promise.resolve(''));
+  const known = faultKeys(startReport);
+  // (a follow-up answers for the picture behind the page only when it made it show less: faultLines.ts)
+  const shownAtStart = input.refinement ? backdropShare(startReport) : undefined;
   // (a submission marked layout: true says the user asked for the move: its layout changes are not held for)
   let layoutAsked = (agent.out.raw as { layout?: unknown }).layout === true;
   const firstAdded = turnStart ? newRules(turnStart.css, savedCss) : [];
@@ -2180,7 +2135,9 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   let stopped = false;
   /** What the page measured wrong after the latest save (its checks' fault lines, a picture that hardly shows). */
   let open = '';
-  const note = (text: string): string => {
+  const note = (said: string): string => {
+    // (a follow-up: without the measure of the picture behind the page, unless this turn made it show less)
+    const text = input.refinement ? withoutOldBackdrop(said, shownAtStart) : said;
     open = faultsIn(text, known, layoutAsked);
     return text;
   };

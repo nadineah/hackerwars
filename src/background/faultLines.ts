@@ -15,6 +15,29 @@ export const FAULT = /still too faint|^Logo \(|^Picture over|^Picture not seen|^
  */
 export const faultKey = (line: string): string => line.replace(/\d+(\.\d+)?/g, '#').slice(0, 600);
 
+/** How much of the picture behind the page shows, as a report says it (undefined: it says nothing of one). */
+export const backdropShare = (report: string): number | undefined => {
+  const m = /Measured: about (\d+)% of the background picture shows/.exec(report);
+  return m ? Number(m[1]) : undefined;
+};
+/**
+ * In a follow-up: is how much of the picture behind the page shows this turn's to answer for? Only when the turn made
+ * it show clearly less than it did as the turn began (or there was none then). Seen 2026-12-24: asked for a rounder
+ * search box, the AI was then told that only 14% of the background picture showed, as it had before, and to fix it;
+ * it made the header and the sidebar more see-through, which nobody had asked for.
+ */
+export const backdropIsThisTurns = (note: string, atStart: number | undefined): boolean => {
+  const now = backdropShare(note);
+  return now === undefined || atStart === undefined || now < atStart - 5;
+};
+/**
+ * What a follow-up is told after a save, without the measure of the picture behind the page when that is not this
+ * turn's to answer for. The measure is said twice in such a message (by itself, and among the page's checks): both
+ * go, so the AI is neither told of it nor held for it (Codex review).
+ */
+export const withoutOldBackdrop = (text: string, atStart: number | undefined): string =>
+  backdropIsThisTurns(text, atStart) ? text : text.replace(/[ \t]*Measured: about \d+% of the background picture shows[^\n]*/g, '').replace(/\n{3,}/g, '\n\n');
+
 /** The faults in a report, by their keys (what the page had as a turn began). */
 export const faultKeys = (report: string): Set<string> => new Set(report.split('\n').filter((l) => FAULT.test(l)).map(faultKey));
 

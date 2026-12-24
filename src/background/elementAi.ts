@@ -4,7 +4,6 @@ import type { Provider, Thinking, Usage } from '../shared/types';
 import { neutralize } from './anthropic';
 import { sendAnthropicTurn, sendOpenAI, type Block, type ToolDef } from './providers';
 import { BEHAVIOR_PROP, DOING, LOOKUPS, PAINT_TOOL, PICTURE_PROPS, PICTURE_TOOL, toolResults } from './agentTools';
-import { HAND_OVER } from '../shared/router';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 
 /**
@@ -181,7 +180,7 @@ const EDIT_TOOL: ToolDef = {
  */
 export const BOX_PICTURE_TOOL: ToolDef = {
   name: PICTURE_TOOL.name,
-  description: 'A drawing (SVG). describe: the illustrator draws a new one for you (give it an id; say what it shows and its colours in a sentence or two, with w and h, its size on the page). of: look at or change one that exists, by its url("ww-asset-art:…") token. of with look: true gives its parts (each part, where it is and its colours). of with change: say what to change, in a sentence or two, and the illustrator changes it, leaving everything you do not mention as it is (motion inside the drawing that always runs, a sway or a glint, is asked for the same way; keep: true keeps the old drawing too, for a second version of it). Never draw a picture again to change it, and never lay a CSS filter over it instead. The answer gives the new picture\'s token.',
+  description: 'A drawing (SVG). describe: the illustrator draws a new one for you (give it an id; say what it shows and its colours in a sentence or two, with w and h, its size on the page). of: look at or change one that exists, by its url("ww-asset-art:…") token. of with look: true gives its parts (each part, where it is and its colours). of with change: say what to change, in a sentence or two, and the illustrator changes it, leaving everything you do not mention as it is (motion inside the drawing is asked for the same way: a sway or a glint that always runs, or a part that changes when the drawing is pointed at, which works on a picture element of its own, not on a background; keep: true keeps the old drawing too, for a second version of it). Never draw a picture again to change it, and never lay a CSS filter over it instead. The answer gives the new picture\'s token.',
   input_schema: {
     type: 'object',
     properties: {
@@ -339,7 +338,6 @@ export async function claudeStep(a: {
   spent?: number;
   signal?: AbortSignal;
   /** The model may hand the request to a more capable one (Default model). */
-  auto?: boolean;
   /** How hard the model thinks (Settings: Editor AI effort). */
   effort?: Thinking;
   onUsage?: (u: Usage) => void;
@@ -364,7 +362,7 @@ export async function claudeStep(a: {
   }
   const messages: unknown[] = Array.isArray(a.transcript) && a.transcript.length ? [...a.transcript] : [{ role: 'user', content: firstContent(a) }];
   if (a.results?.length) messages.push({ role: 'user', content: toolResults(a.results.map((r) => ({ ...r, id: String(r.id).slice(0, 100), image: isJpeg(r.image) ? r.image : undefined })), a.spent ?? 0) });
-  const res = await sendAnthropicTurn({ apiKey: a.apiKey, model: a.model, system: SYSTEM, tools: [...(a.auto ? [HAND_OVER] : []), ...LOOKUPS, BOX_PICTURE_TOOL, ...(a.painting === 'on' ? [PAINT_TOOL] : []), EDIT_TOOL], messages, signal: a.signal, ...(a.effort ? { effort: a.effort } : {}), ...(a.onDoing ? { onDoing: a.onDoing } : {}) });
+  const res = await sendAnthropicTurn({ apiKey: a.apiKey, model: a.model, system: SYSTEM, tools: [...LOOKUPS, BOX_PICTURE_TOOL, ...(a.painting === 'on' ? [PAINT_TOOL] : []), EDIT_TOOL], messages, signal: a.signal, ...(a.effort ? { effort: a.effort } : {}), ...(a.onDoing ? { onDoing: a.onDoing } : {}) });
   a.onUsage?.(res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was cut off. Try a shorter request, or fewer things at once.');
   if (res.stop === 'refusal') throw new Error('Web Whimsy declined this request.');

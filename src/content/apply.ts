@@ -193,6 +193,53 @@ export function outOfRows(target: Element, position: Position): { target: Elemen
   return { target: t, position: p };
 }
 
+/** A bar that stays in place while the page scrolls (a header, a filter bar under it): `el` is one, or is inside one. */
+function inBar(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  for (let e: Element | null = el; e && view && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+    const p = view.getComputedStyle(e).position;
+    // (a bar: not a tall column that stays in place, like a sidebar, where a picture has room in the flow)
+    if ((p === 'fixed' || p === 'sticky') && e.getBoundingClientRect().height <= view.innerHeight * 0.3) return true;
+  }
+  return false;
+}
+
+/** The browser can place one element by another's box (CSS anchor positioning). */
+const canLayer = (): boolean => typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('position-anchor: --ww') && CSS.supports('left: anchor(right)');
+
+export interface PicturePlace {
+  target: Element;
+  position: Position;
+  /** A layer of its own beside `anchor` (before or after it), or at the start or end inside it: in no row, and no taller bar. */
+  layer?: { anchor: Element; side: 'before' | 'after' | 'start' | 'end' };
+}
+
+/**
+ * Where an inserted picture goes. It is never one of a row's columns, and it never makes a bar that stays in place
+ * taller; and it stays where the design asked for it (2026-12-24: sea glass pebbles asked for right after YouTube's
+ * logo were moved, unsaid, to above the whole header, which grew by their height):
+ *   - beside one of a row's items, or anywhere inside a bar that stays in place: where it was asked, as a layer of its
+ *     own beside that item (or at that end of the bar), so nothing of the site's moves;
+ *   - first or last inside a row elsewhere: a block of its own just before the row (outOfRows: a banner);
+ *   - anywhere else: where it was asked, in the flow of the page.
+ */
+export function pictureAt(target: Element, position: Position): PicturePlace {
+  const inside = position === 'afterbegin' || position === 'beforeend';
+  const holder = inside ? target : target.parentElement;
+  if (!holder || holder === document.body || holder === document.documentElement || !canLayer()) return outOfRows(target, position);
+  const side = position === 'beforebegin' ? 'before' : position === 'afterend' ? 'after' : position === 'afterbegin' ? 'start' : 'end';
+  if (inBar(holder) || (!inside && isRow(holder))) return { target, position, layer: { anchor: target, side } };
+  return outOfRows(target, position);
+}
+
+let layerCount = 0;
+/** The declarations that make `el` a layer beside its anchor (added to its own style, above any rule of the design's). */
+function layerStyle(name: string, side: 'before' | 'after' | 'start' | 'end'): string {
+  // (the second value is used when the anchor is the box the layer is placed in: its own start, end and middle)
+  const across = side === 'after' ? 'left:anchor(right, 0px)' : side === 'before' ? 'right:anchor(left, 0px)' : side === 'start' ? 'left:anchor(left, 0px)' : 'right:anchor(right, 0px)';
+  return ['position:absolute', `position-anchor:${name}`, across, 'top:anchor(center, 50%)', 'bottom:auto', 'translate:0 -50%', 'margin-top:0', 'margin-bottom:0'].map((d) => `${d}!important`).join(';');
+}
+
 /** Is `el` where insertAdjacentElement(position, el) would have put it relative to `target`? */
 function inPlace(el: Element, target: Element, position: Position): boolean {
   switch (position) {
@@ -334,17 +381,68 @@ function makeRunner(op: Exclude<DomOp, { op: 'hide' }>, designId: string, bounda
         }
         return e;
       };
+      /** A picture placed as a layer beside a part of the site: the name that part is known by, and the part. */
+      let layerName = '';
+      let anchor: HTMLElement | null = null;
+      let ownStyle: string | null = null;
+      /** The anchor's own inline anchor-name before ours was added (its value and priority), and what was set. */
+      let hadInline = { value: '', priority: '' };
+      let setTo = '';
+      const nameAnchor = (a: Element): void => {
+        if (!(a instanceof HTMLElement) || a === anchor) return;
+        letAnchorGo();
+        anchor = a;
+        hadInline = { value: a.style.getPropertyValue('anchor-name'), priority: a.style.getPropertyPriority('anchor-name') };
+        // (the names the site gives it itself, by any rule, are kept: its own anchored parts go on working. Ours is
+        // added to them, inline and important, so that it holds whatever the site's rules say: Codex review)
+        const sites = a.ownerDocument.defaultView?.getComputedStyle(a).getPropertyValue('anchor-name').trim() ?? '';
+        setTo = sites && sites !== 'none' ? `${sites}, ${layerName}` : layerName;
+        a.style.setProperty('anchor-name', setTo, 'important');
+      };
+      const letAnchorGo = (): void => {
+        if (!anchor) return;
+        const now = anchor.style.getPropertyValue('anchor-name');
+        if (now === setTo) {
+          // (as it was: the site's own inline value and its priority, or none)
+          if (hadInline.value) anchor.style.setProperty('anchor-name', hadInline.value, hadInline.priority);
+          else anchor.style.removeProperty('anchor-name');
+        } else {
+          // (the site changed it meanwhile: only our name is taken out of what it is now)
+          const rest = now.split(',').map((s) => s.trim()).filter((s) => s && s !== layerName);
+          if (rest.length) anchor.style.setProperty('anchor-name', rest.join(', '), anchor.style.getPropertyPriority('anchor-name'));
+          else anchor.style.removeProperty('anchor-name');
+        }
+        anchor = null;
+      };
       return {
         ensure() {
-          if (el?.isConnected) return;
+          if (el?.isConnected) {
+            // (the site drew the part again that the picture is placed beside: the new one is the anchor now)
+            if (layerName && !anchor?.isConnected) {
+              const target = q(op.target, boundary);
+              if (target) nameAnchor(target);
+            }
+            return;
+          }
           const target = q(op.target, boundary);
           if (!target || !spend()) return;
           el ??= build();
-          // (a picture is a block of its own: never one of a row's columns)
-          const at = op.svg ? outOfRows(target, op.position) : { target, position: op.position };
+          // (a picture is never one of a row's columns, and never makes a bar that stays in place taller: pictureAt)
+          const at: PicturePlace = op.svg ? pictureAt(target, op.position) : { target, position: op.position };
+          if (ownStyle !== null) el.setAttribute('style', ownStyle);
           at.target.insertAdjacentElement(at.position, el);
+          if (!at.layer) return;
+          // (placed by position by the design's own rule: it is out of the row as it is)
+          const placed = el.ownerDocument.defaultView?.getComputedStyle(el).position;
+          if (placed === 'fixed' || placed === 'absolute') return;
+          layerName ||= `--ww-by-${(++layerCount).toString(36)}`;
+          ownStyle ??= el.getAttribute('style') ?? '';
+          el.setAttribute('style', `${ownStyle}${ownStyle.trim() && !/;\s*$/.test(ownStyle) ? ';' : ''}${layerStyle(layerName, at.layer.side)}`);
+          el.setAttribute('data-ww-layer', at.layer.side);
+          nameAnchor(at.layer.anchor);
         },
         undo() {
+          letAnchorGo();
           el?.remove();
           el = null;
         },

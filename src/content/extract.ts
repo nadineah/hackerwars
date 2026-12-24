@@ -327,7 +327,25 @@ export function layoutSummary(chosenOut?: Element[]): string {
   }
   chosenOut?.push(...chosen);
 
-  return `Layout (CSS pixels; x,y from the top-left of the page): window ${vw}x${vh}, page height ${pageH}\n${lines.join('\n')}`;
+  // bars that stay in place while the page scrolls (a header, a filter bar under it): what is placed under one is
+  // hidden by it, and what is placed inside one makes it taller, so a new element's place is chosen knowing them
+  // (2026-12-24: pictures put first in YouTube's feed lay under its chip bar, and nothing had said the bar was there)
+  const bars: Element[] = [];
+  const barLines: string[] = [];
+  for (let i = 0; i < limit && barLines.length < 4; i++) {
+    const el = all[i];
+    if (SKIP_TAGS.has(el.tagName.toUpperCase()) || el.closest('svg,[data-ww],[data-whimsyweb]')) continue;
+    if (bars.some((b) => b.contains(el))) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < vw * 0.3 || r.height < 24 || r.height > vh * 0.3 || r.bottom <= 0 || r.top >= vh) continue;
+    const cs = getComputedStyle(el);
+    if ((cs.position !== 'fixed' && cs.position !== 'sticky') || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+    bars.push(el);
+    barLines.push(`${shortName(el)} ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)} of the window`);
+  }
+  const barNote = barLines.length ? `\nBars that stay in place while the page scrolls (what is placed under one is hidden by it; what is placed inside one is laid beside its parts, not added to its height): ${barLines.join('; ')}` : '';
+
+  return `Layout (CSS pixels; x,y from the top-left of the page): window ${vw}x${vh}, page height ${pageH}\n${lines.join('\n')}${barNote}`;
 }
 
 function isRelevant(el: Element): boolean {

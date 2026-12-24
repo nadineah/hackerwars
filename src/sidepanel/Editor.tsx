@@ -20,8 +20,7 @@ import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decoratio
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import { applySvgEdits, colorsOf, hasLines, NO_EDITS, PART_MARK, partColorsOf, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
 import { artKey, isArtRecord, tokensIn } from '../shared/art';
-import { HAND_OVER, handOver, modelFor } from '../shared/router';
-import { AUTO_MODEL, DEFAULT_EDITOR_AI, EDITOR_ART_MODELS, EDITOR_DESIGNER_MODELS, type EditorAi } from '../shared/types';
+import { DEFAULT_EDITOR_AI, EDITOR_ART_MODELS, EDITOR_DESIGNER_MODELS, type EditorAi } from '../shared/types';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, PaintResponse } from '../shared/types';
 import { mutate } from './mutate';
 import type { SnipResult } from '../shared/snip';
@@ -3788,8 +3787,6 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
       let repeats = 0;
       /** Pictures painted in this request (Claude saw them), by id: their stored tokens. */
       const painted: Record<string, string> = {};
-      /** The request was handed over (the best model goes on with it). */
-      let handed = false;
       setBusy('Thinking');
       setDoing('Thinking');
       let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
@@ -3851,11 +3848,6 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
             made.add(key);
             fresh++;
           }
-          if (c.name === HAND_OVER.name) {
-            results.push({ id: c.id, text: handOver(modelFor(AUTO_MODEL, handed)).text });
-            handed = true;
-            continue;
-          }
           // trying the page (hover, focus, scroll, leave) changes what it shows: what was seen before is not current
           if (c.name === 'interact') seen.clear();
           else if (seen.has(key) && !applied) {
@@ -3889,7 +3881,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
           break;
         }
         setBusy(res.plan ? 'Checking' : 'Thinking');
-        res = await ask<ClaudeResponse>({ ...request, handed, ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
+        res = await ask<ClaudeResponse>({ ...request, ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
       }
       record();
     } catch (e) {

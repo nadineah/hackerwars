@@ -1,5 +1,5 @@
 // Which lines of the page's checks keep a turn open, and which a follow-up had already (src/background/faultLines.ts).
-import { FAULT, faultKey, faultKeys, faultsIn } from '../src/background/faultLines';
+import { backdropIsThisTurns, backdropShare, withoutOldBackdrop, FAULT, faultKey, faultKeys, faultsIn } from '../src/background/faultLines';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -21,6 +21,15 @@ ok('a picture that hardly shows is asked about', /Give the picture a place of it
 ok('a part hidden with its space still kept is held for (2026-12-23: the AI said it had taken the space back)', faultsIn('Hidden, but the space it had is still kept (nothing around it took its place, so a gap is left): div.side (56x841 at 1384,59).', new Set()).startsWith('Hidden, but'));
 ok('a first design from Themed up with no picture behind the page is held for (2026-12-23: small accents alone looked plain)', faultsIn('No picture behind the page: at this intensity the theme needs the setting itself behind the whole page.', new Set()).startsWith('No picture'));
 ok('nothing to hold for: empty', faultsIn('Readability: fine.\nPop-ups take the design\'s colours.') === '');
+
+// A follow-up answers for the picture behind the page only when it made it show less (2026-12-24: asked for a
+// rounder search box, the AI was told that 14% of the picture showed, as before, and made the header see-through)
+const shows = (n: number) => `Measured: about ${n}% of the background picture shows in the window now; photos and videos of the site cover 50%.`;
+ok('how much of the picture behind the page shows is read from a report', backdropShare(shows(14)) === 14 && backdropShare('Readability: fine.') === undefined);
+ok('a follow-up that left it showing as much as before is not asked about it', !backdropIsThisTurns(shows(14), 14) && !backdropIsThisTurns(shows(12), 15) && !backdropIsThisTurns(shows(40), 14));
+ok('...one that made it show clearly less is', backdropIsThisTurns(shows(8), 40) && backdropIsThisTurns(shows(9), 15));
+ok('...what such a follow-up is told has the measure taken out, wherever it is said, and everything else left in', withoutOldBackdrop('Saved. ' + shows(14) + ' More.' + '\nThe page checks:\nReadability: fine.\n' + shows(14), 14) === 'Saved.\nThe page checks:\nReadability: fine.\n' && withoutOldBackdrop('Saved. ' + shows(8), 40) === 'Saved. ' + shows(8));
+ok('...and so is a turn that began with no such picture, or a report that says nothing of one', backdropIsThisTurns(shows(8), undefined) && backdropIsThisTurns('', 30));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

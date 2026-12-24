@@ -22,7 +22,7 @@ const PAGE = { host: 'b.com', path: '/p', url: 'https://b.com/p', title: 't', co
     remove: async (k: any) => { for (const key of Array.isArray(k) ? k : [k]) delete mem[key]; },
   } },
   tabs: {
-    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); if (m?.type === 'ww:picture') return { ok: true, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>', w: 10, h: 10, text: 'viewBox 0 0 10 10\ndot (circle)', done: 1, problems: [] }; if (m?.type === 'ww:getState') return { ...PAGE, applied: true, versions: Object.fromEntries(Object.values(mem).flatMap((v: any) => (Array.isArray(v) ? v : [])).filter((d: any) => d?.id && d.updatedAt).map((d: any) => [d.id, d.updatedAt])) }; return m?.type === 'ww:targets' ? ((globalThis as any).__targets ?? {}) : PAGE; },
+    sendMessage: async (_id: number, m: any) => { ((globalThis as any).__sent ??= []).push(m); if (m?.type === 'ww:picture') return { ok: true, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>', w: 10, h: 10, text: 'viewBox 0 0 10 10\ndot (circle)', done: 1, problems: [] }; if (m?.type === 'ww:getState') return { ...PAGE, applied: true, versions: Object.fromEntries(Object.values(mem).flatMap((v: any) => (Array.isArray(v) ? v : [])).filter((d: any) => d?.id && d.updatedAt).map((d: any) => [d.id, d.updatedAt])) }; if ((m?.type === 'ww:checks' || m?.type === 'ww:pictureShows') && (globalThis as any).__checks) return m.type === 'ww:checks' ? (globalThis as any).__checks() : ''; return m?.type === 'ww:targets' ? ((globalThis as any).__targets ?? {}) : PAGE; },
     get: async () => ({ id: 1, windowId: 1, active: true, url: 'https://b.com/p' }),
   },
 };
@@ -909,9 +909,9 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   }
 
   // the model: the one chosen in Settings, always (the old "Web Whimsy chooses" is read as the recommended designer)
-  const boxBody = async (handed?: unknown) => {
+  const boxBody = async (n = 1) => {
     lastBody = null;
-    await send({ type: 'ww:claude', prompt: 'rounder buttons', requestId: 'box' + handed, handed });
+    await send({ type: 'ww:claude', prompt: 'rounder buttons', requestId: 'box' + n });
     return lastBody;
   };
   const offers = (body: any) => body.tools.some((t: any) => t.name === 'hand_over');
@@ -924,7 +924,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   await (await import('../src/shared/secrets')).writeKeys({ geminiKey: '' });
   ok('a model saved as "Web Whimsy chooses" is read as the recommended designer when there is a key for it; the illustrator and the thinking have their defaults', withGemini.model === 'gemini-helium' && read.artModel === 'gpt-6.2-sol' && read.thinking.designer.join() === 'low,low,low,medium' && read.thinking.art.join() === 'low,low,low,medium', read);
   await useSettings({ apiKey: 'k', model: 'claude-haiku-5-5' });
-  const fixed = await boxBody(true);
+  const fixed = await boxBody();
   ok('box: the chosen model, with nothing to hand over', fixed.model === 'claude-haiku-5-5' && !offers(fixed), fixed.model);
   await useSettings({ apiKey: 'k', model: 'claude-sonnet-5-5' });
   const chatRun = async (queue: any[], msg: any) => {
@@ -988,6 +988,21 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     ok('...also when the picture is shown by an element edit made in Edit Mode (the edit names the changed picture)', editPic.r.ok && editsSaved.includes('eabc777') && !editsSaved.includes(art2) && /ww-asset-art:[0-9a-f]{12}/.test(editsSaved), [editPic.r.ok, editPic.r.error, editsSaved.slice(0, 400)]);
     const noPic = await chatRun([], { ...sameChat, prompt: 'what colour is the pebble?', requestId: 'po2' });
     ok('...while a turn answered in words with no picture changed still leaves the design as it is', noPic.r.ok && noPic.r.design.css === picOnly.r.design.css && !noPic.r.conversation.messages.at(-1).snapshot, [noPic.r.ok, noPic.r.error]);
+  }
+  // a follow-up is not asked about the picture behind the page when it shows as much as it did as the turn began
+  // (2026-12-24: asked for a rounder search box, the AI was told that 14% of the picture showed, as before, and to fix it)
+  {
+    const measure = (n: number) => 'Readability: fine.\nMeasured: about ' + n + '% of the background picture shows in the window now; photos and videos of the site cover 50%. Besides those, it is hidden by ytd-masthead#masthead (over 10% of the window, 92% opaque).';
+    (globalThis as any).__checks = () => measure(14);
+    const same = await chatRun([['submit_design', { ...edit, css: 'input{border-radius:999px}' }]], { ...sameChat, prompt: 'make the search box rounder', requestId: 'bd1' });
+    const toldSame = told(same, 1);
+    ok('a follow-up that left the picture behind the page as it was is told nothing of it, and is not held for it', same.r.ok && same.ran.length === 1 && !/background picture shows/.test(toldSame) && !/Not finished/.test(toldSame) && /Readability: fine/.test(toldSame), [same.ran.length, toldSame.slice(-500)]);
+    let asked = 0;
+    (globalThis as any).__checks = () => measure(asked++ ? 6 : 40);
+    const less = await chatRun([['submit_design', { ...edit, css: 'header{background:#fff}' }], ['__end', 'Done for now.']], { ...sameChat, prompt: 'make the header solid white', requestId: 'bd2' });
+    const toldLess = less.ran.map((c: any) => JSON.stringify(c.body.messages)).join(' ') + String((globalThis as any).__endBody ?? '');
+    ok('...one that made it show clearly less is told, and asked to see to it', less.r.ok && /about 6% of the background picture shows/.test(toldLess) && /Give the picture a place of its own/.test(toldLess), toldLess.slice(-600));
+    (globalThis as any).__checks = undefined;
   }
   const cappedUltra = await chatRun(withFixes(5), { prompt: 'a navy theme, everything', requestId: 'cap2', level: 4 });
   ok('at Ultra five: the fourth fix is the last saved, a fifth is not', cappedUltra.r.ok && /one more save is left/.test(told(cappedUltra, 4)) && /That was the last save for this design \(5\)/.test(told(cappedUltra, 5)) && /Not saved: a new design is saved at most 5 times/.test(told(cappedUltra, 6)) && /margin:\s*4px/.test(cappedUltra.r.design.css) && !/margin:\s*5px/.test(cappedUltra.r.design.css), [cappedUltra.r.ok, cappedUltra.r.error, told(cappedUltra, 5).slice(-300), told(cappedUltra, 6).slice(0, 300), cappedUltra.r.design?.css]);

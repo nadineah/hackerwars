@@ -6,7 +6,7 @@ const g = globalThis as any;
 for (const k of ['window', 'document', 'Node', 'Element', 'HTMLElement', 'HTMLImageElement', 'Text']) g[k] = (dom.window as any)[k];
 g.window = dom.window;
 
-import { activate, activeIds, appliedInDom, deactivate, outOfRows, refresh } from '../src/content/apply';
+import { activate, activeIds, appliedInDom, deactivate, outOfRows, pictureAt, refresh } from '../src/content/apply';
 import { HOLDS_ATTR, MEDIA_BOUNDARY, PLAYER_ATTR, markMediaPlayers, playersMayHaveChanged, recogniseMediaPlayers } from '../src/content/media';
 
 let fails = 0;
@@ -173,6 +173,42 @@ const where = (sel: string, position: 'afterbegin' | 'beforeend' | 'beforebegin'
 ok('a picture asked for inside a row of columns goes just before the row', where('#row', 'afterbegin') === 'beforebegin row' && where('#row', 'beforeend') === 'beforebegin row', where('#row', 'afterbegin'));
 ok('...and so does one asked for beside one of the columns (a flex row, a grid of columns)', where('#primary', 'afterend') === 'beforebegin row' && where('#cell', 'beforebegin') === 'beforebegin grid', [where('#primary', 'afterend'), where('#cell', 'beforebegin')]);
 ok('...in a column, or beside the row, it stays where it was asked for', where('#col', 'afterbegin') === 'afterbegin col' && where('#row', 'afterend') === 'afterend row' && where('#primary', 'afterbegin') === 'afterbegin primary', [where('#col', 'afterbegin'), where('#row', 'afterend')]);
+
+// Where the browser can place one element by another's box, a picture beside a row's item, or inside a bar that stays
+// in place, keeps the place it was asked for, as a layer of its own (2026-12-24: pebbles asked for right after
+// YouTube's logo were moved, unsaid, to above the whole header, which grew by their height)
+(globalThis as any).CSS = { supports: () => true };
+const placeOf = (sel: string, position: 'afterbegin' | 'beforeend' | 'beforebegin' | 'afterend') => {
+  const at = pictureAt(document.querySelector(sel)!, position);
+  return `${at.position} ${at.target.id || at.target.tagName.toLowerCase()}${at.layer ? ` layer:${at.layer.side}:${at.layer.anchor.id}` : ''}`;
+};
+ok('beside one of a row’s items a picture stays there, as a layer beside that item', placeOf('#primary', 'afterend') === 'afterend primary layer:after:primary' && placeOf('#cell', 'beforebegin') === 'beforebegin cell layer:before:cell', [placeOf('#primary', 'afterend'), placeOf('#cell', 'beforebegin')]);
+ok('...first or last inside a row it is still a block before the row (a banner); in a column, or beside the row, where it was asked for', placeOf('#row', 'afterbegin') === 'beforebegin row' && placeOf('#col', 'afterbegin') === 'afterbegin col' && placeOf('#row', 'afterend') === 'afterend row', [placeOf('#row', 'afterbegin'), placeOf('#col', 'afterbegin'), placeOf('#row', 'afterend')]);
+reset('<div id="bar" style="position:fixed"><div id="start" style="display:flex"><a id="logo">Logo</a><a id="skip">Skip</a></div></div><main id="page"><p id="first">Words</p><p>More</p></main>');
+ok('inside a bar that stays in place it is always a layer: beside the part named, or at that end of the bar', placeOf('#logo', 'afterend') === 'afterend logo layer:after:logo' && placeOf('#bar', 'afterbegin') === 'afterbegin bar layer:start:bar' && placeOf('#start', 'beforeend') === 'beforeend start layer:end:start', [placeOf('#logo', 'afterend'), placeOf('#bar', 'afterbegin'), placeOf('#start', 'beforeend')]);
+ok('...and in the flow of the page it is a block where it was asked for', placeOf('#first', 'beforebegin') === 'beforebegin first' && placeOf('#page', 'afterbegin') === 'afterbegin page');
+activate(design('acc', [{ op: 'insert', target: '#logo', position: 'afterend', tag: 'div', className: 'acc', svg: 'ww-asset-art:000000000000' } as never]));
+const acc = document.querySelector('[data-ww="acc"]') as HTMLElement | null;
+const accStyle = acc?.getAttribute('style') ?? '';
+ok('a picture a design asks for right after the header’s logo is put there (not above the header), laid beside the logo by position', !!acc && acc.previousElementSibling?.id === 'logo' && acc.parentElement?.id === 'start' && /position:absolute!important/.test(accStyle) && /position-anchor:--ww-by-\w+!important/.test(accStyle) && /left:anchor\(right, 0px\)!important/.test(accStyle) && /top:anchor\(center, 50%\)!important/.test(accStyle) && acc.getAttribute('data-ww-layer') === 'after', [acc?.parentElement?.id, accStyle]);
+deactivate('acc');
+ok('...and it goes with the design', !document.querySelector('[data-ww="acc"]'));
+activate(design('own', [{ op: 'insert', target: '#logo', position: 'afterend', tag: 'div', style: 'position:fixed;top:4px;right:4px', svg: 'ww-asset-art:000000000000' } as never]));
+const own = document.querySelector('[data-ww="own"]') as HTMLElement | null;
+ok('one the design places by position itself is left as the design placed it', !!own && !/position-anchor/.test(own.getAttribute('style') ?? '') && !own.hasAttribute('data-ww-layer'), own?.getAttribute('style'));
+deactivate('own');
+// the part a picture is laid beside is given a name to place it by: a name the site gave that part itself is kept
+// beside ours, and is all that is left when the design goes (Codex review)
+const logo = document.querySelector('#logo') as HTMLElement;
+logo.style.setProperty('anchor-name', '--site-logo');
+const canName = logo.style.getPropertyValue('anchor-name') === '--site-logo';
+activate(design('acc2', [{ op: 'insert', target: '#logo', position: 'afterend', tag: 'div', svg: 'ww-asset-art:000000000000' } as never]));
+const named = logo.style.getPropertyValue('anchor-name');
+ok('the part it is laid beside is named for it, with the name the site gave it itself kept beside ours', !canName || (/--site-logo/.test(named) && /--ww-by-\w+/.test(named) && logo.style.getPropertyPriority('anchor-name') === 'important'), named);
+deactivate('acc2');
+ok('...and when the design goes, the site’s own name is as it was', !canName || (logo.style.getPropertyValue('anchor-name') === '--site-logo' && logo.style.getPropertyPriority('anchor-name') === ''), logo.getAttribute('style'));
+if (!canName) console.log('     (this page model does not keep anchor-name: the two checks above are made in the browser, scripts/e2e/placement.mjs)');
+delete (globalThis as any).CSS;
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

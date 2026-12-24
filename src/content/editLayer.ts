@@ -5,6 +5,8 @@ import { tokensIn } from '../shared/art';
 import { sanitizeCss } from '../shared/validate';
 import type { Design } from '../shared/types';
 import { loadArtFor, withArt } from './art';
+import { answersMouse, inlineSvg } from '../shared/inlineSvg';
+import { svgFromDataUrl } from '../shared/svgEdit';
 import { forgetFits, isEditable, leafText, originalText, resolveTarget, stillMatches } from './identity';
 import { withLiveVars } from './liveVars';
 import { LAYOUT_PROPS_WRITTEN } from '../engine/layout';
@@ -271,6 +273,11 @@ function placeAdded(edits: VisualEdit[], now: number): void {
         anchor.insertAdjacentElement(ins.position === 'before' ? 'beforebegin' : ins.position === 'after' ? 'afterend' : 'beforeend', el);
       }
       keep.add(el);
+      // (a picture element: no words of its own, and its picture inline when that answers the mouse)
+      if (ins.kind === 'image') {
+        showInline(el as HTMLElement, e);
+        continue;
+      }
       const text = e.text ?? '';
       // a countdown or show/hide button on it writes its own words
       if (tag !== 'hr' && !ownsText(e) && el.textContent !== text) el.textContent = text;
@@ -279,6 +286,31 @@ function placeAdded(edits: VisualEdit[], now: number): void {
   document.querySelectorAll(`[${ADD_ATTR}]`).forEach((el) => {
     if (!keep.has(el)) el.remove();
   });
+}
+
+const INLINE_ATTR = 'data-ww-inline';
+let inlineCount = 0;
+/**
+ * A picture element whose picture has motion that answers the mouse (the illustrator's: an animation that begins on a
+ * part's event) shows it inline, as real SVG, in place of the background image: a background never hears of the
+ * mouse (2026-12-24, so that such motion works in Edit Mode as in the chat). Any other picture stays a background.
+ */
+function showInline(el: HTMLElement, e: VisualEdit): void {
+  const token = /ww-asset-art:[0-9a-f]{12}/.exec(String(e.css?.['background-image'] ?? ''))?.[0] ?? '';
+  const had = el.getAttribute(INLINE_ATTR) ?? '';
+  const data = token ? withArt(token) : '';
+  const text = data && data !== token ? svgFromDataUrl(data) : null;
+  const wanted = text && answersMouse(text) ? token : '';
+  if (wanted === had && (!wanted || el.querySelector('svg'))) return;
+  for (const old of [...el.querySelectorAll(':scope > svg')]) old.remove();
+  el.style.removeProperty('background-image');
+  el.removeAttribute(INLINE_ATTR);
+  if (!wanted || !text) return;
+  const svg = inlineSvg(text, `wwe${(++inlineCount).toString(36)}`);
+  if (!svg) return;
+  el.append(document.importNode(svg, true));
+  el.style.setProperty('background-image', 'none', 'important');
+  el.setAttribute(INLINE_ATTR, wanted);
 }
 
 /**

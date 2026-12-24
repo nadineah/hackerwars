@@ -240,6 +240,105 @@ export function picturesUnseen(): string[] {
   return lines;
 }
 
+/**
+ * The design's inserted pictures that cannot be seen where they are: something of the page that is not see-through
+ * lies over most of them (most often a bar that stays in place, with the picture in the flow of the page under it),
+ * or what they are placed in cuts them off. Measured for every inserted picture, however it is placed. (Seen
+ * 2026-12-24: sea glass pebbles put first in YouTube's feed, under its chip bar. Nothing measured it, so the designer
+ * tried a z-index and then had the picture recoloured twice, and the user was told of pebbles that never showed.)
+ */
+export function picturesCovered(max = 4): string[] {
+  // What ignores the mouse is left out of what is found at a point, though it may well be painted over the picture
+  // (an overlay, a decoration): for the look, everything on the page answers the mouse. It is taken away again before
+  // the page is drawn. (A rule of the page's own with more weight than this one, or an inline one marked important,
+  // still leaves its element out; Codex review.)
+  const probe = document.createElement('style');
+  probe.setAttribute('data-ww-probe', '');
+  const all = '*:not(#ww-probe-a):not(#ww-probe-b):not(#ww-probe-c)';
+  probe.textContent = `${all},${all}::before,${all}::after{pointer-events:auto!important}`;
+  document.documentElement.append(probe);
+  // (a part that ignores the mouse by its own inline style is beyond any rule: it answers it for the look, and has its
+  // own style back after, whatever happens)
+  const inline: [HTMLElement, string][] = [];
+  for (const e of document.querySelectorAll<HTMLElement>('[style*="pointer-events"]')) {
+    if (inline.length >= 200) break;
+    if (e.closest(OURS) || e.style.getPropertyValue('pointer-events') !== 'none') continue;
+    inline.push([e, e.style.getPropertyPriority('pointer-events')]);
+    e.style.setProperty('pointer-events', 'auto', 'important');
+  }
+  try {
+    return picturesCoveredNow(max);
+  } finally {
+    for (const [e, priority] of inline) e.style.setProperty('pointer-events', 'none', priority);
+    probe.remove();
+  }
+}
+
+function picturesCoveredNow(max: number): string[] {
+  const lines: string[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>('[data-ww]')) {
+    if (lines.length >= max) break;
+    if (el instanceof HTMLStyleElement || el.closest('ww-editor,ww-act')) continue;
+    const cs = getComputedStyle(el);
+    // (behind the page on purpose: picturesUnseen; most of the window: a backdrop, measured on its own)
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.zIndex) < 0 || Number(cs.opacity || 1) < 0.15) continue;
+    if (!(el.matches('img,svg') || el.querySelector('img,svg') || hasPicture(cs))) continue;
+    const r = el.getBoundingClientRect();
+    const at = `${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)}`;
+    if (r.width < 6 || r.height < 6) {
+      lines.push(`Picture not seen (${nameOf(el)}, ${at}): it has no size where it is placed. Give it a width and a height of its own.`);
+      continue;
+    }
+    if (r.width * r.height > innerWidth * innerHeight * 0.4) continue;
+    if (r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) continue;
+    // (a picture that ignores the mouse is left out of what is found at a point: for the look, it answers it)
+    const was = el.style.getPropertyValue('pointer-events');
+    const wasImportant = el.style.getPropertyPriority('pointer-events');
+    el.style.setProperty('pointer-events', 'auto', 'important');
+    let points = 0;
+    let hidden = 0;
+    let cut = 0;
+    const over = new Map<Element, number>();
+    try {
+      for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 3; j++) {
+          const x = r.left + ((i + 0.5) * r.width) / 3;
+          const y = r.top + ((j + 0.5) * r.height) / 3;
+          if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+          points++;
+          const there = document.elementsFromPoint(x, y);
+          const own = there.findIndex((e) => e === el || el.contains(e));
+          // (not found there at all: what it is placed in cuts it off)
+          if (own < 0) {
+            hidden++;
+            cut++;
+            continue;
+          }
+          const cover = there.slice(0, own).find((e) => e !== document.documentElement && e !== document.body && !e.matches(OURS) && !e.closest(OURS) && covers(e) >= 0.6);
+          if (!cover) continue;
+          hidden++;
+          over.set(cover, (over.get(cover) ?? 0) + 1);
+        }
+      }
+    } finally {
+      if (was) el.style.setProperty('pointer-events', was, wasImportant);
+      else el.style.removeProperty('pointer-events');
+    }
+    if (!points || hidden / points < 0.6) continue;
+    const top = [...over].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!top || cut > hidden / 2) {
+      lines.push(`Picture not seen (${nameOf(el)}, ${at}): what it is placed in cuts it off there. Place it in a part that has room for it, or as a layer of its own (position: fixed or absolute) where it shows.`);
+      continue;
+    }
+    // (the layer the cover is drawn in: a bar that stays in place is the usual one)
+    let layer: Element | null = top;
+    while (layer && !/^(fixed|sticky)$/.test(getComputedStyle(layer).position)) layer = layer.parentElement;
+    const bar = layer ? ` (part of ${nameOf(layer)}, which stays in place while the page scrolls: it is drawn over whatever lies under it)` : '';
+    lines.push(`Picture not seen (${nameOf(el)}, ${at}): ${nameOf(top)} lies over it${bar}. Move the picture clear of it: place it after that part in the page, or beside a part that shows. A higher z-index or a change to the picture itself does not help.`);
+  }
+  return lines;
+}
+
 /** The design's pictures that lie over the page's words now, each with where there is room instead. */
 export function picturesOverWords(): string[] {
   const lines: string[] = [];

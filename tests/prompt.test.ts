@@ -83,12 +83,12 @@ ok('Edit Mode\'s picture tool keeps describe (it has no <picture> lines); the to
 ok('the paint tool is as it was', PAINT_TOOL.name === 'paint_picture' && /image model/.test(PAINT_TOOL.description));
 
 // ---- the chat's tools in the owner's wording (2026-12-24); Edit Mode's are as they were
-const withArt = chatTools(true, false);
-const noArt = chatTools(false, false);
+const withArt = chatTools(true);
+const noArt = chatTools(false);
 const tool = (list: typeof withArt, name: string) => list.find((t) => t.name === name) as { description: string; input_schema: { properties: Record<string, { description?: string; items?: { properties: Record<string, { description?: string }> } }> } } | undefined;
 const words = (name: string) => tool(withArt, name)?.description ?? '';
 ok('the chat\'s tools: nine without painting, ten with it, the paint tool only then', noArt.map((t) => t.name).join() === 'outline,inspect,screenshot,interact,design,check,behavior,picture,submit_design' && withArt.map((t) => t.name).join() === 'outline,inspect,screenshot,interact,design,check,behavior,picture,paint_picture,submit_design', withArt.map((t) => t.name));
-ok('...the same tools whatever else differs (one saved copy per artwork setting)', JSON.stringify(chatTools(true, false)) === JSON.stringify(withArt));
+ok('...the same tools whatever else differs (one saved copy per artwork setting)', JSON.stringify(chatTools(true)) === JSON.stringify(withArt));
 ok('the lookups say what they are for, and none speaks of a selection (the chat has none)', /identify the actual element and rule responsible/.test(words('inspect')) && /Prefer a close-up when investigating one specific area/.test(words('screenshot')) && /one part of the page \(selector or ref\)/.test(words('outline')) && /changes are restored when you finish/.test(words('interact')) && /Character offset/.test(tool(withArt, 'design')!.input_schema.properties.from.description ?? '') && !['outline', 'inspect', 'screenshot', 'interact', 'design'].some((n) => /select(ion|ed (area|element))|&/.test(words(n))), ['outline', 'screenshot'].map(words));
 ok('no tool speaks of page scripts that are gone', !/page_script|script executed/.test(JSON.stringify(withArt)));
 ok('the check tool: results come after every save, asked again when the view changed', /already returned after every save/.test(words('check')) && /after scrolling to new content\)/.test(words('check')));
@@ -108,6 +108,9 @@ ok('the picture tool: motion is asked for in change, and keep: true makes a seco
 
 ok('a part that answers the mouse is made by the illustrator too, and needs the picture inline', /pointed at or pressed[^\n]*the illustrator makes this too/.test(moving) && /It only works in an inline picture/.test(moving) && /move it inline in the same edit/.test(moving) && /only works where the picture is placed inline/.test(PICTURE_TOOL.description));
 ok('...and a picture that does not show is a matter of placement, not of changing it', /placed wrongly: fix where it is placed in your CSS, not with a change/.test(PICTURE_TOOL.description));
+
+// ---- placing an accent picture (2026-12-24): beside a part of a row it is a layer of its own, never under a bar
+ok('an accent beside a part of a row is laid beside it as a layer, and never placed under a bar that stays in place', /it is laid beside that part as a layer of its own, so nothing of the site moves/.test(SHARED_PROMPT) && /Never place it under a bar that stays in place \(the page context lists them\)/.test(SHARED_PROMPT) && !/Do not insert it among the header/.test(SHARED_PROMPT));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

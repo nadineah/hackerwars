@@ -506,8 +506,6 @@ export type ClaudeMessage = {
   look?: string;
   lang?: string;
   today?: string;
-  /** This request was handed over to the best model (Default model only). */
-  handed?: boolean;
   /** Paint pictures with the image model (the Paint pictures switch). */
   paint?: boolean;
   /** This selection's conversation so far, the names of what it added (a1, …), and what the selection was added for. */

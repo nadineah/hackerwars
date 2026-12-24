@@ -17,6 +17,12 @@ import { cleanSvg } from './svgPicture';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK = 'http://www.w3.org/1999/xlink';
 
+/**
+ * A picture with motion that answers the mouse (an animation that begins on a part's event): it only does so where it
+ * is shown inline. As a background image a picture never hears of the mouse.
+ */
+export const answersMouse = (svg: string): boolean => /\sbegin="[^"]*(?:mouse|click|focus)/i.test(svg);
+
 /** The drawing as SVG elements for this page, or null when it is not a drawing that can be shown. */
 export function inlineSvg(svgText: string, prefix: string): SVGSVGElement | null {
   const clean = cleanSvg(svgText);

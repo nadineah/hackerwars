@@ -13,12 +13,30 @@ import { sendAnthropicTurn } from './providers';
 const FULL_DRAWING = 16_000;
 /**
  * A lower most for an illustrator and thinking level that were measured (our server sets a request's worst case aside
- * from the allowance while it runs, so a lower most leaves more of it free for pictures made together). Measured
- * 2026-12-24: 22 drawings by GPT-6.2 Sol at low and at medium wrote 2,300 to 3,600 tokens on average, 5,400 at most.
- * Any other illustrator or level keeps the full most until it is measured (docs/todo.md).
+ * from the allowance while it runs, so a lower most leaves more of it free for pictures made together). Measured on
+ * 2026-12-24, tokens written for a drawing, thinking included (scripts/e2e/drawing-sizes.mjs, bench-out/flows):
+ *   GPT-6.2 Sol       low and medium: 2,300 to 3,600 on average, 5,400 at most (22 drawings); high: about 8,000
+ *   Claude Sonnet 5.5 low: 1,600 to 2,900; medium: 4,200
+ *   Claude Opus 5.5   low: 1,700 to 2,900; medium: 4,200
+ *   Gemini Helium     low: 4,400 to 7,400; medium: 13,800 (it writes long drawings): the full most
+ *   Claude Haiku 5.5  low: 4,000 to 5,400; medium: 5,100 to 10,700; high: one cut off at 16,000: the full most (and
+ *                     16,000 tokens of Haiku are under a cent, so nothing is gained by less)
+ * A few drawings each: a drawing cut off at a lowered most is made once more at the full one (askIllustrator).
  */
-const MEASURED: Record<string, Partial<Record<Thinking, number>>> = { 'gpt-6.2-sol': { low: 8_000, medium: 8_000 } };
-export const drawingLimit = (model: string, effort: Thinking | undefined): number => (effort && MEASURED[model]?.[effort]) || FULL_DRAWING;
+const MEASURED: Record<string, Partial<Record<Thinking, number>>> = {
+  'gpt-6.2-sol': { low: 8_000, medium: 8_000 },
+  'claude-sonnet-5-5': { low: 8_000, medium: 8_000 },
+  'claude-opus-5-5': { low: 8_000, medium: 8_000 },
+};
+/**
+ * An illustrator that writes more than the full most at times gets the most our server takes (owner, 2026-12-24):
+ * Claude Haiku 5.5 at high wrote a whole-page drawing that was cut off at 16,000 tokens, and so was lost. 20,000 tokens
+ * of Haiku are a cent.
+ */
+const LONGER: Record<string, number> = { 'claude-haiku-5-5': 20_000 };
+/** The most any request may write: our server's own limit (server/src/core/ai.ts MAX_OUTPUT). */
+const fullFor = (model: string): number => LONGER[model] ?? FULL_DRAWING;
+export const drawingLimit = (model: string, effort: Thinking | undefined): number => (effort && MEASURED[model]?.[effort]) || fullFor(model);
 
 /**
  * One request to the illustrator; its answer as text. Turned down for now by our server (one of several pictures made
@@ -33,7 +51,7 @@ export async function askIllustrator(a: { apiKey: string; model: string; ask: st
   };
   const most = drawingLimit(a.model, a.effort);
   let res = await once(most);
-  if (res.stop === 'max_tokens' && most < FULL_DRAWING) res = await once(FULL_DRAWING);
+  if (res.stop === 'max_tokens' && most < fullFor(a.model)) res = await once(fullFor(a.model));
   return (res.content as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
 }
 
@@ -69,10 +87,11 @@ export const MOTION = [
   'The picture must look complete while nothing moves.',
 ].join(' ');
 
-/** A picture with motion that answers the mouse: it only does so where it is shown inline (a background image never hears of the mouse). */
-export const answersMouse = (svg: string): boolean => /\sbegin="[^"]*(?:mouse|click|focus)/i.test(svg);
+export { answersMouse } from '../shared/inlineSvg';
 /** Said to the designer with such a picture, so it is placed where it works. */
 export const INLINE_FOR_MOUSE = 'Its motion answers the mouse only where the picture is placed inline (an insert op with tag div and its token as svg, without pointer-events: none). As a background it stays still.';
+/** The same for Edit Mode's AI, whose picture elements are shown inline when their picture answers the mouse (content/editLayer.ts). */
+export const BOX_INLINE_FOR_MOUSE = 'Its motion answers the mouse only where it is shown as a picture element of its own (add, kind picture). As the background or decoration of another element it stays still.';
 
 /** What the illustrator is asked when a picture is to be changed: the picture as it is now, what it shows, and the change. */
 export function changeRequest(p: { svg: string; description: string; change: string }): string {

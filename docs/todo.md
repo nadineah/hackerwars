@@ -19,9 +19,9 @@ Things decided to look at later. Add the date and who asked; take an item out wh
 
 ## Server
 
-- **Deploy the "wait" answer and the higher at-once limit for paying accounts** (built 2026-12-24, not deployed):
-  `server/src/core/account.ts`. Until then the extension works with the server as it is: a picture turned down for
-  "too many at once" is asked for again, and one turned down because the balance is only set aside is still lost.
+- **Merge the server change into main** (2026-12-24): the "wait" answer and the higher at-once limit for paying accounts
+  were deployed from the `simplified-mode` branch (commit c0031a8). A deploy from main before that branch is merged
+  would take them away again.
 - **Our own rate limits with the AI providers** (2026-12-24): eight requests at once per paying account is nothing
   now; check the rate tier of our OpenAI, Google and Anthropic keys before many accounts run Ultra together.
 

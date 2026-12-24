@@ -160,6 +160,21 @@ const filler = (i: number, over: Partial<Waiting> = {}): Waiting => ({ id: `w${i
   ok('of nearly as close, the most wanted and cared for comes first', ranked[0] === 'p2', ranked);
   ok('...and nothing for nothing', (await find(m.pool, 'rocket')).length === 0 && (await find(m.pool, '  ')).length === 0);
 
+  // ---- the extension sends nothing (owner, 2026-12-24: the collection is not offered to the AI any more)
+  const removed: string[] = [];
+  let listeners = 0;
+  (globalThis as unknown as { chrome: unknown }).chrome = {
+    runtime: { id: 'x', getManifest: () => ({}), onMessage: { addListener: () => undefined } },
+    storage: { local: { remove: async (k: string[]) => void removed.push(...k), get: async () => ({}), set: async () => undefined }, onChanged: { addListener: () => void listeners++ } },
+  };
+  const { watchPictures, SENDING } = await import('../src/background/remake');
+  listeners = 0;
+  watchPictures();
+  await Promise.resolve();
+  ok('the extension sends no pictures: nothing is watched, and what waited is let go', SENDING === false && listeners === 0 && removed.join() === 'remakeQueue,remakePausedUntil', [listeners, removed]);
+  watchPictures(true);
+  ok('...and turned on again, new pictures are watched as before', listeners === 1, listeners);
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })().catch((e) => (console.log('FAIL crashed', e), process.exit(1)));

@@ -73,8 +73,17 @@ export function sendable(rec: ArtRecord): Record<string, unknown> | null {
   return { id: rec.made.id, by: rec.made.by, edits: rec.made.edits, kind: drawn ? 'drawn' : 'painted', w: rec.w, h: rec.h, description: rec.prompt, data };
 }
 
+/**
+ * Whether pictures are sent at all. Off (owner, 2026-12-24): the collection is no longer offered to the chat's AI
+ * (anthropic.ts REMAKE_OFFERED), so nothing is collected for it either. Nothing else uses this upload: reports and the
+ * checks of shared themes go their own ways (the website), and pictures still record where they came from (`made`).
+ */
+export const SENDING = false;
+
 /** A new picture made by our AI (or a new version of one) is put in line, and sent shortly. */
-export function watchPictures(): void {
+export function watchPictures(sending = SENDING): void {
+  // (not sending: what an earlier version left waiting is let go, and nothing is put in line)
+  if (!sending) return void chrome.storage.local.remove([QUEUE, PAUSE]).catch(() => undefined);
   chrome.storage.onChanged?.addListener((changes, area) => {
     if (area !== 'local') return;
     const fresh = Object.entries(changes).filter(([k, c]) => isArtKey(k) && !c.oldValue && isArtRecord(c.newValue) && c.newValue.made).map(([k]) => k);

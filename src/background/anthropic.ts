@@ -8,7 +8,7 @@ import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
 import type { NamedPicture } from './liveCss';
-import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, CHECK_TOOL, DOING, PAINT_TOOL, PICTURE_TOOL, REMAKE_TOOL } from './agentTools';
+import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, CHAT_PAINT_TOOL, CHECK_TOOL, DOING, PAINT_TOOL, PICTURE_TOOL, REMAKE_TOOL } from './agentTools';
 import { PITFALLS, USABILITY } from './commonRules';
 import { SHARED_PROMPT } from './sharedPrompt';
 import { readChatBehaviors, type ChatBehavior } from '../shared/chatBehaviors';
@@ -976,13 +976,32 @@ export async function declaredPictures(input: Record<string, unknown>, answer: (
  */
 const REMAKE_OFFERED = false;
 
-function chatTools(pictures: boolean, remake = REMAKE_OFFERED && !!ACCOUNT.api): ToolDef[] {
+export function chatTools(pictures: boolean, remake = REMAKE_OFFERED && !!ACCOUNT.api): ToolDef[] {
   // behaviours have their own tool here (checked and answered at once), so the design tool goes without its field
   const design = toolFor(false) as unknown as ToolDef & { input_schema: { properties: Record<string, unknown> } };
   const { behaviors: _inTool, plan: _brief, ...own } = design.input_schema.properties;
   // (its CSS is written as text, shown on the page while it is written: liveCss.ts; its brief is the comment that CSS begins with)
-  const properties = { ...own, css: { type: 'string', description: 'Leave empty: the CSS is what you wrote as text between <css> and </css> in this reply.' } };
-  return [...CHAT_LOOKUPS, CHECK_TOOL, BEHAVIOR_TOOL, PICTURE_TOOL, ...(remake ? [REMAKE_TOOL] : []), ...(pictures ? [PAINT_TOOL] : []), { ...design, input_schema: { ...design.input_schema, properties, required: ['name', 'reply', 'checklist'] } }];
+  // (the description and the remove, layout, src and svg settings are the owner's wording, 2026-12-24: change them only with the owner)
+  const ops = own.ops as { items: { properties: Record<string, unknown> } };
+  const properties = {
+    ...own,
+    remove: { ...(own.remove as object), description: 'With change "edit": exact selectors of saved CSS rules to remove. Use this to undo an earlier change or restore native styling; appending another rule only overrides the earlier one. If a rule also styles unrelated parts, take care not to remove their styling unintentionally.' },
+    layout: { ...(own.layout as object), description: 'Follow-up edits only. True only when the user requested the layout change (moving, resizing or stacking parts). Otherwise a rule changing container position, z-index, overflow, transform or similar is sent back once before saving.' },
+    css: { type: 'string', description: 'Leave empty: the CSS is what you wrote as text between <css> and </css> in this reply.' },
+    ops: {
+      ...ops,
+      items: {
+        ...ops.items,
+        properties: {
+          ...ops.items.properties,
+          src: { type: 'string', description: 'For img only: a data:image URL or a Web Whimsy picture token.' },
+          svg: { type: 'string', description: 'With tag div: a Web Whimsy picture token (a declared ww-picture:NAME, a token returned by the picture tool, or one already in the design). SVG artwork is shown inline filling the div; named parts carry data-part="name" for animation ([data-part="cloud"] { animation: drift 40s linear infinite }); wrap motion in @media (prefers-reduced-motion: no-preference).' },
+        },
+      },
+    },
+  };
+  const description = 'Save and immediately apply a complete theme or a targeted edit. Returns the save result and automatic page checks. Write the CSS in the submission format from your instructions; use edits for corrections rather than resubmitting a complete theme unnecessarily.';
+  return [...CHAT_LOOKUPS, CHECK_TOOL, BEHAVIOR_TOOL, PICTURE_TOOL, ...(remake ? [REMAKE_TOOL] : []), ...(pictures ? [CHAT_PAINT_TOOL] : []), { ...design, description, input_schema: { ...design.input_schema, properties, required: ['name', 'reply', 'checklist'] } }];
 }
 
 /**

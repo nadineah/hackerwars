@@ -109,13 +109,14 @@ export const CHAT_BEHAVIOR_PROP = {
  */
 export const BEHAVIOR_TOOL: ToolDef = {
   name: 'behavior',
-  description: `Make something on the page DO something with Web Whimsy's built-in behaviours (no scripts run otherwise): ${BEHAVIOR_TYPES.join(', ')}. One call per behaviour: it is checked and saved at once (before your first submit_design, it is saved with that design) and you are told what was saved or exactly why not, so you can fix it and call again. {"list": true} gives every behaviour's settings and the ones already on the page. Live ones (a clock, a timer, a countdown, …) go on an element you add with "add". On the site's own links and buttons it takes over what their click does; not on fields people type in (add an element beside them). {"selector": …, "remove": true} takes one off.`,
+  // (the owner's wording, 2026-12-24; the behaviours themselves are listed by the type setting below)
+  description: 'Add, change, list or remove a built-in Web Whimsy behaviour without page scripts. Use one call per behaviour, only adding or changing functionality the user requested. The tool validates and saves it immediately (before the first submit_design, it is saved with that design) and reports success or the reason for rejection. Use {"list": true} to read supported behaviours and existing instances. Put live widgets such as clocks, timers and countdowns on a new element using "add". Applying a behaviour to an existing link or button replaces its native click action, so do so only when the user requests that change. Do not apply behaviours to text-entry fields; add an element beside them. To remove one, pass its selector and remove: true.',
   input_schema: {
     type: 'object',
     properties: {
       doing: DOING,
       list: { type: 'boolean', description: 'true: answer with every behaviour, its settings, and the ones on the page now (nothing else needed).' },
-      selector: { type: 'string', description: 'The element: a selector that finds exactly it on the page, or an element edit\'s own ([data-ww-e~="e…"]) to change or remove its behaviour.' },
+      selector: { type: 'string', description: 'Selector matching exactly one element, or its element-edit selector ([data-ww-e~="e…"]), to add, change or remove a behaviour.' },
       add: {
         type: 'object',
         description: 'A new element there that does it.',
@@ -133,14 +134,28 @@ export const BEHAVIOR_TOOL: ToolDef = {
   },
 };
 
-/** The chat's lookups: the same, worded for a page with nothing selected (no &; a screenshot is the view unless a part is named). */
+/**
+ * The chat's lookups: the same tools, worded for a page with nothing selected (no &; a screenshot is the view unless a
+ * part is named). The descriptions are the owner's wording (2026-12-24): change them only with the owner.
+ */
 const CHAT_SELECTOR = { type: 'string', description: 'Any selector on the page (".header .logo").' };
 const CHAT_REF = { type: 'string', description: 'A ref from the page outline (r3).' };
+const CHAT_LOOKUP_WORDS: Record<string, string> = {
+  outline: 'Read the DOM tree of one part of the page (selector or ref). Lists children before grandchildren and groups similar siblings on one line, noting which one the site marks as selected.',
+  inspect: 'Inspect up to the first six matching elements: attributes, current styles, ::before / ::after, Web Whimsy element edits, and matching native and theme CSS rules (interaction states and decorations first). Use this to identify the actual element and rule responsible for a problem.',
+  screenshot: 'View the rendered page as the user sees it ("view", default), or a close-up of one part (selector or ref). Prefer a close-up when investigating one specific area.',
+  interact: 'Preview interaction states on the live page. Hover, focus, click to open a menu/dropdown/tab/expandable part, type into a plain text or search field to reveal suggestions (never submit), or scroll into view. The user sees these actions. To inspect the visual result, take a screenshot afterward. Use "leave" to end the interaction; changes are restored when you finish. Never click links, submit forms, type into private fields or perform irreversible actions.',
+  design: 'Read the current applied Web Whimsy design: theme layers, CSS and manual/editor element edits, including edits you made. Search for a relevant rule or read the requested part with a character offset.',
+};
 export const CHAT_LOOKUPS: ToolDef[] = LOOKUPS.filter((t) => t.name !== 'around').map((t) => {
   const props = (t.input_schema as { properties: Record<string, unknown> }).properties;
-  const own = { ...props, ...('selector' in props ? { selector: CHAT_SELECTOR } : {}), ...('ref' in props ? { ref: CHAT_REF } : {}) };
-  if (t.name === 'screenshot') return { ...t, description: 'A picture of the page as the user sees it ("view", the default), or of one part close up (selector or ref).', input_schema: { ...t.input_schema, properties: { ...own, ref: { type: 'string', description: 'A ref (r3), or "view".' } } } };
-  return { ...t, input_schema: { ...t.input_schema, properties: own } };
+  const own = {
+    ...props,
+    ...('selector' in props ? { selector: CHAT_SELECTOR } : {}),
+    ...('ref' in props ? { ref: t.name === 'screenshot' ? { type: 'string', description: 'A ref (r3), or "view".' } : CHAT_REF } : {}),
+    ...('from' in props ? { from: { type: 'number', description: 'Character offset for continuing a read.' } } : {}),
+  };
+  return { ...t, description: CHAT_LOOKUP_WORDS[t.name] ?? t.description, input_schema: { ...t.input_schema, properties: own } };
 });
 /** Only when painted pictures are allowed: Claude sees the painting before it uses it. */
 export const PAINT_TOOL: ToolDef = {
@@ -159,6 +174,22 @@ export const PAINT_TOOL: ToolDef = {
       doing: DOING,
     },
     required: ['id', 'prompt'],
+  },
+};
+
+/**
+ * The chat's paint tool: the same tool in the owner's wording (2026-12-24). It is among the chat's tools only when
+ * Allow Artwork is on, and a picture the CSS being written needs is named in a <picture> line instead.
+ */
+export const CHAT_PAINT_TOOL: ToolDef = {
+  ...PAINT_TOOL,
+  description: 'Generate a raster picture with the image model: medium quality costs about a cent or two and takes about 15 seconds; high costs much more. The tool returns the resulting picture and usage instructions. Use a transparent cut-out for an isolated subject or a painted rectangle for a surface/background. For pictures needed in the first streamed CSS, use a <picture> line instead of this call.',
+  input_schema: {
+    ...PAINT_TOOL.input_schema,
+    properties: {
+      ...(PAINT_TOOL.input_schema as { properties: Record<string, unknown> }).properties,
+      replaces: { type: 'string', description: 'Exact token of the existing painted picture to replace. Requires explicit agreement after you asked in the previous reply to repaint it; otherwise the request is refused.' },
+    },
   },
 };
 
@@ -205,7 +236,8 @@ export const PICTURE_TOOL: ToolDef = {
  */
 export const CHECK_TOOL: ToolDef = {
   name: 'check',
-  description: 'The page\'s own checks, as numbers and short lines (cheap: no screenshot): text and icons still too faint after the automatic readability fixes (with their colours), whether the site\'s pop-ups take your colours, how much of a background picture shows, and anything wider than the window. They come after every save anyway; ask again after scrolling to new content.',
+  // (the owner's wording, 2026-12-24)
+  description: 'Read the page\'s inexpensive diagnostic checks (numbers and short text; no screenshot): text/icons still too faint after automatic readability fixes, their colours, popup palette adoption, background-picture visibility and horizontal overflow. Results are already returned after every save. Call again when the view or content has changed (e.g. after scrolling to new content), or when fresh diagnostics are necessary.',
   input_schema: { type: 'object', properties: { doing: DOING } },
 };
 

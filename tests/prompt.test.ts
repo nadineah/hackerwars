@@ -1,5 +1,5 @@
 // The click-target rule lives in every prompt, and the outline tells the model the real sizes.
-import { agentSettings, firstDirection, systemPromptFor, type GenerateInput } from '../src/background/anthropic';
+import { agentSettings, chatTools, firstDirection, systemPromptFor, type GenerateInput } from '../src/background/anthropic';
 import { PAINT_TOOL, PICTURE_PROPS, PICTURE_TOOL } from '../src/background/agentTools';
 import { BOX_PICTURE_TOOL, BOX_SYSTEM } from '../src/background/elementAi';
 import { SHARED_PROMPT } from '../src/background/sharedPrompt';
@@ -80,6 +80,23 @@ ok('the chat\'s picture tool: of, look, edits (a new picture is named in a <pict
 ok('...every edit command is still listed', ['replace', 'add', 'remove', 'recolor', 'move', 'scale', 'flip', 'order'].every((d) => PICTURE_TOOL.description.includes(`"do":"${d}"`)));
 ok('Edit Mode\'s picture tool keeps describe (it has no <picture> lines); the tool\'s code still knows every setting', ['describe', 'w', 'h', 'of', 'look', 'edits'].every((k) => boxProps.includes(k)) && !boxProps.includes('generate') && !boxProps.includes('draw') && ['describe', 'draw', 'generate', 'of', 'look', 'edits'].every((k) => k in PICTURE_PROPS), boxProps);
 ok('the paint tool is as it was', PAINT_TOOL.name === 'paint_picture' && /image model/.test(PAINT_TOOL.description));
+
+// ---- the chat's tools in the owner's wording (2026-12-24); Edit Mode's are as they were
+const withArt = chatTools(true, false);
+const noArt = chatTools(false, false);
+const tool = (list: typeof withArt, name: string) => list.find((t) => t.name === name) as { description: string; input_schema: { properties: Record<string, { description?: string; items?: { properties: Record<string, { description?: string }> } }> } } | undefined;
+const words = (name: string) => tool(withArt, name)?.description ?? '';
+ok('the chat\'s tools: nine without painting, ten with it, the paint tool only then', noArt.map((t) => t.name).join() === 'outline,inspect,screenshot,interact,design,check,behavior,picture,submit_design' && withArt.map((t) => t.name).join() === 'outline,inspect,screenshot,interact,design,check,behavior,picture,paint_picture,submit_design', withArt.map((t) => t.name));
+ok('...the same tools whatever else differs (one saved copy per artwork setting)', JSON.stringify(chatTools(true, false)) === JSON.stringify(withArt));
+ok('the lookups say what they are for, and none speaks of a selection (the chat has none)', /identify the actual element and rule responsible/.test(words('inspect')) && /Prefer a close-up when investigating one specific area/.test(words('screenshot')) && /one part of the page \(selector or ref\)/.test(words('outline')) && /changes are restored when you finish/.test(words('interact')) && /Character offset/.test(tool(withArt, 'design')!.input_schema.properties.from.description ?? '') && !['outline', 'inspect', 'screenshot', 'interact', 'design'].some((n) => /select(ion|ed (area|element))|&/.test(words(n))), ['outline', 'screenshot'].map(words));
+ok('no tool speaks of page scripts that are gone', !/page_script|script executed/.test(JSON.stringify(withArt)));
+ok('the check tool: results come after every save, asked again when the view changed', /already returned after every save/.test(words('check')) && /after scrolling to new content\)/.test(words('check')));
+ok('the behaviour tool: only what the user requested, one call each', /only adding or changing functionality the user requested/.test(words('behavior')) && /replaces its native click action/.test(words('behavior')));
+ok('the chat\'s paint tool points to a <picture> line for what the CSS needs; Edit Mode\'s does not', /use a <picture> line instead of this call/.test(words('paint_picture')) && !/<picture>/.test(PAINT_TOOL.description) && /otherwise the request is refused\.$/.test(tool(withArt, 'paint_picture')!.input_schema.properties.replaces.description ?? ''));
+const submit = tool(withArt, 'submit_design')!;
+ok('submit_design: saves and applies, in the submission format; no brief, no behaviours field', /^Save and immediately apply a complete theme or a targeted edit\./.test(submit.description) && /submission format/.test(submit.description) && !('plan' in submit.input_schema.properties) && !('behaviors' in submit.input_schema.properties));
+ok('...an img takes a data: picture or a picture token (no outside address), and a div an SVG picture\'s token', submit.input_schema.properties.ops.items!.properties.src.description === 'For img only: a data:image URL or a Web Whimsy picture token.' && /a declared ww-picture:NAME/.test(submit.input_schema.properties.ops.items!.properties.svg.description ?? '') && !/https/i.test(JSON.stringify(submit.input_schema.properties.ops)));
+ok('...and the other settings of an op are kept', ['op', 'selector', 'target', 'position', 'text', 'className', 'tag', 'style'].every((k) => k in submit.input_schema.properties.ops.items!.properties));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

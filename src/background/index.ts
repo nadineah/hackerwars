@@ -142,7 +142,7 @@ async function aiSettings(): ReturnType<typeof getSettings> {
   return { ...s, apiKey: key, openaiKey: key, geminiKey: key };
 }
 
-// Remake: pictures our AI makes are sent in the background (docs/spec-remake.md)
+// Remake: pictures our AI makes were sent in the background (docs/spec-remake.md); off now (remake.ts SENDING)
 watchPictures();
 
 chrome.runtime.onInstalled.addListener((details) => {
@@ -1912,6 +1912,14 @@ async function saveSeeThrough(ctx: TurnContext): Promise<void> {
 
 /** How many saves a follow-up gets at the user's request before the AI stops and asks whether to keep trying. */
 const MAX_TRIES = 3;
+/**
+ * How many times a new design is saved with submit_design, the design itself counted (a behaviour or a changed picture
+ * is saved by its own tool, one call each, and is not a fix pass) (owner, 2026-12-24): three from Subtle to Bold, five at
+ * Ultra, which is told to take the design further over a few rounds. A design is mostly saved twice (itself, then one
+ * fix; Ultra two or three times): this only stops an AI that keeps finding something more to fix.
+ */
+const NEW_SAVES = 3;
+const ULTRA_SAVES = 5;
 
 /**
  * Close-ups of what a fix's new rules style (content/closeUps.ts): each part pointed at or focused first when the rule
@@ -2123,10 +2131,15 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   const firstReport = (await pageReport(ctx.tabId, { before: turnStart, changed: ruleSelectors(firstAdded.filter((r) => setsColour(r.body))), ...(turnStart ? { prev: turnStart, added: firstAdded } : {}) })) + (await backdropNote());
   // (a follow-up no longer ends unseen when the AI calls its change the last: it is shown the change close up first)
   const ultra = !input.refinement && input.level === ULTRA_LEVEL;
+  const newSaves = ultra ? ULTRA_SAVES : NEW_SAVES;
   // (a new design from Themed up with no picture in it yet: the user expects one, and the illustrator draws it)
   // (a picture written into the CSS counts: an adapted theme brings its own, and is not asked for another)
   const noPicture = !input.refinement && ((input.level ?? 1) >= 2 || !!input.illustrations) && !!first && themeLook(first.css, first.ops).pictures === 0;
   let rounds = 0;
+  /** Submissions turned down for being past the turn's saves. */
+  let refused = 0;
+  /** The turn was ended by force (a second submission past its saves): nothing more is asked, and its words are not the reply. */
+  let stopped = false;
   /** What the page measured wrong after the latest save (its checks' fault lines, a picture that hardly shows). */
   let open = '';
   const note = (text: string): string => {
@@ -2169,7 +2182,15 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     return { ...a, text: a.text.replace(SWAP_DEFAULT, 'It replaced the old one in your saved design, and the page shows it now.') + (await pageReport(ctx.tabId)) };
   };
   const onSubmit = async (call: ToolCall): Promise<ToolAnswer> => {
-    if (input.refinement && tries >= MAX_TRIES) return { id: call.id, text: `Not saved: that was your last try (${MAX_TRIES}) at this request. End now with your summary: say plainly what you tried, what still looks wrong, and ask whether the user wants you to keep trying.`, error: true };
+    // (past its saves: turned down once with what to do, and a submission after that ends the turn, so an AI that
+    // keeps submitting is not answered for ever; the user reads the reply of the last version saved)
+    const over = input.refinement ? tries >= MAX_TRIES : tries >= newSaves;
+    if (over && refused++) {
+      stopped = true;
+      return { id: call.id, text: 'Not saved: the turn ends here.', error: true, end: true };
+    }
+    if (over && input.refinement) return { id: call.id, text: `Not saved: that was your last try (${MAX_TRIES}) at this request. End now with your summary: say plainly what you tried, what still looks wrong, and ask whether the user wants you to keep trying.`, error: true };
+    if (over) return { id: call.id, text: `Not saved: a new design is saved at most ${newSaves} times, and it has been. End now with your summary. If something is still not right, say so plainly.`, error: true };
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     if (design.css !== lastCss) return { id: call.id, text: 'The design was changed meanwhile (by the user or elsewhere), so this was not saved: end here, saying so.', error: true };
@@ -2198,26 +2219,35 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     // (a follow-up's fix is always shown close up before the turn ends: closeUpNote)
     if (!input.refinement && call.input.last === true && looked && !behaved.problems.length && !faultsIn(report, known, layoutAsked) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
     tries++;
-    return saved(call.id, note(`Saved and applied.${drawnNow ? ` ${drawnNow}` : ''}${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}`), added, { id: ctx.designId, css: design.css });
+    // (a new design is told when one save is left, and when none is)
+    const left = input.refinement ? -1 : newSaves - tries;
+    const leftNote = left === 1 ? '\nIf nothing needs fixing, end with your summary. If something does, one more save is left for this design: put everything into it.' : left === 0 ? `\nThat was the last save for this design (${newSaves}). End now with your summary. If something is still not right, say so plainly.` : '';
+    return saved(call.id, note(`Saved and applied.${drawnNow ? ` ${drawnNow}` : ''}${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}${leftNote}`), added, { id: ctx.designId, css: design.css });
   };
-  let end = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
-  if (!looked && !ctx.signal.aborted) {
+  // (a run ended by force says nothing the user reads: its words came with a submission that was not saved)
+  const go = async (): Promise<{ text: string }> => {
+    const r = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
+    return stopped ? { text: '' } : r;
+  };
+  let end = await go();
+  if (!looked && !stopped && !ctx.signal.aborted) {
     // it finished without looking: once, it is asked to test its work first
     agent.run.messages.push({ role: 'user', content: [{ type: 'text', text: LOOK_FIRST }] });
-    const checked = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
+    const checked = await go();
     // its summary from before the check stays, unless it wrote a new one
     if (checked.text && checked.text.length > 3) end = checked;
   }
   // It ended with a fault and no attempt at it: one the page measures, or one its own closing words admit ("the
   // balloon is barely visible", "the title still looks off"). Once, it is asked to fix it, not to tell the user about it.
   const admitted = !open && !rounds ? admitsFault(end.text ?? '') : '';
-  if ((open || admitted) && !rounds && !ctx.signal.aborted) {
+  if ((open || admitted) && !rounds && !stopped && !ctx.signal.aborted) {
     const what = open ? `the page still measures this.\n${open}` : `you say yourself that something is still not right: "${admitted}"`;
     agent.run.messages.push({ role: 'user', content: [{ type: 'text', text: `Not finished: ${what}\nFix it now with an edit (submit_design, change "edit"), look at the result, then end with the summary. Do not offer the fix to the user; leave only what truly cannot be changed, and say why.` }] });
-    const fixed = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
+    const fixed = await go();
     if (fixed.text && fixed.text.length > 3) end = fixed;
   }
-  if (end.text && end.text.length > 3) await setReply(ctx, withNotes(end.text));
+  // (ended by force: the reply saved with the last version stands, not a summary written before later saves)
+  if (!stopped && end.text && end.text.length > 3) await setReply(ctx, withNotes(end.text));
   // (what a fix styles that only shows when opened, and the AI never opened: the user is told, plainly, by the code)
   if (unchecked.size && !ctx.signal.aborted) {
     const what = [...unchecked].join(', ');

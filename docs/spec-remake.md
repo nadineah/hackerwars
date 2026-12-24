@@ -25,6 +25,11 @@ only happen once the Terms and Privacy pages are approved (they are drafted on t
 
 ## The extension (`src/background/remake.ts`)
 
+**Off since 2026-12-24 (owner):** the collection is no longer offered to the chat's AI (it did not help and made
+things slower), so the extension sends no pictures either (`SENDING = false`; what was waiting is let go). The code
+below, the server's side and the admin dashboard are kept. Reports and the checks of shared themes never used this
+upload.
+
 Every new picture with `made` is put in line (`remakeQueue`, at most 40) and sent in the background, one at a time,
 signed in only. The server's answer `off` pauses sending for six hours (and lets the line go); `too_many` or a server
 error pause it for an hour.

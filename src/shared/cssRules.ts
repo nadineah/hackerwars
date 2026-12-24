@@ -15,10 +15,23 @@ export function rulesOf(css: string): Rule[] {
   return out;
 }
 
-/** The rules in `after` that are not in `before` exactly (new, or changed). */
+const tight = (s: string) => s.replace(/\s+/g, ' ').replace(/\s*([:;{},>+~()])\s*/g, '$1').trim();
+const declsOf = (body: string) => body.split(';').map(tight).filter(Boolean);
+
+/**
+ * The rules in `after` that are not in `before` (new, or changed), however they are spaced. A rule that only lost
+ * declarations (an edit took its place for some: dropRules.ts supersede) is not new.
+ */
 export function newRules(before: string, after: string): Rule[] {
-  const had = new Set(rulesOf(before).map((r) => `${r.selector}{${r.body}}`));
-  return rulesOf(after).filter((r) => !had.has(`${r.selector}{${r.body}}`));
+  const had = new Map<string, Set<string>[]>();
+  for (const r of rulesOf(before)) {
+    const k = tight(r.selector);
+    had.set(k, [...(had.get(k) ?? []), new Set(declsOf(r.body))]);
+  }
+  return rulesOf(after).filter((r) => {
+    const decls = declsOf(r.body);
+    return !(had.get(tight(r.selector)) ?? []).some((old) => decls.every((d) => old.has(d)));
+  });
 }
 
 /** The selectors of those rules, one by one (a list of selectors split at its commas). */

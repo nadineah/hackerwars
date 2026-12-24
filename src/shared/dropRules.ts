@@ -44,3 +44,60 @@ export function dropRules(css: string, selectors: readonly string[]): { css: str
   });
   return removed ? { css: generate(ast), removed } : { css, removed: 0 };
 }
+
+/** Where a rule stands: the top level, or the @media (or the like) it is in. */
+const placeOf = (ctx: { atrule?: CssNode | null }): string => {
+  const at = ctx.atrule;
+  return at && at.type === 'Atrule' ? `@${at.name} ${at.prelude ? generate(at.prelude) : ''}` : '';
+};
+
+/**
+ * An edit's rules take the place of the saved design's for the same selector, instead of piling up over them (seen
+ * 2026-12-23: fixes for one part were stacked rule on rule, an older !important one kept winning, and the AI could no
+ * longer tell which of its rules counted). Each property a new rule sets is taken out of the earlier rules with exactly
+ * the same selector list in the same place (top level, or the same @media); a rule left empty goes. Rules for other
+ * selectors, even of the same part, are left as they are. CSS that cannot be read comes back as it was.
+ */
+export function supersede(css: string, added: string): string {
+  if (!css.trim() || !added.trim()) return css;
+  let failed = false;
+  const opts = { positions: false, parseCustomProperty: false, parseValue: false, onParseError: () => (failed = true) };
+  const props = new Map<string, Set<string>>();
+  let ast: CssNode;
+  try {
+    walk(parse(added, opts), {
+      visit: 'Rule',
+      enter(this: { atrule?: CssNode | null }, node: CssNode) {
+        if (node.type !== 'Rule') return;
+        const key = `${placeOf(this)}|${norm(generate(node.prelude))}`;
+        const set = props.get(key) ?? new Set<string>();
+        node.block.children.forEach((d) => {
+          if (d.type === 'Declaration') set.add(d.property.toLowerCase());
+        });
+        if (set.size) props.set(key, set);
+      },
+    });
+    if (failed || !props.size) return css;
+    ast = parse(css, opts);
+  } catch {
+    return css;
+  }
+  if (failed) return css;
+  let removed = 0;
+  walk(ast, {
+    visit: 'Rule',
+    enter(this: { atrule?: CssNode | null }, node: CssNode, item: ListItem<CssNode>, list: List<CssNode>) {
+      if (node.type !== 'Rule') return;
+      const set = props.get(`${placeOf(this)}|${norm(generate(node.prelude))}`);
+      if (!set) return;
+      node.block.children.forEach((d, dItem) => {
+        if (d.type === 'Declaration' && set.has(d.property.toLowerCase())) {
+          node.block.children.remove(dItem);
+          removed++;
+        }
+      });
+      if (node.block.children.isEmpty && list && item) list.remove(item);
+    },
+  });
+  return removed ? generate(ast) : css;
+}

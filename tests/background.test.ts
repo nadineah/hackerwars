@@ -38,7 +38,7 @@ let lastHeaders: any = {};
     if (last.includes('Before you finish: test your work')) { g.__testing = true; return use('check', {}); }
     if (g.__testing && last.includes('tool_result')) { g.__testing = false; return { ok: true, json: async () => ({ content: [{ type: 'text', text: '' }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 } }) }; }
   }
-  if (u.includes('anthropic.com') && (globalThis as any).__antQueue?.[0]?.[0] === '__end') { const [, words] = (globalThis as any).__antQueue.shift(); return { ok: true, json: async () => ({ content: [{ type: 'text', text: words }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) }; }
+  if (u.includes('anthropic.com') && (globalThis as any).__antQueue?.[0]?.[0] === '__end') { const [, words] = (globalThis as any).__antQueue.shift(); (globalThis as any).__endBody = init.body; return { ok: true, json: async () => ({ content: [{ type: 'text', text: words }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) }; }
   if (u.includes('anthropic.com') && !(globalThis as any).__antQueue?.length && JSON.stringify(JSON.parse(init.body).messages?.at?.(-1) ?? '').includes('Saved and applied: the page shows it now')) return { ok: true, json: async () => ({ content: [{ type: 'text', text: '' }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 } }) };
   lastUrl = u; lastHeaders = init.headers;
   lastBody = JSON.parse(init.body);
@@ -941,6 +941,15 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ok('...and so are its follow-ups', small.r.ok && small.models.every((m: string) => m === 'claude-sonnet-5-5') && /b\s*\{color:\s*red/.test(small.r.design.css), [small.models, small.r.design?.css]);
   const worded = await chatRun([], { ...sameChat, prompt: 'can you make the painted teapot blue?', requestId: 'ho6' });
   ok('a follow-up answered in words alone is that turn\'s reply, with the design left as it is (not an error)', worded.r.ok && worded.r.conversation.messages.at(-1).text === 'Done.' && worded.r.design.css === small.r.design.css, [worded.r.ok, worded.r.error, worded.r.conversation?.messages.at(-1).text]);
+  const versionsOf = (c: any) => c.messages.filter((m: any) => m.role === 'assistant' && m.snapshot && !m.discarded).length;
+  ok('...and it is no new version (four questions in a row made four copies of one version)', !worded.r.conversation.messages.at(-1).snapshot && versionsOf(worded.r.conversation) === versionsOf(small.r.conversation), worded.r.conversation.messages.at(-1));
+  // a follow-up's fix is looked at before the turn ends, even when the AI calls it its last
+  // (the request answered with the closing words is not in the log: its body is kept aside)
+  const told = (run: any, i: number) => JSON.stringify((i < run.ran.length ? run.ran[i]?.body : JSON.parse((globalThis as any).__endBody ?? '{}'))?.messages?.at(-1) ?? '');
+  const lastFix = await chatRun([['submit_design', { ...edit, css: 'i{color:teal}', last: true }]], { ...sameChat, prompt: 'teal links', requestId: 'lf1' });
+  ok('a follow-up marked last is not ended unseen: the AI is asked again, told this was try 1 of 3 and to compare with what was asked', lastFix.r.ok && lastFix.ran.length === 1 && /This was try 1 of 3/.test(told(lastFix, 1)) && /Never say it is fixed unless you saw it fixed/.test(told(lastFix, 1)), [lastFix.ran.length, told(lastFix, 1).slice(0, 400)]);
+  const tryHard = await chatRun([1, 2, 3, 4].map((n) => ['submit_design', { ...edit, css: `u{margin:${n}px}` }]), { ...sameChat, prompt: 'fix the gap', requestId: 'lf2' });
+  ok('after three tries it is told to stop and ask the user whether to keep trying; a fourth is not saved', /This was try 3 of 3/.test(told(tryHard, 3)) && /ask whether they want you to keep trying/.test(told(tryHard, 3)) && /Not saved: that was your last try/.test(told(tryHard, 4)) && /margin:\s*3px/.test(tryHard.r.design.css) && !/margin:\s*4px/.test(tryHard.r.design.css), [told(tryHard, 3).slice(-500), told(tryHard, 4).slice(0, 300), tryHard.r.design?.css]);
   // a painted picture is painted again only with the user's yes
   await useSettings({ apiKey: 'k', openaiKey: 'o', model: 'claude-sonnet-5-5' });
   const repaint = ['paint_picture', { id: 'teapot', prompt: 'a blue teapot', replaces: 'ww-asset-art:0123456789ab' }];

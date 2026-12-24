@@ -18,6 +18,7 @@ const layout = 'Layout moved by your rules: div.panel (56x841 at 1384,59 -> 56x5
 ok('a part laid out against another box is held for even when the turn began with it', faultsIn(layout, faultKeys(layout)) === layout);
 ok('...but not when the submission says the user asked for the move (layout: true; Codex review 2026-12-22)', faultsIn(layout, new Set(), true) === '');
 ok('a picture that hardly shows is asked about', /Give the picture a place of its own/.test(faultsIn('Measured: about 8% of the background picture shows in the window now.')));
+ok('a part hidden with its space still kept is held for (2026-12-23: the AI said it had taken the space back)', faultsIn('Hidden, but the space it had is still kept (nothing around it took its place, so a gap is left): div.side (56x841 at 1384,59).', new Set()).startsWith('Hidden, but'));
 ok('nothing to hold for: empty', faultsIn('Readability: fine.\nPop-ups take the design\'s colours.') === '');
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');

@@ -109,13 +109,58 @@ export function clearSeeThrough(): void {
   document.getElementById(STYLE_ID)?.remove();
 }
 
-/** For the AI: the boxes its own rules paint that lie over other parts (the others are made see-through above). */
+const SAFE = /^[A-Za-z_][\w-]{0,40}$/;
+const stepOf = (el: Element): string => {
+  const tag = el.tagName.toLowerCase();
+  if (el.id && SAFE.test(el.id)) return `#${el.id}`;
+  const cls = Array.from(el.classList).filter((c) => SAFE.test(c)).slice(0, 2).map((c) => `.${c}`).join('');
+  return `${tag}${cls}`;
+};
+/** A selector that finds this element and nothing else here (up to an ancestor with an id, a few steps at most); '' when none. */
+export function selectorFor(el: Element): string {
+  const steps: string[] = [];
+  for (let n: Element | null = el; n && n !== document.body && steps.length < 6; n = n.parentElement) {
+    let step = stepOf(n);
+    const parent = n.parentElement;
+    if (!step.startsWith('#') && parent && Array.from(parent.children).filter((c) => c.matches(step)).length > 1) step += `:nth-child(${Array.from(parent.children).indexOf(n) + 1})`;
+    steps.unshift(step);
+    const sel = steps.join(' > ');
+    try {
+      const found = document.querySelectorAll(sel);
+      if (found.length === 1 && found[0] === el) return sel;
+    } catch {
+      return '';
+    }
+    if (step.startsWith('#')) break;
+  }
+  return '';
+}
+
+/**
+ * For a new theme, once, when it is saved (2026-12-23: worked out on every page load, the box showed for a moment
+ * first): the rule that keeps the site's see-through boxes see-through, saved with the theme. It has no weight of its
+ * own (:where), so any rule that paints such a box on purpose wins over it. '' when there are none.
+ */
+export function seeThroughRule(): string {
+  const sels = coveringBoxes()
+    .filter((c) => !c.targeted)
+    .map((c) => selectorFor(c.el))
+    .filter(Boolean)
+    .slice(0, 12);
+  return sels.length ? `/* the site's see-through boxes over the page, kept see-through */\n:where(${sels.join(', ')}) { background-color: transparent !important; background-image: none !important; }` : '';
+}
+
+/**
+ * For the AI: the boxes that lie solid over other parts now. Those its own rules paint; and, on a theme whose see-through
+ * boxes are kept by its own saved rule (not by the fix on page load), the ones a later change made solid: whether that
+ * was asked for is the AI's call (a follow-up never changes the theme behind the user's back).
+ */
 export function paintedCovers(max = 3): string[] {
-  const mine = coveringBoxes().filter((c) => c.targeted);
+  const mine = coveringBoxes().filter((c) => c.targeted || !c.el.hasAttribute(MARK));
   if (!mine.length) return [];
   const one = (c: Cover) => {
     const r = c.el.getBoundingClientRect();
     return `${nameOf(c.el)} (${Math.round(r.width)}x${Math.round(r.height)}, now ${c.colour}) lies over ${[...new Set(c.over.slice(0, 3).map(nameOf))].join(', ')}`;
   };
-  return [`See-through boxes of the site's that your rules paint, over other parts: ${mine.slice(0, max).map(one).join('; ')}. The site lays them over the page and keeps them see-through (a solid one hides the edge of what is under it): give them background-color: transparent unless you painted them on purpose.`];
+  return [`See-through boxes of the site's that are solid now, over other parts: ${mine.slice(0, max).map(one).join('; ')}. The site lays them over the page and keeps them see-through (a solid one hides the edge of what is under it; it is solid when your rules paint it or the box it takes its colour from): give them background-color: transparent unless the user asked for them to be painted.`];
 }

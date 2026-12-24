@@ -16,11 +16,12 @@ import { layoutShifts } from './layout';
 import { splitControls } from './joined';
 import { siteColoursLeft } from './leftover';
 import { pictureShows } from './pictureShows';
+import { rulesWithoutEffect, spaceKept } from './tookEffect';
 
 /** At most this many problems are named, each briefly. */
 const MAX_NAMED = 6;
 
-export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; css: string } | null; changed?: string[] } = {}): string {
+export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; css: string } | null; changed?: string[]; prev?: { id: string; css: string } | null; added?: { selector: string; body: string }[] } = {}): string {
   const lines: string[] = [];
   if (contrastOn) {
     const r = getContrastReport();
@@ -43,7 +44,7 @@ export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; c
     /* a page that cannot be asked what lies at a point has no word on it */
   }
   // what the design changed that it did not mean to (each on its own: one that cannot be worked out leaves the others)
-  for (const check of [() => paintedCovers(), () => blendedParts(), () => layoutShifts(turn.before), () => splitControls(), () => siteColoursLeft(turn.changed ?? [])]) {
+  for (const check of [() => paintedCovers(), () => blendedParts(), () => layoutShifts(turn.before), () => splitControls(), () => siteColoursLeft(turn.changed ?? []), () => (turn.prev && turn.added?.length ? rulesWithoutEffect(turn.prev, turn.added) : []), () => (turn.prev && turn.added?.length ? spaceKept(turn.prev, turn.added) : [])]) {
     try {
       lines.push(...check());
     } catch {

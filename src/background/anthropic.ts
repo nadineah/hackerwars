@@ -3,7 +3,7 @@ import { ACCOUNT } from '../shared/site';
 import { INTENSITY_LEVELS, DEFAULT_LEVEL, ULTRA_LEVEL, clampLevel } from '../shared/types';
 import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
-import { dropRules } from '../shared/dropRules';
+import { dropRules, supersede } from '../shared/dropRules';
 import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef } from './providers';
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
@@ -342,7 +342,7 @@ const BASE_TOOL = {
       plan: { type: 'string', description: 'Fill this in FIRST, in under 120 words, before the CSS: the one-sentence concept, the palette with a role for each colour, typography, any recurring motif, and the area that will draw the eye first. For a follow-up edit, write just what changes this turn and what stays. This is your design brief; the CSS must follow it.' },
       name: { type: 'string', description: 'A short, charming name for this design (2-5 words).' },
       descriptor: { type: 'string', description: 'A tiny caption for the design library: two short phrases separated by " · ", 2-3 words each, like "Paper textures · Soft colors" or "Dark · Theater mode". No emoji.' },
-      reply: { type: 'string', description: 'At most 2-3 short sentences for the user, no lists or markdown: the gist of what changed, not each detail. If part of what was asked could not be done, say so in a few words.' },
+      reply: { type: 'string', description: 'At most 2-3 short sentences for the user, no lists or markdown: the gist of what changed, not each detail, in plain words (parts as they look on screen, no code or colour codes, unless the user asks for that). If part of what was asked could not be done, say so in a few words.' },
       remove: { type: 'array', items: { type: 'string' }, description: 'With change "edit": selectors of rules of the saved design to take OUT, each written exactly as it stands in the saved CSS. This is how a rule is undone: a rule you add cannot undo an earlier one (it can only be painted over), so to give something back to the site as it was, remove the rules you wrote for it.' },
       change: { type: 'string', enum: ['edit', 'redesign'], description: 'Follow-up turns only (when there is a <current_design>): "edit" = css and ops hold only the new rules and operations, added on top of the current design, which stays exactly as it is; "redesign" = css and ops are the complete design.' },
       layout: { type: 'boolean', description: 'Follow-up edits only: true when the user asked for this change to the layout (moving, resizing or stacking parts). A rule giving a container position, z-index, overflow, transform or the like is otherwise sent back once before it is saved.' },
@@ -747,7 +747,8 @@ function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustration
   // (and a picture of the saved design that was changed with the picture tool this turn is the changed one from now on)
   const swapped = edit && input.swaps?.length ? input.swaps.reduce((d, w) => ({ ...d, css: d.css.split(w.from).join(w.to), ops: JSON.parse(JSON.stringify(d.ops).split(JSON.stringify(w.from).slice(1, -1)).join(w.to)) as DomOp[] }), input.base!) : input.base!;
   const kept = remove.length ? { ...swapped, css: dropRules(swapped.css, remove).css } : swapped;
-  const merged = edit ? layerEdit(kept, { css, ops }) : { css, ops };
+  // (the edit's rules take the place of the saved design's for the same selector: dropRules.ts supersede)
+  const merged = edit ? layerEdit({ ...kept, css: supersede(kept.css, css) }, { css, ops }) : { css, ops };
   return {
     change: input.base ? (edit ? 'edit' : 'redesign') : undefined,
     name: String(out.name ?? 'Untitled design').slice(0, 60),

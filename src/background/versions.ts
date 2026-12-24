@@ -28,6 +28,8 @@ export interface Version {
   ops: DomOp[];
   /** The element edits, when Claude changed them (rules for their selectors); absent: as they are. */
   edits?: VisualEdit[];
+  /** The theme's own rule for the site's see-through boxes is in this CSS (a new theme, once: content/seeThrough.ts). */
+  seeThroughSaved?: boolean;
 }
 
 const addUsage = (a: Usage, b: Usage): Usage => ({
@@ -73,7 +75,7 @@ export async function saveVersion(ctx: TurnContext, v: Version, expectCss: strin
     const keep = new Map([...art].filter(([t]) => used.has(t)));
     const now = Date.now();
     const withEdits = v.edits ? { edits: v.edits.length ? v.edits : undefined, editsUpdatedAt: Math.max(now, (design.editsUpdatedAt ?? 0) + 1) } : {};
-    const next: Design = { ...design, css: v.css, ops: v.ops, ...withEdits, updatedAt: now, usage: addUsage(design.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) };
+    const next: Design = { ...design, css: v.css, ops: v.ops, ...withEdits, ...(v.seeThroughSaved ? { seeThroughSaved: true } : {}), updatedAt: now, usage: addUsage(design.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) };
     const messages = convo.messages.map((m) => (m.id === ctx.botMessageId ? { ...m, snapshot: { ...m.snapshot, css: v.css, ops: v.ops, ...(v.edits ? { edits: v.edits } : {}) }, ...(reply !== undefined ? { text: reply } : {}), usage: addUsage(m.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) } : m));
     const nextConvo: Conversation = { ...convo, messages, updatedAt: now };
     const ok = await commitDesignAndConversation(next, nextConvo, { art: keep });

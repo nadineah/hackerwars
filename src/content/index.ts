@@ -10,7 +10,8 @@ import { clearLogos, fixLogos, fixLogosSoon } from './logo';
 import { pictureShows } from './pictureShows';
 import { pageChecks } from './checks';
 import { structuralRisks } from './structural';
-import { clearSeeThrough, keepSeeThrough } from './seeThrough';
+import { clearSeeThrough, keepSeeThrough, seeThroughRule } from './seeThrough';
+import { clearCloseUps, closeUpTargets } from './closeUps';
 import { wordsOnPictures } from './bareText';
 import { extractPageContext } from './extract';
 import { begin as previewBegin, end as previewEnd } from './preview';
@@ -88,6 +89,10 @@ document.querySelectorAll(LEFTOVERS).forEach((el) => el.remove());
 const OURS = /^act$|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 document.querySelectorAll('[data-ww]').forEach((el) => OURS.test(el.getAttribute('data-ww') ?? '') && el.remove());
 
+/** Rules sent from the background (selector and declarations), as far as they are well formed. */
+const rulesIn = (x: unknown): { selector: string; body: string }[] =>
+  Array.isArray(x) ? x.filter((r): r is { selector: string; body: string } => !!r && typeof r.selector === 'string' && typeof r.body === 'string').slice(0, 60) : [];
+
 /** The page after a design is applied: doubled borders are drawn once, then text and icons are made readable. Backgrounds are never changed (an open pop-up's is the design's: popups.ts). */
 let polishing = false;
 async function polish(): Promise<void> {
@@ -101,9 +106,10 @@ async function polish(): Promise<void> {
     const epoch = visibilityEpoch;
     const canRun = () => canWork(epoch) && measuredKey === readabilityKey && !fullPending;
     const on = !original && hasActive() && shownDesigns.length > 0;
-    // (the site's see-through boxes over the page stay see-through, unless the design paints one itself: seeThrough.ts)
+    // (the site's see-through boxes over the page stay see-through, unless the design paints one itself: seeThrough.ts;
+    // a theme saved since 2026-12-23 keeps them with a rule of its own, so this is only for older themes)
     try {
-      if (on) keepSeeThrough();
+      if (on && shownDesigns.some((d) => !d.seeThroughSaved)) keepSeeThrough();
       else clearSeeThrough();
     } catch {
       /* a page that cannot be measured keeps its boxes as they are */
@@ -589,8 +595,23 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
         /* a logo that cannot be looked at stays as it is */
       }
       // (words straight on a busy picture: the picture is looked at, which takes a moment, so this one answers later)
-      void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn, { before: msg.before && typeof msg.before.css === 'string' && typeof msg.before.id === 'string' ? msg.before : null, changed: Array.isArray(msg.changed) ? msg.changed.filter((x): x is string => typeof x === 'string').slice(0, 40) : [] }), bare].filter(Boolean).join('\n')));
+      void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn, { before: msg.before && typeof msg.before.css === 'string' && typeof msg.before.id === 'string' ? msg.before : null, changed: Array.isArray(msg.changed) ? msg.changed.filter((x): x is string => typeof x === 'string').slice(0, 40) : [], prev: msg.prev && typeof msg.prev.css === 'string' && typeof msg.prev.id === 'string' ? msg.prev : null, added: rulesIn(msg.added) }), bare].filter(Boolean).join('\n')));
       return true;
+    case 'ww:seeThroughRule':
+      // (a new theme, once, as it is first saved: its own rule for the site's see-through boxes)
+      try {
+        sendResponse(original ? '' : seeThroughRule());
+      } catch {
+        sendResponse('');
+      }
+      return;
+    case 'ww:closeUps':
+      sendResponse(closeUpTargets(rulesIn(msg.rules), 3, msg.prev && typeof msg.prev.css === 'string' && typeof msg.prev.id === 'string' ? msg.prev : null));
+      return;
+    case 'ww:closeUpsDone':
+      clearCloseUps();
+      sendResponse(true);
+      return;
     case 'ww:structural':
       // (a follow-up edit about to change a container's position, stacking or clipping: which of these matter to others)
       sendResponse(structuralRisks(Array.isArray(msg.selectors) ? msg.selectors.filter((x): x is string => typeof x === 'string').slice(0, 20) : []));

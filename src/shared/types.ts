@@ -71,6 +71,8 @@ export interface Design {
   community?: CommunityMeta;
   /** An installed theme the AI has since changed: it is tidied like the AI's own designs again (needsTidying). */
   aiTouched?: boolean;
+  /** The site's see-through boxes were worked out once when this theme was first saved, and kept see-through by a rule of its own (content/seeThrough.ts): no fix is made on page load. */
+  seeThroughSaved?: boolean;
   /** A plain copy of a website theme the AI had not changed: when that theme came in (it stays untidied: needsTidying). */
   fromWebsite?: number;
   /** A short, human descriptor shown under the name in the library ("Paper textures · Soft colors"). */
@@ -348,7 +350,12 @@ export type ContentMessage =
   /** How much of the design's background picture can be seen now (words for the AI, '' without one). */
   | { type: 'ww:pictureShows' }
   /** The page's checks. before: the design's CSS when this turn began (a follow-up edit: what moved since); changed: the selectors just written. */
-  | { type: 'ww:checks'; before?: { id: string; css: string }; changed?: string[] }
+  | { type: 'ww:checks'; before?: { id: string; css: string }; changed?: string[]; /** The version before this save, and the rules the save added: which of them changed nothing. */ prev?: { id: string; css: string }; added?: { selector: string; body: string }[] }
+  /** A new theme's rule that keeps the site's see-through boxes see-through ('' when none). */
+  | { type: 'ww:seeThroughRule' }
+  /** What these new rules style, marked for close-ups (closeUps.ts), and the marks taken off again. */
+  | { type: 'ww:closeUps'; rules: { selector: string; body: string }[]; /** The version before (a part hidden is looked at where it was). */ prev?: { id: string; css: string } }
+  | { type: 'ww:closeUpsDone' }
   /** For a follow-up edit: which of these selectors find a container whose position, stacking or clipping matters to others. */
   | { type: 'ww:structural'; selectors: string[] }
   /** A design shown while it is being written: the rules that are whole so far ('' takes it away). */

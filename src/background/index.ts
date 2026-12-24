@@ -1,7 +1,7 @@
 import { watchActivation } from '../shared/tabguard';
 import { watchPictures } from './remake';
 import { appliesOn, copyName, isAutoName, layerOf, nextHandName, normalizePath, scopeLabel, scopeOf } from '../shared/scope';
-import { newRules, rulesOf, selectorsOf as ruleSelectors, setsColour, structuralProps } from '../shared/cssRules';
+import { newRules, rulesOf, selectorsOf as ruleSelectors, setsColour, structuralProps, type Rule } from '../shared/cssRules';
 import {
   activateDesign,
   addUsage,
@@ -640,7 +640,12 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
 }
 
 /** Screenshot of the tab's visible area as base64 JPEG (no data: prefix). */
+/** When the last screenshot was taken: Chrome takes at most two a second, and refuses one sooner (seen 2026-12-23: a close-up right after the view was lost). */
+let lastCapture = 0;
 async function capture(msg: CaptureMessage): Promise<CaptureResponse> {
+  const wait = lastCapture + 550 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastCapture = Date.now();
   try {
     // captureVisibleTab grabs whichever tab is active in the window, so make sure it is still the
     // requested one before AND after; otherwise we could attach a different (private) page.
@@ -1408,7 +1413,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       ...(spent ? { cost: { llm: spent.llm, image: spent.image, model: spent.model || (engineOut ? engineCfg.designer.model : settings.model), arch: engineOut ? ('engine' as const) : ('legacy' as const) } } : {}),
       createdAt: now + 1,
       // (the engine's design IS its edits: a new design's first version holds them too)
-      snapshot: snapshotOf({ css, ops, edits: latestBase || engineOut ? edits : undefined }),
+      // (an answer that changed nothing is no version: 2026-12-23, four questions in a row made four copies of one version)
+      ...(answerOnly && latestBase && !editsChanged.length ? {} : { snapshot: snapshotOf({ css, ops, edits: latestBase || engineOut ? edits : undefined }) }),
       ...(editsChanged.length ? { changes: editsChanged } : {}),
       usage: out.usage,
     };
@@ -1421,8 +1427,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
           path: design.path,
           pageContext: chatNow.pageContext ?? { host: page.host, path: page.path, text: contextText },
           updatedAt: now,
-          messages: [...discardForward(chatNow), userMsg, botMsg],
-          revisionIndex: undefined,
+          // (a question leaves the versions as they are: one gone back to stays the one shown)
+          ...(answerOnly && !botMsg.snapshot ? { messages: [...chatNow.messages, userMsg, botMsg] } : { messages: [...discardForward(chatNow), userMsg, botMsg], revisionIndex: undefined }),
           ...(session && !chatNow.session ? { session } : {}),
         }
       : {
@@ -1479,6 +1485,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     // the design is saved and on the page (every later improvement was saved whole, or not at all): the person is told
     // that it is, and why the checking of it stopped
     if (unchecked) await updateReply(ctx, (m) => ({ text: `${m.text}\n\nThe theme is saved and applied, but I couldn’t finish checking it. ${unchecked}`.slice(0, 1200) })).catch(() => undefined);
+    // a new theme, once it is made: its own rule for the site's see-through boxes (no fix on every page load after)
+    if (!designInput.refinement && !signal.aborted) await saveSeeThrough(ctx).catch(() => undefined);
     await chrome.tabs.sendMessage(msg.tabId, { type: 'ww:look', name: 'interact', input: { action: 'leave' } }).catch(() => undefined);
     // (development builds) the reply's cost was saved with the first design: the checking and refining after it count too
     if (turnCost) await updateReply(ctx, (m) => (m.cost ? { cost: { ...m.cost, llm: turnCost.llm, image: turnCost.image } } : {}));
@@ -1860,9 +1868,9 @@ function liveView(tabId: number, signal: AbortSignal, host: string): { show: (cs
  * The page's own checks (readability, pop-ups, a background picture, overflow, what the design changed by mistake), for
  * the AI. turn: for a follow-up, the design's CSS when the turn began (what moved since) and the selectors just written.
  */
-async function pageReport(tabId: number, turn: { before?: { id: string; css: string } | null; changed?: string[] } = {}): Promise<string> {
+async function pageReport(tabId: number, turn: { before?: { id: string; css: string } | null; changed?: string[]; prev?: { id: string; css: string }; added?: Rule[] } = {}): Promise<string> {
   await new Promise((r) => setTimeout(r, 700)); // the readability fixes run once the design is applied
-  const report: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:checks', ...(turn.before ? { before: turn.before } : {}), ...(turn.changed?.length ? { changed: turn.changed.slice(0, 40) } : {}) }).catch(() => '');
+  const report: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:checks', ...(turn.before ? { before: turn.before } : {}), ...(turn.changed?.length ? { changed: turn.changed.slice(0, 40) } : {}), ...(turn.prev && turn.added?.length ? { prev: turn.prev, added: turn.added.slice(0, 60) } : {}) }).catch(() => '');
   return typeof report === 'string' && report ? `\nThe page's checks:\n${neutralize(report.slice(0, 2600))}` : '';
 }
 
@@ -1994,6 +2002,48 @@ const OFFERS_REPAINT = /\b(paint|painted|generate|generated|make|made|create|cre
 const AGENT_GPT = /^gpt-6/i;
 /** The key a model's requests go out with (signed in, the account stands for every one of them). */
 const keyFor = (s: Awaited<ReturnType<typeof getSettings>>, model: string): string => (/^gemini-/i.test(model) ? s.geminiKey ?? '' : providerOf(model) === 'openai' ? s.openaiKey : s.apiKey);
+/**
+ * A new theme, once, as its first turn ends (2026-12-23: worked out on every page load, the site's see-through box
+ * showed solid for a moment first): the rule that keeps those boxes see-through is saved into the theme, and the theme
+ * is marked, so the page no longer fixes them as it loads. Later changes never touch it (the page's checks name a box
+ * a follow-up made solid to the AI instead). A page that does not answer leaves the theme to the fix on page load.
+ */
+async function saveSeeThrough(ctx: TurnContext): Promise<void> {
+  const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
+  if (!design || design.seeThroughSaved) return;
+  const rule: unknown = await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:seeThroughRule' }).catch(() => null);
+  if (typeof rule !== 'string') return;
+  const css = rule ? `${design.css.trimEnd()}\n\n${rule}\n` : design.css;
+  const stamp = await saveVersion(ctx, { css, ops: design.ops, seeThroughSaved: true }, design.css, new Map(), { inputTokens: 0, outputTokens: 0 });
+  if (stamp !== null) await waitForVersion(ctx, stamp).catch(() => false);
+}
+
+/** How many saves a follow-up gets at the user's request before the AI stops and asks whether to keep trying. */
+const MAX_TRIES = 3;
+
+/**
+ * Close-ups of what a fix's new rules style (content/closeUps.ts): each part pointed at or focused first when the rule
+ * is for that look, then photographed; and the parts not on screen now, named plainly. Everything goes back after.
+ */
+async function closeUps(tabId: number, rules: Rule[], prev: { id: string; css: string } | null, answer: (c: ToolCall) => Promise<ToolAnswer>): Promise<{ images: string[]; lines: string[]; unseen: string[] }> {
+  const marked = (await chrome.tabs.sendMessage(tabId, { type: 'ww:closeUps', rules: rules.slice(0, 60), ...(prev ? { prev } : {}) }).catch(() => null)) as { targets?: { ref: string; state: 'view' | 'hover' | 'focus'; label: string; hidden?: boolean }[]; unseen?: string[] } | null;
+  const images: string[] = [];
+  const lines: string[] = [];
+  try {
+    for (const t of marked?.targets ?? []) {
+      if (t.state !== 'view') await answer({ id: 'close-up', name: 'interact', input: { action: t.state, selector: t.ref } }).catch(() => null);
+      const shot = await answer({ id: 'close-up', name: 'screenshot', input: { selector: t.ref } }).catch(() => null);
+      if (t.state !== 'view') await answer({ id: 'close-up', name: 'interact', input: { action: 'leave' } }).catch(() => null);
+      if (!shot?.image) continue;
+      images.push(shot.image);
+      lines.push(`${images.length + 1}. ${t.hidden ? `where ${t.label.slice(0, 44)} was, which you hid (what is around it should take its place now, with no gap left)` : `${t.label.slice(0, 44)}${t.state === 'hover' ? ' (pointed at)' : t.state === 'focus' ? ' (focused)' : ''}`}`);
+    }
+  } finally {
+    await chrome.tabs.sendMessage(tabId, { type: 'ww:closeUpsDone' }).catch(() => undefined);
+  }
+  return { images, lines, unseen: (marked?.unseen ?? []).map((u) => u.slice(0, 44)) };
+}
+
 const LOOK_FIRST = 'Before you finish: test your work at least once. Look at the page as it is now (screenshot, or the check tool for numbers), fix anything that is wrong, then end with your summary for the user.';
 
 /**
@@ -2132,7 +2182,25 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   // Claude looks at its work at least once before it finishes: each save is answered with the window as the user sees
   // it now (no request of its own to ask for it), or else a look of its own (a screenshot, the page's checks, an inspection)
   let looked = false;
-  const saved = async (id: string, text: string): Promise<ToolAnswer> => {
+  // A follow-up's fix is looked at, not taken on trust (2026-12-23: the AI said fixes worked that it never looked at):
+  // after each save the parts its new rules style are shown close up, and it has a few tries before it asks the user.
+  /** Parts a fix styles that are not on screen (a closed menu): the user is told they were not checked, unless it looked. */
+  const unchecked = new Set<string>();
+  let tries = 1;
+  let opened = false;
+  const closeUpNote = async (rules: Rule[], prev: { id: string; css: string } | null): Promise<{ text: string; images: string[] }> => {
+    if (!input.refinement || !rules.length) return { text: '', images: [] };
+    const got = await closeUps(ctx.tabId, rules, prev, answer);
+    for (const u of got.unseen) unchecked.add(u);
+    const left = MAX_TRIES - tries;
+    const parts = [
+      got.lines.length ? `\nClose-ups of what this change styles, as the user sees them now (after the window): ${got.lines.join('; ')}.` : '',
+      got.unseen.length ? `\nNot on screen now, so not shown: ${got.unseen.join(', ')}. To check one, open what shows it (interact: click or hover), then take a screenshot.` : '',
+      `\nThis was try ${tries} of ${MAX_TRIES} at the user's request. Compare what you see with what the user asked (and their screenshot). If it is right, end with your summary. If not, ${left > 0 ? 'find out why (inspect) and fix it with another edit' : 'end now: say plainly what you tried, what still looks wrong, and ask whether they want you to keep trying'}. If you do not know what else to try, end and say so the same way. Never say it is fixed unless you saw it fixed.`,
+    ];
+    return { text: neutralize(parts.join('')), images: got.images };
+  };
+  const saved = async (id: string, text: string, rules: Rule[] = [], prev: { id: string; css: string } | null = null): Promise<ToolAnswer> => {
     // a look needs the tab in front: with the person on another tab, the design is saved and showing already, and the
     // look waits for them (nothing asks them to stay; it says so when it goes on)
     if (await waitInFront(ctx.tabId, ctx.signal)) agent.setup.progress?.('Resuming visual checks', agent.run.usage.inputTokens + agent.run.usage.outputTokens, agent.run.usage, agent.setup.model);
@@ -2141,9 +2209,10 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
       if (e instanceof AiFailure && e.kind === 'page') throw e;
       return null;
     });
-    if (!view?.image) return { id, text };
+    const close = await closeUpNote(rules, prev).catch(() => ({ text: '', images: [] as string[] }));
+    if (!view?.image) return { id, text: `${text}${close.text}`, ...(close.images.length ? { image: close.images[0], images: close.images.slice(1) } : {}) };
     looked = true;
-    return { id, text: `${text}\nThe picture: the window as the user sees it now.`, image: view.image };
+    return { id, text: `${text}\nThe picture: the window as the user sees it now.${close.text}`, image: view.image, ...(close.images.length ? { images: close.images } : {}) };
   };
   // (a follow-up to a design with styles: what moved since the turn began, and what the rules just written style)
   const turnStart = input.base?.css.trim() ? { id: ctx.designId, css: input.base.css } : null;
@@ -2151,10 +2220,9 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   const known = faultKeys(await (input.startReport ?? Promise.resolve('')));
   // (a submission marked layout: true says the user asked for the move: its layout changes are not held for)
   let layoutAsked = (agent.out.raw as { layout?: unknown }).layout === true;
-  const firstReport = await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(newRules(input.base?.css ?? '', savedCss).filter((r) => setsColour(r.body))) });
-  // a small change to a design the user already has, which Claude called its last, and the page's checks find nothing:
-  // the turn ends here, so a correction is quick (no further request to look at it and say so)
-  if (input.refinement && agent.out.change === 'edit' && (agent.out.raw as { last?: unknown }).last === true && !firstProblems.length && !faultsIn(firstReport, known, layoutAsked)) return;
+  const firstAdded = turnStart ? newRules(turnStart.css, savedCss) : [];
+  const firstReport = await pageReport(ctx.tabId, { before: turnStart, changed: ruleSelectors(firstAdded.filter((r) => setsColour(r.body))), ...(turnStart ? { prev: turnStart, added: firstAdded } : {}) });
+  // (a follow-up no longer ends unseen when the AI calls its change the last: it is shown the change close up first)
   const ultra = !input.refinement && input.level === ULTRA_LEVEL;
   // (a new design from Themed up with no picture in it yet: the user expects one, and the illustrator draws it)
   // (a picture written into the CSS counts: an adapted theme brings its own, and is not asked for another)
@@ -2166,7 +2234,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     open = faultsIn(text, known, layoutAsked);
     return text;
   };
-  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint one with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one. Describe it to the illustrator (picture: describe, w, h), then place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove; with last: true on a fix that needs no further look from you, the turn ends with its reply. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`)));
+  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint one with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one. Describe it to the illustrator (picture: describe, w, h), then place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart));
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -2184,6 +2252,9 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const a = await answer(c);
     // (a look that failed, say on a page that went away, is not a test)
     if (LOOKS.has(c.name) && !a.error) looked = true;
+    // (it opened or pointed at something and then looked: the parts not on screen before count as checked)
+    if (c.name === 'interact' && ['click', 'hover', 'focus'].includes(String(c.input.action)) && !a.error) opened = true;
+    if (c.name === 'screenshot' && opened && a.image) unchecked.clear();
     if (!a.swap) return a;
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     const inDesign = design && design.css === lastCss && `${design.css}${JSON.stringify(design.ops)}`.includes(a.swap.from);
@@ -2197,6 +2268,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     return { ...a, text: a.text.replace(SWAP_DEFAULT, 'It replaced the old one in your saved design, and the page shows it now.') + (await pageReport(ctx.tabId)) };
   };
   const onSubmit = async (call: ToolCall): Promise<ToolAnswer> => {
+    if (input.refinement && tries >= MAX_TRIES) return { id: call.id, text: `Not saved: that was your last try (${MAX_TRIES}) at this request. End now with your summary: say plainly what you tried, what still looks wrong, and ask whether the user wants you to keep trying.`, error: true };
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     if (design.css !== lastCss) return { id: call.id, text: 'The design was changed meanwhile (by the user or elsewhere), so this was not saved: end here, saying so.', error: true };
@@ -2216,13 +2288,16 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     lastCss = css;
     if (await waitForVersion(ctx, stamp).catch(() => false)) await settleLive(ctx.tabId, { css, ops });
-    const report = await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(newRules(design.css, css).filter((r) => setsColour(r.body))) });
+    const added = newRules(design.css, css);
+    const report = await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(added.filter((r) => setsColour(r.body))), prev: { id: ctx.designId, css: design.css }, added });
     // its last change, and the page's checks find nothing: the turn ends here (no request to say so)
     rounds++;
     if (call.input.layout === true) layoutAsked = true;
     // (a new Ultra design is taken further over a few rounds before a change may be its last)
-    if (call.input.last === true && looked && !behaved.problems.length && !faultsIn(report, known, layoutAsked) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
-    return saved(call.id, note(`Saved and applied.${drawnNow ? ` ${drawnNow}` : ''}${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}`));
+    // (a follow-up's fix is always shown close up before the turn ends: closeUpNote)
+    if (!input.refinement && call.input.last === true && looked && !behaved.problems.length && !faultsIn(report, known, layoutAsked) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
+    tries++;
+    return saved(call.id, note(`Saved and applied.${drawnNow ? ` ${drawnNow}` : ''}${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}`), added, { id: ctx.designId, css: design.css });
   };
   let end = await runAgent(agent.setup, agent.run, 'submit_design', answerAndSwap, onSubmit);
   if (!looked && !ctx.signal.aborted) {
@@ -2242,6 +2317,13 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     if (fixed.text && fixed.text.length > 3) end = fixed;
   }
   if (end.text && end.text.length > 3) await setReply(ctx, withNotes(end.text));
+  // (what a fix styles that only shows when opened, and the AI never opened: the user is told, plainly, by the code)
+  if (unchecked.size && !ctx.signal.aborted) {
+    const what = [...unchecked].join(', ');
+    await updateReply(ctx, (m) => ({ text: `${m.text}
+
+I couldn’t check my change to ${what} myself, because ${unchecked.size > 1 ? 'they only show' : 'it only shows'} when opened. Have a look and tell me if it’s right.`.slice(0, 1800) }));
+  }
 }
 
 // ---- attaching to tabs opened before an install or update ------------------------------------------------------------

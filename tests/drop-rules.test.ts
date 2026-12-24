@@ -1,5 +1,6 @@
 // Rules taken out of a design's CSS by their selectors (src/shared/dropRules.ts).
-import { dropRules } from '../src/shared/dropRules';
+import { dropRules, supersede } from '../src/shared/dropRules';
+import { newRules } from '../src/shared/cssRules';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -22,6 +23,18 @@ const saved = '#docs-chrome{position:relative!important;z-index:10!important}::-
 const whole = dropRules(saved, ['#docs-chrome{position:relative!important;z-index:10!important}', '::-webkit-scrollbar-track{background:transparent!important}']);
 ok('a rule named whole, as the AI writes it, goes by its selector (the fix the user turned down is taken out)', whole.removed === 2 && whole.css === '.keep{color:red}', whole);
 ok('...and a list named as written ("a, b") takes each one out', dropRules('.a,.b{color:red}.c{color:blue}', ['.a, .b']).css === '.c{color:blue}');
+
+// an edit's rules take the place of the saved design's for the same selector
+const base = '#bar{background:#f3ead8!important;border:1px solid #cbb799}#bar .in{background:#f3ead8!important}@media (max-width:600px){#bar{background:#fff}}.other{color:red}';
+const edit = '#bar{background:transparent!important}';
+const over = supersede(base, edit);
+ok('a property the edit sets again is taken out of the earlier rule for the same selector; its other properties stay', /#bar{border:1px solid #cbb799}/.test(over) && !/#bar{background:#f3ead8/.test(over), over);
+ok('...but not from another selector, nor inside @media (another place)', over.includes('#bar .in{background:#f3ead8!important}') && over.includes('@media (max-width:600px){#bar{background:#fff}}') && over.includes('.other{color:red}'), over);
+ok('a rule left empty goes', supersede('.a{color:red}.b{color:blue}', '.a{color:green}') === '.b{color:blue}', supersede('.a{color:red}.b{color:blue}', '.a{color:green}'));
+ok('nothing in common, or CSS that cannot be read: back exactly as it was', supersede(base, '.zzz{color:red}') === base && supersede(base, '#bar{color:red') === base);
+const fresh = newRules(base, `${over}\n\n${edit}`);
+ok('the rule that only lost a property is not counted as new (its other properties did not change)', fresh.length === 1 && fresh[0].body === 'background:transparent!important', fresh);
+ok('the same rules spaced another way are not new', newRules('#a { color: red; }', '#a{color:red}').length === 0);
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

@@ -84,6 +84,34 @@ try {
   ok('...and the look leaves nothing behind on the page: the part that ignored the mouse by its own style ignores it again', left.probe === 0 && left.own === '' && left.overlay === 'none important', left);
   await f.page.run(`document.getElementById('site-overlay')?.remove()`);
 
+  // ---- a button whose look is a picture: pointing at the button moves the picture, and a click still presses the button
+  const onButton = { ...design, id: 'hover-button', css: '.ww-btn-art{position:absolute!important;inset:0!important;pointer-events:auto!important}', ops: [{ op: 'insert', tag: 'div', className: 'ww-btn-art', target: '#site-button', position: 'afterbegin', svg: TOKEN }] };
+  await f.panel.run(`chrome.storage.local.set(${JSON.stringify({ [`site:${HOST}`]: [onButton] })}).then(() => 'ok')`);
+  await f.go(SITE, 3000);
+  await f.page.run(`(() => { const b = document.createElement('button'); b.id = 'site-button'; b.textContent = 'Go'; b.style.cssText = 'position:fixed;left:600px;top:200px;width:180px;height:120px'; window.__clicks = 0; b.addEventListener('click', () => window.__clicks++); document.body.append(b); return 'ok'; })()`);
+  await sleep(1500);
+  const READ_BUTTON = `JSON.stringify((() => {
+    const svg = document.querySelector('#site-button .ww-btn-art svg');
+    const body = svg?.querySelector('[data-part="body-1"]');
+    const r = body?.getBoundingClientRect();
+    return { there: !!body, x: r ? r.x + r.width / 2 : 0, y: r ? r.y + r.height / 2 : 0, fill: body ? getComputedStyle(body).fill : null, clicks: window.__clicks };
+  })())`;
+  const btn = JSON.parse(await f.page.run(READ_BUTTON));
+  ok('a picture put inside a button of the site is shown inside it', btn.there && btn.fill === 'rgb(224, 96, 90)', btn);
+  if (btn.there) {
+    await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: btn.x, y: btn.y });
+    await sleep(400);
+    const btnOver = JSON.parse(await f.page.run(READ_BUTTON));
+    ok('...pointing at the button moves the picture (its colour changes)', btnOver.fill === 'rgb(90, 141, 224)', btnOver.fill);
+    await f.page.cmd('Input.dispatchMouseEvent', { type: 'mousePressed', x: btn.x, y: btn.y, button: 'left', clickCount: 1 });
+    await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x: btn.x, y: btn.y, button: 'left', clickCount: 1 });
+    await sleep(300);
+    const btnClicked = JSON.parse(await f.page.run(READ_BUTTON));
+    await f.shot(f.page, 'hover-button');
+    ok('...and a click on the picture presses the button', btnClicked.clicks === 1, btnClicked.clicks);
+    await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 20, y: 500 });
+  }
+
   // ---- Edit Mode: a picture element added by hand or by its AI is a background, unless its picture answers the mouse
   const added = { ...design, id: 'hover-edit', css: '', ops: [], edits: [{ id: 'eabc999', target: { selectors: ['body'], tag: 'body' }, label: 'Added image', origin: 'site', insert: { kind: 'image', position: 'inside' }, css: { 'background-image': `url("${TOKEN}")`, width: '120px', height: '180px', 'background-size': 'contain', 'background-repeat': 'no-repeat' }, updatedAt: Date.now() }] };
   await f.panel.run(`chrome.storage.local.set(${JSON.stringify({ [`site:${HOST}`]: [added] })}).then(() => 'ok')`);

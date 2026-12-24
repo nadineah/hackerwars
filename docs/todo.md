@@ -5,7 +5,8 @@ Things decided to look at later. Add the date and who asked; take an item out wh
 ## Illustrators
 
 - **Drawings that do not fit the most** (2026-12-24). Measured that day (`scripts/e2e/drawing-sizes.mjs`, numbers in
-  `src/background/illustrator.ts`): Sol, Sonnet and Opus now have the lower most of 8,000 tokens at low and medium.
+  `src/background/illustrator.ts`): Sol and Sonnet have the lower most of 8,000 tokens at low and medium, Opus at low only (at medium it wrote up to
+  7,200, measured again that evening: too near 8,000).
   Two things were left as they are:
   - **Claude Haiku 5.5 at high** wrote a whole-page drawing that was cut off at 16,000 tokens. Haiku may now write the
     20,000 our server takes (owner, 2026-12-24). Not measured since: if drawings are still cut off, the server's own

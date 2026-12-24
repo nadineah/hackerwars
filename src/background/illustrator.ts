@@ -16,8 +16,8 @@ const FULL_DRAWING = 16_000;
  * from the allowance while it runs, so a lower most leaves more of it free for pictures made together). Measured on
  * 2026-12-24, tokens written for a drawing, thinking included (scripts/e2e/drawing-sizes.mjs, bench-out/flows):
  *   GPT-6.2 Sol       low and medium: 2,300 to 3,600 on average, 5,400 at most (22 drawings); high: about 8,000
- *   Claude Sonnet 5.5 low: 1,600 to 2,900; medium: 4,200
- *   Claude Opus 5.5   low: 1,700 to 2,900; medium: 4,200
+ *   Claude Sonnet 5.5 low: 1,600 to 2,900 (5 drawings); medium: 2,100 to 4,200 (3)
+ *   Claude Opus 5.5   low: 1,700 to 3,400 (5 drawings); medium: 4,200 to 7,200 (3): too near 8,000, so the full most
  *   Gemini Helium     low: 4,400 to 7,400; medium: 13,800 (it writes long drawings): the full most
  *   Claude Haiku 5.5  low: 4,000 to 5,400; medium: 5,100 to 10,700; high: one cut off at 16,000: the full most (and
  *                     16,000 tokens of Haiku are under a cent, so nothing is gained by less)
@@ -26,7 +26,7 @@ const FULL_DRAWING = 16_000;
 const MEASURED: Record<string, Partial<Record<Thinking, number>>> = {
   'gpt-6.2-sol': { low: 8_000, medium: 8_000 },
   'claude-sonnet-5-5': { low: 8_000, medium: 8_000 },
-  'claude-opus-5-5': { low: 8_000, medium: 8_000 },
+  'claude-opus-5-5': { low: 8_000 },
 };
 /**
  * An illustrator that writes more than the full most at times gets the most our server takes (owner, 2026-12-24):

@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const PLAN = process.argv.slice(2).map((a) => a.split(':')).map(([model, level, count]) => ({ model, level: level || 'low', count: Number(count) || 1 }));
+// (model:level:count:from, where from is which subject to begin with, so a later run draws others than an earlier one)
+const PLAN = process.argv.slice(2).map((a) => a.split(':')).map(([model, level, count, from]) => ({ model, level: level || 'low', count: Number(count) || 1, from: Number(from) || 0 }));
 if (!PLAN.length) throw new Error('say what to measure: model:level[:count] ...');
 // (dollars per million tokens: input, output; server/src/core/money.ts)
 const PRICE = { 'gpt-6.2-sol': [2, 10], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-opus-5-5': [4, 20], 'gemini-helium': [1.5, 7.5] };
@@ -15,6 +16,8 @@ const PRICE = { 'gpt-6.2-sol': [2, 10], 'claude-sonnet-5-5': [2, 10], 'claude-ha
 const SUBJECTS = [
   { prompt: 'A cozy autumn cabin interior as a soft backdrop: a stone fireplace with a low fire, a plaid armchair, a window with falling leaves, shelves with books and a lantern, warm amber light. Colours: #f4e8d4, #c9772d, #7a3e1d, #3f5a3c, #e8b04a.', w: 1440, h: 900 },
   { prompt: 'A garland of maple leaves, acorns and small pine cones on a thin branch, in russet #b5532a, amber #e0a03a and forest green #3f5a3c.', w: 1100, h: 90 },
+  { prompt: 'A night market street as a backdrop: paper lanterns on strings, food stalls with striped awnings, steam rising, a cat on a crate, cobblestones, distant rooftops and a crescent moon. Colours: #1c2340, #e2603a, #f2c14e, #f6efe1, #3d6b5e.', w: 1440, h: 900 },
+  { prompt: 'An enchanted library corner: tall shelves with a rolling ladder, an armchair, a globe, stacked books, a potted fern, floating candles and dust motes in a shaft of light. Colours: #f3ead7, #6b4a2e, #9c6b3f, #2f4a3c, #d9a441.', w: 1440, h: 900 },
   { prompt: 'A seaside backdrop: layered waves, a distant lighthouse on a cliff, gulls, sea glass pebbles and driftwood on the sand in the foreground. Colours: #e8f3f1, #7abfb6, #e38d79, #d5c3ae, #2f5d62.', w: 1440, h: 900 },
 ];
 const SYSTEM = 'You are an illustrator who writes SVG by hand.';
@@ -68,7 +71,7 @@ const all = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : [];
 let spent = 0;
 for (const p of PLAN) {
   // (together: they are separate requests, and the wait is what takes long)
-  const rows = await Promise.all(SUBJECTS.slice(0, p.count).map((s) => draw(p.model, p.level, s).catch((e) => ({ model: p.model, level: p.level, error: e.message }))));
+  const rows = await Promise.all(SUBJECTS.slice(p.from, p.from + p.count).map((s) => draw(p.model, p.level, s).catch((e) => ({ model: p.model, level: p.level, error: e.message }))));
   for (const r of rows) {
     all.push({ ...r, at: new Date().toISOString() });
     spent += r.usd ?? 0;

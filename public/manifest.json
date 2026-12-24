@@ -9,8 +9,7 @@
     "unlimitedStorage",
     "sidePanel",
     "scripting",
-    "offscreen",
-    "debugger"
+    "offscreen"
   ],
   "host_permissions": [
     "<all_urls>"

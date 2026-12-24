@@ -26,6 +26,8 @@ export interface NamedPicture {
   describe: string;
   w?: number;
   h?: number;
+  /** type="svg" on its line: drawn by the illustrator as an SVG even when painted pictures are allowed. */
+  drawn?: boolean;
 }
 const PICTURE = /<picture\b([^>]*)>([^<]{3,2000})<\/picture>/gi;
 
@@ -38,7 +40,7 @@ export function picturesWritten(text: string): NamedPicture[] {
     if (!name || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)) continue;
     const w = Number(attr('w'));
     const h = Number(attr('h'));
-    out.push({ name: name.toLowerCase(), describe: m[2].replace(/\s+/g, ' ').trim(), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}) });
+    out.push({ name: name.toLowerCase(), describe: m[2].replace(/\s+/g, ' ').trim(), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}), ...(attr('type')?.toLowerCase() === 'svg' ? { drawn: true } : {}) });
   }
   return out;
 }

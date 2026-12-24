@@ -2,7 +2,7 @@
 // are whole so far, what it says it is working on; a streamed Gemini answer put back together; and the agent loop
 // taking the CSS it wrote as the submission's CSS.
 import { cssWritten, picturesWritten, wholeRules, withoutCss, workingOn } from '../src/background/liveCss';
-import { declaredPictures } from '../src/background/anthropic';
+import { declaredPictures, picturesInTurn } from '../src/background/anthropic';
 import { readGeminiStream } from '../src/background/geminiTurn';
 import { runAgent, startRun, writesPicture, type ToolCall } from '../src/background/agent';
 
@@ -123,7 +123,7 @@ ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* V
     asked.push(String(c.input.describe));
     return { id: c.id, text: 'Drawn (800x200). Use it as url("ww-art-0123456789ab") in CSS. Its parts:\nfish, coral' };
   };
-  const early = new Map([['seabed\nan early one', Promise.resolve({ id: 'e', text: 'Drawn. Use it as url("ww-art-aaaaaaaaaaaa") in CSS. Its parts:\nsand' })]]);
+  const early = new Map([['seabed\n\nan early one', Promise.resolve({ id: 'e', text: 'Drawn. Use it as url("ww-art-aaaaaaaaaaaa") in CSS. Its parts:\nsand' })]]);
   const sub: Record<string, unknown> = {
     css: 'body::before { background: url("ww-picture:seabed") } .x { background-image: url("ww-picture:fish") } .y { background: url("ww-picture:nobody") }',
     ops: [{ op: 'insert', tag: 'div', svg: 'ww-picture:fish' }, { op: 'insert', tag: 'div', svg: 'ww-picture:nobody' }],
@@ -139,6 +139,83 @@ ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* V
   const toldLater = await declaredPictures(later, draw, early);
   ok('a name from earlier in the turn is still its picture, and is not drawn again', JSON.stringify(later.ops) === '[{"op":"insert","tag":"div","svg":"ww-art-0123456789ab"}]' && asked.join() === 'two fish', { ops: later.ops, asked });
   ok('a name nobody named is said so', /No picture is named "ghost"/.test(toldLater), toldLater);
+
+  // ---- with painted pictures allowed, a line marked type="svg" is still drawn by the illustrator
+  const mixed = picturesWritten('<picture name="scene" w="1600" h="900">a calm meadow</picture>\n<picture name="garland" type="svg" w="1200" h="80">a leafy garland</picture>');
+  ok('type="svg" on a picture line is read', mixed.length === 2 && !mixed[0].drawn && mixed[1].drawn === true, mixed);
+  const tools: string[] = [];
+  const make = async (c: ToolCall) => {
+    tools.push(c.name);
+    return c.name === 'paint_picture' ? { id: c.id, text: 'Painted "scene" (1536x1024). Use it as url("ww-art-111111111111") in CSS.' } : { id: c.id, text: 'Drawn (1200x80). Use it as url("ww-art-222222222222") in CSS. Its parts:\nleaves' };
+  };
+  const both: Record<string, unknown> = { css: 'body::before { background: url("ww-picture:scene") }', ops: [{ op: 'insert', tag: 'div', svg: 'ww-picture:garland' }, { op: 'insert', tag: 'div', svg: 'ww-picture:scene' }], pictures: mixed };
+  const kept = new Map();
+  const toldBoth = await declaredPictures(both, make, kept, true);
+  ok('the plain one is painted and the one marked svg is drawn', tools.slice().sort().join() === 'paint_picture,picture', tools);
+  ok('the drawn one stays inline SVG; only the painted one becomes an img', JSON.stringify(both.ops) === '[{"op":"insert","tag":"div","svg":"ww-art-222222222222"},{"op":"insert","tag":"img","src":"ww-art-111111111111"}]', both.ops);
+  ok('the designer is told which was painted and which drawn, with its parts', /"scene" is ww-art-111111111111 \(painted/.test(toldBoth) && /"garland" is ww-art-222222222222\. Its parts:/.test(toldBoth), toldBoth);
+  // (later in the same turn the same name is asked for as an SVG: the painting made under that name is not handed back)
+  tools.length = 0;
+  const again: Record<string, unknown> = { css: 'body::before { background: url("ww-picture:scene") }', ops: [{ op: 'insert', tag: 'div', svg: 'ww-picture:garland' }], pictures: [{ ...mixed[0], drawn: true }] };
+  await declaredPictures(again, make, kept, true);
+  ok('a name asked for again as an SVG is drawn, not the earlier painting; one not named again is still its picture', tools.join() === 'picture' && /ww-art-222222222222/.test(String(again.css)) && JSON.stringify(again.ops) === '[{"op":"insert","tag":"div","svg":"ww-art-222222222222"}]', { tools, css: again.css, ops: again.ops });
+
+  // ---- many pictures in one design (an Ultra one): six are made, three at a time; a seventh is said to be left out
+  let open = 0;
+  let mostOpen = 0;
+  const slow = async (c: ToolCall) => {
+    mostOpen = Math.max(mostOpen, ++open);
+    await new Promise((r) => setTimeout(r, 15));
+    open--;
+    return { id: c.id, text: `Drawn. Use it as url("ww-art-${String(c.input.describe).padStart(12, '0')}") in CSS. Its parts:\nshape` };
+  };
+  const seven = Array.from({ length: 7 }, (_, i) => ({ name: `p${i + 1}`, describe: String(i + 1) }));
+  const many: Record<string, unknown> = { css: seven.map((p) => `.${p.name} { background: url("ww-picture:${p.name}") }`).join(' '), ops: [], pictures: seven };
+  const toldMany = await declaredPictures(many, slow, new Map());
+  ok('six of seven pictures are made, never more than three at once (our server takes four requests at a time)', (String(many.css).match(/ww-art-/g) ?? []).length === 6 && mostOpen === 3, { css: many.css, mostOpen });
+  ok('...and the seventh is said to be left out, and shows nothing', /"p7" was not made \(a design takes at most 6 pictures at a time\)/.test(toldMany) && /\.p7 \{ background: none \}/.test(String(many.css)), toldMany.slice(-300));
+
+  // ---- Stop while pictures wait their turn: those waiting are never started, and the places are free for the next turn
+  const stop = new AbortController();
+  let started = 0;
+  const slowly = async (c: ToolCall) => {
+    started++;
+    await new Promise((r) => setTimeout(r, 30));
+    return { id: c.id, text: `Drawn. Use it as url("ww-art-${String(c.input.describe).padStart(12, '0')}") in CSS. Its parts:\nshape` };
+  };
+  const six = seven.slice(0, 6);
+  const halted: Record<string, unknown> = { css: six.map((p) => `.${p.name} { background: url("ww-picture:${p.name}") }`).join(' '), ops: [], pictures: six };
+  const halting = declaredPictures(halted, slowly, new Map(), false, stop.signal);
+  setTimeout(() => stop.abort(), 5);
+  const halted2 = await halting.then(() => 'went on', (e: unknown) => (e instanceof Error ? e.name : String(e)));
+  ok('a stopped turn starts no picture that was still waiting (three were being made, three never begin), and the submission is not carried on to a save', started === 3 && halted2 === 'AbortError', { started, halted2 });
+  open = 0;
+  mostOpen = 0;
+  const after: Record<string, unknown> = { css: six.map((p) => `.${p.name} { background: url("ww-picture:${p.name}") }`).join(' '), ops: [], pictures: six };
+  await declaredPictures(after, slow, new Map());
+  ok('...and the next turn has all three places again (none is lost to the stopped one)', (String(after.css).match(/ww-art-/g) ?? []).length === 6 && mostOpen === 3, { css: after.css, mostOpen });
+  // ---- a painting the AI asks for itself with the tool, while named pictures are being made, waits its turn too
+  open = 0;
+  mostOpen = 0;
+  const three = seven.slice(0, 3);
+  const naming = declaredPictures({ css: three.map((p) => `.${p.name} { background: url("ww-picture:${p.name}") }`).join(' '), pictures: three }, slow, new Map());
+  const own = picturesInTurn(slow);
+  const painted1 = own({ id: 'x1', name: 'paint_picture', input: { id: 'moon', prompt: 'a moon', describe: '8' } });
+  const looked = own({ id: 'x2', name: 'inspect', input: { selector: 'body', describe: '9' } });
+  await Promise.all([naming, painted1, looked]);
+  ok('a direct paint call waits for a place (never four pictures at once); a look does not wait', mostOpen === 4 && open === 0, { mostOpen });
+  // (mostOpen counts the look too: three pictures and the look were open together, the painting came after)
+
+  // ---- a name worded differently later in the turn is still its picture (not paid for twice), and the designer is told
+  const turn = new Map();
+  let drawnTimes = 0;
+  const once = async (c: ToolCall) => {
+    drawnTimes++;
+    return { id: c.id, text: 'Drawn. Use it as url("ww-art-333333333333") in CSS. Its parts:\nowl' };
+  };
+  await declaredPictures({ css: '.a { background: url("ww-picture:owl") }', pictures: [{ name: 'owl', describe: 'a sleepy owl' }] }, once, turn);
+  const toldAgain = await declaredPictures({ css: '.a { background: url("ww-picture:owl") }', pictures: [{ name: 'owl', describe: 'a sleepy brown owl on a branch' }] }, once, turn);
+  ok('a name described in other words is the picture already made, and the designer is told how to get another', drawnTimes === 1 && /"owl" is the picture made under that name earlier in this turn[^)]*give it a new name/.test(toldAgain), { drawnTimes, toldAgain });
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

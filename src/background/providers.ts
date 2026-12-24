@@ -213,11 +213,13 @@ async function readStream(res: Response, onDoing?: (words: string) => void, onTe
   return { content: blocks.filter(Boolean), stop_reason: stop, usage };
 }
 
-export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; onText?: (piece: string) => void; maxTokens?: number; effort?: Thinking; level?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
+export async function sendAnthropicTurn(a: { apiKey: string; model: string; system: string; settings?: string; tools: ToolDef[]; messages: unknown[]; signal?: AbortSignal; onDoing?: (words: string) => void; onText?: (piece: string) => void; maxTokens?: number; effort?: Thinking; level?: number }): Promise<{ content: unknown[]; stop: string; usage: Usage; id?: string; model?: string }> {
   // a Gemini model: the same turn, in Gemini's format (geminiTurn.ts)
-  if (/^gemini-/i.test(a.model)) return sendGeminiTurn(a);
+  // (Gemini and OpenAI take one instruction text: the settings follow the fixed part, so their own prefix caches still match)
+  const joined = a.settings ? { ...a, system: `${a.system}\n\n${a.settings}` } : a;
+  if (/^gemini-/i.test(a.model)) return sendGeminiTurn(joined);
   // an OpenAI model: the same turn, in OpenAI's format (openaiTurn.ts)
-  if (/^gpt-/i.test(a.model)) return sendOpenAITurn(a);
+  if (/^gpt-/i.test(a.model)) return sendOpenAITurn(joined);
   return watched(a.signal, (watch) => claudeTurn(a, watch));
 }
 
@@ -239,7 +241,8 @@ async function claudeTurn(a: Parameters<typeof sendAnthropicTurn>[0], watch: Wat
     model: a.model,
     max_tokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(256, a.maxTokens ?? MAX_OUTPUT_TOKENS)),
     ...(supportsClaudeEffort(a.model) ? { output_config: { effort: a.effort ?? turnEffort(a.model) } } : {}),
-    system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
+    // (the cache breakpoint is on the fixed instructions; the request's settings come after it, so they never split the cache)
+    system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }, ...(a.settings ? [{ type: 'text', text: a.settings }] : [])],
     // (a request with no tools at all: the engine's reviewer)
     ...(a.tools.length ? { tools: a.tools } : {}),
     messages,

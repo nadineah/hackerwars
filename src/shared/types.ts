@@ -203,8 +203,6 @@ export interface Settings {
   theme: ThemeId;
   /** Save blurred previews of designs (on by default). Previews hold no text or detail. */
   previews: boolean;
-  /** Let Claude run JavaScript in the page while it designs (off by default; Chrome shows it is debugging the tab). */
-  pageScripts?: boolean;
 }
 
 /** What "Web Whimsy chooses" was saved as, before people chose the designer and the illustrator themselves: read as the recommended designer. */
@@ -363,7 +361,6 @@ export type ContentMessage =
   /** A design shown while it is being written: the rules that are whole so far ('' takes it away). */
   | { type: 'ww:live'; css: string; /** The site it is being written for: shown nowhere else. */ host?: string }
   /** Live drawings to fade out: those kept as these pictures, or all when no list is given. */
-  | { type: 'ww:liveDone'; tokens?: string[] }
   /** The chat's Claude looks at or tries the page (docs/spec-claude-agent.md); shotDone after a screenshot. */
   | { type: 'ww:look'; name: string; input?: Record<string, unknown> }
   | { type: 'ww:picture'; work: import('../content/picture').PictureWork }

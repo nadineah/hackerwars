@@ -33,9 +33,9 @@ Everything to paste is in `docs/chrome-store.md`. In short:
 2. Upload it as **unlisted** first. Put the id the store gives it in `EXTENSION_IDS` and the store page in
    `EXTENSION_STORE_URL` (`web/.env.web-whimsy`), deploy the website, and check that the store's copy signs in. At
    launch, take the development id (`gamiooikjignaoknbfofkccpleblnfik`) out of `EXTENSION_IDS`: its key is public.
-3. Expect a **manual review of days to a couple of weeks**: the extension asks for every site (`<all_urls>`) and
-   for `debugger` (used only by Page scripts, off until a person turns it on). Each permission needs its reason in
-   the dashboard. A decision worth making: without `debugger` (no Page scripts) the review is likely quicker.
+3. Expect a **manual review of days to a couple of weeks**: the extension asks for every site (`<all_urls>`). Each
+   permission needs its reason in the dashboard. (The `debugger` permission is gone: Page scripts, the only thing
+   that used it, were removed on 2026-12-24.)
 4. The reviewers need a way in while sign-ups are closed: a test account (see `docs/chrome-store.md`, "For the
    reviewers"), or open sign-ups first.
 

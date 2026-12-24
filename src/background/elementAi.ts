@@ -3,7 +3,7 @@ import { GOOGLE_FONTS } from '../shared/edits';
 import type { Provider, Thinking, Usage } from '../shared/types';
 import { neutralize } from './anthropic';
 import { sendAnthropicTurn, sendOpenAI, type Block, type ToolDef } from './providers';
-import { BEHAVIOR_PROP, DOING, LOOKUPS, PAINT_TOOL, PICTURE_TOOL, toolResults } from './agentTools';
+import { BEHAVIOR_PROP, DOING, LOOKUPS, PAINT_TOOL, PICTURE_PROPS, PICTURE_TOOL, toolResults } from './agentTools';
 import { HAND_OVER } from '../shared/router';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from './commonRules';
 
@@ -186,7 +186,7 @@ export const BOX_PICTURE_TOOL: ToolDef = {
     type: 'object',
     properties: {
       id: { type: 'string', description: 'With describe: a short name to use the new picture by (url("picture:<id>"), selection.picture, a picture element).' },
-      ...Object.fromEntries(Object.entries((PICTURE_TOOL.input_schema as { properties: Record<string, unknown> }).properties).filter(([k]) => k !== 'generate' && k !== 'draw')),
+      ...Object.fromEntries(Object.entries(PICTURE_PROPS).filter(([k]) => k !== 'generate' && k !== 'draw')),
     },
   },
 };

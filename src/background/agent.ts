@@ -1,5 +1,4 @@
 import type { Usage } from '../shared/types';
-import { HAND_OVER, handOver } from '../shared/router';
 import { toolResults } from './agentTools';
 import { AiFailure } from '../shared/failure';
 import { costlyLoops } from '../shared/validate';
@@ -44,6 +43,8 @@ export interface AgentSetup {
   /** The model now (a hand-over changes it). */
   model: string;
   system: string;
+  /** What differs by request, sent after `system` (which is the same for every request, so it stays cached). */
+  settings?: string;
   tools: ToolDef[];
   signal?: AbortSignal;
   onUsage?: (u: Usage, model: string) => void;
@@ -107,7 +108,7 @@ async function step(s: AgentSetup, run: AgentRun, submit: string): Promise<{ cal
     if (now && now !== at) s.progress?.((at = now).slice(0, 60), total(run.usage), run.usage, s.model);
     s.writing?.(wholeRules(w.css));
   };
-  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, tools: s.tools, messages: run.messages, signal: s.signal, ...(s.effort ? { effort: s.effort } : {}), ...(s.level ? { level: s.level } : {}), ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage), run.usage, s.model) } : {}), ...(s.writing ? { onText } : {}) });
+  const res = await sendAnthropicTurn({ apiKey: s.apiKey, model: s.model, system: s.system, ...(s.settings ? { settings: s.settings } : {}), tools: s.tools, messages: run.messages, signal: s.signal, ...(s.effort ? { effort: s.effort } : {}), ...(s.level ? { level: s.level } : {}), ...(s.progress ? { onDoing: (w: string) => s.progress?.(w.slice(0, 60), total(run.usage), run.usage, s.model) } : {}), ...(s.writing ? { onText } : {}) });
   s.onUsage?.(res.usage, s.model);
   run.usage = add(run.usage, res.usage);
   if (res.stop === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a smaller request.');
@@ -245,13 +246,6 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         // every tool call needs an answer: a second submission in the same reply is turned down
         if (submitted) run.pending.push({ id: c.id, text: 'Only one submission per reply: this one was not used.', error: true });
         else submitted = c;
-        continue;
-      }
-      if (c.name === HAND_OVER.name) {
-        const { model, text: told } = handOver(s.model);
-        if (model !== s.model) fresh++;
-        s.model = model;
-        run.pending.push({ id: c.id, text: told });
         continue;
       }
       const key = `${c.name}|${JSON.stringify({ ...c.input, doing: undefined })}`;

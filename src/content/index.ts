@@ -570,19 +570,6 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
     case 'ww:targets':
       sendResponse(targetsFor(Array.isArray(msg.selectors) ? msg.selectors.filter((s): s is string => typeof s === 'string') : []));
       return;
-    case 'ww:liveDone': {
-      // live drawings kept as pictures (page_script): each fades out once the design shows it (or all, at the turn's end)
-      const tokens = Array.isArray(msg.tokens) ? new Set(msg.tokens) : null;
-      for (const el of document.querySelectorAll<HTMLElement>('[data-ww-live]')) {
-        const kept = el.getAttribute('data-ww-kept');
-        if (tokens && (!kept || !tokens.has(kept))) continue;
-        el.style.transition = 'opacity .6s ease';
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 650);
-      }
-      sendResponse(true);
-      return;
-    }
     case 'ww:checks':
       // the page's own checks, for the AI (after a save, and when it asks with its check tool)
       if (original) {

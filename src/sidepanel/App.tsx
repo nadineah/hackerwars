@@ -35,7 +35,7 @@ import {
   saveArtModel,
   saveEditorAi,
   saveThinking,
-  savePageScriptsSetting, savePreviewsSetting,
+  savePreviewsSetting,
   saveTheme,
   siteKey,
   simplified,
@@ -2197,11 +2197,6 @@ export function App() {
     await savePreviewsSetting(on);
     flash(on ? 'Previews on' : 'Previews off');
   };
-  const setPageScripts = async (on: boolean) => {
-    setSettings((cur) => ({ ...cur, pageScripts: on }));
-    await savePageScriptsSetting(on);
-    flash(on ? 'Page scripts on' : 'Page scripts off');
-  };
   const clearPreviews = async () => {
     if (!window.confirm('Delete every saved theme preview? They are made again when you apply a theme.')) return;
     const r = await mutate(NO_SITE, { action: 'clearThumbs' });
@@ -2435,18 +2430,6 @@ export function App() {
         <div className="set-actions">
           <button onClick={() => void clearPreviews()}>Clear all previews</button>
         </div>
-      </details>
-
-      <details className="set-card set-fold">
-        <summary className="set-head">
-          <h2 id="set-scripts">Page scripts</h2>
-          <p className="set-sub">Code that Web Whimsy can run in a page, beyond a theme’s own styles. All of it is off until you turn it on.</p>
-        </summary>
-        <label className="check-row">
-          <input type="checkbox" checked={settings.pageScripts === true} onChange={(e) => void setPageScripts(e.target.checked)} />
-          <span>Let Web Whimsy run its own code in the page while it designs</span>
-        </label>
-        <p className="hint">While it runs, Chrome shows a bar saying Web Whimsy is debugging the tab. The code is never saved; only what it makes for the theme is kept.</p>
       </details>
 
 

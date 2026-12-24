@@ -167,7 +167,7 @@ export async function start({ designer = 'claude-haiku-5-5', artist = 'claude-so
 
 /** What the AI requests of a run cost, by our server's prices (dollars), and how many there were. */
 export function costOf(transcript) {
-  const PRICE = { 'claude-sonnet-5-5': [2, 0.1, 2.5, 10], 'claude-haiku-5-5': [0.1, 0.01, 0.125, 0.5], 'claude-opus-5-5': [4, 0.2, 5, 20], 'gemini-3.8-flash': [0.75, 0.075, 0, 3.75], 'gemini-helium': [1.5, 0.075, 0, 7.5], 'gpt-6.2-sol': [2, 0.1, 2.5, 10] };
+  const PRICE = { 'claude-sonnet-5-5': [2, 0.1, 2.5, 10], 'claude-haiku-5-5': [0.1, 0.01, 0.125, 0.5], 'claude-opus-5-5': [4, 0.2, 5, 20], 'gemini-3.8-flash': [0.75, 0.075, 0, 3.75], 'gemini-helium': [1.5, 0.075, 0, 7.5], 'gpt-6.2-sol': [2, 0.1, 2.5, 10], 'gpt-image-2.5-flare': [5, 5, 5, 30] };
   let usd = 0;
   const rows = [];
   for (const c of transcript) {

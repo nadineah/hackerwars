@@ -77,7 +77,7 @@ import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChang
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { ACCOUNT, OWN_KEYS } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
-import { cleanDescriptor, type Assets, declaredPictures, designAgentStart, embeddedPictures, generateDesign, readSubmitted, type GenerateInput, neutralize } from './anthropic';
+import { cleanDescriptor, type Assets, declaredPictures, designAgentStart, embeddedPictures, generateDesign, picturesInTurn, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, imageCost, IMAGE_MODEL } from './images';
 import { bindArtNames, isArtToken, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { collectible } from './remakeOrigin';
@@ -883,15 +883,9 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
     // what was shown of a design while it was written goes (saved, it shows itself; stopped or failed, the page is as it was)
     liveViews.get(msg.tabId)?.();
     liveViews.delete(msg.tabId);
-    // the turn is over, however it ended (done, stopped, failed): drawings the design never used fade away, and
-    // Chrome's debugging bar goes, unless another turn is still working in the same tab
     // the design engine's preview goes (the saved design shows), and what the session used is kept, however it ended
     await closeEngine(turnId, controller.signal.aborted).catch(() => undefined);
     if (requestId) await closeClassic(requestId, msg, controller.signal.aborted, started).catch(() => undefined);
-    if (typeof msg.tabId === 'number' && ![...inflightTab.values()].includes(msg.tabId)) {
-      await settleLive(msg.tabId).catch(() => undefined);
-      await letGoDebugger(msg.tabId).catch(() => undefined);
-    }
     generationFinished();
   }
 }
@@ -1138,7 +1132,6 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     apiKey,
     // a first design, or finishing a whole page, is for the best model
     model: modelFor(settings.model, fresh1 || msg.whole === true),
-    auto: settings.model === AUTO_MODEL,
     prompt,
     host: page.host,
     path: page.path,
@@ -1151,7 +1144,6 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     designState: existing ? designHistoryNote(existing) : undefined,
     images,
     illustrations: wantArt,
-    pageScripts: settings.pageScripts === true,
     level,
     effort: full ? thinkingAt(settings.thinking, 'designer', level) : 'low',
     // (a theme begun with New theme has a chat and an empty design before its first message: that message is still its
@@ -1515,7 +1507,6 @@ function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, i
       if (a.swap) pictures?.swapped(a.swap);
       return a;
     }
-    if (c.name === 'page_script') return pageScriptAnswer(c, tabId, origin);
     if (c.name === 'check') {
       const report = (await pageReport(tabId)).trim();
       return report ? { id: c.id, text: report } : { id: c.id, text: 'The page could not be checked.', error: true };
@@ -1788,42 +1779,6 @@ async function designInSandbox(job: DesignJob, ms: number, memoryMb?: number): P
   return r ?? { ok: false, error: 'The design runtime did not answer.' };
 }
 
-/** Most text a page script may send back to read, how long one call may run, and how long the debugger stays on idle. */
-const PAGE_SCRIPT = { textChars: 4000, ms: 60_000, idleMs: 90_000 };
-
-/**
- * The tabs the debugger is attached to for page scripts. It stays attached between the AI's drawing steps, so Chrome's
- * bar does not come and go with each one; it lets go when the drawing is done, after a while with no script, or when
- * the person cancels it on Chrome's bar.
- */
-const scriptTabs = new Map<number, ReturnType<typeof setTimeout>>();
-async function holdDebugger(tabId: number): Promise<void> {
-  if (!scriptTabs.has(tabId)) await chrome.debugger.attach({ tabId }, '1.3');
-  clearTimeout(scriptTabs.get(tabId));
-  scriptTabs.set(tabId, setTimeout(() => void letGoDebugger(tabId), PAGE_SCRIPT.idleMs));
-}
-async function letGoDebugger(tabId: number): Promise<void> {
-  clearTimeout(scriptTabs.get(tabId));
-  if (!scriptTabs.delete(tabId)) return;
-  await chrome.debugger.detach({ tabId }).catch(() => undefined);
-}
-chrome.debugger?.onDetach?.addListener((source) => {
-  if (source.tabId !== undefined) {
-    clearTimeout(scriptTabs.get(source.tabId));
-    scriptTabs.delete(source.tabId);
-  }
-});
-
-/** A finished live drawing stays on the page, marked as the picture it was kept as, until the design shows it. */
-const markKept = (token: string) => `document.querySelectorAll('[data-ww-live]:not([data-ww-kept])').forEach((e) => e.setAttribute('data-ww-kept', ${JSON.stringify(token)}))`;
-
-/** Live drawings the design now shows fade out (or all of them: at the end of the AI's turn). */
-async function settleLive(tabId: number, shown?: { css: string; ops: unknown }): Promise<void> {
-  const tokens = shown ? tokensIn(`${shown.css}\n${JSON.stringify(shown.ops)}`) : undefined;
-  if (tokens && !tokens.length) return;
-  await chrome.tabs.sendMessage(tabId, { type: 'ww:liveDone', ...(tokens ? { tokens } : {}) }).catch(() => undefined);
-}
-
 /**
  * A design shown on the page while it is being written (liveCss.ts): the rules that are whole so far go to the tab a
  * few times a second (the latest only), and nothing more once the turn was stopped. The page takes it away itself
@@ -1893,13 +1848,6 @@ async function structuralNote(tabId: number, baseCss: string, css: string, chang
   return `Not saved: this gives ${neutralize(risks.join('; '))} ${props}. On a container that changes where the positioned parts inside it are placed, what they stack over and what is clipped, so parts the user did not ask about move. For a visual fix use colour, border, shadow, outline or background-clip instead. If the user asked for this layout change, send it again with layout: true.`;
 }
 
-/**
- * Page scripts (only with the setting on): Claude's JavaScript runs in the tab through the debugger, as in the console,
- * while the person watches (Chrome shows that Web Whimsy is debugging the tab). A drawing can be made live, in steps:
- * each call adds to an SVG in an element marked data-ww-live; the last returns {svg, done: true}, and the SVG is kept
- * like a drawn picture (cleaned, its parts named, changed afterwards with the picture tool's edits) while the live copy
- * goes. The script is never kept. A canvas painting ({png}) is kept as a picture too; anything else is read back.
- */
 /** A page's site (scheme, host and port), or '' for what is not a web page. */
 const originOf = (url: string | undefined): string => {
   try {
@@ -1919,68 +1867,6 @@ async function stillOn(tabId: number, origin: string): Promise<boolean> {
   return !!tab && originOf(tab.url ?? tab.pendingUrl) === origin;
 }
 const LEFT_THE_PAGE = 'This tab went to another page while the AI was working, so it stopped there.';
-
-async function pageScriptAnswer(c: ToolCall, tabId: number, origin: string): Promise<ToolAnswer> {
-  const fail = (text: string): ToolAnswer => ({ id: c.id, text, error: true });
-  if (!(await getSettings()).pageScripts) return fail('Page scripts are switched off in Settings.');
-  const code = typeof c.input.code === 'string' ? c.input.code : '';
-  if (!code.trim()) return fail('There is no code.');
-  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-  if (!tab?.url || !/^https?:/.test(tab.url)) return fail('Scripts run only on web pages.');
-  if (tab.incognito) return fail('Scripts never run in private windows.');
-  // only on the site this turn is for: if the person went elsewhere meanwhile, nothing runs there
-  if (!origin || originOf(tab.url) !== origin) {
-    await letGoDebugger(tabId);
-    return fail('The tab is on another site now (the person left the page): scripts no longer run in it this turn.');
-  }
-  const target = { tabId };
-  try {
-    await holdDebugger(tabId);
-  } catch (e) {
-    return fail(`The page could not be opened for a script: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  const evaluate = (expression: string, ms: number) =>
-    chrome.debugger.sendCommand(target, 'Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, timeout: ms, userGesture: false }) as Promise<{ result?: { value?: unknown }; exceptionDetails?: { exception?: { description?: string }; text?: string } }>;
-  try {
-    // the body of an async function; what it returns comes back as a value (a drawing, a painting, or something to read)
-    const started = Date.now();
-    // (checked again in the page itself as it runs: the tab may have moved on since the check above)
-    const guard = `if (location.origin !== ${JSON.stringify(origin)}) throw new Error('The tab is on another site now: the script did not run.');`;
-    const r = await evaluate(`(async () => {\n${guard}\n${code}\n})()`, PAGE_SCRIPT.ms).catch((e: unknown) => {
-      // the browser only says "Internal error" when a script runs past the time limit
-      if (Date.now() - started >= PAGE_SCRIPT.ms - 250) throw new Error(`it ran longer than ${PAGE_SCRIPT.ms / 1000} seconds and was stopped. Draw in more, shorter steps; and put soft parts (blur, glow, shadow) on one layer blurred once, not on every shape`);
-      throw e;
-    });
-    if (r.exceptionDetails) return fail(`The script failed: ${(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? '').slice(0, 600)}`);
-    const value = r.result?.value as { svg?: unknown; done?: unknown; png?: unknown; w?: unknown; h?: unknown } | undefined;
-    const about = typeof c.input.about === 'string' && c.input.about.trim() ? c.input.about.trim() : 'A picture Web Whimsy made';
-    if (value && typeof value === 'object' && typeof value.svg === 'string') {
-      const d = (await chrome.tabs.sendMessage(tabId, { type: 'ww:picture', work: { action: 'draw', svg: value.svg } }).catch(() => null)) as PictureDone | null;
-      if (!d?.ok) return fail(d?.error ?? 'The picture could not be used.');
-      const token = await storeArt({ data: svgDataUrl(d.svg!), ...(d.still ? { still: svgDataUrl(d.still) } : {}), w: d.w, h: d.h, prompt: about, made: collectible('ai', undefined).made });
-      if (value.done === true) {
-        await evaluate(markKept(token), 5000).catch(() => undefined);
-        await letGoDebugger(tabId);
-      }
-      return { id: c.id, text: `Kept the drawing (${d.w}x${d.h}) as url("${token}")${value.done === true ? '; its live copy stays on the page until your design shows it, then fades out' : ''}. Show it with an insert op {"op":"insert","tag":"div","svg":"${token}",…} (real SVG in the page, parts as data-part for your CSS) or as url("${token}") in CSS. Change it with the picture tool's edits, not by drawing again. Its parts:\n${d.text}` };
-    }
-    if (value && typeof value === 'object' && typeof value.png === 'string') {
-      // a canvas picture: png (its size read from it), or webp or jpeg (smaller; the script says its size)
-      const kind = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.exec(value.png)?.[1];
-      if (!kind) return fail('png must be a canvas picture: canvas.toDataURL("image/png"), or "image/webp" with its w and h.');
-      const dim = (n: unknown) => (Number.isInteger(n) && (n as number) > 0 && (n as number) <= 8192 ? (n as number) : 0);
-      const size = kind === 'png' ? await pngSize(value.png) : dim(value.w) && dim(value.h) ? { w: dim(value.w), h: dim(value.h) } : null;
-      if (!size) return fail(kind === 'png' ? 'That picture could not be read.' : 'Say the picture\'s size: return {png, w, h} (canvas.width and canvas.height).');
-      const token = await storeArt({ data: value.png, w: size.w, h: size.h, prompt: about, made: collectible('ai', undefined).made });
-      // (the AI sees it in its next screenshot of the page)
-      return { id: c.id, text: `Made a painted picture (${size.w}x${size.h}). Use it as url("${token}"), then look at the page. A painting cannot be changed part by part: draw SVG when it may need fixing.` };
-    }
-    const text = typeof value === 'string' ? value : JSON.stringify(value ?? null);
-    return { id: c.id, text: neutralize(String(text).slice(0, PAGE_SCRIPT.textChars)) };
-  } catch (e) {
-    return fail(`The script could not run: ${e instanceof Error ? e.message : String(e)}`);
-  }
-}
 
 /** A PNG's size from its header (width and height are the first numbers after the signature). */
 async function pngSize(dataUrl: string): Promise<{ w: number; h: number } | null> {
@@ -2166,8 +2052,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   if (hostNow !== ctx.designHost) throw new AiFailure('page', LEFT_THE_PAGE);
   // the page shows the first saved design before Claude is told it can look at it
   const first = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
-  // (a live drawing fades only once the page shows the design that has it; otherwise it stays until the turn ends)
-  if (first && (await waitForVersion(ctx, first.updatedAt).catch(() => false))) await settleLive(ctx.tabId, first);
+  if (first) await waitForVersion(ctx, first.updatedAt).catch(() => false);
   /** The CSS of the version Claude saved last: a later save only goes over exactly that (never over a change made meanwhile). */
   let lastCss = savedCss;
   desk.edits = () => first?.edits ?? [];
@@ -2248,7 +2133,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     open = faultsIn(text, known, layoutAsked);
     return text;
   };
-  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Describe it to the illustrator (picture: describe, w, h), then place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart));
+  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Name it in a <picture> line (type="svg", with w and h) and place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart));
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -2262,8 +2147,10 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     return d;
   };
   // a picture the AI changes is put in place in the saved design (when the old one is in it), and the page shows it
+  // (a picture it asks for itself with a tool waits its turn like the ones it named: three are made at once at most)
+  const direct = picturesInTurn(answer, ctx.signal);
   const answerAndSwap = async (c: ToolCall): Promise<ToolAnswer> => {
-    const a = await answer(c);
+    const a = await direct(c);
     // (a look that failed, say on a page that went away, is not a test)
     if (LOOKS.has(c.name) && !a.error) looked = true;
     // (it opened or pointed at something and then looked: the parts not on screen before count as checked)
@@ -2286,7 +2173,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     if (design.css !== lastCss) return { id: call.id, text: 'The design was changed meanwhile (by the user or elsewhere), so this was not saved: end here, saying so.', error: true };
-    const drawnNow = await declaredPictures(call.input, answer, agent.early, !!input.illustrations);
+    const drawnNow = await declaredPictures(call.input, answer, agent.early, !!input.illustrations, ctx.signal);
     const out = readSubmitted(call, { ...input, base: design, refinement: true }, agent.assets, sinceLast());
     // its rules for element edits change those edits (as in the first answer), they are not dropped
     const routed = takeEditRules(out.css, design.edits);
@@ -2301,7 +2188,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, lastCss, new Map(), out.usage, reply);
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     lastCss = css;
-    if (await waitForVersion(ctx, stamp).catch(() => false)) await settleLive(ctx.tabId, { css, ops });
+    await waitForVersion(ctx, stamp).catch(() => false);
     const added = newRules(design.css, css);
     const report = (await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(added.filter((r) => setsColour(r.body))), prev: { id: ctx.designId, css: design.css }, added })) + (await backdropNote());
     // its last change, and the page's checks find nothing: the turn ends here (no request to say so)

@@ -46,6 +46,12 @@ Draw any picture larger than a small icon with the tool, not inside the CSS; nam
    an offscreen document (`src/offscreen`). The sandbox's policy allows no network, images, styles, frames or forms,
    and it has no extension APIs; a script is stopped after 4 seconds; a picture may be at most 1.5 million characters.
    Only the SVG comes back, and it goes through the same cleaning and naming as a drawn picture.
+> **Removed on 2026-12-24 (owner's decision):** page scripts and live drawing (item 3 and the next section) are no
+> longer in the extension: the tool, its Settings switch and the `debugger` permission are gone. The same day the
+> chat's AI stopped being shown the picture tool's `describe`, `draw` and `generate`: it gets a new picture by naming
+> it in a `<picture>` line, and uses the tool only to look at and change an existing SVG. The tool's code still
+> understands all of them (a named picture is made through `describe`; Edit Mode's AI is shown `describe`).
+
 3. **Page scripts** (`page_script`), only when the person switches them on in Settings (off by default): the AI's
    JavaScript runs in the page through `chrome.debugger` (`Runtime.evaluate`), so Chrome shows that Web Whimsy is
    debugging the tab. It can measure the page and paint a canvas. At most 10 seconds (a timeout is reported as such:

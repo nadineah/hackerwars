@@ -1,6 +1,8 @@
 // The click-target rule lives in every prompt, and the outline tells the model the real sizes.
-import { firstDirection, systemPromptFor } from '../src/background/anthropic';
-import { BOX_SYSTEM } from '../src/background/elementAi';
+import { agentSettings, firstDirection, systemPromptFor, type GenerateInput } from '../src/background/anthropic';
+import { PAINT_TOOL, PICTURE_PROPS, PICTURE_TOOL } from '../src/background/agentTools';
+import { BOX_PICTURE_TOOL, BOX_SYSTEM } from '../src/background/elementAi';
+import { SHARED_PROMPT } from '../src/background/sharedPrompt';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from '../src/background/commonRules';
 import { clampLevel, INTENSITY_LEVELS, levelOf } from '../src/shared/types';
 
@@ -57,6 +59,27 @@ ok('...shown apart from the others, with a warning about tokens', INTENSITY_LEVE
 ok('...told to look once in a screenshot and fix (no open-ended rounds), only at Ultra', /This is Ultra: [^\n]*look at it once in a screenshot/.test(systemPromptFor('anthropic', false, 4)) && !/over a few rounds|over several rounds/.test(systemPromptFor('anthropic', false, 4)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 3)) && !/This is Ultra: /.test(systemPromptFor('anthropic', false, 4, true)));
 ok('...without the caution of a first design, and free to turn the page dark or light', !/first design of this conversation/.test(systemPromptFor('anthropic', false, 4)) && firstDirection({ pageContext: light, prompt: 'enchanted forest', level: 4 } as Parameters<typeof firstDirection>[0]) === '' && /stays light/.test(firstDirection({ pageContext: light, prompt: 'enchanted forest', level: 3 } as Parameters<typeof firstDirection>[0])));
 ok('...and never reached by a number out of range (9 is Bold, 4 is Ultra)', clampLevel(9) === 3 && clampLevel(4) === 4 && clampLevel(0) === 1 && clampLevel('x') === 1);
+
+// ---- the chat's shared instructions (one fixed text) and the settings sent after them (2026-12-24)
+const asked = (more: Partial<GenerateInput>): string => agentSettings({ provider: 'anthropic', apiKey: 'k', model: 'm', prompt: 'p', host: 'example.com', path: '/', scope: 'site', pageContext: '', history: [], ...more });
+const themedFirst = asked({ level: 2, illustrations: true });
+const themedLater = asked({ level: 2, illustrations: true, refinement: true });
+const ultraFirst = asked({ level: 4 });
+ok('the shared instructions name no request: no chosen intensity, no first design, no artwork setting of this request', !/The user chose Intensity|This is the first design|This is a follow-up|This is Ultra:|REQUEST SETTINGS/.test(SHARED_PROMPT) && /END OF SHARED INSTRUCTIONS/.test(SHARED_PROMPT));
+ok('...and say both sides of Allow Artwork, every level, and that testing after a save is for every level', /Allow Artwork OFF: every new picture is SVG/.test(SHARED_PROMPT) && /Allow Artwork ON: a new design has at least one painted picture/.test(SHARED_PROMPT) && ['Subtle', 'Themed', 'Bold', 'Ultra'].every((l) => SHARED_PROMPT.includes(`- ${l}: `)) && /At every intensity, after saving, test at least once/.test(SHARED_PROMPT));
+ok('...with nothing of the tools that were cut (page scripts, the picture collection, handing over) or of drawing with the picture tool', !/page_script|remake|hand_over|collection of pictures/.test(SHARED_PROMPT) && !/picture tool draws/.test(SHARED_PROMPT) && /The picture tool inspects or edits existing SVG pictures/.test(SHARED_PROMPT));
+ok('a first design: Allow Artwork and the scope, the first-design paragraph, and the level with its must-have LAST', /^REQUEST SETTINGS\n\nAllow Artwork: ON\.[^\n]*\n\nScope: the whole site\.\n\nThis is the first design of this conversation\./.test(themedFirst) && /The user chose Intensity: Themed\. A Themed design has a picture behind the whole page[^\n]*$/.test(themedFirst));
+ok('...the scope and the artwork setting follow the request', /Scope: only the current page\./.test(asked({ scope: 'page' })) && /Allow Artwork: OFF\. Painted pictures are not allowed for this request: every picture is an SVG\./.test(asked({ level: 1 })));
+ok('a follow-up: attempt whatever is asked, no first-design caution, the level without a must-have', /This is a follow-up:[^\n]*the caution of a first design does not apply now/.test(themedLater) && !/first design of this conversation|dependable option/.test(themedLater) && /The user chose Intensity: Themed\.$/.test(themedLater));
+ok('Ultra: its own paragraph in place of the first design\'s, and all three must-haves last', /This is Ultra:/.test(ultraFirst) && !/dependable option/.test(ultraFirst) && /An Ultra design must have all three[^\n]*$/.test(ultraFirst));
+ok('the first-design paragraph in the owner\'s wording (no colour variables named)', /prefer the site's native variables, layout and light\/dark direction unless the user asks otherwise/.test(themedFirst) && !/colour variables/.test(themedFirst));
+// ---- the picture tool: the chat only looks at and changes a picture; Edit Mode still asks the illustrator through it
+const chatProps = Object.keys((PICTURE_TOOL.input_schema as { properties: Record<string, unknown> }).properties).join();
+const boxProps = Object.keys((BOX_PICTURE_TOOL.input_schema as { properties: Record<string, unknown> }).properties);
+ok('the chat\'s picture tool: of, look, edits (a new picture is named in a <picture> line)', chatProps === 'of,look,edits,doing' && /Do not call this tool to create a new picture: declare new pictures in a <picture> line/.test(PICTURE_TOOL.description) && !/describe|generate|ww-scatter|kit has/.test(PICTURE_TOOL.description) && PICTURE_TOOL.description.split(/\s+/).length < 260, chatProps);
+ok('...every edit command is still listed', ['replace', 'add', 'remove', 'recolor', 'move', 'scale', 'flip', 'order'].every((d) => PICTURE_TOOL.description.includes(`"do":"${d}"`)));
+ok('Edit Mode\'s picture tool keeps describe (it has no <picture> lines); the tool\'s code still knows every setting', ['describe', 'w', 'h', 'of', 'look', 'edits'].every((k) => boxProps.includes(k)) && !boxProps.includes('generate') && !boxProps.includes('draw') && ['describe', 'draw', 'generate', 'of', 'look', 'edits'].every((k) => k in PICTURE_PROPS), boxProps);
+ok('the paint tool is as it was', PAINT_TOOL.name === 'paint_picture' && /image model/.test(PAINT_TOOL.description));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

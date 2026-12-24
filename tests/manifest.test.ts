@@ -8,7 +8,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
 const m = JSON.parse(readFileSync('public/manifest.json', 'utf8'));
 
 ok('manifest v3', m.manifest_version === 3);
-ok('permissions are exactly the audited set', JSON.stringify([...m.permissions].sort()) === JSON.stringify(['debugger', 'offscreen', 'scripting', 'sidePanel', 'storage', 'unlimitedStorage']), m.permissions);
+ok('permissions are exactly the audited set', JSON.stringify([...m.permissions].sort()) === JSON.stringify(['offscreen', 'scripting', 'sidePanel', 'storage', 'unlimitedStorage']), m.permissions);
 ok('unlimitedStorage is present (conversation snapshots can exceed the 10 MB default)', m.permissions.includes('unlimitedStorage'));
 ok('no tabs / webRequest / cookies / history / downloads permission', !['tabs', 'webRequest', 'cookies', 'history', 'downloads', 'declarativeNetRequest', 'nativeMessaging'].some((p) => m.permissions.includes(p)), m.permissions);
 ok('scripting is only used to attach the declared page script to tabs opened before an install or update (no install warning beyond <all_urls>)', m.permissions.includes('scripting'));
@@ -18,7 +18,7 @@ const ec = m.externally_connectable;
 ok('externally_connectable lists only exact website origins (no wildcards, no other extensions, no <all_urls>)', !!ec && !('ids' in ec) && ec.matches.length >= 1 && ec.matches.every((p: string) => /^https?:\/\/[a-z0-9.-]+(:\d+)?\/\*$/.test(p) && !p.includes('*.') && !p.startsWith('*')), ec);
 ok('the checked-in default only allows localhost (production origins are injected by the build)', ec.matches.every((p: string) => p.startsWith('http://localhost')), ec);
 ok('manifest version is at least what published themes require', m.version === '1.0.0', m.version);
-ok('debugger is only for page scripts, which the person switches on in Settings (docs/spec-picture-tool.md)', m.permissions.includes('debugger'));
+ok('no debugger permission: page scripts, the only thing that used it, were removed (2026-12-24)', !m.permissions.includes('debugger'));
 ok('no web-accessible resources', !('web_accessible_resources' in m));
 ok('the one sandbox page is the picture generator', JSON.stringify(m.sandbox) === JSON.stringify({ pages: ['sandbox.html'] }), m.sandbox);
 const csp = m.content_security_policy ?? {};

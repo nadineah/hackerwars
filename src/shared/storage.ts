@@ -577,7 +577,7 @@ export async function getSettings(): Promise<Settings> {
   // (Edit Mode's AI: its own models. With one's own keys and none for its designer yet chosen, the chat's designer does it)
   const chosen = editorAi(s.editor);
   const editor = OWN_KEYS && !(s.editor as { model?: unknown } | undefined)?.model && !keys.apiKey?.trim() ? { ...chosen, model } : chosen;
-  return { ...keys, model, artModel: artModel(s.artModel), thinking: thinkingPlan(s.thinking), editor, theme: normalizeTheme(s.theme), previews: s.previews !== false, pageScripts: s.pageScripts === true };
+  return { ...keys, model, artModel: artModel(s.artModel), thinking: thinkingPlan(s.thinking), editor, theme: normalizeTheme(s.theme), previews: s.previews !== false };
 }
 
 // Every settings write reads the stored value and changes only its own fields, one write at a time, so quick changes
@@ -636,11 +636,6 @@ export function saveGeminiKey(geminiKey: string): Promise<void> {
 /** Saves ONLY the previews switch (like the theme, it takes effect straight away). */
 export function savePreviewsSetting(previews: boolean): Promise<void> {
   return updateSettings({ previews });
-}
-
-/** Saves ONLY the page scripts switch. */
-export function savePageScriptsSetting(pageScripts: boolean): Promise<void> {
-  return updateSettings({ pageScripts });
 }
 
 /** Removes every saved preview image from every design. */

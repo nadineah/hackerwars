@@ -68,3 +68,33 @@ export function pictureShows(): string {
   const by = worst.map(([el, h]) => `${nameOf(el)} (over ${pct(h.points)}% of the window, ${Math.round(h.alpha * 100)}% opaque)`).join(', ');
   return `Measured: about ${pct(shown)}% of the background picture shows in the window now; photos and videos of the site cover ${pct(media)}%.${by ? ` Besides those, it is hidden by ${by}.` : ''}`.slice(0, 700);
 }
+
+/** A size given in px ('auto' and the like: null). */
+const px = (v: string): number | null => (/^-?[\d.]+px$/.test(v) ? parseFloat(v) : null);
+
+/**
+ * Whether a picture lies behind the whole page (owner, 2026-12-23: Themed designs with only a few small accents looked
+ * plain and random; those with a painted background behind the page looked much better). A picture counts when it
+ * fills most of the window: on the page, on a part that big, or on such a part's ::before / ::after laid over it
+ * (its own size, or its insets, decide how big it is).
+ */
+export function hasBackdrop(): boolean {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const big = (w: number, h: number) => w >= W * 0.6 && h >= H * 0.5;
+  for (const el of [document.documentElement, document.body, ...Array.from(document.querySelectorAll('body *')).slice(0, 5000)]) {
+    if (el.closest('[data-ww-part]')) continue;
+    const r = el.getBoundingClientRect();
+    const page = el === document.body || el === document.documentElement;
+    if (hasPicture(getComputedStyle(el)) && (page || big(r.width, r.height))) return true;
+    for (const p of ['::before', '::after'] as const) {
+      const cs = getComputedStyle(el, p);
+      if (!hasPicture(cs) || cs.display === 'none') continue;
+      const box = cs.position === 'fixed' ? { width: W, height: H } : r;
+      const w = px(cs.width) ?? (px(cs.left) !== null && px(cs.right) !== null ? box.width - px(cs.left)! - px(cs.right)! : r.width);
+      const h = px(cs.height) ?? (px(cs.top) !== null && px(cs.bottom) !== null ? box.height - px(cs.top)! - px(cs.bottom)! : r.height);
+      if (big(w, h)) return true;
+    }
+  }
+  return false;
+}

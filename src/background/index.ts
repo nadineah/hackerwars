@@ -1153,7 +1153,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     pageScripts: settings.pageScripts === true,
     level,
     effort: full ? thinkingAt(settings.thinking, 'designer', level) : 'low',
-    refinement: !!existing,
+    // (a theme begun with New theme has a chat and an empty design before its first message: that message is still its
+    // first design, and gets a first design's instructions, picture and see-through rule; seen 2026-12-23)
+    refinement: !fresh1,
     // (a follow-up to a design the user has: a change to a container's layout is asked about once, before it is saved)
     ...(base && !fresh1 ? { structural: (css: string, change: string) => structuralNote(msg.tabId, base.css, css, change) } : {}),
     // (and what the page's checks found before it changed anything: asked now, before a live preview can show)
@@ -2221,7 +2223,15 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   // (a submission marked layout: true says the user asked for the move: its layout changes are not held for)
   let layoutAsked = (agent.out.raw as { layout?: unknown }).layout === true;
   const firstAdded = turnStart ? newRules(turnStart.css, savedCss) : [];
-  const firstReport = await pageReport(ctx.tabId, { before: turnStart, changed: ruleSelectors(firstAdded.filter((r) => setsColour(r.body))), ...(turnStart ? { prev: turnStart, added: firstAdded } : {}) });
+  // (a first design from Themed up must have a picture behind the whole page: owner, 2026-12-23, small accents alone
+  // looked plain and random. Measured on the page, and held for like the page's other faults)
+  const wantsBackdrop = !input.refinement && (input.level ?? 2) >= 2;
+  const backdropNote = async (): Promise<string> => {
+    if (!wantsBackdrop) return '';
+    const has: unknown = await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:backdrop' }).catch(() => true);
+    return has === false ? `\nNo picture behind the page: at this intensity the theme needs the setting itself behind the whole page (a soft scene, ${input.illustrations ? 'painted with paint_picture' : 'described to the illustrator'}), seen around and between the content, with readable backings where text sits on it. Small accents alone leave it plain.` : '';
+  };
+  const firstReport = (await pageReport(ctx.tabId, { before: turnStart, changed: ruleSelectors(firstAdded.filter((r) => setsColour(r.body))), ...(turnStart ? { prev: turnStart, added: firstAdded } : {}) })) + (await backdropNote());
   // (a follow-up no longer ends unseen when the AI calls its change the last: it is shown the change close up first)
   const ultra = !input.refinement && input.level === ULTRA_LEVEL;
   // (a new design from Themed up with no picture in it yet: the user expects one, and the illustrator draws it)
@@ -2234,7 +2244,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     open = faultsIn(text, known, layoutAsked);
     return text;
   };
-  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint one with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one. Describe it to the illustrator (picture: describe, w, h), then place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart));
+  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Describe it to the illustrator (picture: describe, w, h), then place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart));
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -2289,7 +2299,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     lastCss = css;
     if (await waitForVersion(ctx, stamp).catch(() => false)) await settleLive(ctx.tabId, { css, ops });
     const added = newRules(design.css, css);
-    const report = await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(added.filter((r) => setsColour(r.body))), prev: { id: ctx.designId, css: design.css }, added });
+    const report = (await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(added.filter((r) => setsColour(r.body))), prev: { id: ctx.designId, css: design.css }, added })) + (await backdropNote());
     // its last change, and the page's checks find nothing: the turn ends here (no request to say so)
     rounds++;
     if (call.input.layout === true) layoutAsked = true;

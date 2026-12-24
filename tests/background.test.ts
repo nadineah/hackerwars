@@ -935,6 +935,11 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   };
   const firstRun = await chatRun([['submit_design', { name: 'First', reply: 'R', css: 'a{color:green}' }]], { prompt: 'a theme', requestId: 'ho0' });
   ok('chat: a first design is made by the chosen model, thinking as Settings says for its level (low at Themed)', firstRun.r.ok && firstRun.models.length > 0 && firstRun.models.every((m: string) => m === 'claude-sonnet-5-5') && firstRun.ran.every((c: any) => c.body.output_config?.effort === 'low' && !offers(c.body)), [firstRun.models, firstRun.ran.map((c: any) => c.body.output_config)]);
+  // a theme begun with New theme: an empty design and a chat with only its welcome, before the first message
+  mem['site:b.com'] = [...(mem['site:b.com'] ?? []), { id: 'nt1', host: 'b.com', scope: 'site', name: 'My theme', prompt: 'Edited by hand', css: '', ops: [], enabled: true, createdAt: 1, updatedAt: 1 }];
+  mem['convo:nt1c'] = { id: 'nt1c', host: 'b.com', title: 'My theme', createdAt: 1, updatedAt: 1, designId: 'nt1', scope: 'site', messages: [{ id: 'w1', role: 'assistant', text: 'A new theme, starting from the site itself.', createdAt: 1, snapshot: { css: '', ops: [], edits: [] } }] };
+  const newTheme = await chatRun([['submit_design', { name: 'Fresh', reply: 'R', css: 'a{color:plum}' }]], { conversationId: 'nt1c', prompt: 'a cozy theme', requestId: 'nt1' });
+  ok('the first message of a theme begun with New theme gets a first design\'s instructions (not a follow-up\'s; 2026-12-23)', newTheme.r.ok && /one clear visual idea/.test(JSON.stringify(newTheme.ran[0]?.body.system ?? '')) && !/This was try 1 of 3/.test(String((globalThis as any).__endBody ?? '')), [newTheme.r.ok, newTheme.r.error, JSON.stringify(newTheme.ran[0]?.body.system ?? '').slice(0, 200)]);
   const sameChat = { conversationId: firstRun.r.conversation.id };
   const edit = { change: 'edit', name: 'First', reply: 'R' };
   const small = await chatRun([['submit_design', { ...edit, css: 'b{color:red}' }]], { ...sameChat, prompt: 'red bold', requestId: 'ho2' });

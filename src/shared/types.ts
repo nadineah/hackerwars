@@ -349,6 +349,8 @@ export type ContentMessage =
   | { type: 'ww:targets'; selectors: string[] }
   /** How much of the design's background picture can be seen now (words for the AI, '' without one). */
   | { type: 'ww:pictureShows' }
+  /** Whether a picture lies behind the whole page (a first design from Themed up must have one). */
+  | { type: 'ww:backdrop' }
   /** The page's checks. before: the design's CSS when this turn began (a follow-up edit: what moved since); changed: the selectors just written. */
   | { type: 'ww:checks'; before?: { id: string; css: string }; changed?: string[]; /** The version before this save, and the rules the save added: which of them changed nothing. */ prev?: { id: string; css: string }; added?: { selector: string; body: string }[] }
   /** A new theme's rule that keeps the site's see-through boxes see-through ('' when none). */

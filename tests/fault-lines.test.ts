@@ -19,6 +19,7 @@ ok('a part laid out against another box is held for even when the turn began wit
 ok('...but not when the submission says the user asked for the move (layout: true; Codex review 2026-12-22)', faultsIn(layout, new Set(), true) === '');
 ok('a picture that hardly shows is asked about', /Give the picture a place of its own/.test(faultsIn('Measured: about 8% of the background picture shows in the window now.')));
 ok('a part hidden with its space still kept is held for (2026-12-23: the AI said it had taken the space back)', faultsIn('Hidden, but the space it had is still kept (nothing around it took its place, so a gap is left): div.side (56x841 at 1384,59).', new Set()).startsWith('Hidden, but'));
+ok('a first design from Themed up with no picture behind the page is held for (2026-12-23: small accents alone looked plain)', faultsIn('No picture behind the page: at this intensity the theme needs the setting itself behind the whole page.', new Set()).startsWith('No picture'));
 ok('nothing to hold for: empty', faultsIn('Readability: fine.\nPop-ups take the design\'s colours.') === '');
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');

@@ -45,7 +45,9 @@ const dir = (prompt: string, more: object = {}) => firstDirection({ pageContext:
 ok('a first design keeps the page light when the request names no dark look', /stays light/.test(dir('enchanted forest')) && /stays light/.test(dir('cozy cottagecore')));
 ok('...and is left free when it does (dark, night, cyberpunk)', dir('dark forest') === '' && dir('a night sky') === '' && dir('cyberpunk neon') === '');
 ok('...a dark page stays dark unless a light look is named', /stays dark/.test(firstDirection({ pageContext: 'site tone: dark (x)', prompt: 'ocean' })) && firstDirection({ pageContext: 'site tone: dark (x)', prompt: 'pastel ocean' }) === '');
-ok('...and a follow-up, or a request with a picture, is never told', dir('enchanted forest', { refinement: true }) === '' && dir('enchanted forest', { base: { name: 'x', css: '', ops: [] } }) === '' && dir('like this', { images: [{ data: 'x', mediaType: 'image/png' }] }) === '');
+ok('...and a follow-up, or a request with a picture, is never told', dir('enchanted forest', { refinement: true }) === '' && dir('enchanted forest', { base: { name: 'x', css: 'a{color:red}', ops: [] } }) === '' && dir('like this', { images: [{ data: 'x', mediaType: 'image/png' }] }) === '');
+ok('...but a theme begun with New theme (an empty design) is a first design, and is told (2026-12-23)', /stays light/.test(dir('enchanted forest', { base: { name: 'x', css: '', ops: [] } })));
+ok('from Themed up a picture behind the page is suggested, small accents alone are not (2026-12-23: themes came out plain)', /From Themed up, the picture behind the page/.test(systemPromptFor('anthropic', true, 2)) && /A Themed design has a picture behind the whole page/.test(systemPromptFor('anthropic', true, 2)) && !/small accents usually serve better/.test(systemPromptFor('anthropic', true, 2)));
 ok('the model is pointed at the site’s colour variables and the listed parts', /site's own colour variables/.test(systemPromptFor('anthropic', false)) && /lists the page's parts/.test(systemPromptFor('anthropic', false)));
 
 // Ultra: an extra level that goes as far as it can (owner, 2026-12-18)

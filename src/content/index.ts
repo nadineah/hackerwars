@@ -7,7 +7,7 @@ import { clearBorders, dedupeBorders, getBordersFixed } from './borders';
 import { checkPopups, clearPopups, syncPopups } from './popups';
 import { clearScheme, syncScheme } from './scheme';
 import { clearLogos, fixLogos, fixLogosSoon } from './logo';
-import { pictureShows } from './pictureShows';
+import { hasBackdrop, pictureShows } from './pictureShows';
 import { pageChecks } from './checks';
 import { structuralRisks } from './structural';
 import { clearSeeThrough, keepSeeThrough, seeThroughRule } from './seeThrough';
@@ -621,6 +621,14 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       // (and only on the site it is being written for: the tab may have gone elsewhere meanwhile)
       showLive(original || (typeof msg.host === 'string' && msg.host !== location.hostname) ? '' : String(msg.css ?? '').slice(0, 200_000));
       sendResponse(true);
+      return;
+    case 'ww:backdrop':
+      // (a first design from Themed up: is there a picture behind the whole page)
+      try {
+        sendResponse(original ? true : hasBackdrop());
+      } catch {
+        sendResponse(true);
+      }
       return;
     case 'ww:pictureShows':
       sendResponse(original ? '' : pictureShows());

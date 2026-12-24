@@ -1903,8 +1903,13 @@ export function App() {
             value={input}
             disabled={!canType}
             placeholder={
-              current
-                ? 'Ask for a change… e.g. “warmer colors, bigger headings”'
+              // (a theme begun with New theme has a chat before anything is made: it is still asked for, not changed)
+              current?.messages.some((m) => m.role === 'user')
+                ? visionOk
+                  ? 'Ask for a change… (Hint: use Snip to highlight what you want different)'
+                  : 'Ask for a change… e.g. “warmer colors, bigger headings”'
+                : current
+                ? 'Create a theme… e.g. “easier to read” or “cozy and pink”'
                 : visionOk
                   ? 'Describe how this site should look and feel… (you can attach an image for inspiration)'
                   : 'Describe how this site should look and feel…'

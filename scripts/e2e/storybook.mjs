@@ -24,6 +24,7 @@ const SCENARIOS = [
   { id: 'B5-ruler-green', from: 18, say: 'can you change the color of these to a nice gree that matches the theme? (the blue markers on the ruler)' },
   { id: 'B6-question', from: 14, say: 'did you check your work after?' },
   { id: 'F1-new-theme', from: 0, say: 'Cozy fantasy writing aesthetic.' },
+  { id: 'F2-new-theme-no-artwork', from: 0, say: 'Cozy fantasy writing aesthetic.', paint: false },
 ].filter((s) => !argv.includes('--only') || one('only', '').split(',').includes(s.id.split('-')[0]));
 
 /** The chat as it stood at version `v` (its messages up to that version, the design at that version). */
@@ -37,7 +38,9 @@ function stateAt(v) {
   const snap = messages[messages.length - 1].snapshot;
   const now = Date.now();
   const design = { id: convo.designId, host: 'docs.google.com', scope: 'site', name: 'Storybook Parchment Desk', prompt: 'Cozy fantasy writing aesthetic.', css: snap.css, ops: snap.ops ?? [], edits: snap.edits ?? [], level: 2, enabled: true, createdAt: now - 60_000, updatedAt: now - 60_000 };
-  return { 'site:docs.google.com': [design], [`convo:${convo.id}`]: { ...convo, messages, updatedAt: now - 60_000 }, ...arts };
+  // (before its first message a chat has no session yet: it is set by the first turn)
+  const { session, ...unstarted } = convo;
+  return { 'site:docs.google.com': [design], [`convo:${convo.id}`]: { ...(v === 0 ? unstarted : convo), messages, updatedAt: now - 60_000 }, ...arts };
 }
 
 const MEASURE = `(() => {
@@ -60,14 +63,12 @@ for (const sc of SCENARIOS) {
   for (let run = 1; run <= RUNS; run++) {
     const f = await start({ label: `${LABEL}-${sc.id}-${run}` });
     try {
-      if (sc.from) for (const [k, v] of Object.entries(stateAt(sc.from))) await f.panel.run(`chrome.storage.local.set({ ${JSON.stringify(k)}: ${JSON.stringify(v)} }).then(() => 'ok')`);
+      // (version 0 is how New theme leaves it: an empty theme, and a chat with only its welcome)
+      for (const [k, v] of Object.entries(stateAt(sc.from))) await f.panel.run(`chrome.storage.local.set({ ${JSON.stringify(k)}: ${JSON.stringify(v)} }).then(() => 'ok')`);
+      if (sc.paint === false) await f.panel.run(`(localStorage.setItem('ww.paint', '0'), localStorage.setItem('ww.paintSince', '2'), 'ok')`);
       await f.go(DOC, 7000);
       await f.reopenPanel();
       await sleep(1500);
-      if (!sc.from) {
-        await f.pressSoon('/new theme/i');
-        await sleep(1200);
-      }
       const versions = (all) => Object.entries(all).filter(([k]) => k.startsWith('convo:')).flatMap(([, c]) => c.messages).filter((m) => m.role === 'assistant' && m.snapshot && !m.discarded).length;
       const vBefore = await f.stored(versions);
       if (!(await f.type(sc.say))) throw new Error('the request could not be sent');
@@ -86,6 +87,8 @@ for (const sc of SCENARIOS) {
       const closeUps = (lastSent.match(/Close-ups of what this change styles/g) ?? []).length;
       const row = { sc: sc.id, run, seconds: Math.round(done.seconds), cost: Math.round(costOf(transcript).usd * 10000) / 10000, requests: ai.length, tries, closeUps, newVersions: (await f.stored(versions)) - vBefore, technical: TECHNICAL.test(reply), after, reply: reply.slice(0, 400), out: f.out };
       if (!sc.from) {
+        row.backdrop = await f.panel.run(`chrome.tabs.query({ url: '*://docs.google.com/*' }).then((t) => chrome.tabs.sendMessage(t[0].id, { type: 'ww:backdrop' }))`);
+        row.pictures = [...new Set(design?.css.match(/ww-asset-art:[0-9a-f]+|ww-asset-[0-9a-f]{8}:\d+|ww-picture:[\w-]+/g) ?? [])].length;
         // the new theme: its see-through rule saved with it, and after a reload no box is fixed on page load
         row.seeThroughSaved = !!design?.seeThroughSaved;
         row.rule = (design?.css.match(/:where\((.*?)\) \{/) ?? ['', ''])[1];

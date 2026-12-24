@@ -181,7 +181,7 @@ const LEVELS = `Intensity: the user chooses how far the redesign goes, and you b
 - Themed: a cohesive themed setting carried through the page. Give the high-impact components a distinctive treatment, and keep content and navigation where people expect them and dense areas easy to scan. Artwork can sit behind text that has a readable backing.
 - Bold: recompose the page around one bold concept, changing layout and visual hierarchy where that serves it. Every Bold design has a background picture behind the whole page (drawn for the theme, behind the content, not only a header or a band), with readable backings for the content on it. The main task stays legible and easy to complete.
 - Ultra: everything Bold is, taken as far as it goes: the page becomes the theme's own world. Every Ultra design has a background scene behind the whole page, the site's buttons redrawn in the theme as SVG (a drawn shape behind each kind of button, their words and icons still clear), and a scrollbar of its own. A full scene, several pictures (drawn, and painted when those are allowed), motion in many places, a recomposed layout, and a treatment of its own for every kind of part. Once it is saved, look at it once in a screenshot and fix what falls short. The user chose this knowing it costs much more: spend where it shows. The page still works: text readable, controls usable, video players untouched.
-Suggestions only (you are responsible for the overall direction, and choose what serves the idea): at any level, a gentle animation in the page background can bring it to life; when painted pictures are allowed, small accents usually serve better than one large picture.`;
+Suggestions only (you are responsible for the overall direction, and choose what serves the idea): at any level, a gentle animation in the page background can bring it to life. From Themed up, the picture behind the page is what makes a theme feel made; accents are optional, one or two at most, placed with intent (never scattered over the page).`;
 
 /**
  * What a first design at Bold or Ultra must have, said last so the first design's caution does not talk it out of them
@@ -189,6 +189,9 @@ Suggestions only (you are responsible for the overall direction, and choose what
  * was once described as done.
  */
 const MUST_HAVE: Record<number, string> = {
+  // (owner, 2026-12-23: Themed designs with only small corner accents looked plain and random; those with a painted
+  // background behind the page looked much better)
+  2: ' A Themed design has a picture behind the whole page: the setting itself (a soft scene, painted when painted pictures are allowed), seen around and between the content, with readable backings where text sits on it. Not small accents alone; if you add any, one or two at most, placed with intent.',
   3: ' A Bold design must have a background picture behind the whole page (a header or a band alone is not Bold); look at a screenshot to see that it shows.',
   4: ' An Ultra design must have all three: a background scene behind the whole page, the buttons redrawn as SVG, and its own scrollbar; look at a screenshot to see that each shows.',
 };
@@ -603,7 +606,7 @@ const LIGHT_WORDS = /\b(light|lighter|bright|brighter|white|pastel|kawaii|day|da
 export function firstDirection(input: Pick<GenerateInput, 'base' | 'refinement' | 'pageContext' | 'prompt' | 'images' | 'level' | 'adaptFrom'>): string {
   // (Ultra goes as far as it can: its direction is its own call)
   // (an adapted theme brings its own light or dark)
-  if (input.base || input.refinement || input.images?.length || input.level === ULTRA_LEVEL || input.adaptFrom) return '';
+  if (input.base?.css.trim() || input.refinement || input.images?.length || input.level === ULTRA_LEVEL || input.adaptFrom) return '';
   const tone = /^site tone: (light|dark)\b/m.exec(input.pageContext)?.[1];
   if (!tone) return '';
   const other = tone === 'light' ? 'dark' : 'light';

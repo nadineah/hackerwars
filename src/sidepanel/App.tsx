@@ -768,12 +768,14 @@ export function App() {
   const activeRev = current ? activeIndex(current) : -1;
   const revIds = new Map(revisions.map((m, i) => [m.id, i]));
   // Once a chat exists, where it applies is fixed by where it was SENT: it comes from the chat itself, not from the tab you are on now.
-  // (a new design nothing has happened to yet can still be moved: this page or the whole site)
-  const chatLocked = !!current && !blankNew;
-  const chatScope: DesignScope = current ? ((blankNew && currentDesign ? scopeOf(currentDesign) : current.scope ?? (currentDesign ? scopeOf(currentDesign) : 'site')) as DesignScope) : newScope;
+  // (a design nothing was asked of the AI about yet can still be moved, this page or the whole site: a new one nothing
+  // has happened to, and one changed only by hand in Edit Mode: owner, 2026-12-24)
+  const movable = blankNew || handStarted;
+  const chatLocked = !!current && !movable;
+  const chatScope: DesignScope = current ? ((movable && currentDesign ? scopeOf(currentDesign) : current.scope ?? (currentDesign ? scopeOf(currentDesign) : 'site')) as DesignScope) : newScope;
   // while a new chat's first design is being made, the note stays on where it was sent from
   const sentFrom = viewJob && !current ? { host: viewJob.host, scope: viewJob.scope, path: viewJob.path } : null;
-  const scopeValue: DesignScope = chatLocked || blankNew ? chatScope : sentFrom ? sentFrom.scope : newScope;
+  const scopeValue: DesignScope = chatLocked || movable ? chatScope : sentFrom ? sentFrom.scope : newScope;
   // A page-scoped design can only be edited from its own page (the model needs to see that page).
   const wrongPage =
     !!currentDesign &&
@@ -822,7 +824,8 @@ export function App() {
 
   // The page a page-scoped design lives on (not necessarily the tab you're looking at now).
   const scopePath = normalizePath(
-    chatLocked && chatScope === 'page' ? (current?.path ?? currentDesign?.path ?? '/') : (tab?.path ?? '/'),
+    // (a design changed by hand lives on its own page too, until it is moved)
+    (chatLocked || handStarted) && chatScope === 'page' ? ((handStarted ? currentDesign?.path : undefined) ?? current?.path ?? currentDesign?.path ?? '/') : (tab?.path ?? '/'),
   );
 
   // Once a chat has a design, the note describes WHERE THAT DESIGN LIVES, and stays the same however you move around.

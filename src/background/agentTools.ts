@@ -201,6 +201,9 @@ export const CHAT_PAINT_TOOL: ToolDef = {
  * PICTURE_PROPS is every setting the tool's code understands (index.ts). The chat's AI is shown only those for looking
  * at and changing a picture: it gets a new one by naming it in a <picture> line (owner, 2026-12-24). Edit Mode's AI is
  * also shown describe (elementAi.ts), and a named picture is itself made through describe.
+ *
+ * A picture is changed by the illustrator (change: what to change, in words; owner, 2026-12-24): neither AI is shown
+ * the edit commands any more. They are what the illustrator answers with (illustrator.ts).
  */
 export const PICTURE_PROPS = {
   describe: { type: 'string', description: 'A new picture drawn by the illustrator: what it shows, in a sentence or two, and the colours to use (hex). No text in it.' },
@@ -211,19 +214,22 @@ export const PICTURE_PROPS = {
   about: { type: 'string', description: 'With describe, draw or generate: what the picture shows, in a few words.' },
   of: { type: 'string', description: 'The picture to look at or change, by its token: one you drew, any url("ww-asset-art:…") picture that is an SVG, or a picture written into the current design\'s CSS (its ww-asset-… token there, when it is an SVG). To change an existing picture, always change THIS one (look at its parts, then edits): never draw it again from memory.' },
   look: { description: 'With of: true for its parts map, or a part\'s name for that part\'s own SVG.' },
+  change: { type: 'string', description: 'With of: what to change, in a sentence or two (which parts, how they should look, the colours to use as hex). The illustrator changes it.' },
+  keep: { type: 'boolean', description: 'With change: true keeps the old picture too, so the result is a second version of it.' },
   edits: { type: 'array', items: { type: 'object' }, description: 'With of: the commands, done in order.' },
   doing: DOING,
 };
 
 export const PICTURE_TOOL: ToolDef = {
   name: 'picture',
-  description: "Inspect or edit an existing SVG picture. Do not call this tool to create a new picture: declare new pictures in a <picture> line before the CSS (see the submission format). This tool does not work on painted pictures.\n\nInspecting:\n- Pass the picture's exact token in of. Use look: true to get its parts map (each part, its position and its colours), or look: \"roof\" to get one part's own SVG.\n\nEditing:\n- Pass the token in of, with a list of edits. Change only the affected parts; never recreate the picture. Commands run in the order given. The tool returns a new token, and replaces the old token automatically if it is in the saved design.\n\nEdit commands:\n- {\"do\":\"replace\",\"part\":\"roof\",\"svg\":\"<path …/>\"} (redraw just that part)\n- {\"do\":\"add\",\"svg\":\"…\",\"into\":\"house\"} (into and before optional)\n- {\"do\":\"remove\",\"part\":\"…\"}\n- {\"do\":\"recolor\",\"from\":\"#hex\",\"to\":\"#hex\",\"part\":\"…\"} (part optional; to may be a CSS linear-gradient(…) or radial-gradient(…))\n- {\"do\":\"move\",\"part\":\"…\",\"x\":10,\"y\":-5} (by how much)\n- {\"do\":\"scale\",\"part\":\"…\",\"by\":1.2}\n- {\"do\":\"flip\",\"part\":\"…\",\"axis\":\"x\"}\n- {\"do\":\"order\",\"part\":\"…\",\"to\":\"front\"} (front, back, forward, backward)",
+  description: "Inspect or change an existing SVG picture. Do not call this tool to create a new picture: declare new pictures in a <picture> line before the CSS (see the submission format). This tool does not work on painted pictures.\n\nInspecting:\n- Pass the picture's exact token in of, with look: true to get its parts map (each part, its position and its colours), or look: \"roof\" to get one part's own SVG. Use this when your CSS needs a part's name.\n\nChanging:\n- Pass the token in of and say what to change in change. The illustrator makes the change. Everything you do not mention stays as it is. One call per picture.\n- The tool returns a new token, and replaces the old token automatically if it is in the saved design.\n- For motion inside the picture that always runs (a sway, a flicker, a glint), say so in change.\n- For a part that moves or changes when the picture is pointed at or pressed, say so in change too. This only works where the picture is placed inline (an insert op with svg), not as a background.\n- For a second version of a picture with the same shape (a lit or hover version to fade in over it), add keep: true. The old picture stays, and the returned token is the new version.\n- A picture that does not show on the page is placed wrongly: fix where it is placed in your CSS, not with a change.\n- Each change counts as one of the turn's six pictures.",
   input_schema: {
     type: 'object',
     properties: {
       of: { type: 'string', description: 'The exact token of the SVG picture to inspect or change: any url("ww-asset-art:…") picture that is an SVG, or a ww-asset-… token in the current design\'s CSS when it is an SVG.' },
       look: { description: 'true for the parts map, or a part\'s name for that part\'s own SVG.' },
-      edits: { type: 'array', items: { type: 'object' }, description: 'The edit commands, run in order.' },
+      change: { type: 'string', description: 'What to change, in a sentence or two: which parts, how they should look, and the colours to use (hex).' },
+      keep: { type: 'boolean', description: 'With change: true keeps the old picture too, so the result is a second version of it.' },
       doing: DOING,
     },
   },

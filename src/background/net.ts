@@ -25,6 +25,46 @@ export function wait(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * Our server said "not right now": too many requests are running at once, or what is left of the allowance is only
+ * set aside for requests still running (server/src/core/account.ts hold). Asked again a little later, it is taken.
+ */
+export const notNow = (e: unknown): boolean => e instanceof AiFailure && (e.code === 'too_many' || e.code === 'wait');
+/**
+ * How a picture waits for room: asked again when one of our own requests has ended (roomFreed: that is when a place
+ * comes free), or after a while by the clock (the place may be held by another tab), and given up on after two minutes.
+ */
+export const ROOM = { firstMs: 3_000, stepMs: 3_000, mostMs: 12_000, giveUpMs: 120_000, onRefused: undefined as (() => void) | undefined };
+let waitingForRoom: (() => void)[] = [];
+/** One of the requests made together has ended: those turned down for now ask again at once. */
+export function roomFreed(): void {
+  const waiting = waitingForRoom;
+  waitingForRoom = [];
+  for (const go of waiting) go();
+}
+/**
+ * Makes something our server may turn down for now (a picture among several made together), asking again until there
+ * is room. A refusal costs nothing: the server refuses before any AI is asked. Anything else that goes wrong, and a
+ * turn that is stopped, end it at once (owner, 2026-12-24: a picture refused this way was simply never made).
+ */
+export async function whenThereIsRoom<T>(make: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const until = Date.now() + ROOM.giveUpMs;
+  for (let i = 0; ; i++) {
+    try {
+      return await make();
+    } catch (e) {
+      if (!notNow(e) || signal?.aborted || Date.now() >= until) throw e;
+      // (said to whoever counts how many are made together: fewer from now on, anthropic.ts)
+      ROOM.onRefused?.();
+      const byTheClock = wait(Math.min(ROOM.firstMs + i * ROOM.stepMs, ROOM.mostMs), signal);
+      // (woken by a place coming free, the clock is left running: a Stop after that must not be an error nobody hears)
+      byTheClock.catch(() => undefined);
+      await Promise.race([byTheClock, new Promise<void>((go) => waitingForRoom.push(go))]);
+      if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
+    }
+  }
+}
+
 /** Our server passing on a provider's own error (which it does not charge for), not one of its own refusals or faults. */
 const passedOn = (res: Response): Promise<boolean> =>
   typeof res.clone !== 'function' ? Promise.resolve(false) : res.clone().json().then((d: unknown) => !!d && typeof d === 'object' && (d as { code?: unknown }).code === undefined && typeof (d as { error?: unknown }).error === 'object', () => false);
@@ -58,14 +98,16 @@ export async function patiently(send: () => Promise<Response>, signal?: AbortSig
 export async function failed(provider: string, res: Response, viaServer: boolean): Promise<AiFailure> {
   let ours = '';
   let detail = '';
+  let code = '';
   try {
     const body = (await res.json()) as { code?: unknown; resets?: unknown; message?: unknown; error?: { message?: unknown } } | null;
     ours = wordsFor(body?.code, body?.resets);
+    code = typeof body?.code === 'string' ? body.code : '';
     detail = String(body?.error?.message ?? body?.message ?? '');
   } catch {
     /* no body that can be read */
   }
-  if (viaServer && ours) return new AiFailure('refused', ours, res.status);
+  if (viaServer && ours) return new AiFailure('refused', ours, res.status, code);
   if (detail) console.warn(`Web Whimsy: ${provider} answered ${res.status}: ${redact(detail).slice(0, 300)}`);
   // (through our server a refused key is never the person's: it is our server's trouble)
   const f = statusFailure(provider, res.status, detail, !viaServer);

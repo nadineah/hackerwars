@@ -204,14 +204,14 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
       if (c.name === submit && s.writing && !inlined && writesPicture(typeof c.input.css === 'string' ? c.input.css : '')) {
         // once: a picture written into the CSS goes back, with how a picture is changed or made
         inlined = true;
-        run.pending.push({ id: c.id, text: 'Not saved: this CSS has a picture written out in it (an SVG data: URL). Pictures are never written into the CSS. To change a picture the design already has, change THAT one with the picture tool (of: its token exactly as it stands in the design, a ww-asset-… token too; look at its parts, then edits): its token then stands for the changed picture. For a new picture, name it in a <picture> line before <css>. Then write the CSS again without the data: URL and submit.', error: true });
+        run.pending.push({ id: c.id, text: 'Not saved: this CSS has a picture written out in it (an SVG data: URL). Pictures are never written into the CSS. To change a picture the design already has, change THAT one with the picture tool (of: its token exactly as it stands in the design, a ww-asset-… token too; change: what to change): its token then stands for the changed picture. For a new picture, name it in a <picture> line before <css>. Then write the CSS again without the data: URL and submit.', error: true });
         fresh++;
         continue;
       }
       if (c.name === submit && s.writing && !shifted && hueShifts(typeof c.input.css === 'string' ? c.input.css : '')) {
         // once: a colour shifted by a filter goes back (kept the second time: it may be meant for something that is no picture)
         shifted = true;
-        run.pending.push({ id: c.id, text: 'Not saved: this CSS shifts colours with a hue-rotate filter. If it is to recolour a picture, recolour the picture itself: picture tool, of: its token as it stands in the design, look at its parts and colours, then edits with recolor (from a colour to a colour); the token then stands for the recoloured picture and no CSS is needed for it. A filter shifts outlines and shadows too and leaves the picture as it was. If the filter is meant for something that is not a picture, submit it again as it is.', error: true });
+        run.pending.push({ id: c.id, text: 'Not saved: this CSS shifts colours with a hue-rotate filter. If it is to recolour a picture, recolour the picture itself: picture tool, of: its token as it stands in the design, change: which parts take which colour (hex); the token then stands for the recoloured picture and no CSS is needed for it. A filter shifts outlines and shadows too and leaves the picture as it was. If the filter is meant for something that is not a picture, submit it again as it is.', error: true });
         fresh++;
         continue;
       }

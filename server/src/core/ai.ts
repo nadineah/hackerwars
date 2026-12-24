@@ -126,7 +126,7 @@ async function paid(ai: Ai, asker: string | Who, what: string, worst: Micro, kno
     free = await ai.store.change(uid, (a) => {
       plus = admin || paying(a, ai.now());
       if (!plus && level > PLAN.freeLevels) throw new Refused('plus_only');
-      return hold(a, id, worst, ai.now(), known).free;
+      return hold(a, id, worst, ai.now(), known, plus).free;
     });
     if (free && !admin) {
       const now = ai.now();

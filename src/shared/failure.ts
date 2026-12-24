@@ -46,6 +46,8 @@ export class AiFailure extends Error {
     readonly kind: FailKind,
     words?: string,
     readonly status?: number,
+    /** Our server's own code for a refusal ('too_many', 'wait', 'no_allowance', ...), for callers that act on it. */
+    readonly code?: string,
   ) {
     super(words ?? (kind === 'key' || kind === 'credit' || kind === 'refused' ? WORDS.other : WORDS[kind]));
     this.name = 'AiFailure';

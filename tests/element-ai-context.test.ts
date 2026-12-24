@@ -31,7 +31,7 @@ async function main() {
   const body = JSON.parse(lastBody);
   ok('it is offered the lookups, the picture tool and edit_page (no forced tool)', body.tools.map((t: { name: string }) => t.name).join() === 'outline,inspect,screenshot,interact,design,around,picture,edit_page' && !('tool_choice' in body), body.tools?.map((t: { name: string }) => t.name));
   const pictureTool = body.tools.find((t: { name: string }) => t.name === 'picture');
-  ok('the picture tool here draws by description (with an id) and changes a drawing that exists; it runs no script', ['id', 'describe', 'of', 'edits', 'look'].every((k) => k in pictureTool.input_schema.properties) && !('generate' in pictureTool.input_schema.properties) && !('draw' in pictureTool.input_schema.properties), Object.keys(pictureTool.input_schema.properties));
+  ok('the picture tool here draws by description (with an id) and changes a drawing that exists; it runs no script', ['id', 'describe', 'of', 'change', 'look'].every((k) => k in pictureTool.input_schema.properties) && !('edits' in pictureTool.input_schema.properties) && !('generate' in pictureTool.input_schema.properties) && !('draw' in pictureTool.input_schema.properties), Object.keys(pictureTool.input_schema.properties));
   ok('its instructions are for one precise change: the scope, the design kept, no intensity', /One precise change, not a redesign/.test(body.system[0].text) && /Keep its look: its palette, its fonts, and how rich it is/.test(body.system[0].text) && !/Intensity/.test(body.system[0].text), body.system[0].text.slice(0, 400));
   const firstBody = lastBody;
   await claudeStep({ ...base, effort: 'low' });

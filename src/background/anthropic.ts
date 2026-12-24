@@ -8,6 +8,7 @@ import { sendAnthropic, sendOpenAI, type Block, type Msg, type Raw, type ToolDef
 import { cleanSpecs, type IllustrationSpec } from './images';
 import { runAgent, type AgentRun, type AgentSetup, type ToolAnswer, type ToolCall } from './agent';
 import type { NamedPicture } from './liveCss';
+import { ROOM, roomFreed } from './net';
 import { BEHAVIOR_TOOL, CHAT_BEHAVIOR_PROP, CHAT_LOOKUPS, CHAT_PAINT_TOOL, CHECK_TOOL, DOING, PAINT_TOOL, PICTURE_TOOL, REMAKE_TOOL } from './agentTools';
 import { PITFALLS, USABILITY } from './commonRules';
 import { SHARED_PROMPT } from './sharedPrompt';
@@ -825,11 +826,30 @@ const MAX_DECLARED = 6;
  * (server/src/core/account.ts MAX_AT_ONCE) and the designer's own is one of them. More at once were refused
  * ("too_many"), and those pictures were never drawn (2026-12-24: three of an Ultra design's five drawings).
  */
-const PICTURES_AT_ONCE = 3;
+const PICTURES_AT_ONCE = { free: 3, paying: 6 };
+/**
+ * How many for this account (set as a turn begins): six for one that pays, whose server limit is eight at once, three
+ * otherwise (four at once). One our server still turns down for now is asked again when there is room (net.ts
+ * whenThereIsRoom), so a count that is too high only makes a picture wait.
+ */
+let atOnce = PICTURES_AT_ONCE.free;
+/**
+ * Our server turned a picture down for now: it does not take six at once (not yet deployed with the higher limit, or
+ * another tab is working too). The lower number is used until the extension starts again, so only the first design
+ * asks for too many (2026-12-24: an Ultra design's six pictures were all made, after fourteen refusals).
+ */
+let turnedDown = false;
+ROOM.onRefused = () => {
+  turnedDown = true;
+  atOnce = PICTURES_AT_ONCE.free;
+};
+export const picturesAtOnce = (paying: boolean): void => void (atOnce = paying && !turnedDown ? PICTURES_AT_ONCE.paying : PICTURES_AT_ONCE.free);
 let making = 0;
 const waitingToMake: (() => void)[] = [];
 /** Gives a place back: to the one waiting longest (who takes it over as it is), or to nobody. */
 const handOn = (): void => {
+  // (a place on our server is free again: a picture it turned down for now asks again)
+  roomFreed();
   const next = waitingToMake.shift();
   if (next) next();
   else making--;
@@ -842,7 +862,7 @@ const handOn = (): void => {
 async function inTurn<T>(make: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   const stopped = () => new DOMException('The turn was stopped.', 'AbortError');
   if (signal?.aborted) throw stopped();
-  if (making < PICTURES_AT_ONCE) making++;
+  if (making < atOnce) making++;
   else
     await new Promise<void>((go, stop) => {
       const mine = () => {
@@ -867,13 +887,23 @@ async function inTurn<T>(make: () => Promise<T>, signal?: AbortSignal): Promise<
 }
 /**
  * A painting or a described drawing the AI asks for itself with a tool (not one of the pictures it named) waits its
- * turn like those, so no more than PICTURES_AT_ONCE are being made at once whichever way they were asked for. For the
- * AI's own tool calls only: a named picture's call is already in the line (Codex review).
+ * turn like those, so no more are being made at once than the account may have, whichever way they were asked for.
+ * For the AI's own tool calls only: a named picture's call is already in the line (Codex review).
+ *
+ * A picture changed by the illustrator (picture tool, change) is one of the turn's pictures (owner, 2026-12-24): it
+ * is counted with those the design names (`early`), and past the most a turn makes it is turned down, said so.
  */
 export const picturesInTurn =
-  (answer: (c: ToolCall) => Promise<ToolAnswer>, signal?: AbortSignal) =>
-  (c: ToolCall): Promise<ToolAnswer> =>
-    c.name === 'paint_picture' || (c.name === 'picture' && typeof c.input.describe === 'string') ? inTurn(() => answer(c), signal) : answer(c);
+  (answer: (c: ToolCall) => Promise<ToolAnswer>, signal?: AbortSignal, early?: EarlyPictures) =>
+  (c: ToolCall): Promise<ToolAnswer> => {
+    const changes = c.name === 'picture' && typeof c.input.change === 'string' && !!c.input.change.trim();
+    if (!changes) return c.name === 'paint_picture' || (c.name === 'picture' && typeof c.input.describe === 'string') ? inTurn(() => answer(c), signal) : answer(c);
+    if (early && early.size >= MAX_DECLARED) return Promise.resolve({ id: c.id, text: `Not changed: a turn makes or changes at most ${MAX_DECLARED} pictures, and this one has. Say in your summary which pictures are still to change, so the user can ask again.`, error: true });
+    const made = inTurn(() => answer(c), signal);
+    // (under a key no picture's name can be: names are letters, digits and hyphens)
+    early?.set(`*change\n${c.id}`, made.catch(() => null));
+    return made;
+  };
 /** Pictures the illustrator was started on while the reply was still being written (by name and description). */
 export type EarlyPictures = Map<string, Promise<ToolAnswer | null>>;
 /** A picture as it was asked for: its name, whether an SVG was asked for (type="svg"), and its description. */
@@ -933,6 +963,11 @@ export async function declaredPictures(input: Record<string, unknown>, answer: (
       // little differently does not have it made, and paid for, twice. The designer is told, and how to get another.)
       const sameName = !!p && !exact && !!made;
       if (!made && p) {
+        // (the turn's pictures are counted together, those changed with the picture tool too: Codex review)
+        if (early && early.size >= MAX_DECLARED) {
+          notes.push(`"${name}" was not made (a turn makes or changes at most ${MAX_DECLARED} pictures), so nothing shows there: leave it out, or name it again in a later request.`);
+          return;
+        }
         const call = pictureCall(p, painted, `declared-${i}`);
         made = inTurn(() => answer(call), signal).catch(() => null);
         early?.set(earlyKey(p), made);
@@ -948,6 +983,8 @@ export async function declaredPictures(input: Record<string, unknown>, answer: (
         const wasPainted = painted && !/Its parts:/.test(a!.text);
         if (wasPainted) paintedTokens.add(token);
         notes.push(wasPainted ? `"${name}" is ${token} (painted: it has no parts).` : `"${name}" is ${token}. ${a!.text.replace(/^[^]*?Its parts:/, 'Its parts:').slice(0, 500)}`);
+        // (a picture that answers the mouse only does so inline: said where the parts list is cut short)
+        if (/answers the mouse only where/.test(a!.text)) notes.push(`("${name}" answers the mouse only where it is placed inline: an insert op with tag div and its token as svg, without pointer-events: none.)`);
         if (sameName) notes.push(`("${name}" is the picture made under that name earlier in this turn, not a new one from this description: for a different picture, give it a new name.)`);
       } else notes.push(`"${name}" could not be drawn, so nothing shows there.`);
     }),
@@ -1022,12 +1059,17 @@ export async function designAgentStart(input: GenerateInput, answer: (c: ToolCal
   const run: AgentRun = { messages: messages as unknown[], pending: [], usage: { inputTokens: 0, outputTokens: 0 } };
   const early: EarlyPictures = new Map();
   if (writing) setup.picture = startEarly(early, answer, !!input.illustrations, input.signal);
-  const r = await runAgent(setup, run, 'submit_design', picturesInTurn(answer, input.signal));
+  const r = await runAgent(setup, run, 'submit_design', picturesInTurn(answer, input.signal, early));
   if (!r.submitted) {
     // On a design that exists, words alone are an answer (a question back to the user, why something cannot be done):
     // the reply of this turn, with the design left exactly as it is. For a new design they are no design at all.
     if (input.base && r.text.trim()) {
-      const out = readDesign({ toolInput: { name: input.base.name, reply: r.text.trim() }, truncated: false, usage: run.usage }, input, assets, false);
+      // (...unless a picture of the saved design was changed this turn, by the picture tool alone: that change is the
+      // edit, with no rule of its own. It was never saved before, and the reply described a page that did not show it:
+      // 2026-12-24, sea glass pebbles the illustrator had made glassier.)
+      const inDesign = `${input.base.css}\n${JSON.stringify(input.base.ops)}\n${JSON.stringify(input.base.edits ?? [])}`;
+      const swapsIt = (input.swaps ?? []).some((w) => inDesign.includes(w.from) || inDesign.includes(JSON.stringify(w.from).slice(1, -1)));
+      const out = readDesign({ toolInput: { name: input.base.name, reply: r.text.trim(), ...(swapsIt ? { change: 'edit', css: '', ops: [] } : {}) }, truncated: false, usage: run.usage }, input, assets, false);
       return { out, run, setup, assets, drawn: '', early, submitId: '' };
     }
     throw new Error(r.text ? `Web Whimsy answered without a design: ${r.text.slice(0, 400)}` : 'The AI did not return a design. Try again.');

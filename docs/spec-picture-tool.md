@@ -1,5 +1,21 @@
 # The picture tool
 
+> **Changed on 2026-12-24 (owner's decisions):** every change to an SVG picture is made by the **illustrator**, in the
+> chat and in Edit Mode. The designer says what to change in words (`change`); the illustrator is sent the picture as
+> it is now and what it was drawn as, and answers with the edit commands below (or the whole picture, when most of it
+> changes). Neither AI is shown the commands any more (`src/background/illustrator.ts`). A change counts as one of a
+> turn's six pictures. `keep: true` keeps the old picture too (a lit or hover version with the same shape).
+>
+> **Motion in a picture is the illustrator's too**, written as SVG animation elements (they work as a background
+> image and inline; a picture's own style sheet does not survive inline):
+> 1. the whole picture, from the design's CSS (a fade, a lit version faded in, a sweep clipped with `mask-image`);
+> 2. motion inside the picture that always runs;
+> 3. a part that answers the mouse (`begin="balloon.mouseover"`), which only works where the picture is placed
+>    inline. Inline, a part's id has letters, digits and underscores only: the browser reads a hyphen in an
+>    animation's `begin` as the start of a time offset, and the animation never began.
+>
+> What follows describes the commands and the map as the code still has them.
+
 The chat's AI draws a picture once, and changes it with short commands on its named parts instead of writing the
 whole picture again. Fixing a part costs a small fraction of redrawing it, so the AI can afford to look and fix more.
 

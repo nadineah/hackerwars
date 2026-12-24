@@ -58,11 +58,11 @@ import type {
 import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, thinkingAt, DEFAULT_LEVEL, FREE_LEVELS, ULTRA_LEVEL } from '../shared/types';
 import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
-import { sendAnthropicTurn } from './providers';
 import { adaptLevel, themeLook } from './adapt';
 import { admitsFault } from './faults';
 import { FAULT, faultKeys, faultsIn } from './faultLines';
-import { DRAW_SYSTEM, drawRequest } from '../engine/prompt';
+import { drawRequest } from '../engine/prompt';
+import { answersMouse, askIllustrator, changeRequest, INLINE_FOR_MOUSE, MAX_CHANGE_CHARS, MOTION, readChange } from './illustrator';
 import { modelFor } from '../shared/router';
 import { saysYes } from './consent';
 import { AiFailure, failureWords, passing } from '../shared/failure';
@@ -77,7 +77,7 @@ import { activeEdits, activeIndex, appliedMessages, designHistoryNote, editChang
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { ACCOUNT, OWN_KEYS } from '../shared/site';
 import { exportDraftFor, initCommunity } from '../community';
-import { cleanDescriptor, type Assets, declaredPictures, designAgentStart, embeddedPictures, generateDesign, picturesInTurn, readSubmitted, type GenerateInput, neutralize } from './anthropic';
+import { cleanDescriptor, type Assets, declaredPictures, designAgentStart, embeddedPictures, generateDesign, picturesAtOnce, picturesInTurn, readSubmitted, type GenerateInput, neutralize } from './anthropic';
 import { generateIllustrations, imageCost, IMAGE_MODEL } from './images';
 import { bindArtNames, isArtToken, newArtToken, tokensIn, type ArtRecord } from '../shared/art';
 import { collectible } from './remakeOrigin';
@@ -1104,6 +1104,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   // asked for). A new design asked for at one of them is refused in words; adapting a fuller theme, or going on with a
   // design that was made at one, is done at Themed.
   const full = await accountFull();
+  // (how many pictures are made together: more for an account that pays, whose server limit is higher)
+  picturesAtOnce(full);
   if (!full && fresh1 && !adaptSrc && clampLevel(msg.level) > FREE_LEVELS) return { ok: false, error: wordsFor('plus_only') };
   const within = (l: number): number => (full ? l : Math.min(l, FREE_LEVELS));
   const session = !fresh1 ? undefined : { level: within(adaptSrc ? adaptLevel(adaptSrc) : clampLevel(msg.level)) };
@@ -1188,10 +1190,18 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const illustrateOnce = async (ask: string): Promise<string> => {
     // the illustrator chosen in Settings (with one's own keys and none for it: the design's own model draws)
     const model = keyFor(settings, settings.artModel) ? settings.artModel : designInput.model;
-    const res = await sendAnthropicTurn({ apiKey: keyFor(settings, model) || designInput.apiKey, model, system: DRAW_SYSTEM, tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: ask }] }], signal, maxTokens: 16_000, effort: full ? thinkingAt(settings.thinking, 'art', level) : 'low', level });
-    tallyUse(turnCost, model, res.usage);
-    usageWrites.push(enqueue(() => addUsage(providerOf(model), model, res.usage)).catch(() => undefined));
-    return (res.content as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+    return askIllustrator({
+      apiKey: keyFor(settings, model) || designInput.apiKey,
+      model,
+      ask,
+      signal,
+      effort: full ? thinkingAt(settings.thinking, 'art', level) : 'low',
+      level,
+      onUsage: (usage) => {
+        tallyUse(turnCost, model, usage);
+        usageWrites.push(enqueue(() => addUsage(providerOf(model), model, usage)).catch(() => undefined));
+      },
+    });
   };
   const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u), illustrate, { embedded: (token) => assetsHolder.assets?.dataOf(token), swapped: (w) => void swaps.push(w), repaint: { agreed: repaintAgreed, asked: () => void (asksRepaint = true), isAsked: () => asksRepaint } });
   const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
@@ -1286,7 +1296,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   const wanted = [...desk.queued, ...out.behaviors];
   /** Only an answer (a question asked, nothing changed): the chat is saved, the design is left exactly as it is. */
   let answerOnly = false;
-  if (engineOut ? !engineOut.changed : !css.trim() && !ops.length && !forEdits.touched.size && !wanted.length) {
+  // (a picture of an element edit changed by the picture tool, in a design with no CSS of its own, is a change too)
+  const swapsAnEdit = swaps.length > 0 && swapInEdits(base?.edits ?? [], swaps) !== (base?.edits ?? []) && (base?.edits ?? []).length > 0;
+  if (engineOut ? !engineOut.changed : !css.trim() && !ops.length && !forEdits.touched.size && !wanted.length && !swapsAnEdit) {
     // no changes: the user may only have asked a question. Its answer is shown in the chat and the design stays as it
     // was (if it could not do something, its reply says so); only an answer with nothing at all is an error
     if (!reply.trim()) return { ok: false, error: 'The AI gave an empty answer, so nothing was changed. Try again, or say it another way.' };
@@ -1341,7 +1353,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     // the engine's design: its own edits as it made them, next to every edit that is the person's. What they changed
     // by hand while it worked wins, also on a part the engine had made (the draft then lets go of that part)
     const settled = engineOut && !answerOnly ? settleEdits(engineOut.engine.draft, base?.edits ?? [], editsBefore, new Set(engineOut.ownAtStart), now) : null;
-    const edits = settled ? settled.edits : behaved.edits;
+    // (a picture changed with the picture tool this turn is the changed one in the element edits too)
+    const edits = answerOnly ? (settled ? settled.edits : behaved.edits) : swapInEdits(settled ? settled.edits : behaved.edits, swaps);
     const withEngine = engineOut && settled ? { engine: { ...engineOut.engine, draft: settled.state } } : {};
     behaviorProblems = behaved.problems;
     logBehaviors(out.raw.behaviors, behaved.problems);
@@ -1584,7 +1597,7 @@ async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: stri
         // the illustrator draws it in a request of its own (where a picture comes out well: scripts/e2e/illustrator-probe.mjs)
         if (!illustrate) return fail('There is no illustrator here: draw it yourself (draw).');
         const size = (v: unknown, d: number, max: number) => Math.round(Math.min(max, Math.max(40, Number(v) || d)));
-        const drawn = /<svg[\s\S]*<\/svg>/i.exec(await illustrate(drawRequest({ prompt: described.slice(0, 1500), w: size(c.input.w, 480, 1600), h: size(c.input.h, 240, 1200) })))?.[0];
+        const drawn = /<svg[\s\S]*<\/svg>/i.exec(await illustrate(`${drawRequest({ prompt: described.slice(0, 1500), w: size(c.input.w, 480, 1600), h: size(c.input.h, 240, 1200) })}\n${MOTION}`))?.[0];
         if (!drawn) return fail('The illustrator sent no picture: describe it again, or draw it yourself (draw).');
         svg = drawn;
       }
@@ -1597,7 +1610,7 @@ async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: stri
       const d = await work({ action: 'draw', svg });
       if (!d.ok) return fail(d.error ?? 'It could not be drawn.');
       const token = await keep(d, about);
-      return { id: c.id, text: `Drawn (${d.w}x${d.h}). Use it as url("${token}") in CSS, or as an inserted img's src "${token}". Its parts:\n${d.text}` };
+      return { id: c.id, text: `Drawn (${d.w}x${d.h}). Use it as url("${token}") in CSS, or as an inserted img's src "${token}".${answersMouse(d.svg ?? '') ? ` ${INLINE_FOR_MOUSE}` : ''} Its parts:\n${d.text}` };
     }
     const of = String(c.input.of ?? '').trim().replace(/^url\(\s*["']?|["']?\s*\)$/g, '');
     if (!of) return fail('Say which picture: draw (a new one) or of (the token of one you have).');
@@ -1610,6 +1623,24 @@ async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: stri
     if (!svg) {
       painted?.();
       return fail(PAINTED_NOT_DRAWN);
+    }
+    const change = typeof c.input.change === 'string' ? c.input.change.trim() : '';
+    if (change) {
+      // the illustrator changes it (owner, 2026-12-24): it is sent the picture as it is now and what it was drawn as,
+      // and answers with edit commands, so what it does not name stays exactly as it was
+      if (!illustrate) return fail('There is no illustrator here, so this picture cannot be changed.');
+      const named = await work({ action: 'named', svg });
+      if (!named.ok || !named.svg) return fail(named.error ?? 'The picture could not be read.');
+      if (named.svg.length > MAX_CHANGE_CHARS) return fail('This picture is too large to be changed: name a new picture in its place.');
+      const asked = readChange(await illustrate(changeRequest({ svg: named.svg, description: rec.prompt, change: change.slice(0, 1500) })));
+      if (!asked) return fail('The illustrator sent no change. Say what to change again, in other words.');
+      const d = 'svg' in asked ? await work({ action: 'draw', svg: asked.svg }) : await work({ action: 'edit', svg: named.svg, edits: asked.edits });
+      if (!d.ok) return fail(`The illustrator's change could not be used (${d.error ?? 'nothing was changed'}). Say what to change again, in other words.`);
+      const token = await keep(d, rec.prompt, rec);
+      const problems = `${d.problems?.length ? ` Not done: ${d.problems.join(' ')}` : ''}${answersMouse(d.svg ?? '') ? ` ${INLINE_FOR_MOUSE}` : ''}`;
+      // (a second version, kept beside the first: a lit or hover version with the same shape, for the design to fade in)
+      if (c.input.keep === true) return { id: c.id, text: `A second version, made by the illustrator.${problems} It is url("${token}"); the first picture is unchanged and still in the design. Its parts:\n${d.text}` };
+      return { id: c.id, text: `Changed by the illustrator.${problems} The new picture is url("${token}"). ${SWAP_DEFAULT} Its parts:\n${d.text}`, swap: { from: written ?? of, to: token } };
     }
     if (Array.isArray(c.input.edits)) {
       const d = await work({ action: 'edit', svg, edits: c.input.edits });
@@ -1962,11 +1993,7 @@ async function boxPicture(msg: { tabId: unknown; call: unknown }): Promise<ToolA
   const apiKey = keyFor(settings, model);
   const effort = (await accountFull()) ? settings.editor.effort : 'low';
   const illustrate = apiKey
-    ? async (ask: string): Promise<string> => {
-        const res = await sendAnthropicTurn({ apiKey, model, system: DRAW_SYSTEM, tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: ask }] }], maxTokens: 16_000, effort });
-        await enqueue(() => addUsage(providerOf(model), model, res.usage)).catch(() => undefined);
-        return (res.content as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
-      }
+    ? (ask: string): Promise<string> => askIllustrator({ apiKey, model, ask, effort, onUsage: (usage) => void enqueue(() => addUsage(providerOf(model), model, usage)).catch(() => undefined) })
     : undefined;
   const a = await pictureAnswer(c, tabId, illustrate);
   const token = a.error ? undefined : /url\("(ww-asset-art:[0-9a-f]{12})"\)/.exec(a.text)?.[1];
@@ -1975,8 +2002,19 @@ async function boxPicture(msg: { tabId: unknown; call: unknown }): Promise<ToolA
   return { id: a.id, text: a.text.replace(SWAP_DEFAULT, '').replace(/\s{2,}/g, ' '), ...(a.error ? { error: true } : {}), ...(token ? { token } : {}), ...(a.swap ? { swap: a.swap } : {}) };
 }
 
+/**
+ * Element edits with a changed picture in the old one's place, as readDesign does for a design's CSS and ops (a
+ * picture placed in Edit Mode is named in the design's element edits: Codex review).
+ */
+function swapInEdits<T>(edits: T[], swaps: { from: string; to: string }[]): T[] {
+  if (!swaps.length || !edits.length) return edits;
+  const before = JSON.stringify(edits);
+  const after = swaps.reduce((t, w) => t.split(JSON.stringify(w.from).slice(1, -1)).join(JSON.stringify(w.to).slice(1, -1)), before);
+  return after === before ? edits : (validateEdits(JSON.parse(after)) as unknown as T[]);
+}
+
 /** What the picture tool says about a changed picture before there is a saved design to put it in. */
-const SWAP_DEFAULT = 'Use it in place of the old one in your design.';
+const SWAP_DEFAULT = 'It takes the old one\'s place in the saved design by itself when this turn\'s work is saved: write no rule for the swap (in a redesign, use the new token).';
 
 /** Bytes as base64, a piece at a time (a whole drawing at once would overflow the stack). */
 function toBase64(bytes: Uint8Array): string {
@@ -2146,7 +2184,11 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     open = faultsIn(text, known, layoutAsked);
     return text;
   };
-  agent.run.pending.push(await saved(agent.submitId, note(`Saved and applied: the page shows it now.${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Name it in a <picture> line (type="svg", with w and h) and place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart));
+  const firstLook = await saved(agent.submitId, note(`${agent.submitId ? 'Saved and applied: the page shows it now.' : 'The picture you changed is in the saved design now, and the page shows it.'}${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Name it in a <picture> line (type="svg", with w and h) and place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart);
+  // (nothing was submitted: a picture of the design was changed with the picture tool alone, so there is no call to
+  // answer, and the look is told as a message)
+  if (agent.submitId) agent.run.pending.push(firstLook);
+  else agent.run.messages.push({ role: 'user', content: [{ type: 'text', text: firstLook.text }, ...[...(firstLook.image ? [firstLook.image] : []), ...(firstLook.images ?? [])].map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }))] });
   // The user reads ONE message: Claude's closing summary (else the latest reply it submitted). The notes added to the
   // first reply (what could not be done, pictures that failed) stay with it.
   const notes = firstReply.startsWith(agent.out.reply) ? firstReply.slice(agent.out.reply.length).trim() : '';
@@ -2161,7 +2203,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   };
   // a picture the AI changes is put in place in the saved design (when the old one is in it), and the page shows it
   // (a picture it asks for itself with a tool waits its turn like the ones it named: three are made at once at most)
-  const direct = picturesInTurn(answer, ctx.signal);
+  const direct = picturesInTurn(answer, ctx.signal, agent.early);
   const answerAndSwap = async (c: ToolCall): Promise<ToolAnswer> => {
     const a = await direct(c);
     // (a look that failed, say on a page that went away, is not a test)
@@ -2171,11 +2213,12 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     if (c.name === 'screenshot' && opened && a.image) unchecked.clear();
     if (!a.swap) return a;
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
-    const inDesign = design && design.css === lastCss && `${design.css}${JSON.stringify(design.ops)}`.includes(a.swap.from);
+    const inDesign = design && design.css === lastCss && `${design.css}${JSON.stringify(design.ops)}${JSON.stringify(design.edits ?? [])}`.includes(a.swap.from);
     if (!design || !inDesign) return { ...a, text: a.text.replace(SWAP_DEFAULT, design && design.css !== lastCss ? 'The design was changed meanwhile: use it there yourself.' : 'The old one is not in your saved design: use it there yourself.') };
     const css = design.css.split(a.swap.from).join(a.swap.to);
     const ops = sanitizeOps(JSON.parse(JSON.stringify(design.ops).split(a.swap.from).join(a.swap.to)));
-    const stamp = await saveVersion(ctx, { css, ops }, lastCss, new Map(), { inputTokens: 0, outputTokens: 0 });
+    const editsNow = swapInEdits(design.edits ?? [], [a.swap]);
+    const stamp = await saveVersion(ctx, { css, ops, ...(editsNow !== (design.edits ?? []) && (design.edits ?? []).length ? { edits: editsNow } : {}) }, lastCss, new Map(), { inputTokens: 0, outputTokens: 0 });
     if (stamp === null) return { ...a, text: a.text.replace(SWAP_DEFAULT, 'It could not be put in your design (it changed meanwhile): use it there yourself.') };
     lastCss = css;
     await waitForVersion(ctx, stamp).catch(() => false);

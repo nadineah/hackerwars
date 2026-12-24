@@ -130,7 +130,7 @@ async function stripeWebhook(req: Request, res: Response): Promise<void> {
 }
 
 // (a ceiling on free use and what comes with paying are answered so that the extension does not simply ask again)
-const REFUSED: Record<Refused['code'], number> = { no_allowance: 402, frozen: 403, too_many: 429, ai_off: 503, busy_today: 503, theme_limit: 402, free_cap_day: 402, free_cap_week: 402, plus_only: 403 };
+const REFUSED: Record<Refused['code'], number> = { no_allowance: 402, frozen: 403, wait: 429, too_many: 429, ai_off: 503, busy_today: 503, theme_limit: 402, free_cap_day: 402, free_cap_week: 402, plus_only: 403 };
 
 async function admin(path: string, req: Request, res: Response, who: { uid: string; email: string; since: number }): Promise<void> {
   if (!(await desk.isAdmin(who.email)) || Date.now() / 1000 - who.since > ADMIN_SIGN_IN_S) return void res.status(403).json({ code: 'not_admin' });

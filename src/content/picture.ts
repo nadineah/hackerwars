@@ -8,7 +8,8 @@ import { expandDrawing } from '../shared/drawingKit';
 import { cleanSvg } from '../shared/svgPicture';
 
 export interface PictureWork {
-  action: 'draw' | 'look' | 'edit';
+  /** named: the picture cleaned, its parts named, as it is sent to the illustrator to be changed. */
+  action: 'draw' | 'look' | 'edit' | 'named';
   svg: string;
   /** look: a part's name for its own SVG (otherwise the map). */
   part?: string;
@@ -42,6 +43,10 @@ export function pictureWork(w: PictureWork): PictureDone {
   // A picture not made here (an SVG written into a theme's CSS) has no named parts. It is cleaned and its parts named
   // first, the same way every time, so what a look says can be named in the edits that follow.
   if (w.action !== 'draw') w = { ...w, svg: ready(withSvgNamespace(w.svg))?.svg ?? w.svg };
+  if (w.action === 'named') {
+    const map = pictureMap(w.svg);
+    return map ? { ok: true, svg: w.svg, text: mapText(map) } : { ok: false, error: 'The picture could not be read.' };
+  }
   if (w.action === 'look') {
     if (typeof w.part === 'string') {
       const src = partSource(w.svg, w.part);

@@ -46,13 +46,18 @@ export const freshAccount = (): Account => ({ plan: 'free', frozen: false, noSha
 
 /** Less than this left: a request is not started. */
 const MIN_TO_START: Micro = 20_000;
-const MAX_AT_ONCE = 4;
+/**
+ * Requests one account may have running at once (owner, 2026-12-24): more for an account that pays, whose Ultra design
+ * has six pictures made together beside its own request. This guards how much is asked of us at once; what an
+ * account can spend is guarded by the money set aside for each request (hold).
+ */
+const MAX_AT_ONCE = { free: 4, paying: 8 };
 const MAX_PER_MINUTE = 40;
 /** A request that never reported back (the server stopped) is let go after this. */
 const HOLD_MS = 15 * 60_000;
 
 /** Why a request cannot be made; the extension says it in its own words. */
-export type Refusal = 'frozen' | 'no_allowance' | 'too_many' | 'ai_off' | 'busy_today' | 'theme_limit' | 'free_cap_day' | 'free_cap_week' | 'plus_only';
+export type Refusal = 'frozen' | 'no_allowance' | 'wait' | 'too_many' | 'ai_off' | 'busy_today' | 'theme_limit' | 'free_cap_day' | 'free_cap_week' | 'plus_only';
 export class Refused extends Error {
   /** `resets`: when what stopped it starts afresh (a ceiling on free use). */
   constructor(readonly code: Refusal, readonly resets?: number) {
@@ -82,21 +87,25 @@ function dropOldHolds(a: Account, now: number): void {
  * Sets money aside for a request, or refuses it. What was paid for is used first; with none of it left, the
  * introductory AI (`free`: such a request also has to fit under everyone's ceilings, freecap.ts).
  */
-export function hold(a: Account, id: string, worst: Micro, now: number, known: Micro = 0): { free: boolean } {
+export function hold(a: Account, id: string, worst: Micro, now: number, known: Micro = 0, plus = paying(a, now)): { free: boolean } {
   if (a.frozen) throw new Refused('frozen');
   dropOldHolds(a, now);
   const minute = Math.floor(now / 60_000);
   if (a.rate.minute !== minute) a.rate = { minute, count: 0 };
   const open = Object.values(a.holds);
-  if (a.rate.count >= MAX_PER_MINUTE || open.length >= MAX_AT_ONCE) throw new Refused('too_many');
+  if (a.rate.count >= MAX_PER_MINUTE || open.length >= (plus ? MAX_AT_ONCE.paying : MAX_AT_ONCE.free)) throw new Refused('too_many');
   const aside = (free: boolean): Micro => open.reduce((n, h) => n + (!!h.free === free ? h.amount : 0), 0);
   const paid = paidLeft(a, now) - aside(false);
   const free = paid < MIN_TO_START;
   const left = free ? introLeft(a) - aside(true) : paid;
-  if (left < MIN_TO_START) throw new Refused('no_allowance');
+  // Not enough left only because it is set aside for requests still running (each sets its worst case aside, and
+  // takes far less): 'wait', and the extension asks again when one has ended. Truly used up: 'no_allowance'.
+  const enoughOnceTheyEnd = open.length > 0 && (paidLeft(a, now) >= MIN_TO_START || (introLeft(a) >= MIN_TO_START && known <= introLeft(a)));
+  const short = (): Refused => new Refused(enoughOnceTheyEnd ? 'wait' : 'no_allowance');
+  if (left < MIN_TO_START) throw short();
   // The introductory AI is given, not owed back: what a request is known to cost before it starts (`known`: what it
   // sends, or a picture's price) must be covered. Only what it writes back, which nobody knows yet, may go over.
-  if (free && known > left) throw new Refused('no_allowance');
+  if (free && known > left) throw short();
   a.rate.count++;
   a.holds[id] = { amount: Math.min(worst, left), until: now + HOLD_MS, ...(free ? { free: true } : {}) };
   return { free };

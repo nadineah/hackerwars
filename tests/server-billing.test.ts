@@ -113,7 +113,7 @@ function memory() {
   startMonth(poor, MONTH);
   poor.monthly.left = usd(0.1);
   hold(poor, 'x', usd(0.6), NOW);
-  ok('two requests at once cannot spend the same money', why(() => hold(poor, 'y', usd(0.6), NOW)) === 'no_allowance');
+  ok('two requests at once cannot spend the same money: the second is told to wait (the money is only set aside, not gone)', why(() => hold(poor, 'y', usd(0.6), NOW)) === 'wait');
   settle(poor, 'x', usd(0.3), NOW);
   ok('the last request may go a little under; nothing more can start', balance(poor, NOW) === -usd(0.2) && why(() => hold(poor, 'z', 1, NOW)) === 'no_allowance');
   startMonth(poor, MONTH + 1000);
@@ -134,8 +134,24 @@ function memory() {
 
   const busy = freshAccount();
   startMonth(busy, MONTH);
-  for (let i = 0; i < 4; i++) hold(busy, `b${i}`, 1000, NOW);
-  ok('only a few requests at once', why(() => hold(busy, 'b5', 1000, NOW)) === 'too_many');
+  for (let i = 0; i < 4; i++) hold(busy, `b${i}`, 1000, NOW, 0, false);
+  ok('only a few requests at once: four for an account that does not pay', why(() => hold(busy, 'b5', 1000, NOW, 0, false)) === 'too_many');
+  for (let i = 4; i < 8; i++) hold(busy, `b${i}`, 1000, NOW);
+  ok('...eight for one that pays (an Ultra design has six pictures made together)', why(() => hold(busy, 'b9', 1000, NOW)) === 'too_many' && Object.keys(busy.holds).length === 8);
+  // not enough left: "wait" while it is only set aside for requests still running, "no_allowance" when it is used up
+  const tied = freshAccount();
+  startMonth(tied, MONTH);
+  tied.monthly.left = usd(0.5);
+  for (let i = 0; i < 3; i++) hold(tied, `t${i}`, usd(0.16), NOW);
+  ok('a request still starts with two cents left to set aside', why(() => hold(tied, 't3', usd(0.16), NOW)) === '' && tied.holds.t3.amount === usd(0.02));
+  ok('...the next is told to wait, not that the credits are used up', why(() => hold(tied, 't4', usd(0.16), NOW)) === 'wait');
+  settle(tied, 't0', usd(0.02), NOW);
+  ok('...and starts once one has ended (what it set aside is free again)', why(() => hold(tied, 't4', usd(0.16), NOW)) === '');
+  const spent = freshAccount();
+  startMonth(spent, MONTH);
+  spent.monthly.left = usd(0.01);
+  spent.intro = 0;
+  ok('nothing left and nothing running: the credits are used up', why(() => hold(spent, 's', usd(0.16), NOW)) === 'no_allowance');
   ok('one that never reported back is let go after a while', why(() => hold(busy, 'b6', 1000, NOW + 16 * 60_000)) === '');
   const fast = freshAccount();
   startMonth(fast, MONTH);

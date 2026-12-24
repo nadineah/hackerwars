@@ -26,10 +26,16 @@ export function inlineSvg(svgText: string, prefix: string): SVGSVGElement | null
   if (root.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) return null;
   for (const st of [...root.querySelectorAll('style')]) st.remove();
   // its ids made its own, with every reference to them
+  // (with letters, digits and underscores only: an animation that begins on a part's event names the part by its id,
+  // begin="balloon.mouseover", and the browser reads a hyphen or a dot in that id as the start of a time offset, so
+  // the animation never began: 2026-12-24, a balloon that should have changed colour under the mouse)
   const ids = new Map<string, string>();
+  const taken = new Set<string>();
   for (const el of root.querySelectorAll('[id]')) {
     const id = el.getAttribute('id')!;
-    const own = `${prefix}-${id}`;
+    let own = `${prefix.replace(/[^A-Za-z0-9_]/g, '_')}_${id.replace(/[^A-Za-z0-9_]/g, '_')}`;
+    for (let n = 2; taken.has(own); n++) own = `${own.replace(/_\d+$/, '')}_${n}`;
+    taken.add(own);
     ids.set(id, own);
     el.setAttribute('id', own);
     if (!el.closest('defs')) el.setAttribute('data-part', id);
@@ -49,12 +55,16 @@ export function inlineSvg(svgText: string, prefix: string): SVGSVGElement | null
       } else if (a.localName === 'begin' || a.localName === 'end') {
         // an animation that starts on another element (begin="sun.click"): only the drawing's own elements
         let outside = false;
-        const v = a.value.replace(/(^|[;\s])([A-Za-z_][\w-]*)\.(?=[A-Za-z])/g, (m, lead: string, id: string) => {
-          if (!ids.has(id)) {
-            outside = true;
-            return m;
+        const v = a.value.replace(/(^|[;\s])([A-Za-z_][\w.-]*)\.(?=[A-Za-z])/g, (m, lead: string, name: string) => {
+          // (an id may have dots of its own, "balloon.body.mouseover": the longest of the drawing's ids the name begins
+          // with is the part, and what follows it is the event; Codex review)
+          const pieces = name.split('.');
+          for (let n = pieces.length; n > 0; n--) {
+            const own = ids.get(pieces.slice(0, n).join('.'));
+            if (own) return `${lead}${own}${n < pieces.length ? `.${pieces.slice(n).join('.')}` : ''}.`;
           }
-          return `${lead}${ids.get(id)}.`;
+          outside = true;
+          return m;
         });
         if (outside) el.removeAttributeNS(a.namespaceURI, a.localName);
         else el.setAttributeNS(a.namespaceURI, a.name, v);

@@ -968,6 +968,27 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   ok('...stopped in a later run, the user reads the reply of the last save, not the earlier summary nor a refused save\'s words', lateStop.r.ok && /k\s*\{\s*margin:\s*2px/.test(lateStop.r.design.css) && !/k\s*\{\s*margin:\s*3px/.test(lateStop.r.design.css) && lateStop.r.conversation.messages.at(-1).text.startsWith('Fix saved.') && !/early summary|perfect now/.test(lateStop.r.conversation.messages.at(-1).text), [lateStop.r.ok, lateStop.r.error, lateStop.ran.length, lateStop.r.design?.css, lateStop.r.conversation?.messages.at(-1).text]);
   const stubbornFix = await chatRun([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['submit_design', { ...edit, css: `q{margin:${n}px}` }]), { conversationId: stubborn.r.conversation.id, prompt: 'fix the gap', requestId: 'cap4' });
   ok('...and the same in a follow-up', stubbornFix.r.ok && stubbornFix.ran.length === 5 && /q\s*\{\s*margin:\s*3px/.test(stubbornFix.r.design.css) && !/q\s*\{\s*margin:\s*4px/.test(stubbornFix.r.design.css), [stubbornFix.r.ok, stubbornFix.r.error, stubbornFix.ran.length, stubbornFix.r.design?.css]);
+  // a follow-up that only changes a picture (the picture tool: the illustrator changes it; nothing is submitted)
+  {
+    const art = 'aaaaaaaaaaaa';
+    mem[`art:${art}`] = { data: 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>').toString('base64'), w: 10, h: 10, prompt: 'A sea glass pebble' };
+    const held = sites().find((d) => d.id === firstRun.r.design.id);
+    held.css += `\n.pebble{background:url("ww-asset-art:${art}")}`;
+    const picOnly = await chatRun([['picture', { of: `ww-asset-art:${art}`, change: 'make it translucent with a frosted rim' }], ['__end', '[{"do":"recolor","from":"#000000","to":"#7fc8c0"}]'], ['__end', 'I made the pebble glassier.']], { ...sameChat, prompt: 'make the pebble glassier', requestId: 'po1' });
+    const toldAfter = String((globalThis as any).__endBody ?? '');
+    ok('a picture changed by the picture tool alone is saved in the design (it was left out, and the reply described a page that did not show it)', picOnly.r.ok && !picOnly.r.design.css.includes(art) && /\.pebble\s*\{\s*background:\s*url\(["']?ww-asset-art:[0-9a-f]{12}/.test(picOnly.r.design.css) && !!picOnly.r.conversation.messages.at(-1).snapshot, [picOnly.r.ok, picOnly.r.error, picOnly.r.design?.css.slice(-200), !!picOnly.r.conversation?.messages.at(-1).snapshot]);
+    ok('...and the AI is then shown the page with it, told as a message (there is no submission to answer)', /The picture you changed is in the saved design now, and the page shows it/.test(toldAfter) && !/"tool_use_id":""/.test(toldAfter), toldAfter.slice(-600));
+    // (a picture placed in Edit Mode is named in the design's element edits: changed, it is the new one there too)
+    const art2 = 'bbbbbbbbbbbb';
+    mem[`art:${art2}`] = { data: 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="dot" r="4"/></svg>').toString('base64'), w: 10, h: 10, prompt: 'A lantern' };
+    const heldNow = sites().find((d) => d.id === firstRun.r.design.id);
+    heldNow.edits = [...(heldNow.edits ?? []), { id: 'eabc777', target: { selectors: [], tag: 'h1', all: 'h1' }, label: 'Heading', origin: 'site', css: { 'background-image': `url("ww-asset-art:${art2}")` }, updatedAt: 1 }];
+    const editPic = await chatRun([['picture', { of: `ww-asset-art:${art2}`, change: 'make it glow' }], ['__end', '[{"do":"recolor","from":"#000000","to":"#ffcc66"}]'], ['__end', 'The lantern glows now.']], { ...sameChat, prompt: 'make the lantern glow', requestId: 'po3' });
+    const editsSaved = JSON.stringify(editPic.r.design?.edits ?? []);
+    ok('...also when the picture is shown by an element edit made in Edit Mode (the edit names the changed picture)', editPic.r.ok && editsSaved.includes('eabc777') && !editsSaved.includes(art2) && /ww-asset-art:[0-9a-f]{12}/.test(editsSaved), [editPic.r.ok, editPic.r.error, editsSaved.slice(0, 400)]);
+    const noPic = await chatRun([], { ...sameChat, prompt: 'what colour is the pebble?', requestId: 'po2' });
+    ok('...while a turn answered in words with no picture changed still leaves the design as it is', noPic.r.ok && noPic.r.design.css === picOnly.r.design.css && !noPic.r.conversation.messages.at(-1).snapshot, [noPic.r.ok, noPic.r.error]);
+  }
   const cappedUltra = await chatRun(withFixes(5), { prompt: 'a navy theme, everything', requestId: 'cap2', level: 4 });
   ok('at Ultra five: the fourth fix is the last saved, a fifth is not', cappedUltra.r.ok && /one more save is left/.test(told(cappedUltra, 4)) && /That was the last save for this design \(5\)/.test(told(cappedUltra, 5)) && /Not saved: a new design is saved at most 5 times/.test(told(cappedUltra, 6)) && /margin:\s*4px/.test(cappedUltra.r.design.css) && !/margin:\s*5px/.test(cappedUltra.r.design.css), [cappedUltra.r.ok, cappedUltra.r.error, told(cappedUltra, 5).slice(-300), told(cappedUltra, 6).slice(0, 300), cappedUltra.r.design?.css]);
   // a painted picture is painted again only with the user's yes

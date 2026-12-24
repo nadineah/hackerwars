@@ -2,7 +2,7 @@
 // are whole so far, what it says it is working on; a streamed Gemini answer put back together; and the agent loop
 // taking the CSS it wrote as the submission's CSS.
 import { cssWritten, picturesWritten, wholeRules, withoutCss, workingOn } from '../src/background/liveCss';
-import { declaredPictures, picturesInTurn } from '../src/background/anthropic';
+import { declaredPictures, picturesAtOnce, picturesInTurn } from '../src/background/anthropic';
 import { readGeminiStream } from '../src/background/geminiTurn';
 import { runAgent, startRun, writesPicture, type ToolCall } from '../src/background/agent';
 
@@ -205,6 +205,34 @@ ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* V
   await Promise.all([naming, painted1, looked]);
   ok('a direct paint call waits for a place (never four pictures at once); a look does not wait', mostOpen === 4 && open === 0, { mostOpen });
   // (mostOpen counts the look too: three pictures and the look were open together, the painting came after)
+
+  // ---- a picture changed by the illustrator is one of the turn's six, and waits its turn like the others
+  open = 0;
+  mostOpen = 0;
+  const turnPictures = new Map();
+  const changing = picturesInTurn(slow, undefined, turnPictures);
+  const change = (n: number) => changing({ id: `c${n}`, name: 'picture', input: { of: 'ww-asset-art:000000000000', change: 'make it glassy', describe: String(n) } });
+  const firstSix = await Promise.all([1, 2, 3, 4, 5, 6].map(change));
+  const seventh = await change(7);
+  ok('six pictures are changed in a turn, three at a time; a seventh is turned down, said so', firstSix.every((a) => !a.error) && mostOpen === 3 && seventh.error === true && /at most 6 pictures/.test(seventh.text) && turnPictures.size === 6, { mostOpen, seventh, size: turnPictures.size });
+  const lookStill = await changing({ id: 'c8', name: 'picture', input: { of: 'ww-asset-art:000000000000', look: true, describe: '8' } });
+  ok('...a look at a picture is not one of them', !lookStill.error, lookStill);
+  const shared = new Map();
+  const two = seven.slice(0, 2);
+  await declaredPictures({ css: two.map((p) => `.${p.name} { background: url("ww-picture:${p.name}") }`).join(' '), pictures: two }, slow, shared);
+  const sharing = picturesInTurn(slow, undefined, shared);
+  const afterTwo = await Promise.all([1, 2, 3, 4, 5].map((n) => sharing({ id: `s${n}`, name: 'picture', input: { of: 'x', change: 'redder', describe: String(n) } })));
+  ok('...and they share the six with the pictures the design names (two named: four more may be changed)', afterTwo.filter((a) => !a.error).length === 4 && afterTwo[4].error === true, afterTwo.map((a) => !!a.error));
+  const lateName: Record<string, unknown> = { css: '.late { background: url("ww-picture:late") }', ops: [], pictures: [{ name: 'late', describe: '9' }] };
+  const toldLate = await declaredPictures(lateName, slow, turnPictures);
+  ok('...and a picture named after the turn has had its six is not made, said so (changes and new pictures are counted together)', /"late" was not made \(a turn makes or changes at most 6 pictures\)/.test(toldLate) && /\.late \{ background: none \}/.test(String(lateName.css)) && turnPictures.size === 6, { toldLate, css: lateName.css });
+  // an account that pays has six made together (its server limit is eight at once)
+  picturesAtOnce(true);
+  open = 0;
+  mostOpen = 0;
+  await declaredPictures({ css: six.map((p) => `.${p.name} { background: url("ww-picture:${p.name}") }`).join(' '), ops: [], pictures: six }, slow, new Map());
+  picturesAtOnce(false);
+  ok('an account that pays has six pictures made together', mostOpen === 6, mostOpen);
 
   // ---- a name worded differently later in the turn is still its picture (not paid for twice), and the designer is told
   const turn = new Map();

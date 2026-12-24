@@ -112,6 +112,13 @@ const systemOf = (a: { path: string; body: any }) => JSON.stringify(a.path === '
   asked.length = 0;
   const changed = await picture({ of: p.token, edits: [{ recolor: { from: '#000000', to: '#ff0000' } }] });
   ok('a drawing that exists is changed in place: no model is asked, and the answer names the new picture and the one it takes the place of', !changed.error && asked.length === 0 && /^ww-asset-art:/.test(changed.token ?? '') && changed.token !== p.token && changed.swap?.from === p.token && changed.swap?.to === changed.token, [changed, asked.length]);
+  asked.length = 0;
+  const byIllustrator = await picture({ of: p.token, change: 'make the star glow' });
+  const sentToIt = JSON.stringify(asked[0]?.body ?? '');
+  ok('a change asked in words is made by Edit Mode’s illustrator: it is sent the picture as it is, what it shows and the change, and the answer names the new picture and the one it takes the place of', !byIllustrator.error && asked.length === 1 && asked[0].path === '/ai/openai' && modelOf(asked[0]) === 'gpt-6.2-sol' && /The change: make the star glow/.test(sentToIt) && /What it shows: a small gold star/.test(sentToIt) && /<svg/.test(sentToIt) && byIllustrator.swap?.from === p.token && byIllustrator.swap?.to === byIllustrator.token && byIllustrator.token !== p.token, [byIllustrator, asked.map((a) => a.path), sentToIt.slice(0, 300)]);
+  ok('...asked for with the lower most that was measured for Sol at low', asked[0]?.body.body.max_output_tokens === 8000, asked[0]?.body.body.max_output_tokens);
+  const second = await picture({ of: p.token, change: 'the same star, lit up', keep: true });
+  ok('...with keep: true the old drawing stays: a second version, and nothing is swapped', !second.error && /^ww-asset-art:/.test(second.token ?? '') && second.token !== p.token && !second.swap && /second version/.test(second.text), second);
   const none = await picture({ of: 'ww-asset-art:000000000000', edits: [] });
   ok('a picture that is not there is said to be missing', none.error === true && !none.token, none);
 

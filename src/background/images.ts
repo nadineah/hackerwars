@@ -1,7 +1,7 @@
 import { madeNext, MAX_ART_DATA_CHARS, MAX_ART_PER_DESIGN, type ArtRecord } from '../shared/art';
 import type { Usage } from '../shared/types';
 import { askServer, VIA_ACCOUNT } from './account';
-import { failed, watched } from './net';
+import { failed, watched, whenThereIsRoom } from './net';
 
 /**
  * Illustration generation (OpenAI's image model, asked for by Claude or by an OpenAI model). The design model describes the pictures it wants; this turns
@@ -172,7 +172,9 @@ async function failure(res: Response, viaServer: boolean): Promise<Error> {
 }
 
 /** One picture, under a watch (net.ts): a request the image model never answers is given up on, and said to have been. */
-const oneImage = (spec: IllustrationSpec, apiKey: string, parent: AbortSignal | undefined, deps: ImageDeps, ref?: { b64: string; type: MadeImage['type'] }): Promise<MadeImage> => watched(parent, (watch) => paintImage(spec, apiKey, watch.signal, deps, ref));
+const oneImage = (spec: IllustrationSpec, apiKey: string, parent: AbortSignal | undefined, deps: ImageDeps, ref?: { b64: string; type: MadeImage['type'] }): Promise<MadeImage> =>
+  // (turned down for now by our server, one of several pictures made together: asked again when there is room)
+  whenThereIsRoom(() => watched(parent, (watch) => paintImage(spec, apiKey, watch.signal, deps, ref)), parent);
 
 async function paintImage(spec: IllustrationSpec, apiKey: string, signal: AbortSignal | undefined, deps: ImageDeps, ref?: { b64: string; type: MadeImage['type'] }): Promise<MadeImage> {
   const f = deps.fetch ?? fetch;

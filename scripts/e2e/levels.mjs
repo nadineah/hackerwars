@@ -18,8 +18,12 @@ const SITE = one('site', 'https://www.youtube.com/');
 const HOST = new URL(SITE).hostname;
 const LEVELS = one('levels', '1,2,3,4').split(',').map(Number);
 const SAY = one('say', 'A cozy autumn cabin: warm wood, amber light, soft plaid.');
-const FOLLOW = one('follow', '');
+// (up to three follow-ups in the same chat: --follow, --follow2, --follow3)
+const FOLLOWS = [one('follow', ''), one('follow2', ''), one('follow3', '')].filter(Boolean);
 const PAINT = one('paint', 'on') !== 'off';
+const numbers = (s) => (s ? s.split(',').map(Number) : null);
+const ZOOM = numbers(one('zoom', ''));
+const HOVER_AT = numbers(one('hoverAt', ''));
 const LABEL = one('label', 'levels');
 const CAP = Number(one('cap', '3'));
 const SPEND = one('spend', path.join('bench-out', 'flows', 'levels-spend.json'));
@@ -68,7 +72,7 @@ for (const level of LEVELS) {
     await f.go(SITE, 7000);
     await f.reopenPanel();
     await sleep(1500);
-    for (const [i, say] of [SAY, ...(FOLLOW ? [FOLLOW] : [])].entries()) {
+    for (const [i, say] of [SAY, ...FOLLOWS].entries()) {
       if (i && spent() >= CAP) {
         console.log(JSON.stringify({ level, skipped: `the follow-up: the cap of $${CAP} is reached ($${spent()} spent)` }));
         break;
@@ -82,7 +86,7 @@ for (const level of LEVELS) {
       spend(facts.cost, `${LABEL} ${HOST} ${NAMES[level]}${i ? ' follow-up' : ''}`);
       const design = await f.stored(`(all) => Object.entries(all).filter(([k]) => k.startsWith('site:') || k.startsWith('page:')).flatMap(([, v]) => v).at(-1) ?? null`);
       const chat = await f.chat();
-      const step = i ? 'follow' : 'new';
+      const step = i ? (i === 1 ? 'follow' : `follow${i}`) : 'new';
       const css = design?.css ?? '';
       fs.writeFileSync(path.join(f.out, `${step}.css`), css);
       await f.page.run('window.scrollTo(0, 0)').catch(() => undefined);
@@ -93,8 +97,50 @@ for (const level of LEVELS) {
       await f.shot(f.page, `${step}-scrolled`);
       await f.page.run('window.scrollTo(0, 0)').catch(() => undefined);
       await f.shot(f.panel, `${step}-panel`);
+      // (--zoom "x,y,w,h": that part of the window four times as large; --hoverAt "x,y": the same with the mouse there,
+      // three moments apart, for motion that answers the mouse)
+      // (--inline 1: each picture the design shows inline, close up, then with the mouse on it, three moments apart)
+      if (one('inline', '')) {
+        const found = JSON.parse(await f.page.run(`JSON.stringify([...document.querySelectorAll('[data-ww] svg')].slice(0, 3).map((s) => { const r = s.getBoundingClientRect(); const h = s.closest('[data-ww]'); return { x: r.x, y: r.y, w: r.width, h: r.height, parts: [...s.querySelectorAll('[data-part]')].map((p) => p.getAttribute('data-part')).slice(0, 12), smil: s.querySelectorAll('animate, animateTransform, animateMotion, set').length, begins: [...s.querySelectorAll('[begin]')].map((a) => a.getAttribute('begin')).slice(0, 6), pointer: getComputedStyle(h).pointerEvents, position: getComputedStyle(h).position, holder: (h.className || h.tagName).toString().slice(0, 40) }; }))`).catch(() => '[]'));
+        console.log(JSON.stringify({ step, inlinePictures: found }));
+        const clipOf = (r) => ({ x: Math.max(0, r.x - 20), y: Math.max(0, r.y - 20), width: Math.min(900, r.w + 40), height: Math.min(700, r.h + 40), scale: Math.max(1, Math.min(4, 600 / (r.w + 40))) });
+        for (const [k, r] of found.entries()) {
+          if (r.w < 4 || r.h < 4) continue;
+          const snap = async (name, clip) => {
+            const got = await f.page.cmd('Page.captureScreenshot', { format: 'png', clip });
+            if (got.result?.data) fs.writeFileSync(path.join(f.out, `${name}.png`), Buffer.from(got.result.data, 'base64'));
+          };
+          await snap(`${step}-inline${k + 1}`, clipOf(r));
+          // (it may be moving: where it is now)
+          const now = JSON.parse(await f.page.run(`JSON.stringify((() => { const s = [...document.querySelectorAll('[data-ww] svg')][${k}]; const r = s.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })())`).catch(() => JSON.stringify(r)));
+          await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: now.x + now.w / 2, y: now.y + now.h * 0.4 });
+          for (const [n, ms] of [[1, 200], [2, 400], [3, 700]]) {
+            await sleep(ms);
+            const at = JSON.parse(await f.page.run(`JSON.stringify((() => { const s = [...document.querySelectorAll('[data-ww] svg')][${k}]; const r = s.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })())`).catch(() => JSON.stringify(now)));
+            await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x + at.w / 2, y: at.y + at.h * 0.4 });
+            await snap(`${step}-inline${k + 1}-hover${n}`, clipOf(at));
+          }
+          await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 500 });
+        }
+      }
+      if (ZOOM) {
+        const [x, y, width, height] = ZOOM;
+        const zoomed = async (name) => {
+          const r = await f.page.cmd('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 4 } });
+          if (r.result?.data) fs.writeFileSync(path.join(f.out, `${name}.png`), Buffer.from(r.result.data, 'base64'));
+        };
+        await zoomed(`${step}-zoom`);
+        if (HOVER_AT) {
+          await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: HOVER_AT[0], y: HOVER_AT[1] });
+          for (const [n, ms] of [[1, 120], [2, 200], [3, 300]]) {
+            await sleep(ms);
+            await zoomed(`${step}-hover${n}`);
+          }
+          await f.page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 500 });
+        }
+      }
       const row = {
-        site: HOST, level: NAMES[level], step: i ? 'follow-up' : 'new theme', seconds: Math.round(done.seconds), ...facts,
+        site: HOST, level: NAMES[level], step: i ? `follow-up${i > 1 ? ` ${i}` : ''}` : 'new theme', illustrator: t.filter((c) => c.url.includes('/ai/openai')).length, seconds: Math.round(done.seconds), ...facts,
         name: design?.name, cssChars: css.length, pictures: new Set(`${css}\n${JSON.stringify(design?.ops ?? [])}`.match(/ww-asset-art:[0-9a-f]+/g) ?? []).size,
         animations: (css.match(/@keyframes/g) ?? []).length, fixedLayer: /position:\s*fixed/.test(css), ops: (design?.ops ?? []).length,
         gaveUp: done.stages.includes('(gave up waiting)'), error: chat.error ?? null,

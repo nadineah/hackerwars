@@ -72,7 +72,7 @@ void (async () => {
   ok('...what it really cost is taken, and counted as given away', !!took && took.given === usd(0.25) && a.intro === usd(0.35) && a.topup === 0 && a.used.ever === usd(0.25), [took, a.intro]);
   ok('...and it is paid for once', settle(a, 'r1', usd(0.25), WED) === false && a.intro === usd(0.35));
   hold(a, 'r2', usd(1), WED);
-  ok('two requests at once cannot spend the same introductory AI', a.holds.r2.amount === usd(0.35) && why(() => hold(a, 'r3', usd(0.1), WED)) === 'no_allowance');
+  ok('two requests at once cannot spend the same introductory AI: the second is told to wait while the first runs', a.holds.r2.amount === usd(0.35) && why(() => hold(a, 'r3', usd(0.1), WED)) === 'wait');
   settle(a, 'r2', usd(0.34), WED);
   ok('with less than a request’s worth left, nothing more starts', a.intro === usd(0.01) && why(() => hold(a, 'r4', 1, WED)) === 'no_allowance');
   ok('it never comes back: not next month, not next year', why(() => hold(a, 'r5', 1, WED + 40 * DAY)) === 'no_allowance' && why(() => hold(a, 'r6', 1, WED + 400 * DAY)) === 'no_allowance' && a.intro === usd(0.01));

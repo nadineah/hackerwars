@@ -165,6 +165,7 @@ const WORDS: Record<string, string> = {
   free_cap_week: freeLimitWords('week'),
   frozen: `Your account is paused. Email ${HELP_EMAIL} and we’ll sort it out.`,
   too_many: 'That’s a lot at once. Wait a minute and try again.',
+  wait: 'That’s a lot at once. Wait a minute and try again.',
   ai_off: 'Web Whimsy’s AI is taking a short break. Your themes still work; try again later.',
   busy_today: 'Web Whimsy’s AI is very busy today. Your themes still work; try again tomorrow.',
 };

@@ -26,18 +26,23 @@ const scene = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" pres
 const el = inlineSvg(scene, 'ww7')!;
 const out = ser(el);
 ok('it is shown', !!el && el.localName === 'svg');
-ok('its ids get its own prefix', !!el.querySelector('#ww7-sky') && !!el.querySelector('#ww7-cloud') && !el.querySelector('#sky'));
-ok('references follow the ids', el.querySelector('#ww7-sky')!.getAttribute('fill') === 'url(#ww7-sky-paint)' && el.querySelector('#ww7-tree-1')!.getAttribute('href') === '#ww7-tree', out.slice(0, 600));
-ok('named parts carry data-part for CSS', el.querySelector('[data-part="cloud"]')?.id === 'ww7-cloud' && el.querySelector('[data-part="sky"]') !== null);
+ok('its ids get its own prefix', !!el.querySelector('#ww7_sky') && !!el.querySelector('#ww7_cloud') && !el.querySelector('#sky'));
+ok('references follow the ids', el.querySelector('#ww7_sky')!.getAttribute('fill') === 'url(#ww7_sky_paint)' && el.querySelector('#ww7_tree_1')!.getAttribute('href') === '#ww7_tree', out.slice(0, 600));
+ok('named parts carry data-part for CSS', el.querySelector('[data-part="cloud"]')?.id === 'ww7_cloud' && el.querySelector('[data-part="sky"]') !== null);
 ok('definitions are not parts', el.querySelector('[data-part="sky-paint"]') === null && el.querySelector('[data-part="tree"]') === null);
 ok('its own style sheets are gone (they would style the whole page)', !/<style/.test(out) && !/display:none/.test(out), out.slice(0, 300));
 ok('scripts, handlers and outside links are gone', !/script|onclick|evil\.example/.test(out), out);
 ok('its own animation stays', el.querySelector('animate') !== null);
 ok('it fills its element, keeping how it fits', el.getAttribute('width') === '100%' && el.getAttribute('height') === '100%' && el.getAttribute('preserveAspectRatio') === 'xMidYMid slice');
 ok('it is hidden from screen readers and not focusable', el.getAttribute('aria-hidden') === 'true' && el.getAttribute('focusable') === 'false');
-ok('two inline drawings never share ids', ser(inlineSvg(scene, 'ww8')!).includes('id="ww8-sky"'));
+ok('two inline drawings never share ids', ser(inlineSvg(scene, 'ww8')!).includes('id="ww8_sky"'));
 const sneaky = ser(inlineSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="own" r="2"/><use href="#site-logo"/><use href="#own"/><rect width="5" height="5" fill="url(#page-paint)"/><circle r="1"><animate attributeName="r" to="3" dur="1s" begin="page-button.click"/></circle></svg>', 'ww9')!);
-ok('nothing in a drawing can reach the page’s own elements (use, url(#), an animation starting on them)', !sneaky.includes('site-logo') && !sneaky.includes('page-paint') && !sneaky.includes('page-button') && sneaky.includes('href="#ww9-own"'), sneaky);
+ok('nothing in a drawing can reach the page’s own elements (use, url(#), an animation starting on them)', !sneaky.includes('site-logo') && !sneaky.includes('page-paint') && !sneaky.includes('page-button') && sneaky.includes('href="#ww9_own"'), sneaky);
+// an animation that begins on a part's event names the part by its id: ids with hyphens and dots must still work
+// (the browser reads a hyphen or a dot in such an id as a time offset or as the end of the id: 2026-12-24)
+const timed = ser(inlineSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="sea-glass"><circle id="balloon.body" r="2" fill="#f00"><set attributeName="fill" to="#00f" begin="balloon.body.mouseover" end="balloon.body.mouseout"/><animate attributeName="r" to="3" dur="1s" begin="sea-glass.click; sea-glass.mouseover+0.5s"/></circle></g><circle id="sea_glass" r="1"/></svg>', 'ww5')!);
+ok('ids with a hyphen or a dot get names of letters, digits and underscores, and the animations that begin on them follow', /begin="ww5_balloon_body\.mouseover"/.test(timed) && /end="ww5_balloon_body\.mouseout"/.test(timed) && /begin="ww5_sea_glass\.click; ww5_sea_glass\.mouseover\+0\.5s"/.test(timed) && /data-part="sea-glass"/.test(timed) && /data-part="balloon\.body"/.test(timed), timed);
+ok('...and two ids that would get the same name stay two', (timed.match(/id="ww5_sea_glass(_2)?"/g) ?? []).length === 2 && /id="ww5_sea_glass_2"/.test(timed), timed);
 ok('something that is not a drawing shows nothing', inlineSvg('<div>hi</div>', 'x') === null && inlineSvg('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'x') === null);
 
 // the design's insert: only a stored picture's token, only in a div

@@ -13,7 +13,8 @@ dom.window.Element.prototype.getBoundingClientRect = function () {
 };
 
 import { blendedParts } from '../src/content/blended';
-import { clearSeeThrough, coveringBoxes, keepSeeThrough, paintedCovers, seeThroughRule, selectorFor } from '../src/content/seeThrough';
+import { clearSeeThrough, coveringBoxes, keepSeeThrough, namesById, paintedCovers, sameColourParts, seeThroughFix, selectorFor } from '../src/content/seeThrough';
+import { revertBackgrounds } from '../src/shared/dropRules';
 import { closeUpTargets, clearCloseUps } from '../src/content/closeUps';
 
 let fails = 0;
@@ -49,8 +50,8 @@ ok('...made see-through again, and not named to the AI', keepSeeThrough() === 1 
 ok('...and found again while fixed (it stays fixed), then let go when the design is off', keepSeeThrough() === 1 && (clearSeeThrough(), !document.querySelector('[data-ww-clear]') && !document.getElementById('ww-clear-style')));
 // a new theme keeps them with a rule of its own (worked out once, when it is first saved)
 page('#head { background-color: rgb(243, 234, 216); } #bar { background-color: rgb(230, 216, 190); }');
-const rule = seeThroughRule();
-ok('a new theme gets one rule, of no weight of its own, for the box it made solid by inheritance', /:where\(#logo\) \{ background-color: transparent !important; background-image: none !important; \}$/.test(rule), rule);
+const rule = seeThroughFix('').rule;
+ok('a new theme gets one rule, of no weight of its own, for the box it made solid by inheritance', /:where\(#logo\) \{ background-color: transparent !important; \}$/.test(rule), rule);
 page(`#head { background-color: rgb(243, 234, 216); } #bar { background-color: rgb(230, 216, 190); } ${rule}`);
 ok('...and with that rule saved in the theme, the box is see-through and nothing is left to fix or say', coveringBoxes().length === 0 && paintedCovers().length === 0);
 page('#head { background-color: rgb(243, 234, 216); }');
@@ -62,7 +63,7 @@ document.body.innerHTML = '<div id="a"><p class="x">one</p><p class="x">two</p><
 const two = document.querySelectorAll('p.x')[1];
 ok('a selector for one element finds it and nothing else', document.querySelectorAll(selectorFor(two)).length === 1 && document.querySelectorAll(selectorFor(two))[0] === two, selectorFor(two));
 page('#head { background-color: rgb(243, 234, 216); } #logo { background-color: rgb(95, 125, 94) !important; }');
-ok('a box the design paints itself is left as painted, and named to the AI', keepSeeThrough() === 0 && seeThroughRule() === '' && /^See-through boxes of the site's that are solid now, over other parts: div#logo/.test(paintedCovers()[0] ?? ''), paintedCovers());
+ok('a box the design paints itself is left as painted, and named to the AI', keepSeeThrough() === 0 && seeThroughFix('').rule === '' && /^See-through boxes of the site's that are solid now, over other parts: div#logo/.test(paintedCovers()[0] ?? ''), paintedCovers());
 page('#head { background-color: rgb(243, 234, 216); } #bar { background-color: rgb(230, 216, 190); } #search { background-color: rgb(243, 234, 216); }');
 ok('the button that kept blending in is not named', !lines.some((l) => /button#bold/.test(l)), lines);
 ok('the design is switched on again after the check', !document.querySelector<HTMLStyleElement>('style[data-whimsyweb]')!.disabled);
@@ -76,6 +77,41 @@ ok('a toolbar repainted with its field made see-through: nothing to say', blende
 
 document.body.innerHTML = SITE;
 ok('no design on the page: nothing to say', blendedParts().length === 0);
+
+// parts the site keeps see-through, painted in the very colour behind them (2026-12-23: the menu strip over the title)
+const STRIP = `<style>#chrome { background-color: rgb(248, 250, 253); }</style>
+<div id="chrome" data-b="0,0,1200,100"><div id="titlebox" data-b="50,10,200,30"></div><div id="bars" data-b="0,30,1200,40"><span id="menu" data-b="50,35,40,20">File</span></div><div id="sticky" style="position: sticky" data-b="0,70,1200,20"></div></div>
+<div id="desk" data-b="0,100,1200,700"><div id="scene" data-b="250,100,700,700"></div><div id="card" data-b="300,150,600,500"></div><div id="note" data-b="20,150,200,100"></div></div>`;
+const desk = (design: string) => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = STRIP + `<style data-whimsyweb="d1">${design}</style>`;
+};
+desk('#chrome, #bars, #sticky { background-color: rgb(243, 234, 216); } #desk { background-color: rgb(250, 245, 235); } #scene { background-image: url(x.png); } #card, #note { background-color: rgb(250, 245, 235); }');
+const sameNow = sameColourParts().map((e) => e.id);
+ok('a strip the site keeps clear, painted in the very colour behind it, is cleared (it covers the title as it grows)', sameNow.includes('bars'), sameNow);
+ok('...but not one things scroll under (sticky), nor a card in that colour with the theme\'s picture under it (a readable backing)', !sameNow.includes('sticky') && !sameNow.includes('card'), sameNow);
+ok('...and one with nothing between it and that colour is cleared too', sameNow.includes('note'), sameNow);
+// ...for which the theme's own resting background comes out, once, when it is first saved: nothing is forced on them
+const theme = '#chrome, #bars, #sticky { background-color: rgb(243, 234, 216); color: rgb(80, 50, 30); } #bars:hover { background-color: rgb(200, 190, 170); } #desk { background-color: rgb(250, 245, 235); } #scene { background-image: url(x.png); } #card, #note { background-color: rgb(250, 245, 235); }';
+desk(theme);
+const fix = seeThroughFix(theme);
+ok('the rules whose resting background comes out: those of the strip and the note, not of the header, a card or a hover look', fix.revert.map((r) => r.selector).sort().join() === '#bars,#note', fix.revert);
+const reverted = revertBackgrounds(theme, fix.revert);
+desk(reverted);
+const bg = (id: string) => getComputedStyle(document.getElementById(id)!).backgroundColor;
+ok('...with them out, the strip has the own background of the site again (clear), the header keeps that of the theme', ['rgba(0, 0, 0, 0)', 'transparent'].includes(bg('bars')) && bg('chrome') === 'rgb(243, 234, 216)' && bg('card') === 'rgb(250, 245, 235)', [bg('bars'), bg('chrome'), bg('card')]);
+ok('...and everything else those rules set stays, the look when pointed at too', getComputedStyle(document.getElementById('bars')!).color === 'rgb(80, 50, 30)' && reverted.includes('#bars:hover{background-color:rgb(200, 190, 170)}'), reverted);
+desk('#chrome { background-color: rgb(243, 234, 216); } .strip { background-color: rgb(243, 234, 216); }');
+document.getElementById('bars')!.className = 'strip';
+ok('a rule for a class is never reverted, only one naming a part by its id (a class finds parts added later too; Codex review)', seeThroughFix('#chrome { background-color: rgb(243, 234, 216); } .strip { background-color: rgb(243, 234, 216); }').revert.length === 0);
+ok('the id must name the styled part itself: not an ancestor, nor one inside :not() (Codex review 2026-12-23)', namesById('#docs-bars') && namesById('div#bars.x') && namesById('#chrome > #bars') && !namesById('#toolbar .item') && !namesById('.item:not(#excluded)') && !namesById('.item[data-x="#a"]') && !namesById('#a ~ .b') && !namesById('.item:not(:is(.foo),#excluded)') && !namesById('.item:is(:not(#a))'));
+desk('#chrome { background-color: rgb(243, 234, 216); } #menu { background-color: rgb(243, 234, 216); }');
+document.getElementById('menu')!.setAttribute('role', 'button');
+ok('a control is no exception (its looks when pointed at or chosen are never touched)', sameColourParts().some((e) => e.id === 'menu'));
+desk('#chrome { background-color: rgb(243, 234, 216); } #bars { background-color: rgb(200, 180, 150); }');
+ok('a part painted in a colour of its own is left as it is', !sameColourParts().some((e) => e.id === 'bars'));
+desk('#chrome { background-color: rgb(243, 234, 216); } #menu { background-color: rgb(243, 234, 216); }');
+ok('...and so is one the site paints itself (only parts it keeps see-through)', sameColourParts().every((e) => e.id !== 'chrome'));
 
 // what a follow-up's new rules style, marked for close-ups
 document.body.innerHTML = `${SITE}<div id="menu" style="display:none"><a class="item" data-b="0,0,0,0">Open file</a></div><div id="huge" data-b="0,0,1200,800"></div>`;

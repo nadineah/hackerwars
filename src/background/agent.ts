@@ -2,6 +2,7 @@ import type { Usage } from '../shared/types';
 import { HAND_OVER, handOver } from '../shared/router';
 import { toolResults } from './agentTools';
 import { AiFailure } from '../shared/failure';
+import { costlyLoops } from '../shared/validate';
 import { sendAnthropicTurn, type ToolDef } from './providers';
 import { cssWritten, picturesWritten, wholeRules, withoutCss, workingOn, type NamedPicture } from './liveCss';
 
@@ -170,6 +171,8 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
   let reminded = false;
   /** A submission that shifts colours with a filter was sent back already. */
   let shifted = false;
+  /** A submission with a never-ending animation that redraws the page every frame was sent back already. */
+  let looped = false;
   /** A submission with a picture written into its CSS was sent back already. */
   let inlined = false;
   /** CSS written in a reply that made no call: the submission asked for next uses it. */
@@ -208,6 +211,16 @@ export async function runAgent(s: AgentSetup, run: AgentRun, submit: string, ans
         // once: a colour shifted by a filter goes back (kept the second time: it may be meant for something that is no picture)
         shifted = true;
         run.pending.push({ id: c.id, text: 'Not saved: this CSS shifts colours with a hue-rotate filter. If it is to recolour a picture, recolour the picture itself: picture tool, of: its token as it stands in the design, look at its parts and colours, then edits with recolor (from a colour to a colour); the token then stands for the recoloured picture and no CSS is needed for it. A filter shifts outlines and shadows too and leaves the picture as it was. If the filter is meant for something that is not a picture, submit it again as it is.', error: true });
+        fresh++;
+        continue;
+      }
+      const loops = c.name === submit && !looped ? costlyLoops(typeof c.input.css === 'string' ? c.input.css : '') : [];
+      if (loops.length) {
+        // once: a never-ending animation of anything but transform and opacity makes the page redraw every frame (sluggish
+        // even when nobody touches it), and would be stopped after a few runs on saving (validate.ts easeTheLoad). Told
+        // here, it is made so it can keep running (owner, 2026-12-23: animations stopping, unsaid, was the symptom)
+        looped = true;
+        run.pending.push({ id: c.id, text: `Not saved: these never-ending animations change more than transform and opacity: ${loops.slice(0, 4).join(', ')}. That makes the page redraw every frame, so it turns sluggish, and they would be stopped after three runs. Make each with transform and opacity only, and it keeps running: a glow, by fading the opacity of a ::before or ::after that carries the shadow or the glow colour; a drift or a sway, by moving a layer with transform. Then submit again. If a loop must change another property, give it a few runs instead of infinite.`, error: true });
         fresh++;
         continue;
       }

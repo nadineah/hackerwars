@@ -10,7 +10,7 @@ import { clearLogos, fixLogos, fixLogosSoon } from './logo';
 import { hasBackdrop, pictureShows } from './pictureShows';
 import { pageChecks } from './checks';
 import { structuralRisks } from './structural';
-import { clearSeeThrough, keepSeeThrough, seeThroughRule } from './seeThrough';
+import { clearSeeThrough, keepSeeThrough, seeThroughFix } from './seeThrough';
 import { clearCloseUps, closeUpTargets } from './closeUps';
 import { wordsOnPictures } from './bareText';
 import { extractPageContext } from './extract';
@@ -106,10 +106,11 @@ async function polish(): Promise<void> {
     const epoch = visibilityEpoch;
     const canRun = () => canWork(epoch) && measuredKey === readabilityKey && !fullPending;
     const on = !original && hasActive() && shownDesigns.length > 0;
-    // (the site's see-through boxes over the page stay see-through, unless the design paints one itself: seeThrough.ts;
-    // a theme saved since 2026-12-23 keeps them with a rule of its own, so this is only for older themes)
+    // (the site's see-through boxes over the page stay see-through, unless the design paints one itself: seeThrough.ts.
+    // A new theme keeps those of the page it was made on with a rule of its own, so they never show first; this goes on
+    // for every theme, for the other pages and for parts added later: Codex review 2026-12-23)
     try {
-      if (on && shownDesigns.some((d) => !d.seeThroughSaved)) keepSeeThrough();
+      if (on) keepSeeThrough();
       else clearSeeThrough();
     } catch {
       /* a page that cannot be measured keeps its boxes as they are */
@@ -599,10 +600,11 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
       return true;
     case 'ww:seeThroughRule':
       // (a new theme, once, as it is first saved: its own rule for the site's see-through boxes)
+      // (null when it could not be measured: the theme is then not marked as measured)
       try {
-        sendResponse(original ? '' : seeThroughRule());
+        sendResponse(original ? null : seeThroughFix(typeof msg.css === 'string' ? msg.css : ''));
       } catch {
-        sendResponse('');
+        sendResponse(null);
       }
       return;
     case 'ww:closeUps':

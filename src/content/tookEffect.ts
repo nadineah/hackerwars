@@ -105,21 +105,13 @@ export function rulesWithoutEffect(prev: { id: string; css: string }, added: Rul
     }
   }
   if (!jobs.length) return [];
-  // (transitions are held for the moment of reading: a colour that is animating to its new value would read as unchanged)
-  const still = document.createElement('style');
-  still.setAttribute('data-ww', '');
-  still.textContent = '*,*::before,*::after{transition:none!important}';
-  document.documentElement.append(still);
-  try {
-    const read = () => jobs.map((j) => j.els.map((el) => { const cs = getComputedStyle(el, j.pseudo); return j.props.map((p) => cs.getPropertyValue(p)).join('|'); }));
-    const now = read();
-    const was = withDesignCss(prev.id, prev.css, read);
-    if (!was) return [];
-    const idle = jobs.filter((_, i) => now[i].every((v, k) => v === was[i][k]));
-    if (!idle.length) return [];
-    const named = idle.slice(0, max).map((j) => `${j.selector.slice(0, 80)} (${[...new Set(j.els.map(nameOf))].slice(0, 2).join(', ')})`);
-    return [`New rules that changed nothing on the page: ${named.join('; ')}${idle.length > max ? ` and ${idle.length - max} more` : ''}. Another rule wins over them (an older rule of yours with !important or a stronger selector, or the site's own), or it was so already. Find what wins (inspect), and change or remove that rule instead of adding another.`];
-  } finally {
-    still.remove();
-  }
+  // (the version before is read with the page's values settled: withDesignCss lets the transitions it starts land at once)
+  const read = () => jobs.map((j) => j.els.map((el) => { const cs = getComputedStyle(el, j.pseudo); return j.props.map((p) => cs.getPropertyValue(p)).join('|'); }));
+  const now = read();
+  const was = withDesignCss(prev.id, prev.css, read);
+  if (!was) return [];
+  const idle = jobs.filter((_, i) => now[i].every((v, k) => v === was[i][k]));
+  if (!idle.length) return [];
+  const named = idle.slice(0, max).map((j) => `${j.selector.slice(0, 80)} (${[...new Set(j.els.map(nameOf))].slice(0, 2).join(', ')})`);
+  return [`New rules that changed nothing on the page: ${named.join('; ')}${idle.length > max ? ` and ${idle.length - max} more` : ''}. Another rule wins over them (an older rule of yours with !important or a stronger selector, or the site's own), or it was so already. Find what wins (inspect), and change or remove that rule instead of adding another.`];
 }

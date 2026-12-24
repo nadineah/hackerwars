@@ -1,4 +1,5 @@
 import { parseColor } from '../shared/contrast';
+import { withoutDesign } from './designOff';
 
 /**
  * How much of the design's background picture can be seen, measured on the page and told to the AI after it saves a
@@ -79,22 +80,35 @@ const px = (v: string): number | null => (/^-?[\d.]+px$/.test(v) ? parseFloat(v)
  * (its own size, or its insets, decide how big it is).
  */
 export function hasBackdrop(): boolean {
+  const now = bigPictures();
+  if (!now.size) return false;
+  // (one the site has itself does not count: Codex review 2026-12-23)
+  const site = withoutDesign(bigPictures);
+  return [...now].some((k) => !site.has(k));
+}
+
+/** The pictures that fill most of the window, each as "element index, layer, picture". */
+function bigPictures(): Set<string> {
   const W = window.innerWidth;
   const H = window.innerHeight;
   const big = (w: number, h: number) => w >= W * 0.6 && h >= H * 0.5;
-  for (const el of [document.documentElement, document.body, ...Array.from(document.querySelectorAll('body *')).slice(0, 5000)]) {
-    if (el.closest('[data-ww-part]')) continue;
+  const out = new Set<string>();
+  const all = [document.documentElement, document.body, ...Array.from(document.querySelectorAll('body *')).slice(0, 5000)];
+  all.forEach((el, i) => {
+    if (el.closest('[data-ww-part]')) return;
     const r = el.getBoundingClientRect();
     const page = el === document.body || el === document.documentElement;
-    if (hasPicture(getComputedStyle(el)) && (page || big(r.width, r.height))) return true;
+    const own = getComputedStyle(el);
+    // (a picture of a part's own is behind the page only when the part holds the page's content, not a picture on top)
+    if (hasPicture(own) && (page || (big(r.width, r.height) && el.childElementCount > 0))) out.add(`${i} ${own.backgroundImage}`);
     for (const p of ['::before', '::after'] as const) {
       const cs = getComputedStyle(el, p);
       if (!hasPicture(cs) || cs.display === 'none') continue;
       const box = cs.position === 'fixed' ? { width: W, height: H } : r;
       const w = px(cs.width) ?? (px(cs.left) !== null && px(cs.right) !== null ? box.width - px(cs.left)! - px(cs.right)! : r.width);
       const h = px(cs.height) ?? (px(cs.top) !== null && px(cs.bottom) !== null ? box.height - px(cs.top)! - px(cs.bottom)! : r.height);
-      if (big(w, h)) return true;
+      if (big(w, h)) out.add(`${i}${p} ${cs.backgroundImage}`);
     }
-  }
-  return false;
+  });
+  return out;
 }

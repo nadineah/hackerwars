@@ -354,7 +354,7 @@ export type ContentMessage =
   /** The page's checks. before: the design's CSS when this turn began (a follow-up edit: what moved since); changed: the selectors just written. */
   | { type: 'ww:checks'; before?: { id: string; css: string }; changed?: string[]; /** The version before this save, and the rules the save added: which of them changed nothing. */ prev?: { id: string; css: string }; added?: { selector: string; body: string }[] }
   /** A new theme's rule that keeps the site's see-through boxes see-through ('' when none). */
-  | { type: 'ww:seeThroughRule' }
+  | { type: 'ww:seeThroughRule'; /** The theme's CSS as saved: which of its rules lose their background. */ css: string }
   /** What these new rules style, marked for close-ups (closeUps.ts), and the marks taken off again. */
   | { type: 'ww:closeUps'; rules: { selector: string; body: string }[]; /** The version before (a part hidden is looked at where it was). */ prev?: { id: string; css: string } }
   | { type: 'ww:closeUpsDone' }

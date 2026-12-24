@@ -150,6 +150,14 @@ export interface IllustrationResult {
 }
 
 const NO_TEXT = 'No text, letters, numbers, logos or watermarks anywhere in the image.';
+/**
+ * The look a new picture gets when its description names no medium of its own (owner, 2026-12-23: the painted accents
+ * looked machine-made; the pictures that looked right were soft watercolour scenes). The design engine's house style,
+ * kept for the chat's pictures too; a picture described as photographic, digital, pixel art or the like keeps that.
+ */
+const MEDIUM = /watercolou?r|gouache|oil paint|acrylic|\bink\b|pencil|charcoal|crayon|chalk|photo|pixel|vector|cel[- ]shad|anime|\b3d\b|render|paper ?cut|collage|woodcut|linocut|engraving|digital|painterly|painted|embroider|stained glass|mosaic|claymation|sketch/i;
+export const houseStyle = (prompt: string): string => (MEDIUM.test(prompt) ? '' : '\n\nStyle: soft hand-painted watercolour storybook illustration, gentle pastel colours, visible paper texture.');
+
 /** Added to every new picture, whatever its style (owner, 2026-12-12: image models overdo it when left alone). */
 export const RESTRAINT = "Keep it restrained, like a skilled illustrator's work: a few clear shapes, little fine detail, nothing crowded. Not glossy, airbrushed, plastic or 3D-rendered; no glow, sparkles, lens flare or dramatic lighting, unless the style above asks for it.";
 
@@ -208,7 +216,7 @@ async function paintImage(spec: IllustrationSpec, apiKey: string, signal: AbortS
   if (!res) {
     const body = JSON.stringify({
         model: IMAGE_MODEL,
-        prompt: `${style}${spec.prompt}\n\n${RESTRAINT} ${NO_TEXT}`,
+        prompt: `${style}${spec.prompt}${style ? '' : houseStyle(spec.prompt)}\n\n${RESTRAINT} ${NO_TEXT}`,
         size: paintSize(spec.shape, spec.quality),
         quality: spec.quality ?? 'medium',
         n: 1,

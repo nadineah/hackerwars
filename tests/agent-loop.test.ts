@@ -86,6 +86,21 @@ const onSubmit = async (c: ToolCall) => (submitted.push(String(c.input.css)), { 
   await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer, onSubmit);
   ok('...and a run without the guard (a new design) is never asked', submitted.join() === '#chrome{position:relative}', submitted);
 
+  // a never-ending glow of box-shadow goes back once, to be made with transform and opacity (it keeps running then)
+  const glow = '@keyframes glow{50%{box-shadow:0 0 12px gold}}.lamp{animation:glow 4s ease-in-out infinite}';
+  const fade = '@keyframes glow{50%{opacity:.6}}.lamp::after{animation:glow 4s ease-in-out infinite}';
+  replies = [[['submit_design', { css: glow }]], [['submit_design', { css: fade }]], []];
+  steps = 0;
+  submitted.length = 0;
+  const looping = startRun([{ type: 'text', text: 'hi' }]);
+  await runAgent(setup, looping, 'submit_design', answer, onSubmit);
+  ok('a never-ending animation that redraws the page every frame is sent back once, naming it', submitted.join() === fade && JSON.stringify(looping.messages).includes('these never-ending animations change more than transform and opacity: glow'), { submitted });
+  replies = [[['submit_design', { css: glow }]], [['submit_design', { css: glow }]], []];
+  steps = 0;
+  submitted.length = 0;
+  await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer, onSubmit);
+  ok('...and sent again as it is, it is saved (the limiter on saving still rests it)', submitted.join() === glow, submitted);
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

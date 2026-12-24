@@ -202,6 +202,50 @@ function easeTheLoad(ast: CssNode): void {
   });
 }
 
+/**
+ * The never-ending animations of a design that change more than transform and opacity (a glow of box-shadow, a filter,
+ * a drifting background): by their keyframes' names. Asked before a design is saved, so the AI can make them with
+ * transform and opacity and they keep running (owner, 2026-12-23: easeTheLoad stopping them after a few runs, unsaid,
+ * was a cure for the symptom; this is told where they are written). '' names none.
+ */
+export function costlyLoops(css: string): string[] {
+  let ast: CssNode;
+  try {
+    ast = parse(css, { positions: false, parseCustomProperty: false, onParseError: () => undefined });
+  } catch {
+    return [];
+  }
+  const costly = new Set<string>();
+  walk(ast, {
+    visit: 'Atrule',
+    enter(node) {
+      if (!/keyframes$/i.test(node.name) || !node.prelude || !node.block) return;
+      let heavy = false;
+      walk(node.block, { visit: 'Declaration', enter(d) { if (!CHEAP_TO_ANIMATE.test(canon(d.property))) heavy = true; } });
+      if (heavy) costly.add(generate(node.prelude).trim().replace(/^["']|["']$/g, ''));
+    },
+  });
+  if (!costly.size) return [];
+  const looping = new Set<string>();
+  walk(ast, {
+    visit: 'Rule',
+    enter(rule) {
+      const decls = rule.block.children.toArray().filter((n): n is CssNode & { type: 'Declaration' } => n.type === 'Declaration');
+      const forever = decls.some((d) => canon(d.property) === 'animation-iteration-count' && /infinite/i.test(generate(d.value)));
+      for (const d of decls) {
+        const prop = canon(d.property);
+        if (prop !== 'animation' && prop !== 'animation-name') continue;
+        // (each layer of the shorthand on its own: "glow 4s infinite, float 6s" loops only the glow)
+        for (const layer of generate(d.value).split(',')) {
+          const names = layer.split(/\s+/).filter((w) => costly.has(w.replace(/^["']|["']$/g, '')));
+          if (names.length && (forever || /\binfinite\b/i.test(layer))) names.forEach((n) => looping.add(n.replace(/^["']|["']$/g, '')));
+        }
+      }
+    },
+  });
+  return [...looping];
+}
+
 /** True if the tree still contains anything the cleaner would remove (used to re-check our output). */
 function hasViolation(ast: CssNode): boolean {
   let bad = false;

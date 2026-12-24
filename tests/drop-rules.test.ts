@@ -1,5 +1,5 @@
 // Rules taken out of a design's CSS by their selectors (src/shared/dropRules.ts).
-import { dropRules, supersede } from '../src/shared/dropRules';
+import { backgroundRules, dropRules, revertBackgrounds, supersede } from '../src/shared/dropRules';
 import { newRules } from '../src/shared/cssRules';
 
 let fails = 0;
@@ -30,6 +30,17 @@ const edit = '#bar{background:transparent!important}';
 const over = supersede(base, edit);
 ok('a property the edit sets again is taken out of the earlier rule for the same selector; its other properties stay', /#bar{border:1px solid #cbb799}/.test(over) && !/#bar{background:#f3ead8/.test(over), over);
 ok('...but not from another selector, nor inside @media (another place)', over.includes('#bar .in{background:#f3ead8!important}') && over.includes('@media (max-width:600px){#bar{background:#fff}}') && over.includes('.other{color:red}'), over);
+const nested = '@supports (display:grid){@media (max-width:600px){.a{color:red}}}@supports (display:flex){@media (max-width:600px){.a{color:blue}}}';
+const nestedOver = supersede(nested, '@supports (display:grid){@media (max-width:600px){.a{color:green}}}');
+ok('the whole chain of @supports and @media counts as the place (Codex review 2026-12-23): an @media under another @supports is left alone', !nestedOver.includes('color:red') && nestedOver.includes('color:blue'), nestedOver);
+// a part's resting background comes out of the theme, nothing else (revertBackgrounds)
+const strip = '#chrome,#bars{background-color:#efe5d5!important;position:static!important}#bars:hover{background-color:#ddd}@media (max-width:600px){#bars{background:#efe5d5;color:red}}';
+const back = revertBackgrounds(strip, [{ selector: '#bars', place: '' }]);
+ok('the background comes out for that selector only: the header keeps it, the strip keeps what else the rule set, its hover look stays', back.includes('#chrome{background-color:#efe5d5!important;position:static!important}') && back.includes('#bars{position:static!important}') && back.includes('#bars:hover{background-color:#ddd}'), back);
+ok('...and only where it was measured: the same selector under an @media keeps its background (Codex review 2026-12-23)', back.includes('@media (max-width:600px){#bars{background:#efe5d5;color:red}}'), back);
+ok('...which is taken out only when named in that place', revertBackgrounds(strip, [{ selector: '#bars', place: '@media (max-width:600px)' }]).includes('@media (max-width:600px){#bars{color:red}}'));
+ok('backgroundRules lists each painting selector with its place', JSON.stringify(backgroundRules(strip).map((r) => `${r.place}|${r.selector}`)) === JSON.stringify(['|#chrome', '|#bars', '|#bars:hover', '@media (max-width:600px)|#bars']), backgroundRules(strip));
+ok('...and nothing named, or nothing found: the CSS as it was', revertBackgrounds(strip, []) === strip && revertBackgrounds(strip, [{ selector: '#zzz', place: '' }]) === strip);
 ok('a rule left empty goes', supersede('.a{color:red}.b{color:blue}', '.a{color:green}') === '.b{color:blue}', supersede('.a{color:red}.b{color:blue}', '.a{color:green}'));
 ok('nothing in common, or CSS that cannot be read: back exactly as it was', supersede(base, '.zzz{color:red}') === base && supersede(base, '#bar{color:red') === base);
 const fresh = newRules(base, `${over}\n\n${edit}`);

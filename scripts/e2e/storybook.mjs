@@ -79,13 +79,19 @@ for (const sc of SCENARIOS) {
       fs.writeFileSync(path.join(f.out, 'theme.css'), design?.css ?? '');
       const shot = await f.page.cmd('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(f.out, 'page.png'), Buffer.from(shot.result.data, 'base64'));
+      // (the page a little later, and what of the live drawing is left on it)
+      const liveNow = await f.page.run(`document.querySelectorAll('[data-ww-live], #ww-live-style').length`);
+      await sleep(10_000);
+      const later = await f.page.cmd('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(f.out, 'page-later.png'), Buffer.from(later.result.data, 'base64'));
+      const liveLater = await f.page.run(`document.querySelectorAll('[data-ww-live], #ww-live-style').length`);
       const reply = ((await f.chat()).bubbles.at(-1) ?? '').replace(/^AI: /, '').replace(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M.*$/s, '');
       const transcript = await f.transcript();
       const ai = transcript.filter((c) => /\/ai\//.test(c.url));
       const lastSent = String(ai.at(-1)?.sent ?? '');
       const tries = Math.max(0, ...[...lastSent.matchAll(/This was try (\d) of/g)].map((m) => Number(m[1])));
       const closeUps = (lastSent.match(/Close-ups of what this change styles/g) ?? []).length;
-      const row = { sc: sc.id, run, seconds: Math.round(done.seconds), cost: Math.round(costOf(transcript).usd * 10000) / 10000, requests: ai.length, tries, closeUps, newVersions: (await f.stored(versions)) - vBefore, technical: TECHNICAL.test(reply), after, reply: reply.slice(0, 400), out: f.out };
+      const row = { sc: sc.id, run, live: [liveNow, liveLater], seconds: Math.round(done.seconds), cost: Math.round(costOf(transcript).usd * 10000) / 10000, requests: ai.length, tries, closeUps, newVersions: (await f.stored(versions)) - vBefore, technical: TECHNICAL.test(reply), after, reply: reply.slice(0, 400), out: f.out };
       if (!sc.from) {
         row.backdrop = await f.panel.run(`chrome.tabs.query({ url: '*://docs.google.com/*' }).then((t) => chrome.tabs.sendMessage(t[0].id, { type: 'ww:backdrop' }))`);
         row.pictures = [...new Set(design?.css.match(/ww-asset-art:[0-9a-f]+|ww-asset-[0-9a-f]{8}:\d+|ww-picture:[\w-]+/g) ?? [])].length;

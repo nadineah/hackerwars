@@ -2,6 +2,7 @@ import { watchActivation } from '../shared/tabguard';
 import { watchPictures } from './remake';
 import { appliesOn, copyName, isAutoName, layerOf, nextHandName, normalizePath, scopeLabel, scopeOf } from '../shared/scope';
 import { newRules, rulesOf, selectorsOf as ruleSelectors, setsColour, structuralProps, type Rule } from '../shared/cssRules';
+import { revertBackgrounds } from '../shared/dropRules';
 import {
   activateDesign,
   addUsage,
@@ -2007,15 +2008,18 @@ const keyFor = (s: Awaited<ReturnType<typeof getSettings>>, model: string): stri
 /**
  * A new theme, once, as its first turn ends (2026-12-23: worked out on every page load, the site's see-through box
  * showed solid for a moment first): the rule that keeps those boxes see-through is saved into the theme, and the theme
- * is marked, so the page no longer fixes them as it loads. Later changes never touch it (the page's checks name a box
- * a follow-up made solid to the AI instead). A page that does not answer leaves the theme to the fix on page load.
+ * is marked as measured. With it, the theme's own resting background comes off the parts the site keeps see-through
+ * that it painted in the very colour behind them (owner's rule: a revert to the site's own, never a forced clear; their
+ * looks when pointed at, focused or chosen stay). Later changes never touch it (the page's checks name a box a
+ * follow-up made solid to the AI). A page that does not answer, or cannot measure, leaves the theme as it is.
  */
 async function saveSeeThrough(ctx: TurnContext): Promise<void> {
   const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
   if (!design || design.seeThroughSaved) return;
-  const rule: unknown = await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:seeThroughRule' }).catch(() => null);
-  if (typeof rule !== 'string') return;
-  const css = rule ? `${design.css.trimEnd()}\n\n${rule}\n` : design.css;
+  const fix = (await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:seeThroughRule', css: design.css }).catch(() => null)) as { rule?: unknown; revert?: unknown } | null;
+  if (!fix || typeof fix.rule !== 'string' || !Array.isArray(fix.revert)) return;
+  const reverted = revertBackgrounds(design.css, fix.revert.filter((x): x is { selector: string; place: string } => !!x && typeof x.selector === 'string' && typeof x.place === 'string'));
+  const css = fix.rule ? `${reverted.trimEnd()}\n\n${fix.rule}\n` : reverted;
   const stamp = await saveVersion(ctx, { css, ops: design.ops, seeThroughSaved: true }, design.css, new Map(), { inputTokens: 0, outputTokens: 0 });
   if (stamp !== null) await waitForVersion(ctx, stamp).catch(() => false);
 }

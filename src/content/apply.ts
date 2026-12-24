@@ -2,6 +2,7 @@ import type { Design, DomOp, Position } from '../shared/types';
 import { sanitizeCss, sanitizeOps } from '../shared/validate';
 import { scrollbarReset } from '../shared/scrollbars';
 import { withArt } from './art';
+import { swapQuietly } from './designOff';
 import { inlineSvg } from '../shared/inlineSvg';
 import { svgFromDataUrl } from '../shared/svgEdit';
 
@@ -465,18 +466,22 @@ export function withDesignCss<T>(id: string, css: string, read: () => T): T | nu
     return copy;
   });
   const ours = new Set<CSSStyleSheet>([trial, ...copies]);
-  own.disabled = true;
-  for (const x of later) x.styleEl.sheet!.disabled = true;
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, trial, ...copies];
-  try {
-    return read();
-  } finally {
-    // taken out by name: in Chrome the list is live, so a list kept from before would already hold them, and putting
-    // that back left Claude's stylesheet on the page for good (beyond the reach of undo)
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => !ours.has(s));
-    for (const x of later) x.styleEl.sheet!.disabled = false;
-    own.disabled = false;
-  }
+  // (with the page's values settled over the swap and back: designOff.ts swapQuietly)
+  return swapQuietly(
+    () => {
+      own.disabled = true;
+      for (const x of later) x.styleEl.sheet!.disabled = true;
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, trial, ...copies];
+    },
+    read,
+    () => {
+      // taken out by name: in Chrome the list is live, so a list kept from before would already hold them, and putting
+      // that back left Claude's stylesheet on the page for good (beyond the reach of undo)
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => !ours.has(s));
+      for (const x of later) x.styleEl.sheet!.disabled = false;
+      own.disabled = false;
+    },
+  );
 }
 
 export function deactivate(id: string): void {

@@ -44,6 +44,37 @@ Things decided to look at later. Add the date and who asked; take an item out wh
   (`scripts/e2e/at-once.mjs`: eight answered, the ninth told "too_many"), and that is nothing
   now; check the rate tier of our OpenAI, Google and Anthropic keys before many accounts run Ultra together.
 
+## Sites that could not be tested
+
+- **Reddit (and Etsy) by hand** (2026-12-24). Both turn the automated test browser away ("You've been blocked by network
+  security"; a verification page), as noted for Reddit on 2026-12-10 in `docs/engine/SITES.md`. So nothing of today's
+  work was seen on Reddit, and the reason given in commit 0baade8's message ("its header is inside shadow roots") was a
+  guess, not a finding. Needed: a theme made by hand on Reddit in the owner's own browser, and a look at the result.
+  What to look for: the chat's page reading and its checks see only the ordinary page (`document.querySelectorAll`),
+  not what a component keeps in a shadow root; if Reddit builds its header and posts that way, a theme can still set
+  the site's colour variables (its stylesheet defines over 200 named `--color-…`), but cannot restyle or place a
+  picture inside those parts, and the page summary will not list them.
+
+## Looked into and left as they are (2026-12-24)
+
+Each was checked against saved runs before deciding; none got a change.
+
+- **Bold does not rearrange the page.** That is what the instructions say for a first design: Bold may change the layout
+  "where useful", and the first-design paragraph says to prefer the site's own layout unless the user asks otherwise.
+  If Bold should rearrange on a first design, it is a wording decision (the owner's).
+- **Ultra on YouTube: the small round search and microphone buttons get a button picture stretched to fit them** (3 of
+  3 Ultra runs), because one picture is used for buttons of every shape. It looks slightly odd, nothing breaks. The
+  other flaws seen (an icon half outside its button, an empty toolbar button) each happened once in five runs.
+- **Google Docs at Ultra shows its title twice after the first save** (2 of 2 Ultra runs; not at Themed). The page's
+  check reports it and the AI takes its rules for that field back in the same turn.
+- **A picture asked for beside a part of a full row lies over the next part.** Only seen in the placement test, which
+  picks its place blindly; the designer's own placements had room. The page's checks report it.
+- **A follow-up may still recolour the site's own colour inside the parts it was asked to change** (YouTube's red icons
+  in the sidebar, when asked for a hover look on the sidebar's buttons): an existing check asks for that.
+- **Edit Mode's AI, asked for a lantern whose tassel swings on hover,** made the whole picture brighten and sway with
+  CSS and said it could not move the tassel alone (one try). The inline path for such pictures works (hover.mjs); its
+  AI did not ask the illustrator for it.
+
 ## Later versions
 
 - **Scripts on a page, if the store allows them with the user's permission** (owner, 2026-12-24, for v2): motion that

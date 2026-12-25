@@ -77,7 +77,9 @@ export function inlineSvg(svgText: string, prefix: string): SVGSVGElement | null
       } else if (/url\(/.test(a.value)) el.setAttributeNS(a.namespaceURI, a.name, swap(a.value));
     }
   }
-  // it fills the element it is put in; its own preserveAspectRatio (or the default) says how
+  // it fills the element it is put in, keeping its proportions as the background form of an inserted picture does
+  // (contain); "none" is what cleanSvg sets for a CSS image, and it would stretch the picture here
+  if (root.getAttribute('preserveAspectRatio') === 'none') root.removeAttribute('preserveAspectRatio');
   root.setAttribute('width', '100%');
   root.setAttribute('height', '100%');
   root.setAttribute('aria-hidden', 'true');

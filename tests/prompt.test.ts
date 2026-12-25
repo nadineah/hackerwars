@@ -73,6 +73,9 @@ ok('...the scope and the artwork setting follow the request', /Scope: only the c
 ok('a follow-up: attempt whatever is asked, no first-design caution, the level without a must-have', /This is a follow-up:[^\n]*the caution of a first design does not apply now/.test(themedLater) && !/first design of this conversation|dependable option/.test(themedLater) && /The user chose Intensity: Themed\.$/.test(themedLater));
 ok('Ultra: its own paragraph in place of the first design\'s, and all three must-haves last', /This is Ultra:/.test(ultraFirst) && !/dependable option/.test(ultraFirst) && /An Ultra design must have all three[^\n]*$/.test(ultraFirst));
 ok('the first-design paragraph in the owner\'s wording (no colour variables named)', /prefer the site's native variables, layout and light\/dark direction unless the user asks otherwise/.test(themedFirst) && !/colour variables/.test(themedFirst));
+// (owner, 2026-12-25: at Bold that sentence talked the design out of being bold; on Wikipedia Bold came out like Themed)
+const boldFirst = asked({ level: 3 });
+ok('a first design at Bold is not told to prefer the dependable option; at Subtle and Themed it is; the rest of the paragraph is the same', !/dependable option/.test(boldFirst) && /This is the first design of this conversation\. The user should see immediately that it worked: a cohesive palette, nothing broken or hard to read, at their intensity\. The user can refine it later\./.test(boldFirst) && /dependable option/.test(asked({ level: 1 })) && /dependable option/.test(themedFirst) && /The user can refine it later\./.test(themedFirst));
 // ---- the picture tool: the chat only looks at and changes a picture; Edit Mode still asks the illustrator through it
 const chatProps = Object.keys((PICTURE_TOOL.input_schema as { properties: Record<string, unknown> }).properties).join();
 const boxProps = Object.keys((BOX_PICTURE_TOOL.input_schema as { properties: Record<string, unknown> }).properties);

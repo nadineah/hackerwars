@@ -114,6 +114,10 @@ const sneaky = cleanSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 
 ok('an animation that changes a link, and CSS escapes that spell url(, are taken out; other animation stays', !/<set|x\.y/.test(sneaky.svg) && /<animate/.test(sneaky.svg), sneaky.svg);
 ok('a picture that draws nothing, or is not an SVG, is not used', cleanSvg('<svg viewBox="0 0 5 5"><script>x</script></svg>') === null && cleanSvg('<div>hi</div>') === null && cleanSvg('not svg') === null);
 ok('…and is shown as a picture (a data address), never as markup', svgDataUrl(cleanSvg(SVG)!.svg).startsWith('data:image/svg+xml;base64,'));
+// (an SVG's default keeps its proportions whatever the CSS says: a button picture drawn 180 by 44 showed as a thin strip on a round button)
+const pill = cleanSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 44"><rect width="180" height="44" rx="22"/></svg>')!;
+const sliced = cleanSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 44" preserveAspectRatio="xMidYMid slice"><rect width="180" height="44"/></svg>')!;
+ok('a drawn picture takes the size the CSS gives it (stretching at 100% 100%, as a painted one does), with its width and height kept for cover and contain; a fit the illustrator chose stays; cleaning twice changes nothing', /^<svg[^>]* preserveAspectRatio="none"/.test(pill.svg) && /^<svg[^>]* width="180"/.test(pill.svg) && /^<svg[^>]* height="44"/.test(pill.svg) && /preserveAspectRatio="xMidYMid slice"/.test(sliced.svg) && cleanSvg(pill.svg)!.svg === pill.svg, pill.svg.slice(0, 160));
 
 // ---- decorations, built here
 const corner = decorationCss('top-right', '48px', 'ww-asset-art:0123456789ab', true);

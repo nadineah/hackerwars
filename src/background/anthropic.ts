@@ -202,7 +202,14 @@ const chosenLevel = (level: number, first = false) => `The user chose Intensity:
  * A first design is dependable before it is ambitious; a follow-up attempts whatever is asked (owner, 2026-12-18:
  * first "it worked, nothing broke, looks cool", then "now more wow" on request).
  */
-const FIRST_PASS = 'This is the first design of this conversation. The user should see immediately that it worked: a cohesive palette, nothing broken or hard to read, at their intensity. When choosing between an ambitious effect and a dependable option, prefer the site\'s native variables, layout and light/dark direction unless the user asks otherwise. The user can refine it later.';
+/**
+ * A first design's paragraph. Its middle sentence, to prefer the dependable option, is said at Subtle and Themed only
+ * (owner, 2026-12-25): at Bold it talked the design out of being bold. On a page of text (Wikipedia) a Bold design came
+ * out all but the same as a Themed one. The wording is the owner's.
+ */
+const DEPENDABLE = ' When choosing between an ambitious effect and a dependable option, prefer the site\'s native variables, layout and light/dark direction unless the user asks otherwise.';
+// (the older one-shot prompt, systemPromptFor, keeps the whole paragraph at every level: its levels share one text)
+const firstPass = (level: number): string => `This is the first design of this conversation. The user should see immediately that it worked: a cohesive palette, nothing broken or hard to read, at their intensity.${level >= 3 ? '' : DEPENDABLE} The user can refine it later.`;
 /** Ultra: the level that goes as far as it can (shown apart in the panel, with a warning about its cost). */
 const ULTRA_PASS = 'This is Ultra: the user asked for everything, knowing it costs much more. An Ultra design that could pass for Bold has fallen short. Expect to make a scene behind the whole page, buttons redrawn as SVG, a scrollbar of its own and several more pictures, to bring many things to life with motion, and, once the design is saved, to look at it once in a screenshot: check that the background scene, the drawn buttons and the scrollbar show, fix what is missing, broken or hard to read, then finish.';
 const LATER_PASS = 'This is a follow-up: the user has seen the design and asks for more or for something else. Attempt whatever they ask, in full and however bold (a new direction, a flip to dark or light, scenes, motion, layout changes): the caution of a first design does not apply now. Keep the site usable.';
@@ -331,7 +338,7 @@ export const ART_MECHANISM = `Generated illustrations (image generation is ON fo
 export function systemPromptFor(provider: 'anthropic' | 'openai', illustrations: boolean, level?: number, refinement = false): string {
   const head = provider === 'anthropic' ? ROLE : illustrations ? PREAMBLE_ART : PREAMBLE_CSS;
   const mechanism = provider === 'openai' && illustrations ? ART_MECHANISM : '';
-  return [head, refinement ? '' : DESIGN_STEPS, LEVELS, SHARED_RULES, mechanism, refinement ? LATER_PASS : clampLevel(level ?? DEFAULT_LEVEL) === ULTRA_LEVEL ? ULTRA_PASS : FIRST_PASS, chosenLevel(level ?? DEFAULT_LEVEL, !refinement)].filter(Boolean).join('\n\n');
+  return [head, refinement ? '' : DESIGN_STEPS, LEVELS, SHARED_RULES, mechanism, refinement ? LATER_PASS : clampLevel(level ?? DEFAULT_LEVEL) === ULTRA_LEVEL ? ULTRA_PASS : firstPass(1), chosenLevel(level ?? DEFAULT_LEVEL, !refinement)].filter(Boolean).join('\n\n');
 }
 
 const BASE_TOOL = {
@@ -806,7 +813,7 @@ export function agentSettings(input: GenerateInput): string {
     'REQUEST SETTINGS',
     `Allow Artwork: ${input.illustrations ? 'ON. Painted pictures are allowed for this request (the user ticked the box).' : 'OFF. Painted pictures are not allowed for this request: every picture is an SVG.'}`,
     `Scope: ${input.scope === 'site' ? 'the whole site.' : 'only the current page.'}`,
-    input.refinement ? LATER_PASS : level === ULTRA_LEVEL ? ULTRA_PASS : FIRST_PASS,
+    input.refinement ? LATER_PASS : level === ULTRA_LEVEL ? ULTRA_PASS : firstPass(level),
     chosenLevel(level, !input.refinement),
   ].join('\n\n');
 }

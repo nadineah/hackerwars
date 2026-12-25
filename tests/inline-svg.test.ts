@@ -34,6 +34,9 @@ ok('its own style sheets are gone (they would style the whole page)', !/<style/.
 ok('scripts, handlers and outside links are gone', !/script|onclick|evil\.example/.test(out), out);
 ok('its own animation stays', el.querySelector('animate') !== null);
 ok('it fills its element, keeping how it fits', el.getAttribute('width') === '100%' && el.getAttribute('height') === '100%' && el.getAttribute('preserveAspectRatio') === 'xMidYMid slice');
+// (as a CSS image a stored picture stretches to the size the CSS gives; inline it keeps its proportions, as contain does)
+const plain = inlineSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 44" preserveAspectRatio="none"><rect width="180" height="44"/></svg>', 'ww9')!;
+ok('a picture stored to stretch as a CSS image keeps its proportions inline', plain.getAttribute('width') === '100%' && !plain.hasAttribute('preserveAspectRatio'));
 ok('it is hidden from screen readers and not focusable', el.getAttribute('aria-hidden') === 'true' && el.getAttribute('focusable') === 'false');
 ok('two inline drawings never share ids', ser(inlineSvg(scene, 'ww8')!).includes('id="ww8_sky"'));
 const sneaky = ser(inlineSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle id="own" r="2"/><use href="#site-logo"/><use href="#own"/><rect width="5" height="5" fill="url(#page-paint)"/><circle r="1"><animate attributeName="r" to="3" dur="1s" begin="page-button.click"/></circle></svg>', 'ww9')!);

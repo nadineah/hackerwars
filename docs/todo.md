@@ -62,9 +62,12 @@ Each was checked against saved runs before deciding; none got a change.
 - **Bold does not rearrange the page.** That is what the instructions say for a first design: Bold may change the layout
   "where useful", and the first-design paragraph says to prefer the site's own layout unless the user asks otherwise.
   If Bold should rearrange on a first design, it is a wording decision (the owner's).
-- **Ultra on YouTube: the small round search and microphone buttons get a button picture stretched to fit them** (3 of
-  3 Ultra runs), because one picture is used for buttons of every shape. It looks slightly odd, nothing breaks. The
-  other flaws seen (an icon half outside its button, an empty toolbar button) each happened once in five runs.
+- **Ultra on YouTube: a thin strip across the small round search and microphone buttons** (3 of 3 Ultra runs). Not left:
+  the cause was found and fixed on 2026-12-25. The designer writes `background: url(PIC) center/100% 100%` to stretch a
+  button picture over each button, and an SVG ignored that: it keeps its proportions unless it says otherwise, so the
+  picture only fitted buttons of the shape it was drawn at. A drawn picture now takes the size the CSS gives it, as a
+  painted one does (cleanSvg). Pictures stored before that keep the old fit. The other flaws seen (an icon half outside
+  its button, an empty toolbar button) each happened once in five runs.
 - **Google Docs at Ultra shows its title twice after the first save** (2 of 2 Ultra runs; not at Themed). The page's
   check reports it and the AI takes its rules for that field back in the same turn.
 - **A picture asked for beside a part of a full row lies over the next part.** Only seen in the placement test, which

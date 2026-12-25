@@ -75,6 +75,11 @@ export function cleanSvg(text: string): CleanSvg | null {
   root.setAttribute('width', String(w));
   root.setAttribute('height', String(h));
   root.setAttribute('xmlns', SVG_NS);
+  // As a CSS image it takes the size the CSS gives it, as a painted picture does: "100% 100%" stretches it over its
+  // box. An SVG's own default keeps its proportions whatever the CSS says, so a button picture drawn 180 by 44 showed
+  // as a thin strip across a round button and too small in any button of another shape. cover, contain, auto and a
+  // single length go by its width and height and come out the same as before.
+  if (!root.hasAttribute('preserveAspectRatio')) root.setAttribute('preserveAspectRatio', 'none');
   // cleaned again after an edit: its reduced-motion rule is added once
   for (const st of root.querySelectorAll('style')) if (st.textContent === STILL_FOR_REDUCED_MOTION) st.remove();
   const reduced = doc.createElementNS(SVG_NS, 'style');

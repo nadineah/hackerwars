@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 const STATUSES = ['waiting', 'SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR', 'CHANGES_REQUESTED', 'APPROVED', 'PUBLISHED', 'REJECTED', 'WITHDRAWN', 'SUPERSEDED', 'all'];
 const age = (ms: number) => (ms <= 0 ? '' : ms < 3600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
 const COLOR: Record<CheckResult, string> = { PASSED: '#2e7d32', FLAGGED: '#b26a00', FAILED: '#c62828', ERROR: '#c62828', NOT_CONFIGURED: '#6d6d6d', SKIPPED: '#6d6d6d', PENDING: '#6d6d6d', RUNNING: '#1565c0' };
-const SHORT: Record<string, string> = { validation: 'Val', security: 'Sec', assets: 'Art', hash: 'Hash', text: 'Text', images: 'Img', technical: 'Tech' };
+const SHORT: Record<string, string> = { validation: 'Val', security: 'Sec', assets: 'Art', hash: 'Hash', text: 'Text', images: 'Img', technical: 'Tech', script: 'JS' };
 
 export default async function ThemeModeration({ searchParams }: { searchParams: Promise<QueueFilter & { done?: string; problem?: string }> }) {
   const user = await currentUser();

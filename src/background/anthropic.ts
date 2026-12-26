@@ -1,5 +1,5 @@
 import type { Design, DesignScope, DomOp, ImageAttachment, Provider, Usage } from '../shared/types';
-import { MAX_SCRIPT_CHARS } from '../shared/script';
+import { scriptAnswer, type ScriptSetting } from '../shared/script';
 import { INTENSITY_LEVELS, DEFAULT_LEVEL, ULTRA_LEVEL, clampLevel } from '../shared/types';
 import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
@@ -487,7 +487,7 @@ export interface GenerateInput {
    * May a script be written this turn (docs/spec-javascript.md)? 'on': yes. 'setup': Interactive Effects is ticked but
    * Chrome's own switch for user scripts is not on yet. 'off' (or absent): the user unticked Interactive Effects here.
    */
-  javascript?: 'on' | 'setup' | 'off';
+  javascript?: ScriptSetting;
   /** "Use site's own code" is ticked for this website: a script may ask to run inside the site's own JavaScript. */
   siteCode?: boolean;
   /** Images attached to this message only (reference uploads and/or a page screenshot). */
@@ -750,14 +750,6 @@ function withNudge(messages: Msg[], note: string): Msg[] {
 }
 
 /** Reads a submit_design call into a safe design result. */
-/** The script of a submission: taken only when this request may have one; a claim that one is needed only while it is not set up. */
-function readScript(out: Record<string, unknown>, input: GenerateInput): Pick<GenerateOutput, 'script' | 'needsJavascript'> {
-  if (input.javascript === 'setup') return out.needs_javascript === true ? { needsJavascript: true } : {};
-  if (input.javascript !== 'on' || typeof out.script !== 'string') return {};
-  const code = out.script.trim().slice(0, MAX_SCRIPT_CHARS);
-  return { script: code ? { code, about: typeof out.script_about === 'string' ? out.script_about.replace(/\s+/g, ' ').trim().slice(0, 600) : '', ...(input.siteCode && out.script_site_code === true ? { siteCode: true } : {}) } : null };
-}
-
 function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustrations: boolean): GenerateOutput {
   if (!raw.toolInput) {
     throw new Error(
@@ -793,7 +785,7 @@ function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustration
     raw: raw.toolInput,
     illustrations: illustrations ? cleanSpecs(out.illustrations, input.maxIllustrations) : [],
     behaviors: readChatBehaviors(out.behaviors),
-    ...readScript(out as Record<string, unknown>, input),
+    ...scriptAnswer(out as Record<string, unknown>, input.javascript, input.siteCode),
     usage: raw.usage,
   };
 }
@@ -845,13 +837,17 @@ const SITE_CODE_SETTING = ' The site\'s own code is allowed too: a script that m
 /** ...and when they did not: the user is told which box a request that needs it is waiting for. */
 const NO_SITE_CODE_SETTING = " The site's own code is not allowed: a script works on the page's elements only. If the request cannot be done without the site's own JavaScript (its functions or variables), do what can be done without it and say that the rest needs 'Use site's own code' ticked, under Interactive Effects in Advanced mode.";
 
+/** The request's JavaScript setting in words (the chat's settings, and Edit Mode's <javascript>). */
+export const javascriptSetting = (setting: ScriptSetting | undefined, siteCode: boolean | undefined): string =>
+  JAVASCRIPT_SETTING[setting ?? 'off'] + (setting !== 'on' ? '' : siteCode ? SITE_CODE_SETTING : NO_SITE_CODE_SETTING);
+
 export function agentSettings(input: GenerateInput): string {
   const level = clampLevel(input.level ?? DEFAULT_LEVEL);
   return [
     'REQUEST SETTINGS',
     `Allow Artwork: ${input.illustrations ? 'ON. Painted pictures are allowed for this request (the user ticked the box).' : 'OFF. Painted pictures are not allowed for this request: every picture is an SVG.'}`,
     `Scope: ${input.scope === 'site' ? 'the whole site.' : 'only the current page.'}`,
-    JAVASCRIPT_SETTING[input.javascript ?? 'off'] + (input.javascript !== 'on' ? '' : input.siteCode ? SITE_CODE_SETTING : NO_SITE_CODE_SETTING),
+    javascriptSetting(input.javascript, input.siteCode),
     input.refinement ? LATER_PASS : level === ULTRA_LEVEL ? ULTRA_PASS : firstPass(level),
     chosenLevel(level, !input.refinement),
   ].join('\n\n');

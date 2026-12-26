@@ -23,6 +23,7 @@ const look = () =>
     place: !!document.querySelector('.composer .scope-place'),
     images: !!document.querySelector('.composer .art-check'),
     artOn: !!document.querySelector('.composer .art-check input')?.checked,
+    perms: !!document.querySelector('.perms-btn'),
     models: !!document.querySelector('.composer .model-row'),
     restore: document.querySelectorAll('.ver-go').length,
     tags: [...document.querySelectorAll('.thread .ver')].map((v) => v.textContent.replace(/[·\\s]/g, '')).filter(Boolean),
@@ -74,7 +75,8 @@ try {
   await flip();
   const adv = await look();
   ok('the Advanced mode switch turns on at once', adv.switch === 'on' && adv.stored === 'advanced', adv);
-  ok('Advanced shows every control again, going back to a version included', adv.scope && adv.place && adv.images && adv.models && adv.restore > 0, adv);
+  // (since 2026-12-26: Apply to goes once a chat has its first message, the address line is gone, and Allow Artwork is in the Permissions menu)
+  ok('Advanced shows its controls again: the Permissions menu, the model menus, going back to a version', adv.perms && adv.models && adv.restore > 0 && !adv.scope, adv);
   ok('switching keeps the chat and its versions', adv.bubbles === fresh.bubbles && JSON.stringify(adv.tags) === JSON.stringify(fresh.tags), { fresh, adv });
   await f.shot(panel, '2-advanced');
 
@@ -120,17 +122,30 @@ try {
   await flip();
 
   // Allow Artwork: one setting for both modes; turned off, it stays off when the mode changes and the panel reloads
-  const art = async () => JSON.parse(await panel.run(`JSON.stringify({ on: !!document.querySelector('.composer .art-check input')?.checked, label: document.querySelector('.composer .art-check span')?.textContent.trim(), tip: document.querySelector('.composer .art-check')?.title })`));
+  // (Simplified shows the box; Advanced keeps it in the Permissions menu, which is opened to read it)
+  const ART = `[...document.querySelectorAll('.art-check')].find((l) => /^Allow Artwork/.test(l.textContent.trim()))`;
+  const openPerms = async () => {
+    await panel.run(`(() => { const b = document.querySelector('.perms-btn'); if (b && !document.querySelector('.perms-menu')) b.click(); })()`);
+    await sleep(250);
+  };
+  const art = async () => {
+    await openPerms();
+    return JSON.parse(await panel.run(`JSON.stringify({ on: !!${ART}?.querySelector('input')?.checked, label: ${ART}?.querySelector('span')?.textContent.trim(), tip: ${ART}?.title })`));
+  };
+  const tickArt = async () => {
+    await openPerms();
+    await panel.run(`${ART}.querySelector('input').click()`);
+  };
   const artBefore = await art();
   ok('Allow Artwork: its name and the tooltip about credits', artBefore.label === 'Allow Artwork' && /May use additional credits\. Vector graphics remain available when disabled\./.test(artBefore.tip), artBefore);
-  await panel.run(`document.querySelector('.composer .art-check input').click()`);
+  await tickArt();
   await sleep(300);
   await flip();
   const artOther = await art();
   await reloadPanel();
   const artReloaded = await art();
   ok('Allow Artwork turned off stays off in the other mode and after a reload', artBefore.on && !artOther.on && !artReloaded.on, { artBefore, artOther, artReloaded });
-  await panel.run(`document.querySelector('.composer .art-check input').click()`);
+  await tickArt();
   await flip();
 
   // the wording: the menu over the chat is the Theme menu, and its items fit

@@ -8,6 +8,7 @@
 import { MAX_KEYFRAMES, MAX_SCOPED_RULES, parseDeclarations, scopedSelector, type MovePosition, type VisualEdit } from './edits';
 import type { AddItem } from './editorProtocol';
 import type { AiChange, AiContextKind } from './types';
+import { scriptAnswer, type ScriptSaid, type ScriptSetting } from './script';
 
 /** Most elements one answer adds (a repeating one counts once, however many copies it shows). */
 export const MAX_ADD_ELEMENTS = 40;
@@ -95,6 +96,10 @@ export interface ClaudePlan {
   /** Refs it was given (r3, e12) to take away: the panel removes only ones added with Web Whimsy. */
   removeRefs: string[];
   pictures: Picture[];
+  /** The theme's script (docs/spec-javascript.md): its new text, null to take it away; absent leaves it as it is. */
+  script?: ScriptSaid;
+  /** The request needs a script and Chrome's switch for user scripts is not on yet (the panel shows how to turn it on). */
+  needsJavascript?: boolean;
   limits: string;
   reply: string;
 }
@@ -113,6 +118,9 @@ export interface PlanScope {
   known?: string[];
   /** A behaviour as plain values (the page checks it fully), or undefined. */
   behavior: (v: unknown) => Record<string, unknown> | undefined;
+  /** May a script be written for this request, and may it run inside the site's own code? (Absent: no script is taken.) */
+  javascript?: ScriptSetting;
+  siteCode?: boolean;
 }
 
 const oneLine = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -257,7 +265,7 @@ export function readPlan(raw: unknown, s: PlanScope): ClaudePlan {
 
   const inRules = (id: string) => rules.some((r) => r.declarations.includes(`picture:${id}`));
   const shown = (id: string) => selection.picture?.id === id || elements.some((e) => e.picture === id) || updates.some((u) => u.picture === id) || inRules(id);
-  return { changes, ...(rules.length ? { rules } : {}), ...(keyframes.length ? { keyframes } : {}), selection, elements, updates, remove, removeRefs, pictures: pictures.filter((p) => shown(p.id)), limits: oneLine(out.limits, 400), reply: oneLine(out.reply, 600) };
+  return { changes, ...(rules.length ? { rules } : {}), ...(keyframes.length ? { keyframes } : {}), selection, elements, updates, remove, removeRefs, pictures: pictures.filter((p) => shown(p.id)), ...scriptAnswer(out, s.javascript, s.siteCode), limits: oneLine(out.limits, 400), reply: oneLine(out.reply, 600) };
 }
 
 /**
@@ -383,6 +391,8 @@ export interface ClaudeTurn {
   looked?: AiContextKind[];
   /** Tokens the request used: read (with the cached ones) and written. */
   tokens?: { in: number; out: number };
+  /** Part of it waits for a script, and Chrome's switch for user scripts is not on yet (the box shows how to turn it on). */
+  needsJavascript?: boolean;
 }
 
 /** What a conversation changed and looked at so far: the elements (tree ids) and the kinds of context, once each. */

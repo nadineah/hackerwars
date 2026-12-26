@@ -2,7 +2,8 @@
 // for room on our server, and how much a drawing may write.
 import { JSDOM } from 'jsdom';
 import { AiFailure } from '../src/shared/failure';
-import { answersMouse, askIllustrator, changeRequest, drawingLimit, INLINE_FOR_MOUSE, MOTION, readChange } from '../src/background/illustrator';
+import { answersMouse, askIllustrator, changeRequest, drawingLimit, INLINE_FOR_MOUSE, MOTION, PICTURE_SCRIPT, pictureScript, readChange } from '../src/background/illustrator';
+import { generatorWorker } from '../src/sandbox/worker';
 import { inlineSvg } from '../src/shared/inlineSvg';
 import { notNow, ROOM, roomFreed, whenThereIsRoom } from '../src/background/net';
 import { pictureWork } from '../src/content/picture';
@@ -157,6 +158,23 @@ const PEBBLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><g 
   ok('placed inline, its animation still begins and ends on its own part (under the ids it has in the page)', /begin="ww7_balloon.mouseover"/.test(shown) && /end="ww7_balloon.mouseout"/.test(shown) && /data-part="balloon"/.test(shown), shown.slice(0, 500));
   const outside = inlineSvg(BALLOON.replace(/balloon.mouseover/, 'masthead.mouseover'), 'ww8');
   ok('...and one that names something of the page, not of the picture, loses that trigger', !!outside && !/masthead/.test(new g.XMLSerializer().serializeToString(outside)));
+
+  // ---- a picture made by a script of the illustrator's own (owner, 2026-12-26: allowed while Interactive Effects is ticked)
+  ok('it is told a script is allowed, how to give it, that it runs by itself with no page or network, and that the SVG is still fine', /you may reply with a script instead of the SVG, written any way you like/.test(PICTURE_SCRIPT) && /<picture_script>/.test(PICTURE_SCRIPT) && /no page, no document and no network/.test(PICTURE_SCRIPT) && /Otherwise reply with the SVG as usual/.test(PICTURE_SCRIPT) && !/\bkit\b/.test(PICTURE_SCRIPT));
+  const STARS = "const dots = [];\nlet s = 7;\nconst rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;\nfor (let i = 0; i < 40; i++) dots.push('<circle cx=\"' + Math.round(rnd() * 400) + '\" cy=\"' + Math.round(rnd() * 200) + '\" r=\"2\" fill=\"#fff\"/>');\nreturn '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 200\"><g id=\"stars\">' + dots.join('') + '</g></svg>';";
+  ok('a script between the picture_script lines is read, with a code fence around it taken off', pictureScript(`A night sky.\n<picture_script>\n${STARS}\n</picture_script>`) === STARS && pictureScript('<picture_script>\n```js\n' + STARS + '\n```\n</picture_script>') === STARS);
+  ok('an answer that is the SVG itself has no script (also one in a code fence, or with an empty script)', pictureScript(PEBBLE) === null && pictureScript('```js\nreturn 1;\n```') === null && pictureScript('<picture_script>\n</picture_script>') === null);
+  // the sandbox's worker runs it as it would there: plain JavaScript, no helpers of ours needed
+  let posted: { ok?: boolean; svg?: string; error?: string } = {};
+  g.self = { postMessage: (m: typeof posted) => (posted = m) };
+  generatorWorker();
+  g.self.onmessage({ data: { id: 1, code: pictureScript(`<picture_script>\n${STARS}\n</picture_script>`) } });
+  const kept = posted.svg ? pictureWork({ action: 'draw', svg: posted.svg }) : null;
+  ok('such a script runs in the sandbox with nothing of ours, and its picture is cleaned and kept like any drawing', posted.ok === true && (posted.svg?.match(/<circle/g) ?? []).length === 40 && !!kept?.ok && /stars/.test(kept.text ?? ''), { posted: JSON.stringify(posted).slice(0, 200), kept: kept?.error });
+  g.self.onmessage({ data: { id: 2, code: 'undefinedThing(); return 5;' } });
+  const threw = posted;
+  g.self.onmessage({ data: { id: 3, code: 'return 5;' } });
+  ok('a script that fails, or returns no picture, says why (the illustrator is then asked once more)', threw.ok === false && /script failed/i.test(threw.error ?? '') && posted.ok === false && /must return the picture/.test(posted.error ?? ''), [threw, posted]);
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);

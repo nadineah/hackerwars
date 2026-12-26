@@ -61,7 +61,7 @@ import { adaptLevel, themeLook } from './adapt';
 import { admitsFault } from './faults';
 import { backdropShare, FAULT, faultKeys, faultsIn, withoutOldBackdrop } from './faultLines';
 import { drawRequest } from '../engine/prompt';
-import { answersMouse, askIllustrator, BOX_INLINE_FOR_MOUSE, changeRequest, INLINE_FOR_MOUSE, MAX_CHANGE_CHARS, MOTION, readChange } from './illustrator';
+import { answersMouse, askIllustrator, BOX_INLINE_FOR_MOUSE, changeRequest, INLINE_FOR_MOUSE, MAX_CHANGE_CHARS, MOTION, PICTURE_SCRIPT, pictureScript, readChange } from './illustrator';
 import { scriptsAvailable, syncScripts, watchScripts } from './scripts';
 import { approve, scriptHash, withCode, type DesignScript } from '../shared/script';
 import { modelFor } from '../shared/router';
@@ -250,7 +250,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
     return true;
   }
   if ((msg as { type?: string })?.type === 'ww:boxPicture') {
-    void boxPicture(msg as unknown as { tabId: unknown; call: unknown }).then(sendResponse, (e: unknown) => sendResponse({ id: '', text: said(e, false), error: true }));
+    void boxPicture(msg as unknown as { tabId: unknown; call: unknown; javascript?: unknown }).then(sendResponse, (e: unknown) => sendResponse({ id: '', text: said(e, false), error: true }));
     return true;
   }
   if ((msg as { type?: string })?.type === 'ww:paint') {
@@ -349,16 +349,17 @@ function discardForward(c: Conversation): ChatMessage[] {
 /**
  * Hand edits not in a version yet (made in Edit Mode since the applied one) become a version of their own, so nothing
  * made by hand is lost when the page leaves this state: Save or leaving Edit Mode, undo or redo, going to a version,
- * a message to Claude. Returns the chat as it is now.
+ * a message to Claude. `also`: what else Edit Mode changed (the theme's script), which makes a version by itself.
+ * Returns the chat as it is now.
  */
-async function captureHandEdits(convo: Conversation): Promise<Conversation> {
+async function captureHandEdits(convo: Conversation, also: string[] = []): Promise<Conversation> {
   const design = convo.designId ? await findDesign(convo.host, convo.designId) : undefined;
   if (!design) return convo;
   const based = await settleBaseline(convo, design);
-  if (based !== convo || !editsSinceVersion(convo, design.edits)) return based;
+  if (!also.length && (based !== convo || !editsSinceVersion(convo, design.edits))) return based;
   const now = Date.now();
-  const entry: ChatMessage = { id: newId(), role: 'assistant', kind: 'edits', text: '', createdAt: now, snapshot: snapshotOf(design), changes: editChanges(activeEdits(convo) ?? [], design.edits ?? []) };
-  const next: Conversation = { ...convo, messages: [...discardForward(convo), entry], revisionIndex: undefined, updatedAt: now };
+  const entry: ChatMessage = { id: newId(), role: 'assistant', kind: 'edits', text: '', createdAt: now, snapshot: snapshotOf(design), changes: [...editChanges(activeEdits(based) ?? [], design.edits ?? []), ...also] };
+  const next: Conversation = { ...based, messages: [...discardForward(based), entry], revisionIndex: undefined, updatedAt: now };
   await putConversation(next);
   return next;
 }
@@ -507,6 +508,30 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
     case 'scriptsSync':
       await syncScripts();
       return;
+    case 'setScript': {
+      // Edit Mode's AI: the script is saved on the theme the edits are on (one is made for it when none applies here),
+      // as a version of its own, so going back a version takes it away again. Approvals stay with the theme: a text
+      // approved before runs again, a new one waits for the approval dialog.
+      const raw = msg.script && typeof msg.script === 'object' ? (msg.script as { code?: unknown; about?: unknown; siteCode?: unknown }) : null;
+      const said = raw && typeof raw.code === 'string' && raw.code.trim() ? { code: raw.code, about: typeof raw.about === 'string' ? raw.about : '', siteCode: raw.siteCode === true } : null;
+      let d = msg.id ? await findDesign(msg.host, msg.id) : undefined;
+      if (msg.id && !d) throw new Error('That theme no longer exists.');
+      let made: string | undefined;
+      if (!d) {
+        if (!msg.create || !said) return {};
+        d = (await makeHandTheme(msg.host, msg.create.scope, String(msg.create.path || '/'), [], false, 'edited')).design;
+        made = d.name;
+      }
+      const script = said ? withCode(d.script, said.code, said.about, said.siteCode) : undefined;
+      const same = (script?.code ?? '') === (d.script?.code ?? '') && !!script?.siteCode === !!d.script?.siteCode;
+      if (!same || (script && script.about !== d.script?.about)) await patchDesign(msg.host, d.id, { script });
+      if (!same) {
+        await ensureChatFor(msg.host, d.id);
+        const convo = await chatOf(d.id);
+        if (convo) await captureHandEdits(convo, [!script ? 'Script: removed' : d.script?.code ? 'Script: changed' : 'Script: added']);
+      }
+      return { designId: d.id, ...(made ? { name: made, version: d.editsUpdatedAt } : {}) };
+    }
     case 'deleteConversation':
       await deleteConversation(msg.id);
       await gcArt().catch(() => undefined);
@@ -840,6 +865,10 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
   // pictures are drawn by Claude, or painted by the image model when the person turned that on (and it is set up)
   const imageKey = settings.openaiKey;
   const painting = !imageKey ? 'unavailable' : msg.paint === true ? 'on' : 'off';
+  // (Interactive Effects, as in the chat: unticked, no script; ticked, one may be written once Chrome lets user scripts run)
+  const javascript = msg.javascript === false ? ('off' as const) : (await scriptsAvailable()) ? ('on' as const) : ('setup' as const);
+  const siteCode = msg.siteCode === true && msg.javascript !== false;
+  const themeScript = javascript === 'on' && typeof msg.host === 'string' && typeof msg.designId === 'string' ? (await findDesign(msg.host, msg.designId))?.script?.code : undefined;
   const targets = (Array.isArray(msg.targets) ? msg.targets : []).slice(0, 200).map((t) => String(t).slice(0, 40)).filter((t) => /^(similar|page|[re]\d{1,4})$/.test(t));
   const names = (Array.isArray(msg.names) ? msg.names : []).filter((n): n is string => typeof n === 'string' && /^a\d{1,4}$/.test(n)).slice(0, 2000);
   // continuing: the messages so far come back as this worker sent them; the panel adds what each call gave
@@ -860,7 +889,7 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       writes.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
     };
     const step = await claudeStep({
-      provider, apiKey, model, effort, prompt, el, targets, painting, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
+      provider, apiKey, model, effort, prompt, el, targets, painting, javascript, siteCode, script: themeScript, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
       // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
@@ -1232,7 +1261,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       },
     });
   };
-  const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u), illustrate, { embedded: (token) => assetsHolder.assets?.dataOf(token), swapped: (w) => void swaps.push(w), repaint: { agreed: repaintAgreed, asked: () => void (asksRepaint = true), isAsked: () => asksRepaint } });
+  const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u), illustrate, { embedded: (token) => assetsHolder.assets?.dataOf(token), swapped: (w) => void swaps.push(w), repaint: { agreed: repaintAgreed, asked: () => void (asksRepaint = true), isAsked: () => asksRepaint }, scripts: msg.javascript !== false });
   const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   /** The design engine's session, when it made this turn (its design is all element edits and a stylesheet of its own). */
@@ -1544,12 +1573,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
 // ---- the chat's Claude as an agent (docs/spec-claude-agent.md) ------------------------------------------------------
 
 /** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
-function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, illustrate?: (ask: string) => Promise<string>, pictures?: { embedded: (token: string) => string | undefined; swapped: (swap: { from: string; to: string }) => void; repaint?: { agreed: boolean; asked: () => void; isAsked: () => boolean } }): (c: ToolCall) => Promise<ToolAnswer> {
+function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, illustrate?: (ask: string) => Promise<string>, pictures?: { embedded: (token: string) => string | undefined; swapped: (swap: { from: string; to: string }) => void; repaint?: { agreed: boolean; asked: () => void; isAsked: () => boolean }; /** Interactive Effects is ticked: the illustrator may make a picture with a script of its own. */ scripts?: boolean }): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
     // (every tool looks at, or works on, the page: on another site it would be the wrong one)
     if (!(await stillOn(tabId, origin))) throw new AiFailure('page', LEFT_THE_PAGE);
     if (c.name === 'picture') {
-      const a = await pictureAnswer(c, tabId, illustrate, pictures?.embedded, pictures?.repaint?.asked);
+      const a = await pictureAnswer(c, tabId, illustrate, pictures?.embedded, pictures?.repaint?.asked, pictures?.scripts);
       // (a changed picture takes the old one's place in the saved design when the edit is submitted)
       if (a.swap) pictures?.swapped(a.swap);
       return a;
@@ -1616,7 +1645,7 @@ async function storeArt(p: { data: string; still?: string; w: unknown; h: unknow
  * The picture tool (docs/spec-picture-tool.md): Claude draws a picture once, looks at its parts, and changes it with
  * commands. The SVG work happens in the page's content script (it needs a DOM); every result is stored as a new picture.
  */
-async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: string) => Promise<string>, embedded?: (token: string) => string | undefined, painted?: () => void): Promise<ToolAnswer> {
+async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: string) => Promise<string>, embedded?: (token: string) => string | undefined, painted?: () => void, scripts = false): Promise<ToolAnswer> {
   const work = async (w: PictureWork): Promise<PictureDone> =>
     ((await chrome.tabs.sendMessage(tabId, { type: 'ww:picture', work: w }).catch(() => null)) as PictureDone | null) ?? { ok: false, error: 'The page did not answer: pictures are drawn with the page open.' };
   const keep = (d: PictureDone, prompt: string, parent?: ArtRecord): Promise<string> =>
@@ -1627,13 +1656,26 @@ async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: stri
     if (described || typeof c.input.draw === 'string' || typeof c.input.generate === 'string') {
       const about = typeof c.input.about === 'string' && c.input.about.trim() ? c.input.about.trim() : described ? described.slice(0, 120) : 'A picture Web Whimsy drew';
       let svg = c.input.draw as string;
+      /** The illustrator worked the picture out with a script of its own: the designer is told (it would otherwise say counts and positions are only roughly as asked). */
+      let byScript = false;
       if (described && typeof c.input.draw !== 'string' && typeof c.input.generate !== 'string') {
         // the illustrator draws it in a request of its own (where a picture comes out well: scripts/e2e/illustrator-probe.mjs)
         if (!illustrate) return fail('There is no illustrator here: draw it yourself (draw).');
         const size = (v: unknown, d: number, max: number) => Math.round(Math.min(max, Math.max(40, Number(v) || d)));
-        const drawn = /<svg[\s\S]*<\/svg>/i.exec(await illustrate(`${drawRequest({ prompt: described.slice(0, 1500), w: size(c.input.w, 480, 1600), h: size(c.input.h, 240, 1200) })}\n${MOTION}`))?.[0];
-        if (!drawn) return fail('The illustrator sent no picture: describe it again, or draw it yourself (draw).');
-        svg = drawn;
+        const ask = `${drawRequest({ prompt: described.slice(0, 1500), w: size(c.input.w, 480, 1600), h: size(c.input.h, 240, 1200) })}\n${MOTION}${scripts ? `\n${PICTURE_SCRIPT}` : ''}`;
+        // its answer is the SVG, or (Interactive Effects ticked) a script of its own that makes it, run sealed off in the sandbox
+        const drawing = async (said: string): Promise<{ svg?: string; error?: string; scripted?: true }> => {
+          const code = scripts ? pictureScript(said) : null;
+          if (!code) return { svg: /<svg[\s\S]*<\/svg>/i.exec(said)?.[0] };
+          const g = await generateInSandbox(code);
+          return g.ok && g.svg ? { svg: g.svg, scripted: true } : { error: g.error ?? 'The script made no picture.' };
+        };
+        let made = await drawing(await illustrate(ask));
+        // a script that failed: asked once more, told why (a design should not be left without its picture)
+        if (made.error) made = await drawing(await illustrate(`${ask}\n\nYour script did not make the picture: ${made.error} Reply again with the SVG itself, or with a corrected script.`));
+        if (!made.svg) return fail(made.error ? `The illustrator's script made no picture (${made.error}): describe it again.` : 'The illustrator sent no picture: describe it again, or draw it yourself (draw).');
+        svg = made.svg;
+        byScript = !!made.scripted;
       }
       if (typeof c.input.generate === 'string') {
         // the script runs sealed off in the sandbox (docs/spec-picture-tool.md); only its SVG comes back
@@ -1644,7 +1686,7 @@ async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: stri
       const d = await work({ action: 'draw', svg });
       if (!d.ok) return fail(d.error ?? 'It could not be drawn.');
       const token = await keep(d, about);
-      return { id: c.id, text: `Drawn (${d.w}x${d.h}). Use it as url("${token}") in CSS, or as an inserted img's src "${token}".${answersMouse(d.svg ?? '') ? ` ${INLINE_FOR_MOUSE}` : ''} Its parts:\n${d.text}` };
+      return { id: c.id, text: `Drawn (${d.w}x${d.h}). Use it as url("${token}") in CSS, or as an inserted img's src "${token}".${answersMouse(d.svg ?? '') ? ` ${INLINE_FOR_MOUSE}` : ''}${byScript ? ' The illustrator worked it out with a script of its own, so what was asked in numbers (how many, where, at which angles) is computed, not estimated.' : ''} Its parts:\n${d.text}` };
     }
     const of = String(c.input.of ?? '').trim().replace(/^url\(\s*["']?|["']?\s*\)$/g, '');
     if (!of) return fail('Say which picture: draw (a new one) or of (the token of one you have).');
@@ -2016,7 +2058,7 @@ const LOOK_FIRST = 'Before you finish: test your work at least once. Look at the
  * says) draws what is described; a drawing that exists is looked at or changed in place. The answer carries the new
  * picture's token, for the panel to name it by.
  */
-async function boxPicture(msg: { tabId: unknown; call: unknown }): Promise<ToolAnswer & { token?: string }> {
+async function boxPicture(msg: { tabId: unknown; call: unknown; /** false: Interactive Effects is unticked for this website. */ javascript?: unknown }): Promise<ToolAnswer & { token?: string }> {
   const call = (msg.call && typeof msg.call === 'object' ? msg.call : {}) as { id?: unknown; input?: unknown };
   const c: ToolCall = { id: String(call.id ?? ''), name: 'picture', input: (call.input && typeof call.input === 'object' ? call.input : {}) as Record<string, unknown> };
   const tabId = Number(msg.tabId);
@@ -2029,7 +2071,7 @@ async function boxPicture(msg: { tabId: unknown; call: unknown }): Promise<ToolA
   const illustrate = apiKey
     ? (ask: string): Promise<string> => askIllustrator({ apiKey, model, ask, effort, onUsage: (usage) => void enqueue(() => addUsage(providerOf(model), model, usage)).catch(() => undefined) })
     : undefined;
-  const a = await pictureAnswer(c, tabId, illustrate);
+  const a = await pictureAnswer(c, tabId, illustrate, undefined, undefined, msg.javascript !== false);
   const token = a.error ? undefined : /url\("(ww-asset-art:[0-9a-f]{12})"\)/.exec(a.text)?.[1];
   // (Edit Mode's AI does not rewrite the saved design: it shows a changed picture with a rule of its own)
   // (the panel puts it in the old one's place wherever its edits show it, and says so)

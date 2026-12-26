@@ -2,7 +2,7 @@
 import { agentSettings, chatTools, firstDirection, systemPromptFor, type GenerateInput } from '../src/background/anthropic';
 import { PAINT_TOOL, PICTURE_PROPS, PICTURE_TOOL } from '../src/background/agentTools';
 import { BOX_PICTURE_TOOL, BOX_SYSTEM } from '../src/background/elementAi';
-import { SHARED_PROMPT } from '../src/background/sharedPrompt';
+import { SCRIPT_RULES, SHARED_PROMPT } from '../src/background/sharedPrompt';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from '../src/background/commonRules';
 import { clampLevel, INTENSITY_LEVELS, levelOf } from '../src/shared/types';
 
@@ -111,6 +111,10 @@ ok('the picture tool: motion is asked for in change, and keep: true makes a seco
 
 ok('a part that answers the mouse is made by the illustrator too, and needs the picture inline', /pointed at or pressed[^\n]*the illustrator makes this too/.test(moving) && /It only works in an inline picture/.test(moving) && /move it inline in the same edit/.test(moving) && /only works where the picture is placed inline/.test(PICTURE_TOOL.description));
 ok('...and a picture that does not show is a matter of placement, not of changing it', /placed wrongly: fix where it is placed in your CSS, not with a change/.test(PICTURE_TOOL.description));
+
+// ---- JavaScript in Edit Mode (2026-12-26): its AI writes scripts by the same rules as the chat's
+ok('the chat and Edit Mode\'s AI are given the same lines on how a script is written', SCRIPT_RULES.split('\n').length === 7 && SHARED_PROMPT.includes(SCRIPT_RULES) && BOX_SYSTEM.includes(SCRIPT_RULES));
+ok('Edit Mode\'s AI: a script only where <javascript> allows one, given whole with what it does, and nothing runs before approval', /a script where <javascript> allows one/.test(BOX_SYSTEM) && /when they say you may not write a script, do not write one/.test(BOX_SYSTEM) && /Nothing runs until the user approves that exact text/.test(BOX_SYSTEM) && /<theme_script> is the script the theme has now/.test(BOX_SYSTEM) && !/The only code that runs is/.test(BOX_SYSTEM) && !/custom code/.test(BOX_SYSTEM));
 
 // ---- placing an accent picture (2026-12-24): beside a part of a row it is a layer of its own, never under a bar
 ok('an accent beside a part of a row is laid beside it as a layer, and never placed under a bar that stays in place', /it is laid beside that part as a layer of its own, so nothing of the site moves/.test(SHARED_PROMPT) && /Never place it under a bar that stays in place \(the page context lists them\)/.test(SHARED_PROMPT) && !/Do not insert it among the header/.test(SHARED_PROMPT));

@@ -87,6 +87,25 @@ export const MOTION = [
   'The picture must look complete while nothing moves.',
 ].join(' ');
 
+/**
+ * Said with a request for a new picture while Interactive Effects is ticked (owner, 2026-12-26): the illustrator may
+ * make the picture with JavaScript of its own, any way it likes, where that is easier or better than writing every
+ * shape out. Such a script never runs on a page: it runs once, sealed off in the extension's sandbox (no page, no
+ * extension API, no network; sandbox/worker.ts), and only the SVG it returns is used, cleaned like any drawing. So it
+ * needs no approval, unlike a theme's script (docs/spec-javascript.md).
+ */
+export const PICTURE_SCRIPT = [
+  'JavaScript is allowed for this picture. Where code makes it easier or better (many similar shapes, exact geometry, patterns, anything worked out with numbers), you may reply with a script instead of the SVG, written any way you like: plain JavaScript between a line <picture_script> and a line </picture_script>, whose last statement returns the finished picture as one SVG string (return svg;).',
+  'It runs once, by itself, for a few seconds at most: there is no page, no document and no network, so build the SVG as text. Use a fixed seed where you want chance, so the picture is the same each time. Everything said above about the picture holds for what the script returns.',
+  'Otherwise reply with the SVG as usual.',
+].join(' ');
+
+/** The script in the illustrator's answer (between its picture_script lines; a code fence around it is taken off), or null. */
+export function pictureScript(said: string): string | null {
+  const code = /<picture_script>([\s\S]*?)<\/picture_script>/i.exec(said)?.[1].trim().replace(/^```[a-z]*\s*\n/i, '').replace(/\n?```$/, '').trim();
+  return code || null;
+}
+
 export { answersMouse } from '../shared/inlineSvg';
 /** Said to the designer with such a picture, so it is placed where it works. */
 export const INLINE_FOR_MOUSE = 'Its motion answers the mouse only where the picture is placed inline (an insert op with tag div and its token as svg, without pointer-events: none). As a background it stays still.';

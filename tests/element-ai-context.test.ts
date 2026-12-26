@@ -59,6 +59,21 @@ async function main() {
   ok('the tokens it used are counted (read with the cached ones)', used.in === 150 && used.out === 20, used);
   ok('the last message is a cache breakpoint', JSON.stringify(body.messages[0].content.at(-1)).includes('cache_control'));
 
+  // JavaScript (docs/spec-javascript.md): the request's setting, the theme's script, and the script in an answer
+  ok('with nothing said about JavaScript, it is told it is off, and is shown no script', /<javascript>JavaScript: OFF\./.test(lastBody) && !/<theme_script>\n/.test(lastBody), lastBody.slice(lastBody.indexOf('<javascript>'), lastBody.indexOf('<javascript>') + 200));
+  const editTool = body.tools.find((t: { name: string }) => t.name === 'edit_page');
+  ok('edit_page has the script fields', ['script', 'script_about', 'script_site_code', 'needs_javascript'].every((k) => k in editTool.input_schema.properties));
+  await claudeStep({ ...base, javascript: 'on', script: 'document.title = "saved";' });
+  ok('Interactive Effects on: it is told a script is allowed (not inside the site\'s own code), and shown the theme\'s script', /<javascript>JavaScript: ALLOWED for this request, when the request needs it\. The site's own code is not allowed/.test(lastBody) && /<theme_script>\\ndocument\.title = \\"saved\\";\\n<\/theme_script>/.test(lastBody), lastBody.slice(lastBody.indexOf('<javascript>'), lastBody.indexOf('<javascript>') + 400));
+  await claudeStep({ ...base, javascript: 'on', siteCode: true });
+  ok('…with "Use site\'s own code" ticked, that the site\'s own code is allowed too', /The site's own code is allowed too/.test(lastBody));
+  await claudeStep({ ...base, javascript: 'setup', script: 'x()' });
+  ok('Chrome\'s switch not on yet: it is told so (needs_javascript), and no script is shown', /<javascript>JavaScript: NOT SET UP\./.test(lastBody) && !/<theme_script>\n/.test(lastBody));
+  content = [call('edit_page', { script: 'let n = 0;', script_about: 'Counts.', limits: '', reply: 'It starts once you approve it.' })];
+  const wrote = await claudeStep({ ...base, javascript: 'on' });
+  const refused = await claudeStep({ ...base, javascript: 'off' });
+  ok('a script in its answer is taken when allowed, and dropped when not', wrote.plan?.plan.script?.code === 'let n = 0;' && wrote.plan?.plan.script?.about === 'Counts.' && !!refused.plan && !('script' in refused.plan.plan), [wrote.plan?.plan, refused.plan?.plan]);
+
   // with painted pictures allowed it may paint (and see the result before using it)
   content = [call('paint_picture', { id: 'panda', prompt: 'a panda face' })];
   r = await claudeStep({ ...base, painting: 'on' });

@@ -999,6 +999,9 @@ body .cp { width: 244px; }
 .thumbs.ed-shots { margin: 6px 0; }
 .ed-paint { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .ed-paint .hint { margin-left: auto; }
+/* (Edit Mode's box: Allow Artwork and Interactive Effects on one row, as in the chat) */
+.ed-checks { margin: 4px 0 8px; }
+.ed-checks .art-check { margin: 0; }
 
 /* a behaviour's settings: label above the field */
 .ed-bfield { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }

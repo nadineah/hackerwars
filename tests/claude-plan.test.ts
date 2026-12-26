@@ -27,6 +27,14 @@ const read = (raw: unknown, over: Partial<PlanScope> = {}) => readPlan(raw, { ..
 const el = (over: Record<string, unknown> = {}) => ({ kind: 'text', place: 'r1', position: 'after', text: 'Hi', declarations: 'color: red', ...over });
 const SVG = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#c33"/></svg>';
 
+// ---- the theme's script (docs/spec-javascript.md): taken only when this request may have one
+const withScript = { script: '  document.title = "x";  ', script_about: 'Renames\n the tab.', script_site_code: true, needs_javascript: true, limits: '', reply: 'Done.' };
+ok('with JavaScript allowed, the script and what it does are read; the site\'s own code only when that is allowed too', JSON.stringify(read(withScript, { javascript: 'on' }).script) === '{"code":"document.title = \\"x\\";","about":"Renames the tab."}' && read(withScript, { javascript: 'on', siteCode: true }).script?.siteCode === true && read(withScript, { javascript: 'on' }).needsJavascript === undefined, read(withScript, { javascript: 'on' }));
+ok('an empty script takes the saved one away; no script field leaves it as it is', read({ script: ' ', reply: '' }, { javascript: 'on' }).script === null && !('script' in read({ reply: '' }, { javascript: 'on' })));
+ok('Interactive Effects unticked (or nothing said): no script is taken', !('script' in read(withScript, { javascript: 'off' })) && !('script' in read(withScript)) && !read(withScript, { javascript: 'off' }).needsJavascript);
+ok('Chrome\'s switch not on yet: no script, only that the request needs one', !('script' in read(withScript, { javascript: 'setup' })) && read(withScript, { javascript: 'setup' }).needsJavascript === true);
+ok('a script alone is not a change to the page\'s elements (the panel saves it on the theme)', !acts(read(withScript, { javascript: 'on' })));
+
 // ---- changes: only targets it was given
 const ch = read({ changes: [
   { target: 'selection', state: 'normal', declarations: 'background: #234; color: #fff;' },

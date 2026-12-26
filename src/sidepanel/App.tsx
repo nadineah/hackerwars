@@ -10,7 +10,7 @@ import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
 import { Notices, type Notice } from './Notices';
 import { ABUSE_EMAIL, HELLO_EMAIL, HELP_EMAIL } from '../../server/src/core/contact';
 import { AccountCard, Upgrade, useAccount } from './Account';
-import { ModelSelect, Stepper } from './ModelPickers';
+import { DESIGNER_MENU, ILLUSTRATOR_MENU, ModelSelect, Stepper } from './ModelPickers';
 import { CheckIcon, ChatIcon, InfoIcon, LockIcon, GearIcon, HistoryIcon, LibraryIcon, PageIcon, EyeIcon, CameraIcon, ImageIcon, PlusIcon, StopIcon, PaperclipIcon, ScissorsIcon, ArrowLeftIcon, PencilIcon, UndoIcon, RedoIcon, SparkleIcon } from './Icons';
 import { Editor } from './Editor';
 import { GeminiKey } from './GeminiKey';
@@ -1802,8 +1802,8 @@ export function App() {
           {/* which models design and draw, beside the box (how hard they think is in Settings) */}
           {!simple && (
           <div className="model-row">
-            <ModelSelect label="Designer" value={settings.model} options={DESIGNER_MODELS} onChange={(id) => void chooseModel(id)} disabled={busy} />
-            <ModelSelect label="Illustrator" value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} disabled={busy} />
+            <ModelSelect {...DESIGNER_MENU} value={settings.model} options={DESIGNER_MODELS} onChange={(id) => void chooseModel(id)} disabled={busy} />
+            <ModelSelect {...ILLUSTRATOR_MENU} value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} disabled={busy} />
           </div>
           )}
           <Reveal open={attachments.length > 0}>

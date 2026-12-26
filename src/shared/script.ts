@@ -49,6 +49,22 @@ export const withCode = (was: DesignScript | undefined, code: string, about: str
   return { code: text.slice(0, MAX_SCRIPT_CHARS), about: about.trim().slice(0, 600), ...(siteCode ? { siteCode: true } : {}), ...(was?.off ? { off: true } : {}), ...(was?.approved?.length ? { approved: was.approved } : {}) };
 };
 
+/** May a script be written for this request? 'setup': Interactive Effects is ticked, but Chrome's own switch for user scripts is off. */
+export type ScriptSetting = 'on' | 'setup' | 'off';
+/** What an answer says about the design's script: its text and what it does; null takes the saved one away; absent leaves it. */
+export type ScriptSaid = { code: string; about: string; siteCode?: boolean } | null;
+
+/**
+ * The script fields of an AI's answer (the chat's submit_design, Edit Mode's edit_page): a script is taken only when
+ * this request may have one, and a claim that one is needed only while Chrome's switch is not on.
+ */
+export function scriptAnswer(out: Record<string, unknown>, setting: ScriptSetting | undefined, siteCode: boolean | undefined): { script?: ScriptSaid; needsJavascript?: boolean } {
+  if (setting === 'setup') return out.needs_javascript === true ? { needsJavascript: true } : {};
+  if (setting !== 'on' || typeof out.script !== 'string') return {};
+  const code = out.script.trim().slice(0, MAX_SCRIPT_CHARS);
+  return { script: code ? { code, about: typeof out.script_about === 'string' ? out.script_about.replace(/\s+/g, ' ').trim().slice(0, 600) : '', ...(siteCode && out.script_site_code === true ? { siteCode: true } : {}) } : null };
+}
+
 export type ScriptState = 'none' | 'off' | 'waiting' | 'on';
 /** Where a design's script stands: none, switched off, waiting for approval of its text, or approved and on. */
 export async function scriptState(d: Pick<Design, 'script'>): Promise<ScriptState> {

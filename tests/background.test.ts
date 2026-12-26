@@ -412,6 +412,26 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
       ok('a theme begun by hand starts from the page as it was (the first edit is not in its start)', handChat()?.messages.length === 1 && handChat()?.messages[0].snapshot.edits.length === 0, handChat());
       await mut({ action: 'saveVersion', id: made.designId });
       ok('…so leaving Edit Mode makes the first edits a version of their own', handChat()?.messages.at(-1).kind === 'edits' && handChat()?.messages.at(-1).changes?.[0] === 'Heading: color', handChat()?.messages);
+      // Edit Mode's AI writes the theme's script (docs/spec-javascript.md): saved on the theme as a version, with the hand edits made since
+      await mut({ action: 'setEdits', id: made.designId, edits: heading({ color: '#456' }) });
+      const scripted = await mut({ action: 'setScript', id: made.designId, script: { code: 'document.title = "x";', about: 'Renames the tab.' } });
+      const handDesign = () => sites().find((d: any) => d.id === made.designId);
+      const sv = handChat()?.messages.at(-1);
+      ok('a script from Edit Mode is saved on the theme, not approved, as a version with the hand edits made since', scripted.designId === made.designId && handDesign()?.script?.code === 'document.title = "x";' && !handDesign()?.script?.approved && sv.kind === 'edits' && sv.snapshot.script?.code === 'document.title = "x";' && sv.snapshot.edits[0].css.color === '#456' && sv.changes?.join('|') === 'Heading: color|Script: added', sv);
+      const versionsNow = handChat()?.messages.length;
+      await mut({ action: 'setScript', id: made.designId, script: { code: 'document.title = "x";', about: 'Renames the tab.' } });
+      ok('the same script again makes no version', handChat()?.messages.length === versionsNow);
+      await mut({ action: 'stepRevision', designId: made.designId, dir: -1 });
+      ok('undo: the version before, without the script', !handDesign()?.script?.code && handDesign()?.edits?.[0].css.color === '#123', handDesign());
+      await mut({ action: 'stepRevision', designId: made.designId, dir: 1 });
+      ok('redo: the script is back, still waiting for approval', handDesign()?.script?.code === 'document.title = "x";' && !handDesign()?.script?.approved?.length, handDesign()?.script);
+      await mut({ action: 'setScript', id: made.designId, script: null });
+      ok('removing it is a version too', !handDesign()?.script && handChat()?.messages.at(-1).changes?.join() === 'Script: removed', handChat()?.messages.at(-1));
+      const fresh = await mut({ action: 'setScript', create: { scope: 'page', path: '/p' }, script: { code: 'console.log(1)', about: 'Logs.' } });
+      const freshDesign = sites().find((d: any) => d.id === fresh.designId);
+      ok('with no theme here yet, one is made for the script', !!fresh.designId && fresh.designId !== made.designId && freshDesign?.script?.code === 'console.log(1)' && freshDesign?.scope === 'page' && convos().find((c: any) => c.designId === fresh.designId)?.messages.at(-1).changes?.join() === 'Script: added', freshDesign);
+      ok('…and none for a script taken away where there is no theme', !(await mut({ action: 'setScript', create: { scope: 'page', path: '/q' }, script: null })).designId);
+      await mut({ action: 'delete', id: fresh.designId });
       await mut({ action: 'delete', id: made.designId });
 
       // hand edits made while Claude is working: saved as their own version before the reply, so undo keeps them

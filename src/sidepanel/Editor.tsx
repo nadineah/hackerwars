@@ -15,7 +15,7 @@ import { gradientTrack, type GradientTrack } from '../shared/gradientTrack';
 import { POP_STYLE, colourPop, type ColourPop } from '../shared/colourPop';
 import { appliesOn, layerOf } from '../shared/scope';
 import { getDesignsForHost, getSettings, holdArt, saveEditorAi } from '../shared/storage';
-import { ModelSelect } from './ModelPickers';
+import { DESIGNER_MENU, ILLUSTRATOR_MENU, ModelSelect } from './ModelPickers';
 import { LONG_SESSION, acts, addedFor, followUpLook, conversationText, decorationCss, decorationPseudo, planItems, planRules, planUpdates, type ClaudePlan, type ClaudeTurn, type Picture, type SelectionPlan } from '../shared/claudePlan';
 import { cleanSvg, svgDataUrl } from '../shared/svgPicture';
 import { applySvgEdits, colorsOf, hasLines, NO_EDITS, PART_MARK, partColorsOf, partsOf, svgFromDataUrl, type SvgEdits } from '../shared/svgEdit';
@@ -23,6 +23,9 @@ import { artKey, isArtRecord, tokensIn } from '../shared/art';
 import { DEFAULT_EDITOR_AI, EDITOR_ART_MODELS, EDITOR_DESIGNER_MODELS, type EditorAi } from '../shared/types';
 import type { AiContextKind, CaptureResponse, ClaudeResponse, Conversation, Design, PaintResponse } from '../shared/types';
 import { mutate } from './mutate';
+import { InteractiveCheck, ScriptSetup, interactiveOn, siteCodeOn } from './Scripts';
+import { readChatMode } from './chatMode';
+import type { ScriptSaid } from '../shared/script';
 import type { SnipResult } from '../shared/snip';
 import { activeIndex, editsSinceVersion, requestOf, revisionsOf, versionName, versionNumber } from '../shared/revisions';
 import { CameraIcon, ChevronIcon, StopIcon, CrosshairIcon, PointerIcon, EyeIcon, EyeOffIcon, ImageIcon, KindIcon, RedoIcon, ScissorsIcon, SparkleIcon, TrashIcon, UndoIcon } from './Icons';
@@ -341,6 +344,33 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
     window.clearTimeout(saveTimer.current);
     saveTimer.current = undefined;
     queueSave();
+  };
+  /**
+   * The theme's script from Edit Mode's AI (written, changed, or null: removed). It is saved after the edits of the same
+   * answer, in the same chain, so its version holds both; with no theme here yet, one is made for it. Nothing runs
+   * until the approval dialog is answered. Returns why it was not saved, or ''.
+   */
+  const saveScript = (script: ScriptSaid): Promise<string> => {
+    flushSave();
+    const done = saveChain.current.then(async (): Promise<string> => {
+      const t = targetRef.current;
+      if (!t) return 'The script was not saved: Edit Mode is not open on a theme.';
+      if (!lastSaveOk.current) return 'The script was not saved, because your latest edits could not be saved.';
+      try {
+        const res = await mutate(t.bucket, { action: 'setScript', ...(t.designId ? { id: t.designId } : { create: t.create }), script });
+        if (!t.designId && res.designId) {
+          const next = { ...t, designId: res.designId, name: res.name ?? t.name, create: undefined, version: res.version ?? t.version };
+          targetRef.current = next;
+          setTarget(next);
+          send({ t: 'retarget', designId: res.designId });
+        }
+        return '';
+      } catch (e) {
+        return `The script could not be saved: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    });
+    saveChain.current = done.then(() => undefined);
+    return done;
   };
 
   /** One change from anywhere: history, the page, storage. */
@@ -1490,7 +1520,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
       )}
       {ready && !lookMode && (
         <Card id="claude" title="Add or modify with AI" icon={<SparkleIcon size={15} />} hint={claudeHint(info)} open={cardOpen('claude')} onToggle={toggleCard}>
-          <ClaudeBox tabId={tabId} swapPicture={swapPicture} info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} look={pageLook} />
+          <ClaudeBox tabId={tabId} swapPicture={swapPicture} info={info} host={host} page={`${host}${path}`} turns={claudeTurns} setTurns={setClaudeTurns} painting={painting} askContext={askContext} getOutline={getOutline} getEdits={() => editsRef.current} onPlan={applyClaude} onScript={saveScript} theme={target?.designId ? { host: target.bucket, id: target.designId } : null} look={pageLook} />
         </Card>
       )}
     </div>
@@ -3577,7 +3607,7 @@ const kTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 
  * open on this page, whatever is selected (each message keeps what it was about and the tokens it used); it is always
  * shown, and each request sends it along. Nothing is stored.
  */
-function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, painting, askContext, getOutline, getEdits, onPlan, look }: {
+function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, painting, askContext, getOutline, getEdits, onPlan, onScript, theme, look }: {
   /** The tab Edit Mode is on (pictures are drawn and changed with its page open). */
   tabId: number;
   /** Puts a changed drawing in the old one's place wherever the edits show it; false when they do not. */
@@ -3595,6 +3625,10 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
   getEdits: () => VisualEdit[];
   /** Applies an answer to the selection; returns what could not be done, was added, was changed. */
   onPlan: (plan: ClaudePlan, ctx: { refs: Record<string, EditBase>; places: Record<string, string>; names: Record<string, string>; tokens: Record<string, string>; label: string }) => ClaudeDone;
+  /** Saves the theme's script as the answer gave it (null: removed); returns why not, or ''. */
+  onScript: (script: ScriptSaid) => Promise<string>;
+  /** The theme the edits are saved on (its script is shown to the AI); null until the first change makes one. */
+  theme: { host: string; id: string } | null;
   look: PageLook;
 }) {
   const mine = turns;
@@ -3630,6 +3664,12 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
   // an answer after the first is applied with what the panel knows then (the edits the first one made)
   const planRef = useRef(onPlan);
   planRef.current = onPlan;
+  const scriptRef = useRef(onScript);
+  scriptRef.current = onScript;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  /** The turn whose "This needs Interactive Effects" card was closed with No thanks. */
+  const [setupGone, setSetupGone] = useState(-1);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -3701,14 +3741,14 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
     const frames = (own?.keyframes ?? []).map((k) => `@keyframes ${k.name} { ${k.frames.map((f) => `${f.at} { ${Object.entries(f.css).map(([p, v]) => `${p}: ${v}`).join('; ')} }`).join(' ')} }`);
     return [...rules, ...frames].join('\n');
   };
-  const go = async () => {
-    const prompt = text.trim();
+  const go = async (carryOn?: string) => {
+    const prompt = (carryOn ?? text).trim();
     if (!prompt || busy) return;
     setBusy('Looking');
     setDoing('Looking at the selection');
     setSpent(0);
     setError('');
-    setText('');
+    if (carryOn === undefined) setText('');
     const attached = shots.map((s) => s.image);
     setShots([]);
     setAsking({ request: prompt, about: aboutOf(info) });
@@ -3722,6 +3762,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
     let reply = '';
     let notes: string[] = [];
     let applied = 0;
+    let needsJavascript = false;
     /** The turn as it went (failed: after some of it was applied, so what was done is kept with why it ended). */
     const record = (failed = '') =>
       setTurns((list) => [
@@ -3735,6 +3776,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
           changed: all.changed,
           touched: all.touched,
           tokens,
+          ...(needsJavascript ? { needsJavascript: true } : {}),
         },
       ]);
     try {
@@ -3773,6 +3815,9 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
         ...(outline ? { outline: outline.text, look: outline.look, lang: outline.lang } : {}),
         today: new Date().toString(),
         paint: painting.on,
+        // Interactive Effects, as in the chat: unticked for this website, no script is written; "Use site's own code" is Advanced mode's
+        ...(interactiveOn(host) ? {} : { javascript: false }),
+        ...(readChatMode() === 'advanced' && siteCodeOn(host) ? { siteCode: true } : {}),
         ...(attached.length ? { attached } : {}),
         ...(conversation ? { conversation: conversation.text, names: Object.keys(conversation.names) } : {}),
         ...(info?.added ? { addedFor: addedFor(info.editId, turns) } : {}),
@@ -3789,7 +3834,9 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
       const painted: Record<string, string> = {};
       setBusy('Thinking');
       setDoing('Thinking');
-      let res = await ask<ClaudeResponse>({ ...request, targets: Object.keys(refs) });
+      /** The theme now (a first change in this request may have made it): its script is shown to the AI. */
+      const themeNow = () => (themeRef.current ? { host: themeRef.current.host, designId: themeRef.current.id } : {});
+      let res = await ask<ClaudeResponse>({ ...request, ...themeNow(), targets: Object.keys(refs) });
       for (;;) {
         if (res && !res.ok && res.cancelled) break; // stopped: what was applied stays, the reply says it stopped
         if (!res?.ok) throw new Error(res?.error ?? 'Web Whimsy could not do it.');
@@ -3813,6 +3860,16 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
           const label = `Web Whimsy: ${prompt.slice(0, 40)}${applied ? ' (fix)' : ''}`;
           const done: ClaudeDone = acts(plan) ? planRef.current(plan, { refs, places, names: conversation?.names ?? {}, tokens: drawn, label }) : { refused: [], added: [], changed: '', touched: [] };
           applied++;
+          // the theme's script: saved on the theme, after the edits above (it runs once the user approved it)
+          let scriptNote = '';
+          if (plan.script !== undefined) {
+            const why = await scriptRef.current(plan.script);
+            if (!alive.current || pageRef.current !== askedOn) return;
+            if (why) done.refused.push(why);
+            else done.changed = [done.changed, plan.script ? 'the theme’s script written' : 'the theme’s script removed'].filter(Boolean).join('; ');
+            scriptNote = why ? '' : plan.script ? 'The script is saved. It runs once the user approves it, so it does not show in the screenshot yet.' : 'The script was removed.';
+          }
+          if (plan.needsJavascript) needsJavascript = true;
           all.refused.push(...done.refused);
           all.added.push(...done.added);
           all.touched.push(...done.touched);
@@ -3829,7 +3886,8 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
             results.push({
               id: res.plan.id,
               text: [
-                acts(plan) ? 'Applied.' : 'Nothing was changed.',
+                acts(plan) ? 'Applied.' : scriptNote ? '' : 'Nothing was changed.',
+                scriptNote,
                 done.refused.length ? `Not done: ${done.refused.join(' ')}` : '',
                 added.length ? `What you added is named ${added.join(', ')} (change it with update).` : '',
                 after?.image ? 'The selection now:' : '',
@@ -3881,7 +3939,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
           break;
         }
         setBusy(res.plan ? 'Checking' : 'Thinking');
-        res = await ask<ClaudeResponse>({ ...request, ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
+        res = await ask<ClaudeResponse>({ ...request, ...themeNow(), ...(conversation ? { names: Object.keys(conversation.names) } : {}), targets: Object.keys(refs), transcript: res.transcript, results, known: Object.keys(painted), spent: tokens.in + tokens.out });
       }
       record();
     } catch (e) {
@@ -3922,7 +3980,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
   };
   /** picture: the illustrator draws what is described, or a drawing that exists is looked at or changed; the new one is used by its id or its token. */
   const pictureCall = async (c: { id: string; input: Record<string, unknown> }, painted: Record<string, string>): Promise<{ id: string; text: string; error?: boolean; swapped?: boolean }> => {
-    const r = await ask<{ id: string; text: string; error?: boolean; token?: string; swap?: { from: string; to: string } } | null>({ type: 'ww:boxPicture', tabId, call: { id: c.id, input: c.input } }).catch(() => null);
+    const r = await ask<{ id: string; text: string; error?: boolean; token?: string; swap?: { from: string; to: string } } | null>({ type: 'ww:boxPicture', tabId, call: { id: c.id, input: c.input }, ...(interactiveOn(host) ? {} : { javascript: false }) }).catch(() => null);
     if (!r) return { id: c.id, text: 'The picture could not be made: no answer.', error: true };
     // a drawing that was changed: the new one is shown where the old one was, at once
     if (r.swap && r.token) {
@@ -3989,15 +4047,22 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
           )}
         </div>
       )}
+      {/* as in the chat: part of the last request waits for a script, and Chrome's switch for user scripts is off */}
+      {!busy && mine.at(-1)?.needsJavascript && setupGone !== mine.length - 1 && (
+        <ScriptSetup onReady={() => void go('Interactive Effects are turned on now. Please add what was waiting for it.')} onDismiss={() => setSetupGone(mine.length - 1)} />
+      )}
       {error && <p className="hint ed-reply" role="alert">{error}</p>}
       <SessionLine count={mine.length} onClear={() => { setTurns([]); setError(''); }} />
       {/* Edit Mode's own models (how hard it thinks is in Settings); no intensity here: it works on the design as it is */}
       <div className="model-row ed-model-row">
-        <ModelSelect label="Designer" value={ai.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => chooseAi({ model: id })} disabled={!!busy} />
-        <ModelSelect label="Illustrator" value={ai.artModel} options={EDITOR_ART_MODELS} onChange={(id) => chooseAi({ artModel: id })} disabled={!!busy} />
+        <ModelSelect {...DESIGNER_MENU} value={ai.model} options={EDITOR_DESIGNER_MODELS} onChange={(id) => chooseAi({ model: id })} disabled={!!busy} />
+        <ModelSelect {...ILLUSTRATOR_MENU} value={ai.artModel} options={EDITOR_ART_MODELS} onChange={(id) => chooseAi({ artModel: id })} disabled={!!busy} />
       </div>
-      {/* as in the chat: Allow Artwork first, then what goes with the message, then Screenshot | Snip */}
-      <PaintSwitch painting={painting} />
+      {/* as in the chat: Allow Artwork and Interactive Effects first, then what goes with the message, then Screenshot | Snip */}
+      <div className="check-pair ed-checks">
+        <PaintSwitch painting={painting} />
+        <InteractiveCheck host={host} disabled={!!busy} />
+      </div>
       {shots.length > 0 && (
         <div className="thumbs ed-shots">
           {shots.map((s) => (

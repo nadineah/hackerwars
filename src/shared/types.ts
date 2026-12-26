@@ -483,6 +483,11 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
    * starting): only a version saved before edits were kept takes the current ones as its own.
    */
   | { action: 'saveVersion'; id: string; baseline?: boolean }
+  /**
+   * Edit Mode's AI wrote, changed (`script`) or removed (null) the script of design `id`; with `create`, a design is made
+   * for it when none applies here. It is saved as a version, with the hand edits made since the last one.
+   */
+  | { action: 'setScript'; id?: string; create?: { scope: 'site' | 'page'; path: string }; script: { code: string; about: string; siteCode?: boolean } | null }
   /** Saves the visual-editor edits of design `id`, or creates a design for them (`create`) when none applies here. */
   | { action: 'setEdits'; id?: string; create?: { scope: 'site' | 'page'; path: string }; edits: unknown; expectVersion?: number }
   /** A new, empty theme made by hand (with its own chat); it becomes the one switched on here. */
@@ -522,6 +527,12 @@ export type ClaudeMessage = {
   today?: string;
   /** Paint pictures with the image model (the Paint pictures switch). */
   paint?: boolean;
+  /** Interactive Effects is unticked for this website: no script is written. "Use site's own code" is ticked for it. */
+  javascript?: boolean;
+  siteCode?: boolean;
+  /** The theme the edits are saved on (its website and id), when there is one: its script is shown to the AI. */
+  host?: string;
+  designId?: string;
   /** This selection's conversation so far, the names of what it added (a1, …), and what the selection was added for. */
   conversation?: string;
   names?: string[];

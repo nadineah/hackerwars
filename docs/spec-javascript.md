@@ -39,6 +39,22 @@ extension. Branch `add-javascript`.
   needs a script shows the setup card; the request is kept and carries on when the switch is on.
 - **Versions**: a version's snapshot holds its script. Going back brings that script back; a text approved before runs
   without asking, a new text asks.
+- **Edit Mode** (owner, 2026-12-26): its AI writes scripts too. Its box has the same Interactive Effects box as the chat
+  (one setting per website; "Use site's own code" is the chat's, in Advanced). Its own instructions (`elementAi.ts`) carry
+  the chat's lines on how a script is written (`SCRIPT_RULES` in `sharedPrompt.ts`, one text for both); the request says
+  the setting in `<javascript>` and shows the theme's script in `<theme_script>`; `edit_page` has `script`,
+  `script_about`, `script_site_code` and `needs_javascript`. The panel saves the script on the theme the edits are on
+  (the `setScript` write; a theme is made when the page has none), after the edits of the same answer, as a version
+  ("Script: added / changed / removed"), so going back a version takes it away. The approval dialog and the setup card
+  are the chat's.
+- **Pictures made with a script** (owner, 2026-12-26): while Interactive Effects is ticked, the illustrator is told with
+  every new drawing that it may answer with a script of its own instead of the SVG, written any way it likes, where code
+  makes the picture easier or better (`PICTURE_SCRIPT` in `illustrator.ts`; no helpers or tags of ours are named). The
+  script runs once in the extension's sandbox (no page, no extension API, no network, four seconds; `sandbox/worker.ts`)
+  and only the SVG it returns is used, cleaned like any drawing. It never runs on a page, so there is no warning and no
+  approval, and Chrome's switch for user scripts is not needed. A script that fails is sent back once with the reason.
+  Seen with real requests: illustrators still write most pictures by hand (a starry sky, a 24-fold mandala with SVG's own
+  `use`); a 300-seed golden-angle sunflower was made with a script.
 - **Built-in behaviours stay**: a link is never put on a site's own link or button by a built-in behaviour (it could send a
   sign-in elsewhere); a script does that, with the user's approval.
 
@@ -90,10 +106,13 @@ person's own approval in the panel (the approval dialog), and a preview shows th
   guaranteed safe. In the store's permission justification, name `userScripts` and its purpose.
 - Store risk to weigh: Google's remote-code policy names the User Scripts API as the allowed route "for code provided by the
   user" and says other uses may be rejected. usermods is published with the same design; that is no guarantee.
-- Not built: Edit Mode's own AI cannot write scripts yet; an installed copy is not told when its script is revoked (it loses the script when the theme is installed again).
+- A revoked script and copies already installed (owner, 2026-12-26): revoking is the administrators' and only stops the
+  website from handing that script out. A copy someone installed before is theirs and is left alone (they can switch
+  the script or the theme off); installing the theme again brings what the website offers then.
 
 ## Checks
 
 `scripts/e2e/scripts.mjs` (engine), `script-reach.mjs` (what a script can reach), `script-var-cost.mjs`, `pinned.mjs`,
-`js-run.mjs` (a real request, the dialog, the page's cost), `js-resize.mjs`, `script-review-real.ts` (the real reviewer),
+`js-run.mjs` (a real request, the dialog, the page's cost), `js-resize.mjs`, `editor-script.mjs` (Edit Mode's AI: a real
+request, the dialog, the effect, taking it away, unticked), `picture-script.mjs` (the illustrator's own script for a picture), `script-review-real.ts` (the real reviewer),
 `tests/theme-script-review.test.ts` (the sharing pipeline).

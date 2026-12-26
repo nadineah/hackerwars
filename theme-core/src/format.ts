@@ -54,6 +54,8 @@ export interface ThemeVersionPayload {
   /** Oldest extension that can install this version, e.g. "0.2.0". */
   minExtensionVersion?: string;
   publishedAt: string;
+  /** Its JavaScript, when it has one (part of `hash`): the administrator approved this exact text; each person who installs it still decides whether it runs. */
+  script?: import('./script').ThemeScript;
 }
 
 /** What anyone may know about a version: everything but its CSS, which only someone who downloads the theme gets. */

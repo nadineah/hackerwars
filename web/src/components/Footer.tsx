@@ -28,6 +28,7 @@ export default async function Footer() {
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/copyright">Copyright / DMCA</Link>
+            <Link href="/feedback">Feedback</Link>
           </nav>
         </div>
         <p className="footer-contact">

@@ -9,6 +9,7 @@
     "unlimitedStorage",
     "sidePanel",
     "scripting",
+    "userScripts",
     "offscreen"
   ],
   "host_permissions": [

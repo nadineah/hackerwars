@@ -76,6 +76,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
           <p className="muted" style={{ margin: 0 }}>
             by <Link href={`/creators/${theme.creator.username}`}>@{theme.creator.username}</Link>
             {theme.creator.official && <span className="badge official" style={{ marginLeft: 8 }}>Official</span>}
+            {theme.current.script?.code && <span className="badge" style={{ marginLeft: 8 }} title="This theme has JavaScript. Installing it adds the look; the script is shown to you and runs only if you approve it.">Interactive effects (JavaScript)</span>}
           </p>
         </div>
         <div className="row">
@@ -101,7 +102,27 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
 
           {theme.description && <section><h2>About this theme</h2><p style={{ whiteSpace: 'pre-wrap' }}>{theme.description}</p></section>}
 
-          <p className="muted small">Themes change how a page looks; they cannot read your data. They never run on sign-in, security or payment pages.</p>
+          {theme.current.script?.code && (
+            <section className="card-surface stack" aria-labelledby="theme-js">
+              <h2 id="theme-js" style={{ margin: 0 }}>Interactive effects (JavaScript)</h2>
+              <p style={{ margin: 0 }}>{theme.current.script.about || 'This theme includes a script.'}</p>
+              <p className="muted small" style={{ margin: 0 }}>
+                The look installs without the script. The extension shows you the script and runs it only if you approve it, and you can turn it
+                off at any time. A script can read what is on {theme.siteName}&rsquo;s pages and change them; a shared script may not contact any
+                other website. An administrator read and approved this exact script: that is a check, not a guarantee that it is safe.
+              </p>
+              <details className="small">
+                <summary>Read the script ({theme.current.script.code.split('\n').length} lines)</summary>
+                <pre style={{ margin: '8px 0 0', maxHeight: 420, overflow: 'auto', fontSize: 12.5, lineHeight: 1.5, padding: 12, borderRadius: 10, border: '1px solid var(--line, #e4dccf)' }}>{theme.current.script.code.split('\n').map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n')}</pre>
+              </details>
+            </section>
+          )}
+
+          <p className="muted small">
+            {theme.current.script?.code
+              ? 'The look of a theme cannot read your data. This theme also has a script, which runs only if you approve it. Neither runs on sign-in, security or payment pages.'
+              : 'Themes change how a page looks; they cannot read your data. They never run on sign-in, security or payment pages.'}
+          </p>
 
         </div>
 
@@ -123,6 +144,12 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             <dl className="facts">
               <dt>Website</dt><dd>{theme.siteName} <span className="muted small">({theme.hostname})</span></dd>
               <dt>Pages</dt><dd>{describePathScope(theme.current.pathScope)}</dd>
+              {theme.current.script?.code && (
+                <>
+                  <dt>JavaScript</dt>
+                  <dd>Yes, shown on this page. <span className="muted small">It runs only if you approve it.</span></dd>
+                </>
+              )}
               <dt>Look</dt><dd>{theme.appearance === 'mixed' ? 'Light & dark' : theme.appearance === 'dark' ? 'Dark' : 'Light'}</dd>
               <dt>Version</dt><dd>{theme.current.version}{theme.current.publishedAt && <span className="muted small"> · <LocalTime ms={theme.current.publishedAt} /></span>}</dd>
               <dt>License</dt><dd>{LICENSE_SHORT} <span className="muted">· <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer" title={LICENSE_LONG}>CC0</a></span></dd>

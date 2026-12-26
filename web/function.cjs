@@ -11,6 +11,9 @@ const ANTHROPIC_KEY = defineSecret('ANTHROPIC_KEY');
 const STRIPE_KEY = defineSecret('STRIPE_KEY');
 // theme review: OpenAI Moderation, with a key of its own (a separate OpenAI project; never the theme-generation key)
 const OPENAI_MODERATION_KEY = defineSecret('OPENAI_MODERATION_KEY');
+// theme review: the AI security review of a shared theme's JavaScript (script-review.ts) uses the OpenAI key the
+// extension's server already has (owner, 2026-12-26), in the worker only, where the checks run
+const OPENAI_KEY = defineSecret('OPENAI_KEY');
 /** Child safety (docs/child-safety.md): only secrets that exist, each only where it is needed. */
 const secrets = Object.fromEntries(safety.secrets.map((name) => [name, defineSecret(name)]));
 const use = (...names) => names.filter((n) => secrets[n]).map((n) => secrets[n]);
@@ -55,9 +58,10 @@ exports.library = onRequest({ region: 'us-central1', secrets: [ANTHROPIC_KEY, ST
  * credentials and the reporting contact are bound here only: the website never has them.)
  */
 exports.safety = onSchedule(
-  { schedule: 'every 1 minutes', region: 'us-central1', secrets: [OPENAI_MODERATION_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD', 'NCMEC_PROD_USERNAME', 'NCMEC_PROD_PASSWORD', 'NCMEC_TEST_USERNAME', 'NCMEC_TEST_PASSWORD', 'NCMEC_REPORTER', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
+  { schedule: 'every 1 minutes', region: 'us-central1', secrets: [OPENAI_MODERATION_KEY, OPENAI_KEY, ...use('PHOTODNA_KEY', 'ARACHNID_SHIELD_USERNAME', 'ARACHNID_SHIELD_PASSWORD', 'NCMEC_PROD_USERNAME', 'NCMEC_PROD_PASSWORD', 'NCMEC_TEST_USERNAME', 'NCMEC_TEST_PASSWORD', 'NCMEC_REPORTER', 'RESEND_API_KEY')], memory: '1GiB', maxInstances: 1, timeoutSeconds: 540, ...(safety.workerAccount ? { serviceAccount: safety.workerAccount } : {}) },
   () => {
     process.env.OPENAI_MODERATION_KEY = OPENAI_MODERATION_KEY.value();
+    process.env.OPENAI_SCRIPT_REVIEW_KEY = OPENAI_KEY.value();
     return require('./worker.cjs').run();
   },
 );

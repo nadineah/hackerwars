@@ -22,7 +22,7 @@ export async function approveAction(fd: FormData): Promise<void> {
   const id = str(fd, 'submissionId');
   const overrides = Object.fromEntries(CHECKS.map((c) => [c.type, str(fd, `override-${c.type}`)]).filter(([, v]) => v.trim())) as Partial<Record<CheckType, string>>;
   const r = await guard(async () => {
-    const out = await admin.approveSubmission(db(), user.id, id, { packageHash: str(fd, 'packageHash'), overrides, note: str(fd, 'note') });
+    const out = await admin.approveSubmission(db(), user.id, id, { packageHash: str(fd, 'packageHash'), overrides, note: str(fd, 'note'), scriptRead: str(fd, 'scriptRead') === 'on' });
     if (out.status !== 'PUBLISHED') throw new AppError(503, `Approved, but publishing failed: ${out.error} The published version is unchanged. Try “Publish again”.`);
   });
   revalidatePath('/moderation/themes');
@@ -82,6 +82,13 @@ export async function unpublishThemeAction(fd: FormData): Promise<void> {
   const r = await guard(() => admin.unpublishTheme(db(), user.id, str(fd, 'themeId'), { reason: str(fd, 'reason'), userText: str(fd, 'userText'), confirm: str(fd, 'confirm') }));
   revalidatePath('/explore');
   back(str(fd, 'back') || '/moderation/themes', r, 'The theme was removed from the public library.');
+}
+
+export async function revokeScriptAction(fd: FormData): Promise<void> {
+  const user = await requireUserOrThrow();
+  const r = await guard(() => admin.revokeScript(db(), user.id, str(fd, 'themeId'), { reason: str(fd, 'reason'), confirm: str(fd, 'confirm') }));
+  revalidatePath('/explore');
+  back(str(fd, 'back') || '/moderation/themes', r, 'The script is withdrawn. The theme stays published with its look.');
 }
 
 export async function suspendAction(fd: FormData): Promise<void> {

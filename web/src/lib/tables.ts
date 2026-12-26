@@ -77,7 +77,7 @@ export interface Theme {
   clearedVersionId: string | null;
   currentVersionId: string | null;
   /** Every version, newest first, without its CSS (that is in `versions`). */
-  versions: { id: string; version: number; state: VersionState; publishedAt: number | null; changeNotes: string; cssHash: string; pictures: string[] }[];
+  versions: { id: string; version: number; state: VersionState; publishedAt: number | null; changeNotes: string; cssHash: string; pictures: string[]; /** It has JavaScript. */ script?: boolean; /** An administrator withdrew this version's JavaScript (its look stays): who, when, why. It stays withdrawn, also after a later version is published. */ scriptRevoked?: { by: string; at: number; reason: string } }[];
   previews: Preview[];
   saves: number;
   /**
@@ -113,6 +113,8 @@ export interface Version {
   hostname: string;
   pathScope: PathScope;
   css: string;
+  /** Its JavaScript, when it has one (part of `hash`): published only after the script check and an administrator's approval. */
+  script?: import('../../../theme-core/src').ThemeScript | null;
   formatVersion: number;
   minExtensionVersion: string | null;
   changeNotes: string;
@@ -574,7 +576,7 @@ export interface InboxSync {
 
 export type SubmissionStatus = 'SUBMITTED' | 'PROCESSING' | 'PENDING_REVIEW' | 'CHECK_ERROR' | 'CHANGES_REQUESTED' | 'APPROVED' | 'PUBLISHED' | 'REJECTED' | 'WITHDRAWN' | 'QUARANTINED' | 'SUPERSEDED';
 export type CheckResult = 'PENDING' | 'RUNNING' | 'PASSED' | 'FLAGGED' | 'FAILED' | 'ERROR' | 'SKIPPED' | 'NOT_CONFIGURED';
-export type CheckType = 'validation' | 'security' | 'assets' | 'hash' | 'text' | 'images' | 'technical';
+export type CheckType = 'validation' | 'security' | 'script' | 'assets' | 'hash' | 'text' | 'images' | 'technical';
 
 /** One item of what was submitted: a screenshot, an uploaded picture its CSS uses, or a drawing in its CSS. */
 export interface SubmittedAsset {

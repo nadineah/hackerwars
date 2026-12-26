@@ -99,6 +99,8 @@ export interface ExportedDraft {
   pictures?: { token: string; data: string }[];
   /** Pictures that could not come along (left blank in the CSS), each with why, in plain words, for the maker. */
   left?: string[];
+  /** Its JavaScript, when it has one: shared only after the website's checks and an administrator's approval of this exact text. */
+  script?: import('./script').ThemeScript;
 }
 export type GetDraftResponse = { ok: true; draft: ExportedDraft };
 

@@ -13,7 +13,7 @@ import TryForReview from '@/components/TryForReview';
 import { currentUser } from '@/lib/session';
 import type { CheckResult } from '@/lib/tables';
 import { AppError } from '@/lib/validation';
-import { approveAction, changesAction, noteAction, reinstateAction, rejectAction, rerunAction, restoreAction, restrictAction, retryPublishAction, suspendAction, unpublishThemeAction } from '../actions';
+import { approveAction, changesAction, noteAction, reinstateAction, rejectAction, rerunAction, restoreAction, restrictAction, retryPublishAction, revokeScriptAction, suspendAction, unpublishThemeAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Review a theme', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -145,6 +145,27 @@ export default async function ReviewSubmission({ params, searchParams }: { param
             )}
           </section>
 
+          {(d.script || d.previous?.script) && (
+            <section className="card-surface stack" aria-labelledby="javascript">
+              <h2 id="javascript" style={{ margin: 0 }}>JavaScript</h2>
+              {d.script ? (
+                <>
+                  <p className="small" style={{ margin: 0 }}>
+                    <strong>This theme carries a script.</strong> If you approve, exactly this text is published with it. People who install the theme are shown the script and decide whether it runs; it runs on <code>{d.theme?.hostname ?? 'its website'}</code> only.
+                    {d.previous ? (d.previous.script ? (d.previous.script.code === d.script.code ? ' It is the same script as in the published version.' : ' It differs from the script in the published version.') : ' The published version has no script.') : ''}
+                  </p>
+                  <p className="small" style={{ margin: 0 }}><strong>What its maker says it does:</strong> {d.script.about || '(nothing said)'}</p>
+                  {d.script.siteCode && <p className="small" style={{ margin: 0, color: '#8a5300' }}><strong>It asks to run inside the website&rsquo;s own code</strong>, where it can use everything the site itself can.</p>}
+                  <p className="small muted" style={{ margin: 0 }}>What the automatic scan and the AI reviewer found is under &ldquo;Script security review&rdquo; in the checks below. Both are advice: neither proves a script safe.</p>
+                  <details className="source small" open><summary>The script ({d.script.code.length.toLocaleString()} characters, {d.script.code.split('\n').length} lines)</summary><pre className="css">{d.script.code.split('\n').map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n')}</pre></details>
+                </>
+              ) : (
+                <p className="small" style={{ margin: 0 }}>This version has no script. The published version (v{d.previous!.version}) has one: approving this takes the script away.</p>
+              )}
+              {d.previous?.script && d.script && d.previous.script.code !== d.script.code && <details className="source small"><summary>The published script (v{d.previous.version})</summary><pre className="css">{d.previous.script.code}</pre></details>}
+            </section>
+          )}
+
           <section className="card-surface stack" aria-labelledby="checks">
             <h2 id="checks" style={{ margin: 0 }}>Automated checks</h2>
             {CHECKS.map((c) => {
@@ -253,6 +274,12 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                     </div>
                   ))}
                   {!d.requireHash && d.latest.hash?.result !== 'PASSED' && <p className="small" style={{ color: '#8a5300', margin: 0 }}>Known-CSAM hash matching has not been performed for this submission.</p>}
+                  {d.script && (
+                    <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                      <input type="checkbox" name="scriptRead" required />
+                      <span>I have read this theme&rsquo;s script. Approving publishes exactly that script with the theme.</span>
+                    </label>
+                  )}
                   <div className="field"><label htmlFor="a-note">Internal note (optional)</label><input id="a-note" name="note" maxLength={500} /></div>
                   <p className="small muted" style={{ margin: 0 }}>This approves exactly package {sub.packageHash.slice(0, 12)}…, and publishes it at once{sub.type === 'update' ? `, replacing v${sub.previousVersionNumber}` : ''}.</p>
                   <div><button className="btn">Approve and publish</button></div>
@@ -325,6 +352,16 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                   <div><button className="btn secondary small">Suspend theme</button></div>
                 </form>
               )}
+              {d.theme.hasScript && (d.theme.scriptRevoked ? (
+                <p className="small" style={{ margin: 0 }}>Its script is <strong>revoked</strong>: the theme is handed out with its look only. A new version approved through review can bring a script back.</p>
+              ) : (
+                <form action={revokeScriptAction} className="stack">
+                  <input type="hidden" name="themeId" value={d.theme.id} /><input type="hidden" name="back" value={here} />
+                  <div className="field"><label htmlFor="rs">Why withdraw its script</label><input id="rs" name="reason" required minLength={10} maxLength={500} /></div>
+                  <label className="check small"><input type="checkbox" name="confirm" required /> <span>Stop handing out this theme&rsquo;s script (the look stays published). Copies already installed keep it until they next update; to stop the theme altogether, suspend it.</span></label>
+                  <div><button className="btn secondary small">Revoke script</button></div>
+                </form>
+              ))}
               <form action={unpublishThemeAction} className="stack">
                 <input type="hidden" name="themeId" value={d.theme.id} /><input type="hidden" name="back" value={here} />
                 <div className="field"><label htmlFor="up">Internal reason</label><input id="up" name="reason" required minLength={10} maxLength={500} /></div>

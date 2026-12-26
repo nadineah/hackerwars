@@ -21,6 +21,7 @@ import * as inbox from '@/lib/repo/inbox';
 import { fromLocal } from '@/lib/business-days';
 import { db, siteUrl } from '@/lib/server';
 import { contact } from '@/lib/contact';
+import { feedbackMail, readFeedback } from '@/lib/feedback';
 import { sendMail } from '@/lib/mail';
 import { cleanEmail, confirmEmailChange, requestEmailChange } from '@/lib/email-change';
 import { sendAccountMail } from '@/lib/account-mail';
@@ -166,7 +167,7 @@ export async function createDraftAction(_prev: ActionState, fd: FormData): Promi
       db(),
       user.id,
       { ...themeFields(fd), hostname: str(fd, 'hostname') },
-      { css, pathScope: scopeFields(fd), changeNotes: str(fd, 'changeNotes') },
+      { css, pathScope: scopeFields(fd), changeNotes: str(fd, 'changeNotes'), script: str(fd, 'script') },
     );
     newSlug = t.slug;
     nextStep = t.draft?.validationStatus === 'invalid' ? '' : '?step=2';
@@ -190,7 +191,7 @@ export async function saveThemeAction(_prev: ActionState, fd: FormData): Promise
     const words = [f.title, f.description, f.tags, f.compatNotes].map(String).join('\n');
     if (was.status !== 'draft' && words !== [was.title, was.description, was.tags.join(', '), was.compatNotes].join('\n')) await requireFineWords('the listing of a theme', words);
     await themes.updateMeta(db(), user.id, id, f);
-    const t = await themes.saveDraftVersion(db(), user.id, id, { css: str(fd, 'css'), pathScope: scopeFields(fd), changeNotes: str(fd, 'changeNotes') });
+    const t = await themes.saveDraftVersion(db(), user.id, id, { css: str(fd, 'css'), pathScope: scopeFields(fd), changeNotes: str(fd, 'changeNotes'), script: str(fd, 'script') });
     revalidatePath('/themes/[slug]/edit', 'page');
     const v = t.draft;
     if (v && v.validationStatus === 'invalid') return { error: `Saved, but the CSS has ${v.validationReport.errors.length} problem(s) to fix before publishing.` };
@@ -459,6 +460,24 @@ export async function inboxAction(fd: FormData): Promise<void> {
   const back = str(fd, 'back') || '/moderation/inbox';
   const safeBack = back.startsWith('/moderation/inbox') ? back : '/moderation/inbox';
   redirect(r?.error ? `/moderation/inbox?problem=${encodeURIComponent(r.error)}` : safeBack);
+}
+
+// ------------------------------------------------------------------------------------------ feedback
+
+/**
+ * The feedback form (/feedback): mailed to us, kept nowhere else. To the "hello" address for now (owner, 2026-12-26).
+ * Open to everyone, so: a few an hour from one visitor, and a box people never see that programs fill in.
+ */
+export async function sendFeedbackAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const thanks = { ok: 'Your message is on its way to us. If you left an email address, we will answer there.' };
+    if (str(fd, 'company').trim()) return thanks;
+    await enforceRateLimit(db(), `feedback:${await clientKey()}`, 5, 60 * 60 * 1000, 'You have sent several messages in a short time. Please try again in an hour.');
+    const f = readFeedback(Object.fromEntries(['kind', 'what', 'expected', 'where', 'often', 'email', 'version', 'browser', 'username'].map((k) => [k, str(fd, k)])));
+    const { waitlist, support } = await contact(db());
+    await sendMail(feedbackMail(f, waitlist, support));
+    return thanks;
+  });
 }
 
 // ------------------------------------------------------------------------------------------ changing one's email

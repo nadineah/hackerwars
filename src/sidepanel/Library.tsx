@@ -4,6 +4,7 @@ import type { Conversation, Design } from '../shared/types';
 import { ArrowRightIcon, CalendarIcon, SearchIcon, TrashIcon } from './Icons';
 import { RowMenu, type MenuItem } from './Menu';
 import { ChatIcon, CheckIcon } from './Icons';
+import { openScript, ScriptOffButton } from './Scripts';
 
 // ------------------------------------------------------------------------------------------ small helpers
 
@@ -194,6 +195,14 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
                 <span aria-hidden="true">✦</span> {adaptLabel}
               </button>
             )}
+          </span>
+        )}
+        {d.script?.code && (
+          <span className="drow-quick">
+            <button type="button" className="quick-btn" title="Opens this theme’s JavaScript in a tab of its own" onClick={() => openScript(d.script!.code)}>
+              View script
+            </button>
+            <ScriptOffButton design={d} className="quick-btn" />
           </span>
         )}
       </div>

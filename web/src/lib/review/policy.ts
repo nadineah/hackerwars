@@ -15,6 +15,7 @@ export const TERMS_VERSION = 'publishing-2026-12-15';
 export const CHECKS: { type: CheckType; name: string }[] = [
   { type: 'validation', name: 'Submission validation' },
   { type: 'security', name: 'Security validation' },
+  { type: 'script', name: 'Script security review' },
   { type: 'assets', name: 'Asset extraction and rendering' },
   { type: 'hash', name: 'Known-CSAM hash matching' },
   { type: 'text', name: 'Text moderation' },
@@ -25,6 +26,12 @@ export const checkName = (type: CheckType): string => CHECKS.find((c) => c.type 
 
 /** Always required, whatever the settings say: nobody can approve past these failing. */
 export const ALWAYS_REQUIRED: CheckType[] = ['validation', 'security', 'assets'];
+/**
+ * Always among the required checks, whatever the stored settings say (settings saved before it existed do not name
+ * it): a theme with JavaScript whose review is flagged, failed to run or is not set up needs a written reason. For a
+ * theme with no script the check passes at once, so nothing changes for those.
+ */
+export const ALWAYS_REVIEWED: CheckType[] = ['script'];
 
 export const DEFAULT_SETTINGS: ModerationSettings = {
   perDay: 10,
@@ -32,7 +39,7 @@ export const DEFAULT_SETTINGS: ModerationSettings = {
   packageBytes: 3_000_000,
   assetBytes: 1_500_000,
   assets: 24,
-  required: ['validation', 'security', 'assets', 'text', 'images', 'technical'],
+  required: ['validation', 'security', 'script', 'assets', 'text', 'images', 'technical'],
   timeoutMs: 30_000,
   retries: 2,
   // (always: a picture that was not screened for known material is never published)
@@ -55,7 +62,7 @@ export function settingsFrom(stored: Partial<ModerationSettings> | undefined): M
     assetBytes: whole(s.assetBytes, DEFAULT_SETTINGS.assetBytes, 10_000, 20_000_000),
     assets: whole(s.assets, DEFAULT_SETTINGS.assets, 1, 200),
     // ('hash' is governed by requireHashMatching, not by this list)
-    required: [...new Set([...ALWAYS_REQUIRED, ...(Array.isArray(s.required) ? s.required : []).filter((c): c is CheckType => known.has(c) && c !== 'hash')])],
+    required: [...new Set([...ALWAYS_REQUIRED, ...ALWAYS_REVIEWED, ...(Array.isArray(s.required) ? s.required : []).filter((c): c is CheckType => known.has(c) && c !== 'hash')])],
     timeoutMs: whole(s.timeoutMs, DEFAULT_SETTINGS.timeoutMs, 2_000, 120_000),
     retries: whole(s.retries, DEFAULT_SETTINGS.retries, 0, 5),
     requireHashMatching: true,

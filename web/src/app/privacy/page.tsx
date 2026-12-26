@@ -12,7 +12,7 @@ export default async function Privacy() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Privacy Policy</h1>
-      <p className="muted small">Effective December 18, 2026</p>
+      <p className="muted small">Effective December 26, 2026</p>
       <p>
         WEB WHIMSY LLC (“Web Whimsy”, “we”) runs webwhimsy.com, the Web Whimsy browser extension and its theme gallery. This page explains what we collect, why, who
         else handles it, and the choices you have. Questions: <a href={`mailto:${support}`}>{support}</a>
@@ -35,7 +35,7 @@ export default async function Privacy() {
           with your account.
         </li>
         <li>
-          <strong>Themes you share.</strong> The style sheet, title, description, pictures, screenshots and version history. Published themes
+          <strong>Themes you share.</strong> The style sheet, its script if it has one, title, description, pictures, screenshots and version history. Published themes
           and your public profile are visible to everyone. Drafts are visible only to you.
         </li>
         <li>
@@ -105,10 +105,17 @@ export default async function Privacy() {
         The extension can work on any website because you choose which sites to redesign, and saved designs have to be applied as a page
         loads. It keeps your designs, pictures and history on your computer. Which sites you designed stays there too: we never receive your
         browsing history. The extension’s use of information follows the Chrome Web Store User Data Policy, including its Limited Use
-        requirements: it is used only to change how websites look for you, never sold, never used for advertising or to decide credit, and
+        requirements: it is used only to change how websites look and behave for you, never sold, never used for advertising or to decide credit, and
         not read by people except to keep the service secure, handle a report you send, or when the law requires.
       </p>
 
+      <p>
+        <strong>Scripts (Interactive Effects).</strong> A design can include a script, which runs in your browser on the website it was made
+        for, and only after you approved it. A script sends nothing to us, and it cannot reach your Web Whimsy account, the extension’s
+        storage or your other designs. Like the website’s own code, it can read what is on that website’s pages and use the network, so
+        approve only scripts you asked for and understand. A script you make stays on your computer unless you share its theme; when you
+        ask the AI to change a design, the design’s script is sent with the request, like its style sheet.
+      </p>
       <h2>Why we use it</h2>
       <p>
         To run your account and plan, make the designs you ask for, host and show the themes you share, take payments, limit abuse, check
@@ -119,6 +126,7 @@ export default async function Privacy() {
       <ul className="stack">
         <li><strong>Google Cloud and Firebase:</strong> hosting, database, file storage and sign-in, including keeping passwords and sending the emails that confirm an address or reset a password.</li>
         <li><strong>Anthropic (Claude), Google (Gemini) and OpenAI:</strong> the AI that designs pages and makes pictures. Claude also checks the words on public profiles.</li>
+        <li><strong>OpenAI, for script review:</strong> when you submit a theme that has a script to the public library, the script, what you say it does, and the theme’s title, description and website are sent to an OpenAI model for an automated security review, before a person reviews it. Only what you submitted is sent, not your account details.</li>
         <li><strong>OpenAI Moderation:</strong> every picture you upload (profile photo, screenshots, pictures in themes) is checked by OpenAI’s moderation service before it is kept. And when you submit a theme to the public library, its title, description, tags, notes and pictures (screenshots, uploaded pictures, and the drawings in its style sheet, turned into pictures) are sent to OpenAI’s moderation service to be checked, before a person reviews it. Only what you submitted is sent, not your account details.</li>
         <li><strong>Project Arachnid Shield (Canadian Centre for Child Protection):</strong> pictures you upload or submit to the public library (and the drawings in a submitted style sheet, turned into pictures) are compared with its records of known child sexual abuse material, by their fingerprint, before anything else looks at them. Only the picture is sent, not your account details.</li>
         <li><strong>NCMEC (the National Center for Missing &amp; Exploited Children):</strong> if child sexual abuse material is found, we report it to NCMEC’s CyberTipline as US law requires, with the information the law asks for, which can include account details.</li>

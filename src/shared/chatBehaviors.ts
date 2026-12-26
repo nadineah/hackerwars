@@ -31,6 +31,8 @@ export interface Found {
   count: number;
   /** It is (inside) a field people type or pick in. */
   field?: boolean;
+  /** It is (inside) one of the site's own links or buttons: it already goes somewhere when pressed. */
+  goes?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -220,6 +222,11 @@ export function behaviorEdits(items: ChatBehavior[], found: Map<string, Found | 
     }
     if (f.field && (!item.add || item.add.position === 'inside')) {
       problems.push(`${name}: ${item.selector} is a field people type or pick in (its click must reach it); add an element before or after it for this instead`);
+      continue;
+    }
+    // (the page never wires a link onto the site's own link or button: content/behaviors.ts. Said here, where it is asked for)
+    if (f.goes && item.behavior !== 'none' && item.behavior.type === 'link' && !item.add) {
+      problems.push(`${name}: ${item.selector} is one of the site's own links or buttons, and a built-in link is never put on those (it could send people somewhere they do not expect, with nothing shown to them first). To change where it goes, write a script (the JavaScript section), which the user sees and approves; if JavaScript is not allowed for this request, say that this needs Interactive Effects`);
       continue;
     }
     if (item.add) {

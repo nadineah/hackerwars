@@ -28,6 +28,7 @@ import { answerEngine } from './engineCalls';
 import { withDraft } from './drafting';
 import { initTimeTracker } from './timeTracker';
 import { initFocusWidget } from './focusWidget';
+import { stopEvent } from '../shared/script';
 
 /**
  * The content script is a sync engine: whatever is enabled in storage for this
@@ -534,6 +535,11 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
   switch (msg.type) {
     case 'ww:extract':
       sendResponse(extractPageContext());
+      return;
+    case 'ww:script:stop':
+      // the design's script hears this in its own world and takes its listeners, timers and elements away
+      document.dispatchEvent(new Event(stopEvent(msg.designId)));
+      sendResponse(true);
       return;
     case 'ww:try':
       if (msg.design.host !== host || !appliesOn(msg.design, host, location.pathname)) return void sendResponse(false);

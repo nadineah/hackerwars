@@ -6,3 +6,4 @@ export * from './webfonts';
 export * from './pictures';
 export * from './sites';
 export * from './protocol';
+export * from './script';

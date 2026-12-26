@@ -84,7 +84,7 @@ export default function ThemeForm({ themeId, initial, importDraftId, importFor =
           }
           css = css.split(p.token).join(`ww-pic:${answer.hash}`);
         }
-        const got: Partial<ThemeFormValues> = { title: d.title.slice(0, LIMITS.titleChars), hostname: 'hostname' in target ? target.hostname : '', css, ...(d.appearance ? { appearance: d.appearance } : {}), ...scopeToForm(d.pathScope) };
+        const got: Partial<ThemeFormValues> = { title: d.title.slice(0, LIMITS.titleChars), hostname: 'hostname' in target ? target.hostname : '', css, script: d.script && typeof d.script.code === 'string' && d.script.code.trim() ? JSON.stringify({ code: d.script.code, about: String(d.script.about ?? ''), ...(d.script.siteCode === true ? { siteCode: true } : {}) }) : '', ...(d.appearance ? { appearance: d.appearance } : {}), ...scopeToForm(d.pathScope) };
         setV((x) => ({ ...x, ...got }));
         const left = (Array.isArray(d.left) ? d.left : []).filter((x): x is string => typeof x === 'string').slice(0, 10).map((x) => x.slice(0, 200));
         const msg: NonNullable<typeof importMsg> =
@@ -248,6 +248,8 @@ export default function ThemeForm({ themeId, initial, importDraftId, importFor =
           </div>
         )}
         <input type="hidden" name="css" value={v.css} />
+        <input type="hidden" name="script" value={v.script} />
+        {v.script && <ScriptNotice script={v.script} onRemove={() => set('script', '')} />}
         {themeId && (
           <details>
             <summary>Advanced: edit the design code</summary>
@@ -294,5 +296,37 @@ export default function ThemeForm({ themeId, initial, importDraftId, importFor =
           ))}
       </div>
     </form>
+  );
+}
+
+/**
+ * Said on a theme that has JavaScript: what will happen to it, the script itself to read, and a way to share the theme
+ * without it. Nothing of the script is published before the checks and an administrator's approval of this exact text.
+ */
+function ScriptNotice({ script, onRemove }: { script: string; onRemove: () => void }) {
+  let s: { code?: string; about?: string; siteCode?: boolean } = {};
+  try {
+    s = JSON.parse(script);
+  } catch {
+    /* shown as having no text */
+  }
+  return (
+    <div className="alert info" role="note">
+      <p>
+        <strong>This theme has JavaScript (Interactive Effects).</strong> Themes with a script get an extra security review, and are published only after an administrator has approved this exact script. People who
+        install it are shown the script and decide for themselves whether it runs; the look installs either way.
+      </p>
+      {s.about && <p>What it says it does: {s.about}</p>}
+      {s.siteCode && <p>It asks to run inside the website&rsquo;s own code.</p>}
+      <details>
+        <summary>Read the script</summary>
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 320, overflow: 'auto', fontSize: 12 }}>{s.code ?? ''}</pre>
+      </details>
+      <p>
+        <button type="button" className="btn" onClick={onRemove}>
+          Share without the script
+        </button>
+      </p>
+    </div>
   );
 }

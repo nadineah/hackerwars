@@ -1,4 +1,5 @@
 import { newId, type Db, type Reads, type Tx } from '../db';
+import { scriptReviewerFrom } from './script-review';
 import { isAdmin } from '../repo/accounts';
 import { getThemeForOwner, metaChanged, publishChecks, putTheme, workingMeta } from '../repo/themes';
 import { fresh, hashOf, logIncident, stopAccount, takeDown } from '../safety/incidents';
@@ -23,7 +24,7 @@ import { audit, notify, restrictionOf } from './records';
 export const ACTIVE: SubmissionStatus[] = ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'];
 const LEASE_MS = 10 * 60_000;
 
-export const realDeps = (): Deps => ({ moderator: moderatorFrom(process.env), hash: hashProviderFrom(process.env), files: realFiles, now: Date.now });
+export const realDeps = (): Deps => ({ moderator: moderatorFrom(process.env), scripts: scriptReviewerFrom(process.env), hash: hashProviderFrom(process.env), files: realFiles, now: Date.now });
 
 /** Throws unless this person may submit to the public library right now (their private themes are never affected). */
 export async function requirePublishing(db: Reads, userId: string, now = Date.now()): Promise<void> {

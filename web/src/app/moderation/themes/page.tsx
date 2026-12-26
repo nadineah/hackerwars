@@ -88,7 +88,7 @@ export default async function ThemeModeration({ searchParams }: { searchParams: 
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={`/media/${r.thumb}`} alt="" width={72} style={{ borderRadius: 6 }} />
                   ) : <span className="muted small">no picture</span>}</td>
-                  <td><Link href={`/moderation/themes/${r.id}`}><strong>{r.title}</strong></Link>{r.intensity && <div className="muted small">{r.intensity}</div>}</td>
+                  <td><Link href={`/moderation/themes/${r.id}`}><strong>{r.title}</strong></Link>{r.hasScript && <span className="badge" style={{ marginLeft: 6, background: '#fff4e5', color: '#8a5300' }} title="This submission includes a script: read it before deciding">JavaScript</span>}{r.intensity && <div className="muted small">{r.intensity}</div>}</td>
                   <td className="small">{r.hostname}</td>
                   <td className="small">{r.submitter}</td>
                   <td className="small">{r.type === 'new' ? 'New' : 'Update'}</td>

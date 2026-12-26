@@ -229,6 +229,8 @@ async function draftOf(design: Design): Promise<ExportedDraft> {
     hostname: design.host,
     pathScope: design.community ? design.community.pathScope : path && path !== '/' ? { mode: 'prefix', paths: [path] } : { mode: 'all' },
     ...forSharing(design.css, await loadArtRecords(tokensIn(design.css))),
+    // its JavaScript goes along for the website's checks and an administrator's approval (it can be left out there)
+    ...(design.script?.code && !design.script.off ? { script: { code: design.script.code, about: design.script.about, ...(design.script.siteCode ? { siteCode: true } : {}) } } : {}),
   };
 }
 

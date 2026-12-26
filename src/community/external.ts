@@ -20,6 +20,7 @@ import {
   type MyDesign,
   type PathScope,
   type ThemeVersionSummary,
+  MAX_SHARED_SCRIPT_CHARS,
 } from '../../theme-core/src';
 import type { Design } from '../shared/types';
 import { placePictures, readPictures, type Pictures } from './pictures';
@@ -215,6 +216,8 @@ export function validateSummary(raw: unknown, want: { themeId: string; versionId
   if (!Number.isInteger(p.cssBytes) || !str(p.hash, 80)) return err('invalid-theme', 'Missing theme details.');
   if (!Array.isArray(p.pictures) || p.pictures.length > MAX_PICTURES || !p.pictures.every((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h))) return err('invalid-theme', 'Bad pictures.');
   if (p.minExtensionVersion && !versionAtLeast(extensionVersion, p.minExtensionVersion)) return err('too-old', `This theme needs extension version ${p.minExtensionVersion} or newer.`);
+  // its JavaScript, when it has one: text of a sane size (whether it is the approved one is the hash's to say: cssProblem)
+  if (p.script !== undefined && (!p.script || typeof p.script !== 'object' || !str(p.script.code, MAX_SHARED_SCRIPT_CHARS) || typeof p.script.about !== 'string' || p.script.about.length > 1000)) return err('invalid-theme', 'The theme\'s script is malformed.');
   return { ok: true, payload: p as ThemeVersionSummary };
 }
 
@@ -223,7 +226,8 @@ async function cssProblem(css: string, p: ThemeVersionSummary): Promise<ExtError
   if (css.length > LIMITS.cssBytes * 2) return err('invalid-theme', 'The style sheet is too large.');
   const report = validateCommunityCss(css);
   if (!report.ok) return err('invalid-theme', `The style sheet failed the safety checks: ${report.errors[0]?.message ?? 'invalid'}`);
-  if ((await versionHash({ hostname: p.hostname, pathScope: p.pathScope, css })) !== p.hash) return err('integrity', 'The theme did not match its integrity hash.');
+  // (the hash covers the script too: a theme whose script is not the one that was approved does not install)
+  if ((await versionHash({ hostname: p.hostname, pathScope: p.pathScope, css, script: p.script })) !== p.hash) return err('integrity', 'The theme did not match its integrity hash.');
   return pictureHashes(css).every((h) => p.pictures.includes(h)) ? null : err('invalid-theme', 'A picture is missing.');
 }
 
@@ -273,6 +277,8 @@ const designFor = (p: ThemeVersionSummary, css: string, origin: string, deps: De
     css,
     ops: [],
     enabled: true,
+    // its script comes with no approval: the look is on at once, the script waits for this person's own yes
+    ...(p.script?.code ? { script: { code: p.script.code, about: p.script.about.slice(0, 600), ...(p.script.siteCode === true ? { siteCode: true } : {}) } } : {}),
     createdAt: now,
     updatedAt: now,
     community: { themeId: p.themeId, versionId: p.versionId, version: p.version, slug: p.slug, hash: p.hash, creator: p.creator.displayName, pathScope: p.pathScope, displacedIds: [], origin, installedAt: now },
@@ -343,7 +349,8 @@ async function install(msg: Record<string, unknown>, origin: string, deps: Deps,
   const base: Req = { requestId, origin, payload, state: 'awaiting-confirmation', createdAt: deps.now(), ...(mine ? { installed: { version: mine.community!.version, versionId: mine.community!.versionId, enabled: mine.enabled } } : {}) };
 
   // The exact same version is already installed and switched on: nothing to confirm, and nothing to claim falsely.
-  if (mine?.enabled && mine.community!.versionId === payload.versionId) {
+  // (The same fingerprint too: a version whose script was withdrawn since is handed out without it, and replaces the copy.)
+  if (mine?.enabled && mine.community!.versionId === payload.versionId && mine.community!.hash === payload.hash) {
     await inTurn(async () => {
       const now = await load(deps);
       now[requestId] = { ...base, state: 'applied', designId: mine.id, message: 'This version was already installed and is active.' };
@@ -458,6 +465,8 @@ export interface ConfirmSummary {
   origin: string;
   license: string;
   cssBytes: number;
+  /** Its JavaScript, when it has one: said and shown in the confirmation, every line of it. */
+  script: { code: string; about: string; siteCode: boolean } | null;
   update: { from: number } | null;
   reenable: boolean;
   willReplace: string[];
@@ -478,6 +487,7 @@ export async function summary(requestId: string, deps: Deps): Promise<ConfirmSum
     origin: r.origin,
     license: p.license,
     cssBytes: p.cssBytes,
+    script: p.script?.code ? { code: p.script.code, about: p.script.about, siteCode: p.script.siteCode === true } : null,
     update: r.installed && r.installed.version !== p.version ? { from: r.installed.version } : null,
     reenable: !!r.installed && r.installed.versionId === p.versionId && !r.installed.enabled,
     willReplace: [],
@@ -537,6 +547,11 @@ async function answer(requestId: string, approve: boolean, deps: Deps): Promise<
   const whyNot = await deps.mayTake(p.themeId);
   // (not 'declined': that is the person saying no, and the website would say so instead of why)
   if (whyNot) return fail('not-allowed', whyNot);
+  // What is installed is what was shown: if the theme changed while the person was deciding (its script withdrawn, say),
+  // nothing is installed.
+  const fresh = await lookUp({ themeId: p.themeId, versionId: p.versionId }, r.origin, deps);
+  if (!fresh.ok) return fail(fresh.code, fresh.message);
+  if (fresh.payload.hash !== p.hash) return fail('unavailable', 'This theme changed while you were deciding. Please open it again.');
   const got = await deps.downloadCss(r.origin, p.themeId, p.versionId);
   if ('whyNot' in got) return fail('network', got.whyNot);
   const problem = await cssProblem(got.css, p);

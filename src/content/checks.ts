@@ -8,7 +8,7 @@
 import { getContrastReport } from './contrast';
 import { popupsThemed } from './popups';
 import { checkLogo } from './logo';
-import { picturesCovered, picturesOverWords, picturesUnseen } from './overlap';
+import { picturesCovered, picturesOverWords, picturesUnseen, pinnedOverFittedPicture } from './overlap';
 import { doubledText } from './doubled';
 import { blendedParts } from './blended';
 import { paintedCovers } from './seeThrough';
@@ -40,6 +40,7 @@ export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; c
     lines.push(...picturesOverWords());
     lines.push(...picturesUnseen());
     lines.push(...picturesCovered());
+    lines.push(...pinnedOverFittedPicture());
     lines.push(...doubledText());
   } catch {
     /* a page that cannot be asked what lies at a point has no word on it */

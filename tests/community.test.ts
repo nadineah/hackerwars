@@ -415,6 +415,46 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   ok('a library theme cannot be shared as one\'s own', ((await call({ type: 'whimsyweb:share-design', protocol: P, designId: 'taken' })) as any).code === 'not-found');
   ok('an unknown or bad design id is refused', ((await call({ type: 'whimsyweb:share-design', protocol: P, designId: 'nope' })) as any).code === 'not-found' && ((await call({ type: 'whimsyweb:share-design', protocol: P, designId: 5 })) as any).code === 'bad-request');
 
+  // ---- a theme with JavaScript (docs/spec-javascript.md): the confirmation says so and shows the script; the look is
+  // installed, the script comes with no approval (it runs only once this person approves it in the panel); a script
+  // that is not the one its fingerprint was made of does not install
+  reset();
+  const SCRIPT = { code: "document.addEventListener('click', () => {}, { signal: whimsy.signal });\n// second line", about: 'Ripples where you click.' };
+  const base = await payload();
+  const scripted = { ...base, script: SCRIPT, hash: await versionHash({ hostname: base.hostname, pathScope: base.pathScope, css: base.css, script: SCRIPT }) };
+  respond = () => ({ body: scripted });
+  const j: any = await install();
+  const jsum = await summary(j.requestId, deps);
+  ok('the confirmation of a theme with JavaScript carries the whole script and what it says it does', !!jsum && jsum.script?.code === SCRIPT.code && jsum.script.about === 'Ripples where you click.' && jsum.script.siteCode === false, jsum && jsum.script);
+  ok('...and a theme without one says so by having none', (sum as any).script === null);
+  const jdec = await decide(j.requestId, true, deps);
+  const jd = (await mine()).find((d) => d.community);
+  ok('installed: the look is on, and the script is there with no approval of its own (it waits for this person\'s yes)', jdec.ok && !!jd && jd.enabled && jd.css === base.css && jd.script?.code === SCRIPT.code && !jd.script.approved?.length && !jd.script.off, jd && jd.script);
+  reset();
+  respond = () => ({ body: { ...scripted, script: { ...SCRIPT, code: `${SCRIPT.code}\nfetch('https://evil.example/')` } } });
+  const t1: any = await install();
+  const tdec: any = t1.ok ? await decide(t1.requestId, true, deps) : t1;
+  ok('a theme whose script is not the one that was approved (its fingerprint does not cover it) is not installed', !tdec.ok && (await mine()).filter((d) => d.community).length === 0, tdec);
+  reset();
+  respond = () => ({ body: { ...scripted, script: { code: 5, about: 'x' } } });
+  ok('a malformed script is refused before anything is asked', ((await install()) as any).code === 'invalid-theme');
+  // ---- an administrator withdrew the script: the website hands the same version out without it, under the look's own fingerprint
+  reset();
+  respond = () => ({ body: scripted });
+  const w1: any = await install();
+  respond = () => ({ body: base });
+  const w1dec: any = await decide(w1.requestId, true, deps);
+  ok('withdrawn while the person was deciding: nothing is installed, and they are told it changed', !w1dec.ok && /changed/.test(w1dec.message ?? '') && (await mine()).filter((d) => d.community).length === 0, w1dec);
+  reset();
+  respond = () => ({ body: scripted });
+  const w2: any = await install();
+  await decide(w2.requestId, true, deps);
+  respond = () => ({ body: base });
+  const w3: any = await install();
+  const w3sum = await summary(w3.requestId, deps);
+  const w3dec: any = await decide(w3.requestId, true, deps);
+  const w3d = (await mine()).filter((d) => d.community);
+  ok('installed with a script that was withdrawn since: installing again asks, and replaces the copy with the look alone', !!w3sum && w3sum.script === null && w3dec.ok && w3d.length === 1 && !w3d[0].script && w3d[0].community!.hash === base.hash, { sum: w3sum && w3sum.script, dec: w3dec, n: w3d.length, script: w3d[0]?.script });
   // the same CSS check the website uses runs inside the extension
   ok('the extension re-checks CSS with the shared validator', validateCommunityCss('body{color:red}').ok && !validateCommunityCss('@import "x.css";').ok);
 

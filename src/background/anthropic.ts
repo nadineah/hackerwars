@@ -1,4 +1,5 @@
 import type { Design, DesignScope, DomOp, ImageAttachment, Provider, Usage } from '../shared/types';
+import { MAX_SCRIPT_CHARS } from '../shared/script';
 import { INTENSITY_LEVELS, DEFAULT_LEVEL, ULTRA_LEVEL, clampLevel } from '../shared/types';
 import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
@@ -358,6 +359,10 @@ const BASE_TOOL = {
       layout: { type: 'boolean', description: 'Follow-up edits only: true when the user asked for this change to the layout (moving, resizing or stacking parts). A rule giving a container position, z-index, overflow, transform or the like is otherwise sent back once before it is saved.' },
       last: { type: 'boolean', description: 'On a small change you are sure of (a fix after your design was saved, or a follow-up edit to a design the user already has): true when nothing more needs your look, so the turn ends here (unless the page checks find a fault). It saves a request and the user has the result sooner. Never on a new design or a redesign.' },
       css: { type: 'string', description: 'The CSS to inject into the page: the complete design, or for a follow-up "edit" only the new rules.' },
+      script: { type: 'string', description: 'Only when REQUEST SETTINGS allow JavaScript: the design\'s script, complete (section 5). Leave out to keep the saved script unchanged; an empty string removes it.' },
+      script_about: { type: 'string', description: 'With script: one or two plain sentences on what the script does, for the user to read before approving it.' },
+      script_site_code: { type: 'boolean', description: 'Only when REQUEST SETTINGS say the site\'s own code is allowed: true when this script must use the site\'s own JavaScript (its functions or variables). Leave out otherwise.' },
+      needs_javascript: { type: 'boolean', description: 'Only when REQUEST SETTINGS say JavaScript is not set up: true when this request needs a script. The user is then shown how to turn it on.' },
       ops: {
         type: 'array',
         description: 'Optional validated DOM operations.',
@@ -383,7 +388,7 @@ const BASE_TOOL = {
       },
       behaviors: {
         type: 'array',
-        description: 'Only when the user asks for something to happen or show live (a link, show and hide, copy, a clock, a countdown, …): built-in behaviours, never scripts. Each goes on ONE element (its selector), or on a new element added there ("add"; live ones always need one). On the site’s own links and buttons it takes over what their click does; not on fields people type in (add an element beside them). They are saved as element edits, like Edit Mode\'s.',
+        description: 'Only when the user asks for something to happen or show live (a link, show and hide, copy, a clock, a countdown, …): built-in behaviours, never scripts. Each goes on ONE element (its selector), or on a new element added there ("add"; live ones always need one). On the site’s own links and buttons it takes over what their click does, except that a link is never put on one of them (where the site’s own link or button goes is changed by a script, section 5, which the user approves); not on fields people type in (add an element beside them). They are saved as element edits, like Edit Mode\'s.',
         items: {
           type: 'object',
           properties: {
@@ -477,7 +482,14 @@ export interface GenerateInput {
   /** Earlier turns of this conversation (plain text), oldest first. */
   history: HistoryTurn[];
   /** The design being refined, if any. */
-  base?: Pick<Design, 'name' | 'css' | 'ops' | 'edits'>;
+  base?: Pick<Design, 'name' | 'css' | 'ops' | 'edits' | 'script'>;
+  /**
+   * May a script be written this turn (docs/spec-javascript.md)? 'on': yes. 'setup': Interactive Effects is ticked but
+   * Chrome's own switch for user scripts is not on yet. 'off' (or absent): the user unticked Interactive Effects here.
+   */
+  javascript?: 'on' | 'setup' | 'off';
+  /** "Use site's own code" is ticked for this website: a script may ask to run inside the site's own JavaScript. */
+  siteCode?: boolean;
   /** Images attached to this message only (reference uploads and/or a page screenshot). */
   images?: ImageAttachment[];
   /** Aborts the in-flight request (the Stop button). */
@@ -584,6 +596,10 @@ export interface GenerateOutput {
   illustrations: IllustrationSpec[];
   /** Built-in behaviours it gave elements (they become element edits). */
   behaviors: ChatBehavior[];
+  /** The design's script as submitted: its text and what it does; null takes the saved one away; absent leaves it as it is. */
+  script?: { code: string; about: string; siteCode?: boolean } | null;
+  /** The request needs a script and Chrome's switch for user scripts is not on yet (the panel shows how to turn it on). */
+  needsJavascript?: boolean;
   usage: Usage;
 }
 
@@ -659,7 +675,7 @@ function buildRequest(input: GenerateInput): { messages: Msg[]; assets: Assets }
   const elementEdits = editsAsCss(input.base?.edits);
   const text = [
     input.base
-      ? `<current_design name="${neutralize(input.base.name)}">\nCSS:\n${neutralize(tokenizeCss(input.base.css, assets))}${elementEdits ? `\n\n${neutralize(tokenizeCss(elementEdits, assets))}` : ''}\n\nOps: ${neutralize(JSON.stringify(tokenizeOps(input.base.ops, assets)))}\n</current_design>`
+      ? `<current_design name="${neutralize(input.base.name)}">\nCSS:\n${neutralize(tokenizeCss(input.base.css, assets))}${elementEdits ? `\n\n${neutralize(tokenizeCss(elementEdits, assets))}` : ''}\n\nOps: ${neutralize(JSON.stringify(tokenizeOps(input.base.ops, assets)))}${input.base.script?.code ? `\n\nScript (the design's JavaScript, section 5):\n${neutralize(input.base.script.code)}` : ''}\n</current_design>`
       : '',
     input.baseNote ? `<design_origin>${neutralize(input.baseNote)}</design_origin>` : '',
     input.designState ? `<design_history>\n${neutralize(input.designState)}\n</design_history>` : '',
@@ -734,6 +750,14 @@ function withNudge(messages: Msg[], note: string): Msg[] {
 }
 
 /** Reads a submit_design call into a safe design result. */
+/** The script of a submission: taken only when this request may have one; a claim that one is needed only while it is not set up. */
+function readScript(out: Record<string, unknown>, input: GenerateInput): Pick<GenerateOutput, 'script' | 'needsJavascript'> {
+  if (input.javascript === 'setup') return out.needs_javascript === true ? { needsJavascript: true } : {};
+  if (input.javascript !== 'on' || typeof out.script !== 'string') return {};
+  const code = out.script.trim().slice(0, MAX_SCRIPT_CHARS);
+  return { script: code ? { code, about: typeof out.script_about === 'string' ? out.script_about.replace(/\s+/g, ' ').trim().slice(0, 600) : '', ...(input.siteCode && out.script_site_code === true ? { siteCode: true } : {}) } : null };
+}
+
 function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustrations: boolean): GenerateOutput {
   if (!raw.toolInput) {
     throw new Error(
@@ -769,6 +793,7 @@ function readDesign(raw: Raw, input: GenerateInput, assets: Assets, illustration
     raw: raw.toolInput,
     illustrations: illustrations ? cleanSpecs(out.illustrations, input.maxIllustrations) : [],
     behaviors: readChatBehaviors(out.behaviors),
+    ...readScript(out as Record<string, unknown>, input),
     usage: raw.usage,
   };
 }
@@ -807,12 +832,26 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
  * so the provider's cache holds: Allow Artwork, the scope, whether this is a first design or a follow-up (with what
  * that asks for), and last the intensity the user chose with what a first design at it must have.
  */
+/** Whether a script may be written this turn (section 5 of the shared instructions says how). */
+const JAVASCRIPT_SETTING = {
+  on: 'JavaScript: ALLOWED for this request (section 5), when the request needs it.',
+  setup: 'JavaScript: NOT SET UP. The user has not yet turned on the browser setting that lets scripts run, so do not write a script. If this request needs one, do what can be done without it, set needs_javascript to true and say in your reply what is waiting for it: the user is then shown how to turn it on.',
+  off: 'JavaScript: OFF. The user switched Interactive Effects off for this site, so do not write a script. If the request needs one, say that it needs Interactive Effects switched on.',
+};
+
+/** Said with "JavaScript: ALLOWED" when the user ticked "Use site's own code" for this website. */
+const SITE_CODE_SETTING = ' The site\'s own code is allowed too: a script that must use the site\'s own JavaScript (its functions or variables, which a script does not otherwise see) may run inside it. Set script_site_code to true for such a script and say in script_about that it runs inside the site\'s own code. A script that only needs the page\'s elements does not ask for it.';
+
+/** ...and when they did not: the user is told which box a request that needs it is waiting for. */
+const NO_SITE_CODE_SETTING = " The site's own code is not allowed: a script works on the page's elements only. If the request cannot be done without the site's own JavaScript (its functions or variables), do what can be done without it and say that the rest needs 'Use site's own code' ticked, under Interactive Effects in Advanced mode.";
+
 export function agentSettings(input: GenerateInput): string {
   const level = clampLevel(input.level ?? DEFAULT_LEVEL);
   return [
     'REQUEST SETTINGS',
     `Allow Artwork: ${input.illustrations ? 'ON. Painted pictures are allowed for this request (the user ticked the box).' : 'OFF. Painted pictures are not allowed for this request: every picture is an SVG.'}`,
     `Scope: ${input.scope === 'site' ? 'the whole site.' : 'only the current page.'}`,
+    JAVASCRIPT_SETTING[input.javascript ?? 'off'] + (input.javascript !== 'on' ? '' : input.siteCode ? SITE_CODE_SETTING : NO_SITE_CODE_SETTING),
     input.refinement ? LATER_PASS : level === ULTRA_LEVEL ? ULTRA_PASS : firstPass(level),
     chosenLevel(level, !input.refinement),
   ].join('\n\n');

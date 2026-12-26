@@ -28,7 +28,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
   // a new version starts from the newest one there is: one under review (or turned down) is newer than the published one
   const newest = [...t.versions].sort((a, b) => b.version - a.version)[0];
   const later = !t.draft && newest && newest.id !== t.current?.id ? await db().get('versions', newest.id) : null;
-  const version = t.draft ?? (later && later.themeId === t.id ? { css: later.css, pathScope: later.pathScope } : t.current);
+  const version = t.draft ?? (later && later.themeId === t.id ? { css: later.css, pathScope: later.pathScope, script: later.script ?? null } : t.current);
   const checks = await publishChecks(db(), user.id, t.id, true);
   const report = t.draft?.validationReport ?? { errors: [], warnings: [] };
   const review = await reviewStateFor(db(), user.id, t.id);
@@ -166,6 +166,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
               compatNotes: t.compatNotes,
               changeNotes: t.draft?.changeNotes ?? '',
               css: version?.css ?? '',
+              script: version && 'script' in version && version.script?.code ? JSON.stringify(version.script) : '',
               ...(version ? scopeToForm(version.pathScope) : {}),
             }}
           />

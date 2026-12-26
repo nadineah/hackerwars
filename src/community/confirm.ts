@@ -121,12 +121,32 @@ async function main() {
   row('From', s.origin);
   if (s.update) row('Replaces', `Your installed version ${s.update.from}`);
   const note = el('p', 'Themes are style sheets only. They cannot run scripts, read the page, or leave this site. Any design you currently use on this website is switched off and comes back if you remove the theme. You can turn it off any time from the Web Whimsy panel.', 'note');
+  // A theme with JavaScript says so here, shows every line of it, and asks for a tick: applying installs the look,
+  // and the script stays off until the person approves it in the panel (where it is shown again). Its text is put
+  // in as text, never as markup.
+  let agree: HTMLInputElement | null = null;
+  const js = el('div', undefined, 'script-note');
+  if (s.script) {
+    note.textContent = (note.textContent ?? '').replace('Themes are style sheets only. They cannot run scripts, read the page, or leave this site.', 'Applying it installs the look. Its script stays switched off until you approve it in the Web Whimsy panel, where you are shown it again: it never runs before that.');
+    const lines = s.script.code.split('\n');
+    js.append(el('strong', 'This theme includes JavaScript (Interactive Effects).'));
+    js.append(el('p', `What its maker says it does: ${s.script.about || 'nothing was said.'}`));
+    if (s.script.siteCode) js.append(el('p', 'It asks to run inside the website’s own code, where it can use everything the site itself can.'));
+    js.append(el('p', 'A script can read what is on this website’s pages and change them. Web Whimsy’s reviewers read and approved this exact script; that is a check, not a guarantee that it is safe.'));
+    const d = el('details');
+    d.append(el('summary', `Read the script (${lines.length} line${lines.length === 1 ? '' : 's'})`), el('pre', lines.map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n'), 'script-code'));
+    const lab = el('label', undefined, 'script-agree');
+    agree = el('input');
+    agree.type = 'checkbox';
+    lab.append(agree, el('span', 'I know this theme includes JavaScript. It stays off until I approve it in the Web Whimsy panel.'));
+    js.append(d, lab);
+  }
   const err = el('p', '', 'error');
   const buttons = el('div', undefined, 'row');
   const yes = el('button', s.update ? 'Update theme' : 'Apply theme', 'primary');
   const no = el('button', 'Cancel');
   buttons.append(yes, no);
-  const parts: HTMLElement[] = [h, site, dl, note, err, buttons];
+  const parts: HTMLElement[] = [h, site, dl, ...(s.script ? [js] : []), note, err, buttons];
   let guard: Guard = { hold: (on) => void (yes.disabled = on), clickCounts: async () => true };
   if (inPage) {
     const hint = el('p', 'Apply turns on once this box is fully in view, with nothing over it.', 'hint');
@@ -143,10 +163,15 @@ async function main() {
   no.focus();
 
   const answer = async (approve: boolean) => {
+    if (approve && agree && !agree.checked) {
+      err.textContent = 'Tick the box about JavaScript first, or press Cancel.';
+      return;
+    }
     guard.hold(true);
     no.disabled = true;
     const r = await send<{ ok: boolean; message?: string } | null>({ type: 'ww:community:decide', approve });
-    if (approve && r?.ok) done(r.message ?? 'The theme is installed.', true);
+    // (a theme with JavaScript: its look is on now; where its script is read again and approved is said here)
+    if (approve && r?.ok) done(`${r.message ?? 'The theme is installed.'}${s.script ? ` Its script is not running. To turn it on, open the Web Whimsy panel on ${s.hostname}: it shows you the script and asks before anything runs.` : ''}`, true);
     else if (!approve) close();
     else {
       err.textContent = r?.message ?? 'Something went wrong.';

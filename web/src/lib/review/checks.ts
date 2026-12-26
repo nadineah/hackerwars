@@ -1,5 +1,6 @@
 import sharp from 'sharp';
-import { LIMITS, MAX_PICTURES, drawingProblem, validateCommunityCss, validatePathScope, versionHash } from '../../../../theme-core/src';
+import { LIMITS, MAX_PICTURES, drawingProblem, scriptFindings, validateCommunityCss, validatePathScope, versionHash } from '../../../../theme-core/src';
+import { openAiScriptReviewer, type ScriptReviewer } from './script-review';
 import { newId, type Db } from '../db';
 import { getFile, putFile } from '../files';
 import { drawingsOf, forReview as drawingForReview } from '../safety/drawings';
@@ -18,6 +19,8 @@ import { CATEGORIES, POLICY_VERSION } from './policy';
  */
 export interface Deps {
   moderator: Moderator;
+  /** The AI security review of a theme's JavaScript (script-review.ts). Absent: as if it were not set up. */
+  scripts?: ScriptReviewer;
   hash: HashProvider;
   /** Where pictures made for review are kept (private: the admin pages serve them, nothing else does). */
   files: { put(id: string, data: Buffer): Promise<void>; get(id: string): Promise<Buffer | null> };
@@ -57,7 +60,7 @@ async function validation(c: Ctx): Promise<Outcome> {
   if (v.themeId !== sub.themeId) block('version-theme', 'The version belongs to another theme.');
   if (theme && theme.versions.find((x) => x.id === v.id)?.state !== 'pending' && ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'].includes(sub.status)) block('version-state', 'The version is no longer the frozen, submitted one.');
   // the version and the package are exactly what was sent
-  const recomputed = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion });
+  const recomputed = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion, script: v.script });
   if (recomputed !== v.hash) block('integrity', 'The stored version does not match its own fingerprint.');
   if (packageHashNow(sub, v) !== sub.packageHash) block('package', 'The package changed after it was submitted.');
   if (v.validationStatus !== 'valid') block('invalid', 'The CSS did not pass validation when it was saved.');
@@ -341,4 +344,34 @@ async function technical(c: Ctx): Promise<Outcome> {
   return outcome({ result: verdict(f), findings: f, blocking: f.some((x) => x.severity === 'block') });
 }
 
-export const RUN: Record<CheckType, (c: Ctx) => Promise<Outcome>> = { validation, security, assets, hash, text, images, technical };
+// ------------------------------------------------------------------------------------------ script security review
+
+/**
+ * A theme's JavaScript: what our own scan of its text finds, then the AI's review (advice for the administrator, who
+ * decides). A theme with no script passes at once. What the scan blocks can never be approved; a flag from either,
+ * an error, or a review that is not set up needs the administrator's written reason (policy.ts ALWAYS_REVIEWED).
+ */
+async function script(c: Ctx): Promise<Outcome> {
+  const s = c.version?.script;
+  if (!s?.code) return outcome({ result: 'PASSED', findings: [{ code: 'no-script', message: 'This theme has no JavaScript.', severity: 'info' }] });
+  const found = scriptFindings(s, c.version!.hostname);
+  const f: CheckFinding[] = found.map((x) => ({ code: `scan-${x.code}`, message: `${x.message}${x.lines?.length ? ` (lines ${x.lines.join(', ')})` : ''}`, severity: x.severity === 'flag' ? 'warn' : x.severity }));
+  if (found.some((x) => x.severity === 'block')) return outcome({ result: 'FAILED', blocking: true, findings: f });
+  const theme = await c.db.get('themes', c.sub.themeId);
+  const reviewer = c.deps.scripts ?? openAiScriptReviewer(undefined);
+  const a = await reviewer.review({ script: s, title: c.sub.meta.title, description: c.sub.meta.description, hostname: c.version!.hostname ?? theme?.hostname ?? '', findings: found });
+  const r = a.review;
+  if (r) {
+    f.push({ code: 'ai-recommendation', message: `The AI reviewer recommends: ${r.recommendation === 'approve' ? 'approve' : 'reject'} (risk: ${r.risk}). Its review is advice, not a guarantee.`, severity: r.recommendation === 'approve' && r.risk === 'low' ? 'info' : 'warn' });
+    f.push({ code: 'ai-summary', message: `What the script does: ${r.summary}`, severity: 'info' });
+    for (const v of r.violations) f.push({ code: 'ai-violation', message: v, severity: 'warn' });
+    for (const x of r.sections) f.push({ code: 'ai-section', message: `Lines ${x.lines}: ${x.why}`, severity: 'info' });
+    if (r.explanation) f.push({ code: 'ai-explanation', message: r.explanation, severity: 'info' });
+    for (const u of r.unresolved) f.push({ code: 'ai-unresolved', message: `Not settled: ${u}`, severity: 'warn' });
+  }
+  // (its own flags count too: a review that passes does not wave through what the scan flagged)
+  const result: CheckResult = a.result === 'PASSED' && found.some((x) => x.severity === 'flag') ? 'FLAGGED' : a.result;
+  return outcome({ result, provider: reviewer.name, providerVersion: a.model, findings: f, error: a.error, costUsd: a.costUsd });
+}
+
+export const RUN: Record<CheckType, (c: Ctx) => Promise<Outcome>> = { validation, security, script, assets, hash, text, images, technical };

@@ -12,7 +12,7 @@ export default async function Terms() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Terms of Service</h1>
-      <p className="muted small">Effective December 17, 2026</p>
+      <p className="muted small">Effective December 26, 2026</p>
       <p>
         These terms are an agreement between you and WEB WHIMSY LLC (“Web Whimsy”, “we”), which operates Web Whimsy: the browser
         extension, webwhimsy.com and the theme gallery. By using Web Whimsy you agree to them,
@@ -27,7 +27,8 @@ export default async function Terms() {
       <p>
         Web Whimsy changes how websites look in your own browser. Nobody else sees your design, and nothing on the website itself changes.
         Websites aren’t affiliated with Web Whimsy, and you must still follow their own terms. Websites change, so a design or theme may
-        stop working or look different. You can turn a design off at any time.
+        stop working or look different. You can turn a design off at any time. A design can also include a script that changes how a page
+        behaves for you (“Interactive Effects”); section 3 says how that works.
       </p>
 
       <h2>3. Designing with AI</h2>
@@ -38,7 +39,15 @@ export default async function Terms() {
         </li>
         <li>
           Don’t use Web Whimsy to make a website misleading, to fake or hide its controls or warnings, to collect anyone’s sign-in or payment
-          details, or to get around security.
+          details, or to get around security. That goes for scripts too.
+        </li>
+        <li>
+          <strong>Scripts (Interactive Effects).</strong> When you ask for something that needs it, the AI can write JavaScript that runs in
+          your browser on the website you are designing. A script can read what is on that website’s pages, change them and use the network,
+          as the website itself can. It runs only after you have turned on Chrome’s “Allow User Scripts” setting for Web Whimsy and approved
+          that exact script, which we show you first. A changed script asks again, and you can turn a script off at any time. Read a script
+          before you approve it. AI can be wrong: we can’t promise that a script is safe or that it does only what its description says,
+          and you use scripts at your own risk.
         </li>
         <li>
           We can’t promise that what the AI makes is unique, free of other people’s rights, or protected by copyright.
@@ -96,7 +105,10 @@ export default async function Terms() {
         safety, technical compatibility and compliance with these terms and the <Link href="/community-guidelines">Community Guidelines</Link>.
         We don’t guarantee that a submission will be reviewed within a particular time, or that content approved before will stay available
         forever. You are responsible for having the rights needed to submit and distribute your content. We may keep relevant records, and
-        disclose information when the law requires or allows it. Before your first public submission we ask you to accept these submission
+        disclose information when the law requires or allows it. A shared theme that includes a script gets an additional security review,
+        by automated systems (including an AI model) and by a person, and is published only when a moderator has approved that exact
+        script. That review reduces risk; it is not a promise that a script is safe. A script that comes with a theme you install does not
+        run until you approve it yourself, and we may withdraw a published script at any time. Before your first public submission we ask you to accept these submission
         terms, and we record which version you accepted and when; we ask again after a material change.
       </p>
 
@@ -193,7 +205,8 @@ export default async function Terms() {
 
       <h2>10. No promises, and limits</h2>
       <p>
-        As far as the law allows, Web Whimsy is provided as is and as available, without warranties of any kind, including merchantability,
+        As far as the law allows, Web Whimsy, including every design, theme and script made with it or shared through it, is provided as is
+        and as available, without warranties of any kind, including merchantability,
         fitness for a particular purpose and non-infringement, and we are not liable for indirect, incidental or consequential losses.
         Nothing in these terms limits liability or rights that the law doesn’t let us limit.
       </p>

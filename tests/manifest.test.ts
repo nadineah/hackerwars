@@ -8,7 +8,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
 const m = JSON.parse(readFileSync('public/manifest.json', 'utf8'));
 
 ok('manifest v3', m.manifest_version === 3);
-ok('permissions are exactly the audited set', JSON.stringify([...m.permissions].sort()) === JSON.stringify(['offscreen', 'scripting', 'sidePanel', 'storage', 'unlimitedStorage']), m.permissions);
+ok('permissions are exactly the audited set', JSON.stringify([...m.permissions].sort()) === JSON.stringify(['offscreen', 'scripting', 'sidePanel', 'storage', 'unlimitedStorage', 'userScripts']), m.permissions);
 ok('unlimitedStorage is present (conversation snapshots can exceed the 10 MB default)', m.permissions.includes('unlimitedStorage'));
 ok('no tabs / webRequest / cookies / history / downloads permission', !['tabs', 'webRequest', 'cookies', 'history', 'downloads', 'declarativeNetRequest', 'nativeMessaging'].some((p) => m.permissions.includes(p)), m.permissions);
 ok('scripting is only used to attach the declared page script to tabs opened before an install or update (no install warning beyond <all_urls>)', m.permissions.includes('scripting'));

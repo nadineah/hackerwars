@@ -31,9 +31,28 @@ export default function NotificationCenter({ items, unseen, restricted }: { item
   const ref = useRef<HTMLElement>(null);
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [allOlder, setAllOlder] = useState(false);
+  // folded away by the person (remembered in this browser): the heading stays, with the count of new ones
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    try {
+      setClosed(localStorage.getItem('ww.notifications.closed') === '1');
+    } catch {
+      /* not remembered */
+    }
+  }, []);
+  const fold = () =>
+    setClosed((c) => {
+      try {
+        localStorage.setItem('ww.notifications.closed', c ? '0' : '1');
+      } catch {
+        /* not remembered */
+      }
+      return !c;
+    });
 
   useEffect(() => {
-    if (!unseen || !ref.current) return;
+    // (folded shut, nothing was read)
+    if (!unseen || closed || !ref.current) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const watch = new IntersectionObserver(([e]) => {
       clearTimeout(timer);
@@ -45,7 +64,7 @@ export default function NotificationCenter({ items, unseen, restricted }: { item
     }, { threshold: 0.3 });
     watch.observe(ref.current);
     return () => (clearTimeout(timer), watch.disconnect());
-  }, [unseen, router]);
+  }, [unseen, closed, router]);
 
   const shown = items.filter((n) => !gone.has(n.id));
   const fresh = shown.filter((n) => n.isNew);
@@ -94,19 +113,23 @@ export default function NotificationCenter({ items, unseen, restricted }: { item
   );
   return (
     <section ref={ref} className="card-surface stack" id="notifications" aria-labelledby="notifications-h">
-      <h2 id="notifications-h" className="row" style={{ gap: 10 }}>
+      <h2 id="notifications-h" className="row" style={{ gap: 10, margin: 0 }}>
         Notification Center
         {unseen > 0 && (
           <span className="nav-count" aria-label={`${unseen} new`}>
             {unseen > 9 ? '9+' : unseen}
           </span>
         )}
+        <button type="button" className="btn secondary small" style={{ marginLeft: 'auto' }} aria-expanded={!closed} aria-controls="notifications-body" onClick={fold}>
+          {closed ? `Show${shown.length ? ` (${shown.length})` : ''}` : 'Hide'}
+        </button>
       </h2>
       {restricted && (
         <div className="alert error" role="status">
           {restricted}
         </div>
       )}
+      <div id="notifications-body" className="stack" hidden={closed}>
       {shown.length === 0 ? (
         <p className="muted small" style={{ margin: 0 }}>
           Nothing here. When one of your themes is approved, turned down or needs changes, you will see it here.
@@ -145,6 +168,7 @@ export default function NotificationCenter({ items, unseen, restricted }: { item
           {allOlder ? 'Show fewer' : `Show ${older.length - OLDER_SHOWN} older`}
         </button>
       )}
+      </div>
     </section>
   );
 }

@@ -49,8 +49,14 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 | `storage`, `unlimitedStorage` | Keeps the person's designs, their pictures and earlier versions on their own computer. These can be larger than the usual limit. |
 | `sidePanel` | Web Whimsy's interface is a side panel. |
 | `scripting` | Puts the extension's own packaged page script on tabs that were already open when it was installed or updated, so they need not be reloaded. |
+| `userScripts` | Optional for the person: runs a script that the person asked for and approved, on the one website it was made for ("Interactive Effects", for example a decoration that reacts to typing or scrolling). Nothing runs unless they turned on Chrome's "Allow User Scripts" for the extension and approved that exact script, which is shown to them in full first. Scripts run in the user-script world with messaging to the extension off. |
 
-**Remote code:** No. All code is in the package. The AI's answers are style sheets and settings, checked and cleaned before use; no script from it is ever run.
+**Remote code:** Yes, through the User Scripts API only (draft, 2026-12-26; owner to review). Suggested answer:
+> Web Whimsy's own code is all in the package. Separately, a person can ask for a script for a website they are restyling (for example "make the candle flicker faster as I type"). The script is written at their request, shown to them in full, and runs only after they approve that exact text and have turned on Chrome's "Allow User Scripts" for the extension. It is run with `chrome.userScripts`, in the user-script world, on that one website, with messaging to the extension disabled; a changed script must be approved again, and it can be switched off at any time. Themes shared publicly that include a script are reviewed and approved by an administrator first, and each person who installs one still approves the script themselves.
+
+> Risk to weigh before submitting: Google's remote-code page says the User Scripts API is for "code provided by the user" and that other uses may be rejected. Our case is that the user asks for, reads and approves every script. Keep that wording in the answer above.
+
+> The single purpose above says how websites *look*; scripts also change how a page *behaves*. Consider "look and behave" there and in the listing, or a reviewer may see a second purpose.
 
 **Data collected** (tick these):
 - *Personally identifiable information:* the email address, to sign in.
@@ -65,7 +71,7 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 
 ## For the reviewers
 
-> Web Whimsy needs an account, and designing needs a plan. Test account: (make one for them: a Google account they can use, invited on the admin dashboard, with credits). To try it: open the side panel on en.wikipedia.org, sign in under Settings, and type "a cozy storybook look". Press Turn off to see the original again.
+> Web Whimsy needs an account, and designing needs a plan. Test account: (make one for them: a Google account they can use, invited on the admin dashboard, with credits). To try it: open the side panel on en.wikipedia.org, sign in under Settings, and type "a cozy storybook look". Press Turn off to see the original again. To try a script: in chrome://extensions open Web Whimsy's details and turn on "Allow User Scripts", then on en.wikipedia.org type "when I click anywhere, make a small ripple appear at that spot", read the script in the dialog and press "Save and Enable JavaScript".
 
 Put the test account's password only in the dashboard's own box for it.
 

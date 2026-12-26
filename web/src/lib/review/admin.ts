@@ -1,4 +1,5 @@
 import type { Db, Reads } from '../db';
+import type { ThemeScript } from '../../../../theme-core/src';
 import { newId } from '../db';
 import { requireModerator } from '../repo/accounts';
 import { holdsOn } from '../repo/holds';
@@ -113,6 +114,8 @@ export interface QueueRow {
   summary: Submission['summary'];
   categories: string[];
   flagged: boolean;
+  /** The submitted version has JavaScript. */
+  hasScript: boolean;
   previousViolations: number;
   waitingMs: number;
   priority: number;
@@ -149,7 +152,7 @@ export async function listQueue(db: Reads, adminId: string, f: QueueFilter = {},
     return {
       id: s.id, themeId: s.themeId, title: s.meta.title, hostname: theme?.hostname ?? '', intensity: theme?.tags.find((x) => ['subtle', 'themed', 'bold', 'ultra'].includes(x)) ?? '',
       submitter: people.get(s.submitterId)?.username ?? '(gone)', submitterId: s.submitterId, type: s.type, version: s.versionNumber, liveVersion: s.previousVersionNumber,
-      createdAt: s.createdAt, status: s.status, summary: s.summary, categories: s.categories, flagged: s.flagged, previousViolations: violations.get(s.submitterId) ?? 0,
+      createdAt: s.createdAt, status: s.status, summary: s.summary, categories: s.categories, flagged: s.flagged, hasScript: !!theme?.versions.find((x) => x.id === s.versionId)?.script, previousViolations: violations.get(s.submitterId) ?? 0,
       waitingMs: ACTIVE.includes(s.status) ? now - s.createdAt : 0, priority: s.priority,
       // (no picture at all for anything with a safety flag)
       thumb: s.restricted ? null : (after?.mediaId ?? null),
@@ -163,10 +166,12 @@ export async function listQueue(db: Reads, adminId: string, f: QueueFilter = {},
 
 export interface SubmissionDetail {
   sub: Submission;
-  theme: { id: string; slug: string; hostname: string; status: string; heldBy: boolean; publishedVersion: number | null; suspended: boolean; removed: boolean } | null;
+  theme: { id: string; slug: string; hostname: string; status: string; heldBy: boolean; publishedVersion: number | null; suspended: boolean; removed: boolean; hasScript: boolean; scriptRevoked: boolean } | null;
   css: string;
+  /** The submitted version's JavaScript, when it has one. */
+  script: ThemeScript | null;
   changeNotes: string;
-  previous: { css: string; meta: Submission['meta'] | null; version: number } | null;
+  previous: { css: string; script: ThemeScript | null; meta: Submission['meta'] | null; version: number } | null;
   /** What the published version brought (when it was itself reviewed here). */
   previousAssets: Submission['assets'] | null;
   runs: CheckRun[];
@@ -205,10 +210,11 @@ export async function submissionDetail(db: Reads, adminId: string, id: string): 
   const settings = await moderationSettings(db);
   return {
     sub,
-    theme: theme && { id: theme.id, slug: theme.slug, hostname: theme.hostname, status: theme.status, heldBy: !!theme.heldBy, publishedVersion: theme.status === 'published' ? (theme.versions.find((v) => v.id === theme.currentVersionId)?.version ?? null) : null, suspended: theme.status === 'unpublished' && theme.hiddenAt !== null && theme.unpublishedBy === 'moderation', removed: theme.status === 'unpublished' && theme.unpublishedBy === 'moderation' && theme.hiddenAt === null },
+    theme: theme && { hasScript: !!theme.versions.find((x) => x.id === theme.currentVersionId)?.script, scriptRevoked: !!theme.versions.find((x) => x.id === theme.currentVersionId)?.scriptRevoked, id: theme.id, slug: theme.slug, hostname: theme.hostname, status: theme.status, heldBy: !!theme.heldBy, publishedVersion: theme.status === 'published' ? (theme.versions.find((v) => v.id === theme.currentVersionId)?.version ?? null) : null, suspended: theme.status === 'unpublished' && theme.hiddenAt !== null && theme.unpublishedBy === 'moderation', removed: theme.status === 'unpublished' && theme.unpublishedBy === 'moderation' && theme.hiddenAt === null },
     css: version?.css ?? '',
+    script: version?.script?.code ? version.script : null,
     changeNotes: version?.changeNotes ?? '',
-    previous: prevVersion ? { css: prevVersion.css, meta: prevSub?.meta ?? (theme ? { title: theme.title, description: theme.description, tags: theme.tags, appearance: theme.appearance, compatNotes: theme.compatNotes, previews: theme.previews } : null), version: prevVersion.version } : null,
+    previous: prevVersion ? { css: prevVersion.css, script: prevVersion.script?.code ? prevVersion.script : null, meta: prevSub?.meta ?? (theme ? { title: theme.title, description: theme.description, tags: theme.tags, appearance: theme.appearance, compatNotes: theme.compatNotes, previews: theme.previews } : null), version: prevVersion.version } : null,
     previousAssets: prevSub?.assets ?? null,
     runs,
     latest,
@@ -283,6 +289,8 @@ export interface ApproveInput {
   packageHash: string;
   overrides?: Partial<Record<CheckType, string>>;
   note?: unknown;
+  /** The administrator ticked "I have read this script" (asked for, and required, when the version has JavaScript). */
+  scriptRead?: boolean;
 }
 
 /** Approves exactly this package, then publishes it. Approval alone is not publication: see `status`. */
@@ -296,6 +304,9 @@ export async function approveSubmission(db: Db, adminId: string, id: string, inp
     const { blocking, needReason } = await approvalProblems(t, sub, overrides, now);
     if (blocking.length) throw new AppError(409, blocking[0]);
     if (needReason.length) throw new AppError(400, `Write why you are approving despite: ${needReason.map(checkName).join(', ')}.`);
+    // a theme with JavaScript is published only when the administrator says they read this exact script
+    const withScript = await t.get('versions', sub.versionId);
+    if (withScript?.script?.code && input.scriptRead !== true) throw new AppError(400, 'This theme has JavaScript. Read the script and tick the box that says you did, then approve.');
     const used = (Object.entries(overrides) as [CheckType, string][]).map(([check, r]) => ({ check, by: adminId, at: now, reason: r }));
     t.set('submissions', { ...sub, status: 'APPROVED', overrides: [...sub.overrides, ...used], reviewerId: adminId, decidedAt: now, decision: { action: 'approve', by: adminId, at: now, category: '', internal: cleanText(input.note, 2000), userText: '' }, updatedAt: now });
     for (const o of used) audit(t, { adminId, action: 'override', targetType: 'submission', targetId: id, before: sub.summary[o.check] ?? '', after: 'overridden', reason: `${checkName(o.check)}: ${o.reason}`, userText: '' }, now);
@@ -461,6 +472,26 @@ export async function unpublishTheme(db: Db, adminId: string, themeId: string, i
 }
 
 /** Hides a published theme while something is looked into; reinstated with `reinstateTheme`. */
+/**
+ * Withdraws the published version's JavaScript: the theme stays published with its look, and the website stops handing
+ * that version's script out, for good (a later version's script is reviewed and approved on its own). Copies already installed keep it until they next update (the extension is not pushed to); to stop a
+ * theme altogether, suspend it.
+ */
+export async function revokeScript(db: Db, adminId: string, themeId: string, input: { reason: unknown; confirm: unknown }, now = Date.now()): Promise<void> {
+  await requireModerator(db, adminId);
+  const why = reason(input.reason, 'an internal reason');
+  confirmed(input.confirm, 'withdraw this theme\'s script');
+  await db.tx(async (t) => {
+    const theme = await t.get('themes', themeId);
+    const v = theme?.currentVersionId ? await t.get('versions', theme.currentVersionId) : null;
+    if (!theme || theme.status !== 'published' || !v) throw new AppError(409, 'Only a published theme\'s script can be revoked.');
+    if (!v.script?.code) throw new AppError(409, 'The published version has no script.');
+    if (theme.versions.find((x) => x.id === v.id)?.scriptRevoked) throw new AppError(409, 'Its script is revoked already.');
+    t.set('themes', { ...theme, versions: theme.versions.map((x) => (x.id === v.id ? { ...x, scriptRevoked: { by: adminId, at: now, reason: why } } : x)), updatedAt: now });
+    audit(t, { adminId, action: 'theme script revoked', targetType: 'theme', targetId: themeId, before: 'script published', after: 'script revoked', reason: why, userText: '' }, now);
+  });
+}
+
 export async function suspendTheme(db: Db, adminId: string, themeId: string, input: { reason: unknown; confirm: unknown }, now = Date.now()): Promise<void> {
   await requireModerator(db, adminId);
   const why = reason(input.reason, 'an internal reason');

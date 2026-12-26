@@ -22,3 +22,11 @@ button.link { border: 0; padding: 0; color: var(--muted); text-decoration: under
 button:disabled { opacity: .55; cursor: default; }
 .in-page main { padding: 18px 20px; gap: 10px; }
 .in-page dl { gap: 4px 12px; }
+
+/* a theme with JavaScript: said plainly, with every line of the script to read */
+/* (one column that may shrink: the long lines of the script scroll inside their own box, they do not widen the note) */
+.script-note { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border: 1px solid #d9b36a; border-radius: 10px; background: #fff8ea; color: #3b2f1a; }
+.script-note p { margin: 0; }
+.script-note details { margin-top: 2px; min-width: 0; }
+.script-code { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid #e6d7b8; border-radius: 8px; padding: 8px; }
+.script-agree { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }

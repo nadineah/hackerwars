@@ -355,3 +355,62 @@ export function picturesOverWords(): string[] {
   }
   return lines;
 }
+
+/**
+ * Something the design added that is pinned to the window (fixed, placed from the window's edges in px or %) while it
+ * lies over a picture that is fitted to the window (background-size: cover on a layer that fills it). The picture is
+ * cropped differently at every window shape, so the two line up at one window size only. Said to the designer, with
+ * the way out (the shared instructions' picture section: place it by the picture's measure).
+ * (Castle Tower Study, 2026-12-26: a glow set 18px from the window's right edge left its painted candle on resize.
+ * No screenshot shows it: the page is only ever looked at in the size it has.)
+ */
+export function pinnedOverFittedPicture(max = 3): string[] {
+  // the layers that fill the window and show a picture fitted to it
+  const fills = (cs: CSSStyleDeclaration): boolean => cs.position === 'fixed' && /url\(/.test(cs.backgroundImage) && /cover/.test(cs.backgroundSize) && parseFloat(cs.width) >= innerWidth * 0.9 && parseFloat(cs.height) >= innerHeight * 0.9;
+  let layer = '';
+  for (const el of [document.documentElement, document.body]) {
+    if (!el) continue;
+    for (const pseudo of ['', '::before', '::after']) {
+      const cs = getComputedStyle(el, pseudo || null);
+      if (pseudo ? cs.content !== 'none' && fills(cs) : /url\(/.test(cs.backgroundImage) && /cover/.test(cs.backgroundSize) && cs.backgroundAttachment === 'fixed') layer = layer || `${el.localName}${pseudo}`;
+    }
+  }
+  if (!layer) return [];
+  // the design's own rules, also those inside @media and the like
+  const rules: CSSStyleRule[] = [];
+  const walk = (list: CSSRuleList): void => {
+    for (const r of list) {
+      if (r instanceof CSSStyleRule) rules.push(r);
+      else if ('cssRules' in r) walk((r as CSSGroupingRule).cssRules);
+    }
+  };
+  for (const st of document.querySelectorAll<HTMLStyleElement>('style[data-whimsyweb]')) {
+    try {
+      if (st.sheet) walk(st.sheet.cssRules);
+    } catch {
+      /* a sheet that cannot be read has no word on it */
+    }
+  }
+  const lines: string[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>('[data-ww]:not(style)')) {
+    if (lines.length >= max) break;
+    if (getComputedStyle(el).position !== 'fixed') continue;
+    const r = el.getBoundingClientRect();
+    // (a band across the window, or something as large as the window, is placed by the window on purpose)
+    if (!r.width || !r.height || r.width > innerWidth * 0.6 || r.height > innerHeight * 0.6) continue;
+    let placed = '';
+    for (const rule of rules) {
+      let hit = false;
+      try {
+        hit = el.matches(rule.selectorText);
+      } catch {
+        /* a selector the page cannot match is not this element's */
+      }
+      if (hit) placed += ` ${rule.style.left} ${rule.style.right} ${rule.style.top} ${rule.style.bottom}`;
+    }
+    if (!placed.trim() || /vw|vh|vmin|vmax|cq[wh]/.test(placed)) continue;
+    const name = `${el.localName}${el.classList.length ? `.${[...el.classList].slice(0, 2).join('.')}` : ''}`;
+    lines.push(`Placed by the window's edges over a picture fitted to the window (${name} over ${layer}): the picture is cropped differently at every window shape, so this leaves its spot when the window is resized. If it belongs to a spot of the picture, place it by the picture's measure (the picture section says how); if it belongs to the window, leave it.`);
+  }
+  return lines;
+}

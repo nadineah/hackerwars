@@ -94,7 +94,9 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   ok('one submission at a time per theme', /already has a submission waiting/.test(await why(() => pipeline.submitTheme(db, sam.id, t1.id, yes))));
   const r1 = await run(s1.id);
   ok('2. after the checks it waits for a person, in the queue', r1.status === 'PENDING_REVIEW' && (await admin.listQueue(db, boss.id)).some((q) => q.id === s1.id), r1.summary);
-  ok('every check ran and left its own record', Object.keys(r1.summary).length === 7 && (await db.find('checkRuns', ['submissionId', '==', s1.id])).length === 7);
+  ok('every check ran and left its own record', Object.keys(r1.summary).length === 8 && (await db.find('checkRuns', ['submissionId', '==', s1.id])).length === 8);
+  // (the eighth is the script security review: this theme has no script, so it passes at once: theme-script-review.test.ts)
+  ok('a theme with no JavaScript passes the script check at once', r1.summary.script === 'PASSED');
   ok('validation, security, assets and technical passed', ['validation', 'security', 'assets', 'technical'].every((c) => r1.summary[c as 'validation'] === 'PASSED'), r1.summary);
   ok('13. every picture was screened for known material (a pretend provider), and the stub says NOT_CONFIGURED, never a pass', r1.summary.hash === 'PASSED' && (await stubHashProvider.screen(Buffer.from('x'), 'image/png')).state === 'NOT_CONFIGURED' && stubHashProvider.stub);
   ok('still not public after the checks', !(await live('paper-trail')));
@@ -104,7 +106,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   const first = await getFile(made.find((a) => a.kind === 'drawing')!.id);
   ok('19. the drawing in its CSS is rendered to a WebP picture for review (screenshot and picture too)', made.length === 3 && !!first && first.subarray(0, 4).toString() === 'RIFF' && first.subarray(8, 12).toString() === 'WEBP', made.map((m) => m.kind));
   await pipeline.processSubmission(db, s1.id, deps);
-  ok('21. running it again does nothing twice (no new check records)', (await db.find('checkRuns', ['submissionId', '==', s1.id])).length === 7);
+  ok('21. running it again does nothing twice (no new check records)', (await db.find('checkRuns', ['submissionId', '==', s1.id])).length === 8);
 
   // ---- 18. nobody else can see or decide
   ok('18. non-admins cannot see the queue, a submission, or decide', (await status(() => admin.listQueue(db, sam.id))) === 403 && (await status(() => admin.submissionDetail(db, rae.id, s1.id))) === 403 && (await status(() => approve(s1.id, {}, sam.id))) === 403 && (await status(() => admin.overview(db, rae.id))) === 403);
@@ -300,7 +302,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
   const t13 = await draft(sam.id, 'Two Workers', 'body{color:#14b}');
   const s14 = await pipeline.submitTheme(db, sam.id, t13.id, yes);
   const both = await Promise.all([pipeline.processSubmission(db, s14.id, deps), pipeline.processSubmission(db, s14.id, deps)]);
-  ok('two workers at once: one does the work, each check runs once', both.filter(Boolean).length === 1 && (await db.find('checkRuns', ['submissionId', '==', s14.id])).length === 7 && (await db.get('submissions', s14.id))?.status === 'PENDING_REVIEW', both);
+  ok('two workers at once: one does the work, each check runs once', both.filter(Boolean).length === 1 && (await db.find('checkRuns', ['submissionId', '==', s14.id])).length === 8 && (await db.get('submissions', s14.id))?.status === 'PENDING_REVIEW', both);
   // a screenshot shared with a theme that is deleted stays, while a waiting submission uses it
   const shared = await shot(sam.id);
   const t14 = await draft(sam.id, 'Keeps Shot', 'body{color:#15c}');
@@ -323,7 +325,7 @@ const png = (color: string) => sharp({ create: { width: 640, height: 400, channe
     return (await admin.approvalProblems(db, (await db.get('submissions', id))!, {})).blocking.join(' | ');
   }
 
-  ok('the defaults require every check, hash matching included', DEFAULT_SETTINGS.required.length === 6 && DEFAULT_SETTINGS.requireHashMatching);
+  ok('the defaults require every check, hash matching included', DEFAULT_SETTINGS.required.length === 7 && DEFAULT_SETTINGS.required.includes('script') && DEFAULT_SETTINGS.requireHashMatching);
   void RUN;
 
   console.log(fails ? `${fails} FAILED` : 'ALL OK');

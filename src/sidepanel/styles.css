@@ -1287,7 +1287,8 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 /* the three-way choices of how hard the AI thinks (Stepper): the Intensity look, smaller */
 .stepper button { flex: 1 1 0; padding: 5px 6px; font-size: 12.5px; }
 /* the model menus beside a chat box: two side by side, small */
-.model-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 6px; }
+/* (it sits between the tick boxes and the toolbar: the toolbar's buttons bring space of their own above them, so less is left under this row) */
+.model-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 -4px; }
 .model-row .model-select { display: grid; gap: 3px; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .model-row .model-select select { width: 100%; min-width: 0; padding: 5px 8px; font-size: 13px; font-weight: 500; color: var(--ink); }
 /* Edit Mode's models in its AI box: one quiet line that opens */
@@ -1344,3 +1345,59 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
   .topbar header.editing .file-kicker { display: none; }
   .topbar header.editing .exit-btn { padding: 0 14px; }
 }
+
+/* ---- Interactive Effects (designs' JavaScript: Scripts.tsx) */
+.check-pair { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; row-gap: 2px; }
+.check-pair .art-check { width: auto; }
+.js-card { align-self: stretch; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--notice-bg); font-size: 14px; }
+.js-card p, .js-card ol { margin: 0; }
+.js-card ol { padding-left: 20px; }
+.js-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.js-actions button.primary { flex: none; }
+.js-dialog-back { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(20, 16, 28, 0.45); }
+.js-dialog { width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--cream); color: var(--ink); font-size: 14px; }
+.js-dialog h2 { margin: 0 0 2px; font-size: 16px; }
+.js-dialog p { margin: 8px 0 0; }
+.js-dialog .js-theme { margin: 0; color: var(--muted); }
+.js-dialog dl { margin: 10px 0 0; }
+.js-dialog dt { font-weight: 700; margin-top: 8px; }
+.js-dialog dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.js-risk { font-size: 13px; color: var(--muted); }
+button.link { border: none; background: none; padding: 0; color: var(--plum); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* "Polish this page": its row closes and opens smoothly (the height and the gap after it go to nothing while it fades) */
+.finish-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; margin-bottom: -12px; transition: grid-template-rows .4s ease, margin-bottom .4s ease, opacity .3s ease, visibility 0s linear .4s; }
+.finish-wrap.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; margin-bottom: 0; transition: grid-template-rows .4s ease, margin-bottom .4s ease, opacity .3s ease .1s, visibility 0s; }
+.finish-clip { min-height: 0; overflow: hidden; display: flex; justify-content: center; }
+.finish-wrap.open .finish-clip { overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .finish-wrap, .finish-wrap.open { transition: none; } }
+
+/* "Use site's own code": the sub-option of Interactive Effects, on a row of its own under it, joined by a short line */
+.check-pair { align-items: flex-start; }
+.js-checks { display: inline-flex; flex-direction: column; align-items: flex-start; }
+.art-check.js-sub { position: relative; margin: 8px 0 2px 9px; padding-left: 17px; }
+.art-check.js-sub::before { content: ""; position: absolute; left: 0; top: -5px; width: 12px; height: calc(50% + 5px); border-left: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line); border-bottom-left-radius: 6px; pointer-events: none; }
+
+/* Advanced: the Permissions menu, on the row where Simplified has its tick boxes; it opens upwards */
+.perms { position: relative; display: flex; align-items: center; gap: 10px; margin: 2px 0 4px 2px; }
+.perms-btn { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 13.5px; font-weight: 500; color: var(--ink); white-space: nowrap; }
+.perms-caret { color: var(--muted); font-size: 11px; }
+.perms-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 215px; padding: 10px 12px; border: 1.5px solid color-mix(in srgb, var(--ink) 30%, transparent); border-radius: 12px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); font-size: 14px; font-weight: 500; color: var(--ink); }
+.perms-menu .art-check { margin: 0; width: auto; }
+/* (the line starts 3px under the Interactive Effects box and turns in at the middle of the sub-option) */
+.perms-menu .art-check.js-sub { margin: 8px 0 2px 9px; }
+.perms-menu { gap: 8px; }
+.perms-menu .js-checks { gap: 0; }
+
+/* A row that comes and goes smoothly (Reveal.tsx): closed, its height and the gap after it (the composer's 8px) are nothing */
+.reveal { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; margin-bottom: -8px; transition: grid-template-rows .35s ease, margin-bottom .35s ease, opacity .25s ease, visibility 0s linear .35s; }
+.reveal.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; margin-bottom: 0; transition: grid-template-rows .35s ease, margin-bottom .35s ease, opacity .3s ease .08s, visibility 0s; }
+.reveal-clip { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+.reveal.settled > .reveal-clip { overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .reveal, .reveal.open { transition: none; } }
+
+/* Permissions menu: the switch for the open theme's own script (on = its script is switched off) */
+.perms-menu .perms-switch { display: inline-flex; align-items: center; gap: 10px; margin-top: 4px; padding: 6px 0 0; border: none; border-top: 1px solid var(--line); border-radius: 0; background: none; width: 100%; font-size: 14px; font-weight: 500; color: var(--ink); cursor: pointer; text-align: left; }
+.perms-menu .perms-switch.on .ed-switch { background: var(--plum); }
+.perms-menu .perms-switch.on .ed-switch::after { transform: translateX(12px); }
+.perms-menu .perms-switch:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }

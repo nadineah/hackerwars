@@ -1,4 +1,5 @@
 import { tokensIn, type ArtRecord } from '../shared/art';
+import { withCode } from '../shared/script';
 import { commitDesignAndConversation, getConversation, getDesignsForHost, putConversation } from '../shared/storage';
 import type { ChatMessage, ContentState, Conversation, Design, DomOp, Usage } from '../shared/types';
 import type { VisualEdit } from '../shared/edits';
@@ -30,6 +31,8 @@ export interface Version {
   edits?: VisualEdit[];
   /** The theme's own rule for the site's see-through boxes is in this CSS (a new theme, once: content/seeThrough.ts). */
   seeThroughSaved?: boolean;
+  /** The design's script, when this save changes it: its text, or null to take it away; absent: as it is. */
+  script?: { code: string; about: string; siteCode?: boolean } | null;
 }
 
 const addUsage = (a: Usage, b: Usage): Usage => ({
@@ -75,8 +78,10 @@ export async function saveVersion(ctx: TurnContext, v: Version, expectCss: strin
     const keep = new Map([...art].filter(([t]) => used.has(t)));
     const now = Date.now();
     const withEdits = v.edits ? { edits: v.edits.length ? v.edits : undefined, editsUpdatedAt: Math.max(now, (design.editsUpdatedAt ?? 0) + 1) } : {};
-    const next: Design = { ...design, css: v.css, ops: v.ops, ...withEdits, ...(v.seeThroughSaved ? { seeThroughSaved: true } : {}), updatedAt: now, usage: addUsage(design.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) };
-    const messages = convo.messages.map((m) => (m.id === ctx.botMessageId ? { ...m, snapshot: { ...m.snapshot, css: v.css, ops: v.ops, ...(v.edits ? { edits: v.edits } : {}) }, ...(reply !== undefined ? { text: reply } : {}), usage: addUsage(m.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) } : m));
+    // (a changed script keeps the design's approvals: a text approved before runs again, a new one waits for approval)
+    const script = v.script === undefined ? design.script : v.script ? withCode(design.script, v.script.code, v.script.about, v.script.siteCode) : undefined;
+    const next: Design = { ...design, script, css: v.css, ops: v.ops, ...withEdits, ...(v.seeThroughSaved ? { seeThroughSaved: true } : {}), updatedAt: now, usage: addUsage(design.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) };
+    const messages = convo.messages.map((m) => (m.id === ctx.botMessageId ? { ...m, snapshot: { ...m.snapshot, css: v.css, ops: v.ops, ...(v.edits ? { edits: v.edits } : {}), ...(v.script !== undefined ? { script: script ? { code: script.code, about: script.about, ...(script.siteCode ? { siteCode: true } : {}) } : undefined } : {}) }, ...(reply !== undefined ? { text: reply } : {}), usage: addUsage(m.usage ?? { inputTokens: 0, outputTokens: 0 }, usage) } : m));
     const nextConvo: Conversation = { ...convo, messages, updatedAt: now };
     const ok = await commitDesignAndConversation(next, nextConvo, { art: keep });
     if (!ok) return null;

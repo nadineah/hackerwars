@@ -81,6 +81,8 @@ export interface Design {
   thumb?: string;
   /** Manual visual-editor edits: a layer above the CSS and ops (see shared/edits.ts). */
   edits?: import('./edits').VisualEdit[];
+  /** JavaScript of the design, with what the person approved of it (shared/script.ts). It runs only once approved. */
+  script?: import('./script').DesignScript;
   /** When the edits last changed (saving edits does not change updatedAt, so the design is not re-applied). */
   editsUpdatedAt?: number;
   createdAt: number;
@@ -333,6 +335,8 @@ export type ContentMessage =
   /** Try out a theme from the library, with its pictures (by token): until the page is left. Answers whether it is on. */
   | { type: 'ww:try'; design: Design; art: Record<string, string>; page: string }
   | { type: 'ww:extract' }
+  /** A design's script is to stop on this page (the design was switched off, changed, or its script was). */
+  | { type: 'ww:script:stop'; designId: string }
   | { type: 'ww:setOriginal'; original: boolean }
   | { type: 'ww:getState' }
   | { type: 'ww:contrastReview'; designId: string; version: number; path: string }
@@ -418,6 +422,10 @@ export type BackgroundMessage = {
   whole?: boolean;
   /** Allow Artwork: Claude may have pictures painted for this message (whether and how many is its call). */
   illustrations?: boolean;
+  /** Interactive Effects: false when the user unticked it for this site (no script is written). Absent: ticked. */
+  javascript?: boolean;
+  /** "Use site's own code" is ticked for this website (Advanced): a script may ask to run inside the site's own JavaScript. */
+  siteCode?: boolean;
   /** How far the redesign goes, 1-4 (see INTENSITY_LEVELS): the first message of a chat only. */
   level?: number;
   /** Images for THIS message only: reference uploads and/or a screenshot. Requires an image-capable model. */
@@ -459,6 +467,12 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   /** Deletes every saved preview image. */
   | { action: 'clearThumbs' }
   | { action: 'rename'; id: string; name: string }
+  /** The user approved the script of design `id` as it was shown: `hash` is the fingerprint of that text (shared/script.ts). */
+  | { action: 'scriptApprove'; id: string; hash: string }
+  /** Switches the script of design `id` off (its look stays) or on again. */
+  | { action: 'scriptOff'; id: string; off: boolean }
+  /** The user has just allowed user scripts in Chrome: what is approved is registered now. */
+  | { action: 'scriptsSync' }
   | { action: 'deleteConversation'; id: string }
   /** "Go back to this version" on a chat entry (a replaced one comes back as a new version). */
   | { action: 'restore'; conversationId: string; messageId: string }
@@ -553,6 +567,10 @@ export interface ChatMessage {
   /** (assistant) This reply told the user a painted picture would have to be painted again, and asked: the next message is their answer. */
   asksRepaint?: boolean;
   createdAt: number;
+  /** A user's message: the page (its path) it was sent from. Absent on messages from before this was kept. */
+  path?: string;
+  /** A user's message that was "Polish this page": that kind of page is not offered it again. */
+  polish?: boolean;
   /** This turn included a screenshot of the page (the image itself is not stored). */
   screenshot?: boolean;
   /** How many screenshots or snips came with this message (when more than one). */
@@ -563,7 +581,9 @@ export interface ChatMessage {
    * Assistant entries: the design as it stood after this one (enables going back to it). `edits` are the element
    * edits; versions saved before they were kept have none, and going back to one leaves the edits as they are.
    */
-  snapshot?: { css: string; ops: DomOp[]; edits?: import('./edits').VisualEdit[] };
+  snapshot?: { css: string; ops: DomOp[]; edits?: import('./edits').VisualEdit[]; script?: { code: string; about: string; siteCode?: boolean } };
+  /** This reply could not do part of the request without a script, and Chrome's switch for user scripts is off: the panel shows how to turn it on. */
+  needsJavascript?: boolean;
   /**
    * Not a reply: a version made another way. "edits": hand edits from Edit Mode; "restore": a replaced version brought
    * back. Both have an empty text and are never sent to the model as messages.

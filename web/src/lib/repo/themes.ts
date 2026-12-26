@@ -9,6 +9,9 @@ import {
   webFontNote,
   validatePathScope,
   versionHash,
+  MAX_SHARED_SCRIPT_CHARS,
+  scriptFindings,
+  type ThemeScript,
   type Appearance,
   type LicenseId,
   type PathScope,
@@ -57,6 +60,8 @@ export interface VersionInfo {
   state: VersionState;
   pathScope: PathScope;
   css: string;
+  /** Its JavaScript, when it has one. */
+  script?: ThemeScript | null;
   changeNotes: string;
   hash: string;
   validationStatus: 'valid' | 'invalid';
@@ -92,7 +97,7 @@ export function putTheme(t: Tx, theme: Omit<Theme, Searchable> & Partial<Pick<Th
 
 function toVersion(v: Version, theme: Theme): VersionInfo {
   const s = theme.versions.find((x) => x.id === v.id)!;
-  return { id: v.id, version: v.version, state: s.state, pathScope: v.pathScope, css: v.css, changeNotes: v.changeNotes, hash: v.hash, validationStatus: v.validationStatus, validationReport: v.validationReport, minExtensionVersion: v.minExtensionVersion, createdAt: v.createdAt, publishedAt: s.publishedAt };
+  return { id: v.id, version: v.version, state: s.state, pathScope: v.pathScope, css: v.css, script: v.script ?? null, changeNotes: v.changeNotes, hash: v.hash, validationStatus: v.validationStatus, validationReport: v.validationReport, minExtensionVersion: v.minExtensionVersion, createdAt: v.createdAt, publishedAt: s.publishedAt };
 }
 
 // ------------------------------------------------------------------------------------------ cards / queries
@@ -221,7 +226,7 @@ async function loadDetail(db: Reads, raw: Theme, opts: { includeDraft: boolean }
     forCopyright: !!theme.copyrightAt,
     previews: [...theme.previews].sort(byRole(['before', 'after', 'extra'])),
     // (other people only get the CSS by downloading the theme: what is not here cannot end up on a page)
-    current: current ? { ...toVersion(current, theme), ...(opts.includeDraft ? {} : { css: '' }) } : null,
+    current: current ? { ...toVersion(current, theme), ...(opts.includeDraft ? {} : { css: '' }), ...(theme.versions.find((x) => x.id === current.id)?.scriptRevoked ? { script: null } : {}) } : null,
     draft: draft ? toVersion(draft, theme) : null,
     versions: theme.versions.filter((v) => opts.includeDraft || isReleased(v.state)).map((v) => ({ id: v.id, version: v.version, state: v.state, publishedAt: v.publishedAt, changeNotes: v.changeNotes })),
   };
@@ -276,6 +281,27 @@ export interface VersionInput {
   css: unknown;
   pathScope: unknown;
   changeNotes?: unknown;
+  /** Its JavaScript: `{ code, about, siteCode? }`, as an object or as the JSON text a form sends; absent or empty: none. */
+  script?: unknown;
+}
+
+/** A version's script as it is stored: its text and what it is said to do, trimmed; null when there is none. */
+export function readScript(input: unknown): ThemeScript | null {
+  let v = input;
+  if (typeof v === 'string') {
+    if (!v.trim()) return null;
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const code = typeof o.code === 'string' ? o.code.trim() : '';
+  if (!code) return null;
+  // (kept a little past the limit so that the check can say it is too long, not cut it silently)
+  return { code: code.slice(0, MAX_SHARED_SCRIPT_CHARS + 1), about: typeof o.about === 'string' ? o.about.replace(/\s+/g, ' ').trim().slice(0, 600) : '', ...(o.siteCode === true ? { siteCode: true } : {}) };
 }
 
 function validateMeta(input: ThemeMetaInput): { title: string; description: string; hostname: string; tags: string[]; appearance: Appearance; license: LicenseId; compatNotes: string } {
@@ -292,7 +318,7 @@ function validateMeta(input: ThemeMetaInput): { title: string; description: stri
   };
 }
 
-type Evaluated = Pick<Version, 'css' | 'pathScope' | 'hash' | 'validationStatus' | 'validationReport' | 'changeNotes'>;
+type Evaluated = Pick<Version, 'css' | 'pathScope' | 'hash' | 'validationStatus' | 'validationReport' | 'changeNotes' | 'script'>;
 
 /** Validates CSS + scope for a specific host. Returns what to store, even when invalid (so drafts can be saved). */
 async function evaluateVersion(hostname: string, input: VersionInput): Promise<Evaluated> {
@@ -303,12 +329,18 @@ async function evaluateVersion(hostname: string, input: VersionInput): Promise<E
   const fontNote = fonts.swapped.length ? [{ code: 'web-fonts', message: webFontNote(fonts.swapped) }] : [];
   const scopeIssues = validatePathScope(input.pathScope);
   const pathScope = scopeIssues.length === 0 ? (input.pathScope as PathScope) : ({ mode: 'all' } as PathScope);
-  const errors = [...report.errors, ...scopeIssues.map((i) => ({ code: 'scope', message: i.message }))];
-  const valid = report.ok && scopeIssues.length === 0;
+  // its script, if it has one: what the scan blocks makes the version invalid; what it flags is for the reviewer
+  const script = readScript(input.script);
+  const found = script ? scriptFindings(script, hostname) : [];
+  const where = (x: { lines?: number[] }) => (x.lines?.length ? ` (line${x.lines.length === 1 ? '' : 's'} ${x.lines.join(', ')} of the script)` : '');
+  const scriptErrors = found.filter((x) => x.severity === 'block').map((x) => ({ code: `script-${x.code}`, message: `The script: ${x.message}${where(x)}` }));
+  const scriptNotes = found.filter((x) => x.severity === 'flag').map((x) => ({ code: `script-${x.code}`, message: `The script: ${x.message}${where(x)}` }));
+  const errors = [...report.errors, ...scopeIssues.map((i) => ({ code: 'scope', message: i.message })), ...scriptErrors];
+  const valid = report.ok && scopeIssues.length === 0 && scriptErrors.length === 0;
   const css = valid ? report.css : raw.slice(0, LIMITS.cssBytes * 2);
   // (as plain data, and not more of it than anyone reads)
   const plain = (issues: Issue[]): Issue[] => issues.slice(0, 50).map((i) => ({ code: i.code, message: i.message.slice(0, 500), ...(i.line === undefined ? {} : { line: i.line }) }));
-  return { css, pathScope, hash: await versionHash({ hostname, pathScope, css }), validationStatus: valid ? 'valid' : 'invalid', validationReport: { errors: plain(errors), warnings: plain([...fontNote, ...report.warnings]) }, changeNotes: cleanChangeNotes(input.changeNotes) };
+  return { css, pathScope, script, hash: await versionHash({ hostname, pathScope, css, script }), validationStatus: valid ? 'valid' : 'invalid', validationReport: { errors: plain(errors), warnings: plain([...fontNote, ...report.warnings, ...scriptNotes]) }, changeNotes: cleanChangeNotes(input.changeNotes) };
 }
 
 async function uniqueSlug(t: Tx, title: string): Promise<string> {
@@ -325,7 +357,7 @@ async function uniqueSlug(t: Tx, title: string): Promise<string> {
 /** Writes a draft version, and gives what the theme says about it. */
 function putDraft(t: Tx, id: string, themeId: string, version: number, hostname: string, v: Evaluated): Theme['versions'][number] {
   t.set('versions', { id, themeId, version, hostname, ...v, formatVersion: THEME_FORMAT_VERSION, minExtensionVersion: MIN_EXTENSION_VERSION, createdAt: Date.now() });
-  return { id, version, state: 'draft', publishedAt: null, changeNotes: v.changeNotes, cssHash: cssFingerprint(v.css), pictures: pictureHashes(v.css) };
+  return { id, version, state: 'draft', publishedAt: null, changeNotes: v.changeNotes, cssHash: cssFingerprint(v.css), pictures: pictureHashes(v.css), ...(v.script?.code ? { script: true } : {}) };
 }
 
 export async function createDraft(db: Db, userId: string, meta: ThemeMetaInput, version: VersionInput): Promise<ThemeDetail> {
@@ -631,8 +663,10 @@ export async function getVersionPayload(db: Reads, themeId: string, versionId?: 
 
 /** A version as the extension takes it, whatever its state (the callers decide who may have it). */
 export async function payloadOf(db: Reads, t: Theme, v: Version, publishedAt: number): Promise<ThemeVersionPayload | null> {
-  const recomputed = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion });
+  const recomputed = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion, script: v.script });
   if (recomputed !== v.hash) throw new AppError(500, 'Stored theme failed its integrity check.');
+  // (its script was withdrawn by an administrator: the look is handed out without it, under the look's own fingerprint)
+  const revoked = !!v.script?.code && !!t.versions.find((x) => x.id === v.id)?.scriptRevoked;
   const creator = await db.get('people', t.ownerId);
   if (!creator) return null;
   return {
@@ -649,7 +683,8 @@ export async function payloadOf(db: Reads, t: Theme, v: Version, publishedAt: nu
     hostname: v.hostname,
     pathScope: v.pathScope,
     css: v.css,
-    hash: v.hash,
+    ...(v.script?.code && !revoked ? { script: v.script } : {}),
+    hash: revoked ? await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion }) : v.hash,
     minExtensionVersion: v.minExtensionVersion ?? undefined,
     publishedAt: new Date(publishedAt).toISOString(),
   };

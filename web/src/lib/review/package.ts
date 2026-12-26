@@ -27,7 +27,7 @@ export const packageHashNow = (sub: Pick<Submission, 'meta' | 'pictures' | 'asse
  */
 export async function isIntact(sub: Pick<Submission, 'meta' | 'pictures' | 'assets' | 'packageHash'>, v: Version | null): Promise<boolean> {
   if (!v) return false;
-  const hash = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion });
+  const hash = await versionHash({ hostname: v.hostname, pathScope: v.pathScope, css: v.css, formatVersion: v.formatVersion, script: v.script });
   return hash === v.hash && packageHashNow(sub, v) === sub.packageHash;
 }
 

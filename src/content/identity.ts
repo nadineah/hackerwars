@@ -208,7 +208,7 @@ export function targetsFor(selectors: string[]): Record<string, { target: EditTa
     // sites keep hidden copies of a part (another tab's, a template): the ones showing are the ones meant
     const shown = els.filter((e) => e.getClientRects().length > 0);
     if (shown.length) els = shown;
-    out[sel] = els.length ? { target: buildTarget(els[0]), label: labelOf(els[0]).label, origin: originOf(els[0]), count: els.length, ...(els[0].closest(FIELDS) ? { field: true as const } : {}) } : null;
+    out[sel] = els.length ? { target: buildTarget(els[0]), label: labelOf(els[0]).label, origin: originOf(els[0]), count: els.length, ...(els[0].closest('a[href],button,summary,[role="button"],[role="link"]') ? { goes: true as const } : {}), ...(els[0].closest(FIELDS) ? { field: true as const } : {}) } : null;
   }
   return out;
 }

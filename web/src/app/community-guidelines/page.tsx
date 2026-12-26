@@ -12,7 +12,7 @@ export default async function Guidelines() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Community Guidelines</h1>
-      <p className="muted small">Effective December 17, 2026</p>
+      <p className="muted small">Effective December 26, 2026</p>
       <p>
         Web Whimsy, operated by WEB WHIMSY LLC, is for making the web yours and sharing what you make. These guidelines cover everything shared here: themes, pictures,
         screenshots, titles, descriptions and profiles, whether you made them by hand or with AI. You are responsible for anything you share,
@@ -22,8 +22,15 @@ export default async function Guidelines() {
       <h2>What you can share</h2>
       <ul className="stack">
         <li>
-          <strong>Style sheets only.</strong> Themes are CSS with their own pictures. Scripts, HTML, remote style imports and remote pictures
-          or fonts are rejected.
+          <strong>Style sheets, and scripts that pass review.</strong> Themes are CSS with their own pictures, and may include one script
+          (JavaScript, “Interactive Effects”). HTML, remote style imports and remote pictures or fonts are rejected.
+        </li>
+        <li>
+          <strong>Scripts do what they say, and nothing else.</strong> A script is for looks and small interactions on the theme’s website:
+          motion that follows typing, the pointer or scrolling, a decoration, a counter, a small tool. It must not send or collect what
+          people type, the contents of fields, cookies or what is on the page; contact any other website, or name an address outside the
+          theme’s own website (what is at an address can change after a theme is approved); load or build other code; hide what it does; change links, forms or buttons to mislead; or do things for people that they did not
+          ask for. Scripts that use the network, name other websites, build and run code, or load other scripts are refused automatically.
         </li>
         <li>
           <strong>One website.</strong> A theme targets one website, and optionally some of its pages. There are no all-site themes.
@@ -69,7 +76,9 @@ export default async function Guidelines() {
       <p>
         Every theme submitted to the public library, and every update to one, is reviewed by a person before it is published. Automated
         checks help them: the style sheet is checked for anything unsafe, the drawings in it are turned into pictures so they can be seen,
-        and pictures, titles and descriptions are checked with automated moderation services. Every picture is first compared with known
+        and pictures, titles and descriptions are checked with automated moderation services. A theme’s script is scanned automatically,
+        reviewed by an AI model and read by the person who decides; it is published only with their approval of that exact script, and can be
+        withdrawn later. People who install the theme are shown the script and choose for themselves whether it runs. Every picture is first compared with known
         child sexual abuse material (Project Arachnid Shield), and nothing that could not be compared is published. Publishing to the library is a privilege
         we may grant, limit or take back (see the <Link href="/terms#publishing">Terms</Link>); it is not part of any plan or purchase. No
         check catches everything, and checking reduces risk but can’t make every style harmless, so look at what a theme does before you

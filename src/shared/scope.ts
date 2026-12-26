@@ -25,6 +25,19 @@ export const isAutoName = (name: string): boolean => /^my (theme|design|edits)( 
 /** "/watch/" and "/watch" are the same page; the query string and hash are ignored. */
 export const normalizePath = (p: string): string => p.replace(/\/+$/, '') || '/';
 
+/**
+ * The kind of page an address is, for "has this chat worked on a page like this one?": its path with the parts that
+ * name one item taken out. A part that holds a digit or is long is an id (a document, a video, an issue number); in a
+ * path of two parts or more the last one names the item (an article, a profile). So every Wikipedia article is
+ * "/wiki/(item)", every Google Doc "/document/d/(id)/(item)", and YouTube's "/watch" and "/results" stay themselves
+ * (the item is written as a star in what this gives back).
+ * A rule of thumb: where it is wrong it tells two like pages apart, and the offer is merely shown once more.
+ */
+export const pageKind = (path: string): string => {
+  const parts = normalizePath(path).split('/').filter(Boolean);
+  return `/${parts.map((p, i) => (/\d/.test(p) || p.length >= 20 || (parts.length > 1 && i === parts.length - 1) ? '*' : p.toLowerCase())).join('/')}`;
+};
+
 /** Designs saved before scopes existed are site-wide (so is any other stored scope, such as an old all-sites one). */
 export const scopeOf = (d: Pick<Design, 'scope'>): DesignScope => (d.scope === 'page' ? 'page' : 'site');
 

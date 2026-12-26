@@ -62,6 +62,8 @@ import { admitsFault } from './faults';
 import { backdropShare, FAULT, faultKeys, faultsIn, withoutOldBackdrop } from './faultLines';
 import { drawRequest } from '../engine/prompt';
 import { answersMouse, askIllustrator, BOX_INLINE_FOR_MOUSE, changeRequest, INLINE_FOR_MOUSE, MAX_CHANGE_CHARS, MOTION, readChange } from './illustrator';
+import { scriptsAvailable, syncScripts, watchScripts } from './scripts';
+import { approve, scriptHash, withCode, type DesignScript } from '../shared/script';
 import { modelFor } from '../shared/router';
 import { saysYes } from './consent';
 import { AiFailure, failureWords, passing } from '../shared/failure';
@@ -139,6 +141,9 @@ async function aiSettings(): ReturnType<typeof getSettings> {
   // (signed in: Claude, OpenAI and Gemini all go through our server, which holds the keys)
   return { ...s, apiKey: key, openaiKey: key, geminiKey: key };
 }
+
+// designs' JavaScript follows the stored designs (scripts.ts)
+watchScripts();
 
 chrome.runtime.onInstalled.addListener((details) => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
@@ -314,7 +319,14 @@ if (typeof __WW_E2E__ !== 'undefined' && __WW_E2E__) (globalThis as unknown as {
 // ------------------------------------------------------------------------------------------- versions
 
 /** A version of a design: its stylesheet, page changes and element edits. */
-const snapshotOf = (d: Pick<Design, 'css' | 'ops' | 'edits'>): NonNullable<ChatMessage['snapshot']> => ({ css: d.css, ops: d.ops, edits: d.edits ?? [] });
+const snapshotOf = (d: Pick<Design, 'css' | 'ops' | 'edits' | 'script'>): NonNullable<ChatMessage['snapshot']> => ({ css: d.css, ops: d.ops, edits: d.edits ?? [], ...(d.script?.code ? { script: { code: d.script.code, about: d.script.about, ...(d.script.siteCode ? { siteCode: true } : {}) } } : {}) });
+
+/**
+ * The design's script after an answer: left as it is, changed, or taken away. A changed script keeps the design's
+ * approvals, so a text the user approved before runs again and a new one waits for approval (shared/script.ts).
+ */
+const scriptAfter = (was: DesignScript | undefined, said: { code: string; about: string; siteCode?: boolean } | null | undefined): { script?: DesignScript } =>
+  said === undefined ? {} : { script: said ? withCode(was, said.code, said.about, said.siteCode) : undefined };
 
 async function findDesign(host: string, id: string): Promise<Design | undefined> {
   return (await getDesignsForHost(host)).find((x) => x.id === id);
@@ -399,7 +411,8 @@ async function applyRevision(convo: Conversation, index: number): Promise<EditsN
   const edits = snap.edits ? validateEdits(snap.edits) : design.edits ?? [];
   const editsVersion = snap.edits ? Math.max(now, (design.editsUpdatedAt ?? 0) + 1) : design.editsUpdatedAt ?? 0;
   const withEdits = snap.edits ? { edits: edits.length ? edits : undefined, editsUpdatedAt: editsVersion } : {};
-  await commitDesignAndConversation({ ...design, css: sanitizeCss(snap.css), ops: sanitizeOps(snap.ops), ...withEdits, enabled: true, updatedAt: now }, next, { exclusive: true });
+  // (the version's script comes back with it; one from before the design had a script has none)
+  await commitDesignAndConversation({ ...design, css: sanitizeCss(snap.css), ops: sanitizeOps(snap.ops), ...withEdits, script: withCode(design.script, snap.script?.code ?? '', snap.script?.about ?? '', snap.script?.siteCode), enabled: true, updatedAt: now }, next, { exclusive: true });
   return { edits, editsVersion };
 }
 
@@ -478,6 +491,22 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
     }
     case 'rename':
       return patchDesign(msg.host, msg.id, { name: String(msg.name).trim().slice(0, 60) || 'Untitled' });
+    case 'scriptApprove': {
+      // approval is for the exact text that was shown: a script changed since then is not approved by it
+      const d = await findDesign(msg.host, msg.id);
+      if (!d?.script?.code) throw new Error('This theme has no script.');
+      if ((await scriptHash(d.script.code, d.script.siteCode)) !== msg.hash) throw new Error('The script changed since it was shown. Look at it again before approving.');
+      return patchDesign(msg.host, msg.id, { script: approve(d.script, msg.hash) });
+    }
+    case 'scriptOff': {
+      const d = await findDesign(msg.host, msg.id);
+      if (!d?.script) return;
+      const { off: _was, ...rest } = d.script;
+      return patchDesign(msg.host, msg.id, { script: msg.off ? { ...rest, off: true } : rest });
+    }
+    case 'scriptsSync':
+      await syncScripts();
+      return;
     case 'deleteConversation':
       await deleteConversation(msg.id);
       await gcArt().catch(() => undefined);
@@ -598,6 +627,8 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
         ...(src.edits?.length ? { edits: validateEdits(src.edits), editsUpdatedAt: now } : {}),
         // a plain copy of a website theme the AI has not changed stays one: left as drawn (shared/storage.ts needsTidying)
         ...(websiteOrigin(src) !== undefined ? { fromWebsite: websiteOrigin(src) } : {}),
+        // its script comes along, without the approvals: it is to run somewhere new, so it is shown and asked about again
+        ...(src.script?.code ? { script: { code: src.script.code, about: src.script.about, ...(src.script.siteCode ? { siteCode: true } : {}) } } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -1141,6 +1172,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     designState: existing ? designHistoryNote(existing) : undefined,
     images,
     illustrations: wantArt,
+    // (Interactive Effects: unticked, no script; ticked, a script may be written once Chrome lets user scripts run)
+    javascript: msg.javascript === false ? ('off' as const) : (await scriptsAvailable()) ? ('on' as const) : ('setup' as const),
+    siteCode: msg.siteCode === true && msg.javascript !== false,
     level,
     effort: full ? thinkingAt(settings.thinking, 'designer', level) : 'low',
     // (a theme begun with New theme has a chat and an empty design before its first message: that message is still its
@@ -1293,7 +1327,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   let answerOnly = false;
   // (a picture of an element edit changed by the picture tool, in a design with no CSS of its own, is a change too)
   const swapsAnEdit = swaps.length > 0 && swapInEdits(base?.edits ?? [], swaps) !== (base?.edits ?? []) && (base?.edits ?? []).length > 0;
-  if (engineOut ? !engineOut.changed : !css.trim() && !ops.length && !forEdits.touched.size && !wanted.length && !swapsAnEdit) {
+  if (engineOut ? !engineOut.changed : !css.trim() && !ops.length && !forEdits.touched.size && !wanted.length && !swapsAnEdit && out.script === undefined) {
     // no changes: the user may only have asked a question. Its answer is shown in the chat and the design stays as it
     // was (if it could not do something, its reply says so); only an answer with nothing at all is an error
     if (!reply.trim()) return { ok: false, error: 'The AI gave an empty answer, so nothing was changed. Try again, or say it another way.' };
@@ -1364,7 +1398,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
     const design: Design = latestBase && answerOnly
       ? latestBase
       : latestBase
-      ? { ...latestBase, level: ownLevel, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...withEngine, ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}),
+      ? { ...latestBase, level: ownLevel, css, ops, enabled: true, copiedFrom: undefined, updatedAt: now, usage: out.usage, descriptor: out.descriptor || latestBase.descriptor, ...withEdits, ...withEngine, ...scriptAfter(latestBase.script, out.script), ...(naming ? { name: out.name, prompt: prompt || latestBase.prompt } : {}),
           // an installed theme the AI has now changed is tidied like the AI's own designs (shared/storage.ts needsTidying)
           ...(latestBase.community || latestBase.fromWebsite !== undefined ? { aiTouched: true } : {}) }
       : {
@@ -1386,6 +1420,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
           // a new design's first answer may already give elements behaviours (element edits)
           ...(edits.length ? { edits, editsUpdatedAt: now } : {}),
           ...withEngine,
+          ...scriptAfter(undefined, out.script),
         };
 
     const userMsg: ChatMessage = {
@@ -1393,6 +1428,10 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       role: 'user',
       text: prompt || (hasScreenshot ? 'Screenshot' : 'Image'),
       createdAt: now,
+      // (the page it was sent from, and whether it was "Polish this page": the panel offers that only on a kind of page
+      // that was not polished yet)
+      path: page.path,
+      ...(msg.whole === true ? { polish: true } : {}),
       screenshot: hasScreenshot || undefined,
       screenshotCount: shotCount > 1 ? shotCount : undefined,
       imageCount: refCount || undefined,
@@ -1417,7 +1456,8 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       createdAt: now + 1,
       // (the engine's design IS its edits: a new design's first version holds them too)
       // (an answer that changed nothing is no version: 2026-12-23, four questions in a row made four copies of one version)
-      ...(answerOnly && latestBase && !editsChanged.length ? {} : { snapshot: snapshotOf({ css, ops, edits: latestBase || engineOut ? edits : undefined }) }),
+      ...(answerOnly && latestBase && !editsChanged.length ? {} : { snapshot: snapshotOf({ css, ops, edits: latestBase || engineOut ? edits : undefined, script: design.script }) }),
+      ...(out.needsJavascript ? { needsJavascript: true } : {}),
       ...(editsChanged.length ? { changes: editsChanged } : {}),
       usage: out.usage,
     };
@@ -2203,10 +2243,10 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const css = sanitizeCss(routed.css);
     const ops = sanitizeOps(out.ops);
     const edits = editChanges(design.edits ?? [], behaved.edits).length ? behaved.edits : undefined;
-    if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits) return { id: call.id, text: `That is the design as it is now: nothing changed.${notSaved(behaved.problems)}` };
+    if (css === design.css && JSON.stringify(ops) === JSON.stringify(design.ops) && !edits && out.script === undefined) return { id: call.id, text: `That is the design as it is now: nothing changed.${notSaved(behaved.problems)}` };
     // (a last small fix keeps the design's own summary as the message the user reads: its reply is about the fix)
     if (out.reply && call.input.last !== true) reply = withNotes(out.reply);
-    const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}) }, lastCss, new Map(), out.usage, reply);
+    const stamp = await saveVersion(ctx, { css, ops, ...(edits ? { edits } : {}), ...(out.script !== undefined ? { script: out.script } : {}) }, lastCss, new Map(), out.usage, reply);
     if (stamp === null) return { id: call.id, text: 'Not saved: the chat or the design changed meanwhile. End here.', error: true };
     lastCss = css;
     await waitForVersion(ctx, stamp).catch(() => false);

@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { appliesOn, appliesTo, isAutoName, normalizePath, scopeOf } from '../shared/scope';
+import { InteractiveCheck, interactiveOn, PermissionsMenu, ScriptApproval, ScriptSettings, ScriptSetup, siteCodeOn } from './Scripts';
+import { Reveal } from './Reveal';
+import { appliesOn, appliesTo, isAutoName, normalizePath, scopeOf, pageKind } from '../shared/scope';
 import { OWN_KEYS, SITE_URL } from '../shared/site';
 import { pickIdeas } from './ideas';
 import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
@@ -524,6 +526,8 @@ export function App() {
     rememberFinishTip();
   };
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Replies whose setup card (Chrome's switch for scripts) the user answered with No thanks. */
+  const [setupDismissed, setSetupDismissed] = useState<Set<string>>(() => new Set());
   const flash = useCallback((text: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast(text);
@@ -595,7 +599,6 @@ export function App() {
   // specific theme on the page, else a fresh chat.
   const tabChat = chatForTab({ tab, pin: tab ? pins[tab.id] ?? null : null, convos, designs: allDesigns, memory: chatByHost.current });
   const currentId = tabChat.kind === 'convo' ? tabChat.id : null;
-  const continueId = tabChat.kind === 'fresh' ? tabChat.continueId : null;
   /** Shows a chat (or, with null, a fresh chat) on a tab until that tab moves to another page. */
   const pinTab = useCallback((tabId: number, convoId: string | null, at?: { host: string | null; path: string; loading?: boolean }) => {
     setPins((p) => ({ ...p, [tabId]: { convoId, host: at && !at.loading ? at.host : null, path: at && !at.loading ? at.path : null } }));
@@ -821,15 +824,6 @@ export function App() {
     setAttachments(d?.attachments ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
-
-  // The page a page-scoped design lives on (not necessarily the tab you're looking at now).
-  const scopePath = normalizePath(
-    // (a design changed by hand lives on its own page too, until it is moved)
-    (chatLocked || handStarted) && chatScope === 'page' ? ((handStarted ? currentDesign?.path : undefined) ?? current?.path ?? currentDesign?.path ?? '/') : (tab?.path ?? '/'),
-  );
-
-  // Once a chat has a design, the note describes WHERE THAT DESIGN LIVES, and stays the same however you move around.
-  const noteHost = chatLocked && current ? current.host : sentFrom ? sentFrom.host : host ?? '';
 
   const chooseScope = (s: DesignScope) => {
     if (!tab || !host) return;
@@ -1292,6 +1286,10 @@ export function App() {
         ...(ready === FINISH_PAGE ? { whole: true } : {}),
         // Allow Artwork (and an OpenAI key): the model may have pictures painted
         illustrations,
+        // Interactive Effects: unticked for this website, no script is written
+        ...(interactiveOn(host ?? undefined) ? {} : { javascript: false }),
+        // "Use site's own code" (Advanced): a script may ask to run inside the site's own JavaScript
+        ...(!simple && siteCodeOn(host ?? undefined) ? { siteCode: true } : {}),
         images: sentImages.map(({ mediaType, data, label }) => ({
           mediaType,
           data,
@@ -1375,7 +1373,7 @@ export function App() {
     }
   };
 
-  /** Shows a chat on the tab on screen (the "Also on this page" chips, "Continue your last chat"). */
+  /** Shows a chat on the tab on screen (the "Also on this page" chips). */
   const showHere = (convoId: string) => {
     if (!tab) return;
     pinTab(tab.id, convoId, tab);
@@ -1490,6 +1488,13 @@ export function App() {
   /** The chat's design is switched on here (it may have been turned off, or another design took its place). */
   /** A whole-site design that is on here: the AI can be asked to finish the page that is open. */
   const canFinish = !!currentDesign?.css.trim() && scopeOf(currentDesign) === 'site' && !newSession;
+  /**
+   * ...and it is offered only on a kind of page that is neither the one this chat began on (the theme was made there)
+   * nor one that was polished already. An ordinary message sent from a page does not take the offer away: the user may
+   * still want it after a first change there, and a row must not vanish because they typed.
+   */
+  const workedOn = useMemo(() => new Set([current?.pageContext?.path, ...(current?.messages ?? []).filter((m) => m.role === 'user' && m.polish).map((m) => m.path)].filter((p): p is string => !!p).map(pageKind)), [current]);
+  const pageIsNew = !!tab && !workedOn.has(pageKind(tab.path));
   const designOnHere = !!currentDesign && !!host && !!tab && currentDesign.enabled && appliesOn(currentDesign, host, tab.path);
   /** The open chat's theme is not on this page (switched off, skipped here, or replaced); sending turns it back on. */
   const themeOff = !!current && !!currentDesign && canSend && !busy && !designOnHere;
@@ -1653,11 +1658,6 @@ export function App() {
                 </>
               )}
             </p>
-            {continueId && !current && (
-              <button className="continue-link" onClick={() => showHere(continueId)}>
-                Continue your last chat for this site →
-              </button>
-            )}
             {host && (
               <div className="ideas">
                 {ideas.map((i) => (
@@ -1683,6 +1683,41 @@ export function App() {
           ) : (
             entry(item.m)
           ),
+        )}
+
+          {/* (in the conversation, after its last message: a suggestion about this page. Always there while the theme is on here, so it opens and closes smoothly; closed while a request is under way) */}
+          {canFinish && designOnHere && (
+            <div className={pageIsNew && !busy && !pending ? 'finish-wrap open' : 'finish-wrap'} aria-hidden={!(pageIsNew && !busy && !pending)}>
+            <div className="finish-clip">
+            <div className="finish">
+              {finishTip && (
+                <div className="finish-tip" role="status">
+                  <p>Your theme covers the whole site. If another page looks unfinished, open it and click <strong>Polish this page</strong>.</p>
+                  <button className="small-btn" onClick={closeFinishTip}>Got it</button>
+                </div>
+              )}
+              <button
+                className="finish-btn"
+                disabled={!canSend || busy || navBusy}
+                title="Applies the theme to anything on this page it missed"
+                onClick={() => {
+                  if (finishTip) closeFinishTip();
+                  void send(FINISH_PAGE);
+                }}
+              >
+                <SparkleIcon size={16} />
+                Polish this page
+              </button>
+            </div>
+            </div>
+            </div>
+          )}
+
+        {!busy && !pending && current?.messages.at(-1)?.needsJavascript && !setupDismissed.has(current.messages.at(-1)!.id) && (
+          <ScriptSetup
+            onReady={() => void send('Interactive Effects are turned on now. Please add what was waiting for it.')}
+            onDismiss={() => setSetupDismissed((d) => new Set(d).add(current.messages.at(-1)!.id))}
+          />
         )}
 
         {pending && (
@@ -1724,7 +1759,9 @@ export function App() {
             addFiles(Array.from(e.dataTransfer.files));
           }}
         >
-          {!simple && (
+          {/* (a chat stays with where it started: once that is fixed there is nothing to choose, so it is not shown) */}
+          <Reveal open={!simple && !chatLocked}>
+          {!simple && !chatLocked && (
           <div className="scope" role="group" aria-label="Apply to" title={chatLocked ? 'This chat stays with where it started. Start a new chat to apply a theme somewhere else.' : undefined}>
             <span className="hint">Apply to</span>
             <button className={scopeValue === 'page' ? 'seg active' : 'seg'} disabled={busy || !host || chatLocked} onClick={() => chooseScope('page')}>
@@ -1733,37 +1770,17 @@ export function App() {
             <button className={scopeValue === 'site' ? 'seg active' : 'seg'} disabled={busy || !host || chatLocked} onClick={() => chooseScope('site')}>
               Whole site
             </button>
-            {/* where this chat's theme lives, beside the buttons (a line of its own when it does not fit there) */}
-            <span className="scope-place" title={scopeValue === 'page' ? `${noteHost}${scopePath}` : noteHost}>
-              {/* ("Only" stays with the address: a long one breaks inside itself) */}
-              {scopeValue === 'page' ? <>Only{' '}{noteHost}{scopePath}</> : noteHost}
-            </span>
+            {/* (the line spelling out the address was taken away, 2026-12-26: the two buttons say enough) */}
           </div>
           )}
-          {canFinish && designOnHere && (
-            <div className="finish">
-              {finishTip && (
-                <div className="finish-tip" role="status">
-                  <p>Your theme covers the whole site. If another page looks unfinished, open it and click <strong>Polish this page</strong>.</p>
-                  <button className="small-btn" onClick={closeFinishTip}>Got it</button>
-                </div>
-              )}
-              <button
-                className="finish-btn"
-                disabled={!canSend || busy || navBusy}
-                title="Applies the theme to anything on this page it missed"
-                onClick={() => {
-                  if (finishTip) closeFinishTip();
-                  void send(FINISH_PAGE);
-                }}
-              >
-                <SparkleIcon size={16} />
-                Polish this page
-              </button>
-            </div>
-          )}
+          </Reveal>
+          <Reveal open={newSession}>
           {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={levelNow} onChange={chooseLevel} disabled={busy} lockedAbove={locked ? FREE_LEVELS : undefined} onLocked={() => setUpsell('Bold and Ultra')} />}
+          </Reveal>
           {newSession && locked && upsell && <Upgrade what={upsell} many account={account} flash={flash} onClose={() => setUpsell(null)} />}
+          {/* (Simplified: both boxes in sight. Advanced: one Permissions menu in the same place, so the two modes line up) */}
+          {simple && (
+          <div className="check-pair">
           <label
             className="art-check"
             title={
@@ -1778,6 +1795,18 @@ export function App() {
               {!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}
             </span>
           </label>
+          <InteractiveCheck host={host ?? undefined} disabled={busy} />
+          </div>
+          )}
+          {!simple && <PermissionsMenu host={host ?? undefined} disabled={busy} artwork={illustrations} artworkCan={imageKeyOn} artworkWhy={NEEDS_FOR_IMAGES} setArtwork={chooseImages} design={currentDesign} flash={flash} />}
+          {/* which models design and draw, beside the box (how hard they think is in Settings) */}
+          {!simple && (
+          <div className="model-row">
+            <ModelSelect label="Designer" value={settings.model} options={DESIGNER_MODELS} onChange={(id) => void chooseModel(id)} disabled={busy} />
+            <ModelSelect label="Illustrator" value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} disabled={busy} />
+          </div>
+          )}
+          <Reveal open={attachments.length > 0}>
           {attachments.length > 0 && (
             <div className="thumbs">
               {attachments.map((a) => (
@@ -1791,7 +1820,10 @@ export function App() {
               ))}
             </div>
           )}
+          </Reveal>
+          <Reveal open={snipping}>
           {snipping && <p className="hint shot-note">On the page: drag over what you want to show, draw on it if you like, then Done. Esc cancels.</p>}
+          </Reveal>
           <div className="toolbar">
             {showOriginal ? (
               // left over from the old "Show original" (the page is still hiding its themes): let it be undone
@@ -1887,20 +1919,15 @@ export function App() {
               }}
             />
           </div>
+          <Reveal open={!!(themeOff && currentDesign)}>
           {themeOff && currentDesign && (
             <div className="calm-note" role="status">
               <span>This theme is off on this page. Sending a message turns it back on.</span>
               <button className="calm-btn" onClick={() => void turnThemeOn(currentDesign)}>Turn it on</button>
             </div>
           )}
+          </Reveal>
           {OWN_KEYS && <DevBar messages={current?.messages ?? []} />}
-          {/* which models design and draw, beside the box (how hard they think is in Settings) */}
-          {!simple && (
-          <div className="model-row">
-            <ModelSelect label="Designer" value={settings.model} options={DESIGNER_MODELS} onChange={(id) => void chooseModel(id)} disabled={busy} />
-            <ModelSelect label="Illustrator" value={settings.artModel} options={ART_MODELS} onChange={(id) => void chooseArtModel(id)} disabled={busy} />
-          </div>
-          )}
           <textarea
             rows={3}
             value={input}
@@ -2436,10 +2463,16 @@ export function App() {
       </details>
 
 
+      <ScriptSettings />
+
       <section className="set-card" aria-labelledby="set-contact">
         <div className="set-head">
           <h2 id="set-contact">Help and contact</h2>
         </div>
+        <p className="hint">Found a bug, or something the AI keeps getting wrong? Tell us in a short form.</p>
+        <p>
+          <button onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/feedback?v=${encodeURIComponent(chrome.runtime.getManifest().version)}` })}>Report a bug or send feedback</button>
+        </p>
         <dl className="contact-list">
           {CONTACTS.map(([why, email]) => (
             <div key={email}>
@@ -2454,6 +2487,7 @@ export function App() {
 
   return (
     <div className="app">
+      <ScriptApproval designs={designs} host={host ?? undefined} flash={flash} />
       {/* Pinned to the top so navigation is always reachable while the chat scrolls. */}
       <div className="topbar">
         <header className={editMode && !settingsOpen ? 'editing' : undefined}>

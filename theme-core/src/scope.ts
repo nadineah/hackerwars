@@ -26,7 +26,7 @@ export function normalizePath(p: string): string {
  * A theme that hides or mimics fields there could mislead someone into handing over credentials.
  * Applies to every theme regardless of its declared scope.
  */
-const SENSITIVE_SEGMENT = /^(login|log-in|logon|signin|sign-in|signup|sign-up|register|auth|oauth|oauth2|sso|saml|password|passwords|reset|recover|recovery|2fa|mfa|otp|verify|verification|security|checkout|payment|payments|billing|pay|wallet|account-security|sessions?)$/i;
+export const SENSITIVE_SEGMENT = /^(login|log-in|logon|signin|sign-in|signup|sign-up|register|auth|oauth|oauth2|sso|saml|password|passwords|reset|recover|recovery|2fa|mfa|otp|verify|verification|security|checkout|payment|payments|billing|pay|wallet|account-security|sessions?)$/i;
 export function isSensitivePath(path: string): boolean {
   return normalizePath(path)
     .split('/')

@@ -23,7 +23,7 @@ function groundOf(el: Element): ReturnType<typeof parseColor> {
 }
 
 /** Whether an element's own words can be seen: it shows, and its colour is neither see-through nor that of what is behind it. */
-function showsWords(el: Element): boolean {
+export function showsWords(el: Element): boolean {
   for (let n: Element | null = el, depth = 0; n && depth < 4; n = n.parentElement, depth++) {
     const cs = getComputedStyle(n);
     if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity || 1) < 0.3) return false;

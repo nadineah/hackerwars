@@ -85,6 +85,27 @@ ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* V
   const second = await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer);
   ok('CSS written without the call: it is asked once to submit', bodies.length === 2 && /did not call submit_design/.test(JSON.stringify(bodies[1].messages.at(-1))) && second.submitted?.input.css === 'a { b: c; }', { n: bodies.length });
 
+  // ---- a call that says a thing is done and brings nothing goes back once; one that brings a script is the change
+  {
+    const done = [{ item: 'the widget', status: 'done' }];
+    const call = (id: string, more: Record<string, unknown>) => [{ type: 'tool_use', id, name: 'submit_design', input: { name: 'N', reply: 'r', css: '', checklist: done, ...more } }];
+    const sent = async (first: Record<string, unknown>) => {
+      step = replies.length;
+      replies.push(call('a1', first));
+      replies.push([{ type: 'text', pieces: ['<css>\na { b: c; }\n</css>'] }, ...call('a2', {})]);
+      bodies.length = 0;
+      const got = await runAgent(setup, startRun([{ type: 'text', text: 'hi' }]), 'submit_design', answer);
+      return { requests: bodies.length, back: JSON.stringify(bodies[1]?.messages.at(-1) ?? ''), id: got.submitted?.id };
+    };
+    const none = await sent({});
+    ok('done with no CSS: it goes back once for the CSS', none.requests === 2 && /No CSS came with this/.test(none.back) && none.id === 'a2', none);
+    const script = await sent({ script: 'console.log(1)', script_name: 'counter' });
+    ok('...a script alone is a change: saved at once (2026-12-27: sent back, the whole script was written twice)', script.requests === 1 && script.id === 'a1', script);
+    const removal = await sent({ script: '', script_name: 'counter' });
+    const empty = await sent({ script: '' });
+    ok('...so is the name of a script to take away; an empty script with no name is not', removal.requests === 1 && empty.requests === 2, [removal, empty]);
+  }
+
   // ---- a line put in the call's own css field does not replace the design written as text
   {
     const text = '<css>\n/* Header */\nheader { color: red; }\n.card { color: blue; }\n</css>';

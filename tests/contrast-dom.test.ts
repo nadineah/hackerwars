@@ -133,6 +133,17 @@ void (async () => {
   const even = evenGradient('linear-gradient(rgb(11, 21, 16) 0%, rgb(18, 33, 24) 100%)');
   ok('a deep green to slightly deeper green gradient is one dark colour', !!even && even.r < 20 && even.g > 20 && even.g < 34 && even.a === 1, even);
   ok('light to dark, a picture and a fade-out stay unjudged', evenGradient('linear-gradient(rgb(255, 255, 255), rgb(0, 0, 0))') === null && evenGradient('linear-gradient(rgb(10, 10, 10), rgb(12, 12, 12)), url("x.png")') === null && evenGradient('linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0))') === null && evenGradient('none') === null);
+  // text hidden from screen readers: corrected when the site shows its words (a caption, the page behind a dialog),
+  // left alone when the site keeps it from the eye too (a copy in the colour of what is behind it)
+  const veil = document.createElement('div');
+  veil.innerHTML = '<span id="caption" aria-hidden="true" style="color:#aaa">168 words</span><div aria-hidden="true"><p id="behind" style="color:#aaa">Behind a dialog</p></div><span id="copy" aria-hidden="true" style="color:rgb(255,255,255)">Hidden copy</span>';
+  document.body.append(veil);
+  stack('caption');
+  const veiled = await runContrast({ apply: true, roots: [veil] });
+  ok('a faint caption hidden from screen readers is made readable, as is text inside such a part (2026-12-27: Docs’ word count chip stayed dark)', /^t-/.test(mark('caption') ?? '') && /^t-/.test(mark('behind') ?? ''));
+  ok('a copy the site keeps unseen, in the colour of what is behind it, stays unseen and is not reported', !mark('copy') && !veiled.failures.some((x) => x.text === 'Hidden copy') && veiled.failing === 2);
+  await runContrast({ apply: true });
+  ok('...and a check of the whole page keeps both as they are', /^t-/.test(mark('caption') ?? '') && !mark('copy'));
   clearContrast();
   window.close();
   process.exit(fails ? 1 : 0);

@@ -145,10 +145,15 @@ export function writesPicture(css: string): boolean {
 /** CSS that recolours by laying a hue-rotate filter over something: for a picture, the picture itself is recoloured instead. */
 export const hueShifts = (css: string): boolean => /filter\s*:[^;}]*hue-rotate\(/i.test(css);
 
-/** A submission that says things were done (its checklist) and brings nothing to do them with: no CSS, no operations. */
+/**
+ * A submission that says things were done (its checklist) and brings nothing to do them with: no CSS, no operations,
+ * no script (a script's text, or the name of one to take away: sent back for its CSS, the whole script was written
+ * a second time).
+ */
 function claimsWithoutCss(input: Record<string, unknown>): boolean {
   const has = (v: unknown) => (typeof v === 'string' ? !!v.trim() : Array.isArray(v) && v.length > 0);
   if (has(input.css) || has(input.ops) || has(input.behaviors)) return false;
+  if (has(input.script) || (input.script === '' && has(input.script_name))) return false;
   return Array.isArray(input.checklist) && input.checklist.some((x) => !!x && typeof x === 'object' && (x as { status?: unknown }).status === 'done');
 }
 

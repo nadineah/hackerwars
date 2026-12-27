@@ -3,7 +3,8 @@ import type { ContrastReviewTarget } from '../shared/types';
 import { isProtectedMedia, mediaRepairExclusion } from './media';
 import { addContrastGroup, canLearnContrastGroup, clearContrastGroups, contrastTemplate, discardDetachedContrastExceptions, INDIVIDUAL_CONTRAST, NOT_HAND_COLOUR, samePaint, setIndividualContrast, sharedCorrection } from './contrast-groups';
 import { HAND_COLOUR_ATTR } from '../shared/edits';
-import { unseenCopyOf } from './doubled';
+import { showsWords, unseenCopyOf } from './doubled';
+import { withoutDesign } from './designOff';
 
 /**
  * Makes text readable after a design is applied, with no AI. For every piece of visible text it works out the colour that
@@ -18,7 +19,16 @@ const ATTR = 'data-ww-fix';
 const STYLE_ID = 'ww-contrast-style';
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'HEAD', 'TITLE', 'MATH']);
 const CONTROLS = 'input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=url],input[type=tel],input[type=number],input[type=button],input[type=submit],input[type=reset],textarea,select';
-const OVERLAYS = '[data-ww-preview],[data-ww-snip],[aria-hidden="true"],ww-editor';
+/** Our own overlays: never judged, as text or as icons. */
+const OVERLAYS = '[data-ww-preview],[data-ww-snip],ww-editor';
+/**
+ * Hidden from screen readers. Most of it is seen all the same: a caption beside its spoken label, an icon font's
+ * glyph, the whole page behind an open dialog. Some is a copy the site keeps from the eye too, in the colour of what
+ * is behind it, and a correction would make that copy show. So such text is corrected only when the site itself shows
+ * its words (siteShows). Until 2026-12-27 none of it was judged: the caption of Google Docs' word count chip stayed
+ * dark on a dark design.
+ */
+const HIDDEN_FROM_READERS = '[aria-hidden="true"]';
 const MAX_ELEMENTS = 6000;
 const CHUNK = 350;
 const MAX_CACHED_PAIRS = 512;
@@ -170,7 +180,7 @@ function layersBehind(el: Element): Element[] {
   const stack = document.elementsFromPoint(x, y);
   // what is in front of it (or only might be) does not count
   const own = stack.findIndex((n) => n.contains(el));
-  return own < 0 ? [] : stack.slice(own).filter((n) => (n === el || !el.contains(n)) && !n.closest(ICON_OVERLAYS));
+  return own < 0 ? [] : stack.slice(own).filter((n) => (n === el || !el.contains(n)) && !n.closest(OVERLAYS));
 }
 
 const PICTURES = 'img,video,canvas,iframe,picture,object,embed';
@@ -354,8 +364,6 @@ function judge(el: Element, cache: Map<Element, Surface>, refresh: boolean, indi
 
 /** Icons: graphics need 3:1 against what is behind them (WCAG 1.4.11). */
 const ICON_TARGET = 3;
-/** Not judged as icons: our own overlays (aria-hidden is fine: most icons are hidden from screen readers). */
-const ICON_OVERLAYS = '[data-ww-preview],[data-ww-snip],ww-editor';
 const SHAPES = 'path,circle,rect,ellipse,polygon,polyline,line,text';
 type IconPaint = { shape: Element; which: 'if' | 'is' | 'ib' };
 type IconVerdict = { kind: 'skip' | 'ok' | 'unknown' | 'hidden' } | { kind: 'fail'; ratio: number; fg: Rgba; bg: Rgba; fix: Fix; paints: IconPaint[] };
@@ -384,7 +392,7 @@ function collectIcons(root: Element, out: Set<Element>, limit: number): void {
  * (a multicolour logo or a gradient is left as it is). Its colour is read without our fix on it, as for text.
  */
 function judgeIcon(svg: Element, cache: Map<Element, Surface>): IconVerdict {
-  if (svg.closest(ICON_OVERLAYS) || isProtectedMedia(svg) || svg.closest(`[${HAND_COLOUR_ATTR}]`)) return { kind: 'skip' };
+  if (svg.closest(OVERLAYS) || isProtectedMedia(svg) || svg.closest(`[${HAND_COLOUR_ATTR}]`)) return { kind: 'skip' };
   const { style: cs } = surfaceOf(svg, cache);
   if (!isVisible(svg, cs)) return { kind: 'hidden' };
   const r = svg.getBoundingClientRect();
@@ -442,6 +450,16 @@ function judgeIcon(svg: Element, cache: Map<Element, Surface>): IconVerdict {
   return fix ? { kind: 'fail', ratio: measured, fg: rendered, bg, fix, paints } : { kind: 'ok' };
 }
 
+/** For text hidden from screen readers: whether the site itself shows its words (the site's own look does not change). */
+const siteShows = new WeakMap<Element, boolean>();
+/** Measured for all of them at once, with the design switched off for that moment. */
+function learnWhatTheSiteShows(els: Element[]): void {
+  const fresh = els.filter((el) => !siteShows.has(el));
+  if (!fresh.length) return;
+  const shows = withoutDesign(() => fresh.map(showsWords));
+  fresh.forEach((el, i) => siteShows.set(el, shows[i]));
+}
+
 type ScanOptions = { apply: boolean; maxFailures?: number; roots?: readonly Element[]; removed?: boolean; canRun?: () => boolean };
 
 /** Checks either the whole page or only changed roots. Report-only runs leave the installed fixes alone. */
@@ -471,15 +489,19 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
   }
   const icons = new Set<Element>();
   for (const root of roots) {
-    if (!root.isConnected || root.closest(ICON_OVERLAYS)) continue;
+    if (!root.isConnected || root.closest(OVERLAYS)) continue;
     collectIcons(root, icons, 1500);
   }
   /** Every drawn part of the icons judged here (their fixes are reconsidered with them). */
   const iconParts = new Set<Element>();
   const parents = [...nodes];
   for (let i = 0; i < parents.length; i += CHUNK) {
-    for (const el of parents.slice(i, i + CHUNK)) {
-      const v = judge(el, cache, !!opts.roots, individual);
+    const chunk = parents.slice(i, i + CHUNK).map((el) => ({ el, v: judge(el, cache, !!opts.roots, individual), veiled: false }));
+    // (text hidden from screen readers that would be corrected or asked about: only what the site itself shows)
+    for (const c of chunk) c.veiled = (c.v.kind === 'fail' || c.v.kind === 'unknown') && !!c.el.closest(HIDDEN_FROM_READERS);
+    learnWhatTheSiteShows(chunk.filter((c) => c.veiled).map((c) => c.el));
+    for (const { el, v: judged, veiled } of chunk) {
+      const v: Verdict = veiled && !siteShows.get(el) ? { kind: 'skip' } : judged;
       if (opts.apply) groupObservations.delete(el);
       if (v.kind === 'hidden') {
         const prev = appliedFixes.get(el);
@@ -498,7 +520,8 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
         report.failures.push({ selector: selectorOf(el) + (v.placeholder ? '::placeholder' : ''), text: el.matches(CONTROLS) ? '' : (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40), ratio: Math.round(v.ratio * 100) / 100, color: toHex(v.fg), background: toHex(v.bg), suggested: toHex(v.fix.color), reached: v.fix.reached });
       }
       if (opts.apply && v.fix.reached) fixes.set(el, `${v.placeholder ? 'p' : 't'}-${toHex(v.fix.color).slice(1)}`);
-      if (opts.apply && v.fix.reached && v.backing && canLearnContrastGroup() && groupProbes++ < 24) {
+      // (a shared rule leaves text hidden from screen readers alone, so such text does not start one)
+      if (opts.apply && v.fix.reached && v.backing && !veiled && canLearnContrastGroup() && groupProbes++ < 24) {
         const template = contrastTemplate(el, v.backing);
         if (template) {
           groupObservations.set(el, { version, selector: template.selector, verdict: v });

@@ -111,7 +111,7 @@ export default async function Privacy() {
 
       <p>
         <strong>Scripts (Interactive Effects).</strong> A design can include a script, which runs in your browser on the website it was made
-        for, and only after you approved it. A script sends nothing to us, and it cannot reach your Web Whimsy account, the extension’s
+        for. While the AI works on a request of yours it may try the script on that page; it is kept only after you approved it. A script sends nothing to us, and it cannot reach your Web Whimsy account, the extension’s
         storage or your other designs. Like the website’s own code, it can read what is on that website’s pages and use the network, so
         approve only scripts you asked for and understand. A script you make stays on your computer unless you share its theme; when you
         ask the AI to change a design, the design’s script is sent with the request, like its style sheet.

@@ -8,13 +8,15 @@
  */
 import type { Design } from './types';
 import { appliesOn } from './scope';
-import { SENSITIVE_SEGMENT } from '../../theme-core/src';
+import { joinScripts, scriptName, scriptParts, SENSITIVE_SEGMENT } from '../../theme-core/src';
 
 export interface DesignScript {
   /** The script, as it was written. */
   code: string;
   /** What it does, in a sentence or two (shown when approval is asked). */
   about: string;
+  /** What the latest change to it does, in a sentence (shown when approval of a changed script is asked: owner, 2026-12-26, the dialog showed the old description after a widget was added). */
+  change?: string;
   /** It runs inside the site's own JavaScript (it can use the site's functions and variables), not beside it. */
   siteCode?: boolean;
   /** Switched off by the person: the look stays, the script does not run. */
@@ -43,16 +45,51 @@ export const approve = (s: DesignScript, hash: string): DesignScript => {
  * A design's script after its text changed (the AI, a version brought back, a copy): the approvals stay, so a text
  * approved before runs again, and a new text does not.
  */
-export const withCode = (was: DesignScript | undefined, code: string, about: string, siteCode = false): DesignScript | undefined => {
+export const withCode = (was: DesignScript | undefined, code: string, about: string, siteCode = false, change = ''): DesignScript | undefined => {
   const text = code.trim();
   if (!text) return undefined;
-  return { code: text.slice(0, MAX_SCRIPT_CHARS), about: about.trim().slice(0, 600), ...(siteCode ? { siteCode: true } : {}), ...(was?.off ? { off: true } : {}), ...(was?.approved?.length ? { approved: was.approved } : {}) };
+  // (no word on what it does: the one it had stays, which is better than none)
+  const says = about.trim().slice(0, 600) || (was?.about ?? '');
+  // (what changed is said of a text that differs from the one before; the same text again keeps what was said of it)
+  const changed = was?.code && was.code !== text.slice(0, MAX_SCRIPT_CHARS) ? change.trim().slice(0, 300) : was?.code ? (was.change ?? '') : '';
+  return { code: text.slice(0, MAX_SCRIPT_CHARS), about: says, ...(changed ? { change: changed } : {}), ...(siteCode ? { siteCode: true } : {}), ...(was?.off ? { off: true } : {}), ...(was?.approved?.length ? { approved: was.approved } : {}) };
 };
 
 /** May a script be written for this request? 'setup': Interactive Effects is ticked, but Chrome's own switch for user scripts is off. */
 export type ScriptSetting = 'on' | 'setup' | 'off';
 /** What an answer says about the design's script: its text and what it does; null takes the saved one away; absent leaves it. */
-export type ScriptSaid = { code: string; about: string; siteCode?: boolean } | null;
+export type ScriptSaid = { code: string; about: string; siteCode?: boolean; change?: string; /** Which of the design's scripts this is (absent: "main"). An empty code with a name takes that one away. */ name?: string } | null;
+
+/** Is this script in the design as it was sent? (Not when the design's scripts would have been too long with it: withSaid.) */
+export function scriptTaken(now: DesignScript | undefined, said: NonNullable<ScriptSaid>): boolean {
+  if (!said.code.trim()) return true;
+  const name = scriptName(said.name) || 'main';
+  const sent = scriptParts(joinScripts([{ name, about: '', code: said.code }]))[0]?.code ?? '';
+  return scriptParts(now?.code ?? '').some((p) => p.name === name && p.code === sent);
+}
+export const TOO_LONG = `together the design's scripts would be over ${MAX_SCRIPT_CHARS.toLocaleString('en-US')} characters`;
+
+/**
+ * A design's script after an answer about ONE of its scripts (theme-core scriptParts: the design's scripts are one
+ * text, in sections): that one is added, replaced or, with no code, taken away, and the others stay as they are. The
+ * one worked on comes first, so it is what the user sees first when asked to approve (owner, 2026-12-26). Approvals
+ * stay with the design, as in withCode; undefined when no script is left.
+ */
+export function withSaid(was: DesignScript | undefined, said: NonNullable<ScriptSaid>): DesignScript | undefined {
+  const name = scriptName(said.name) || 'main';
+  const had = scriptParts(was?.code ?? '', was?.about ?? '');
+  const others = had.filter((p) => p.name !== name);
+  const code = said.code.trim();
+  const now = code ? [{ name, about: said.about.replace(/\s+/g, ' ').trim(), code }, ...others] : others;
+  if (!now.length) return undefined;
+  // (over the limit together: the change is not taken, and whoever sent it is told, scriptTaken. Cut at the limit, a
+  // script the design has would end in the middle and stop working)
+  if (code && joinScripts(now).length > MAX_SCRIPT_CHARS) return was;
+  const about = now.length === 1 ? now[0].about : now.map((p) => `${p.name}: ${p.about}`).join(' ');
+  // (what this change does, for the approval dialog: the AI's own words, or at least which script it was)
+  const change = said.change?.trim() || (!was?.code ? '' : !code ? `Removes the script "${name}".` : had.some((p) => p.name === name) ? `Changes the script "${name}".` : `Adds the script "${name}": ${said.about.trim()}`);
+  return withCode(was, joinScripts(now), about, !!said.siteCode || (!!was?.siteCode && others.length > 0), change);
+}
 
 /**
  * The script fields of an AI's answer (the chat's submit_design, Edit Mode's edit_page): a script is taken only when
@@ -62,7 +99,11 @@ export function scriptAnswer(out: Record<string, unknown>, setting: ScriptSettin
   if (setting === 'setup') return out.needs_javascript === true ? { needsJavascript: true } : {};
   if (setting !== 'on' || typeof out.script !== 'string') return {};
   const code = out.script.trim().slice(0, MAX_SCRIPT_CHARS);
-  return { script: code ? { code, about: typeof out.script_about === 'string' ? out.script_about.replace(/\s+/g, ' ').trim().slice(0, 600) : '', ...(siteCode && out.script_site_code === true ? { siteCode: true } : {}) } : null };
+  const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+  const name = scriptName(out.script_name);
+  // (no text: with a name, that one script is taken away; with none, all of them)
+  if (!code) return { script: name ? { code: '', about: '', name } : null };
+  return { script: { code, about: line(out.script_about, 600), ...(name ? { name } : {}), ...(line(out.script_change, 300) ? { change: line(out.script_change, 300) } : {}), ...(siteCode && out.script_site_code === true ? { siteCode: true } : {}) } };
 }
 
 export type ScriptState = 'none' | 'off' | 'waiting' | 'on';
@@ -111,32 +152,81 @@ function belongsTest(d: Pick<Design, 'scope' | 'path' | 'community'>): string {
   return `(path) => { ${norm} return p === ${JSON.stringify((d.path ?? '/').replace(/\/+$/, '') || '/')}; }`;
 }
 
+/** The mark a running script leaves on the page (a data- attribute of the page's root, by design): the text that runs. */
+export const scriptMark = (designId: string): string => `wwScript${designId.replace(/[^a-z0-9]/gi, '')}`;
+/** Where the last lines a script logged are kept on the page: a meta element in the head (its content changing restyles nothing). */
+export const scriptLogName = (designId: string): string => `${scriptMark(designId)}Log`;
+/** The name its code runs under, as an error's own account of where it happened says it. */
+const sourceName = (designId: string): string => `ww-script-${designId.replace(/[^a-z0-9]/gi, '')}.js`;
+
 /**
- * The script as it is given to Chrome. Around the person's script there is only what switching it off needs:
+ * The script as it is given to Chrome. Around the person's script there is only what switching it off needs, and
+ * what telling its maker that it failed needs:
  * - it does not start twice on one page (a mark on the page says which text is running);
  * - it starts only where its design applies (belongsTest: a page-only design's page; an installed theme's own pages,
  *   never a sign-in, security or payment page);
  * - `whimsy.signal` is aborted and `whimsy.onStop` callbacks run when the design is switched off, changed or left,
- *   so the script can take its listeners, timers and elements away.
+ *   so the script can take its listeners, timers and elements away;
+ * - each of the design's scripts (theme-core scriptParts) runs by itself: one that throws leaves the others running;
+ * - an error it throws, at its start or later (in a listener, a timer), is counted on the page beside the mark, with
+ *   the first one's message, so the page's checks can say so (2026-12-26: the AI could not tell whether a script it
+ *   had written ran at all, and said it worked). Only errors that happened in this script's own code are counted;
+ * - what it logs (console.log and the like, inside the script) is also kept on the page, the last few lines, short:
+ *   the page's checks pass them to the AI, which is how it finds out what its script met on the page instead of
+ *   guessing (owner, 2026-12-26: "it can't just guess at fixes"). The browser's own console gets them as always;
+ * - an observer of the script's that feeds itself is stopped. Seen 2026-12-26 on Google Docs: a widget's script
+ *   watched the whole page for changes and wrote its number into the page inside that watcher, which called the
+ *   watcher again, without end: the tab froze, and with it the turn. A MutationObserver made by the script that runs
+ *   more than 300 times within a second is disconnected, and that is counted as an error of the script's.
  */
 export function wrapped(d: Pick<Design, 'id' | 'scope' | 'path' | 'community'>, code: string, hash: string): string {
-  const mark = `wwScript${d.id.replace(/[^a-z0-9]/gi, '')}`;
+  const mark = scriptMark(d.id);
+  const source = sourceName(d.id);
   return `(() => {
   const root = document.documentElement, mark = ${JSON.stringify(mark)}, hash = ${JSON.stringify(hash)};
-  if (!(${belongsTest(d)})(location.pathname)) return;
-  if (root.dataset[mark] === hash) return;
+  if (!(${belongsTest(d)})(location.pathname)) return 'no';
+  if (root.dataset[mark] === hash) return 'on';
   root.dataset[mark] = hash;
   const stop = new AbortController();
-  document.addEventListener(${JSON.stringify(stopEvent(d.id))}, () => { stop.abort(); if (root.dataset[mark] === hash) delete root.dataset[mark]; }, { once: true });
+  delete root.dataset[mark + 'Errors'];
+  delete root.dataset[mark + 'Error'];
+  document.addEventListener(${JSON.stringify(stopEvent(d.id))}, () => { stop.abort(); if (root.dataset[mark] === hash) { delete root.dataset[mark]; delete root.dataset[mark + 'Errors']; delete root.dataset[mark + 'Error']; } }, { once: true });
+  const failed = (e) => { try { const n = Number(root.dataset[mark + 'Errors'] || 0) + 1; root.dataset[mark + 'Errors'] = String(n); if (n === 1) root.dataset[mark + 'Error'] = String((e && e.message) || e).slice(0, 200); } catch (x) {} };
+  const mine = (e) => String((e && e.stack) || '').includes(${JSON.stringify(source)});
+  addEventListener('error', (ev) => { if (ev.filename === ${JSON.stringify(source)} || mine(ev.error)) failed(ev.error || ev.message); }, { signal: stop.signal });
+  addEventListener('unhandledrejection', (ev) => { if (mine(ev.reason)) failed(ev.reason); }, { signal: stop.signal });
   const whimsy = { signal: stop.signal, onStop: (fn) => stop.signal.addEventListener('abort', () => { try { fn(); } catch (e) { console.error('[Web Whimsy] script', e); } }, { once: true }) };
-  try {
-    ((whimsy) => {
-${code}
-    })(whimsy);
+  const logged = [];
+  let writing = 0;
+  const write = () => { writing = 0; try { let m = document.head.querySelector('meta[name="' + mark + 'Log"]'); if (!m) { m = document.createElement('meta'); m.name = mark + 'Log'; document.head.appendChild(m); } m.content = JSON.stringify(logged); } catch (x) {} };
+  const words = (a) => { if (typeof a === 'string') return a; try { return a instanceof Error ? String(a.message) : JSON.stringify(a); } catch (x) { return String(a); } };
+  const said = Object.create(console);
+  for (const kind of ['log', 'info', 'warn', 'error', 'debug']) said[kind] = (...args) => { try { logged.push(args.map(words).join(' ').slice(0, 160)); if (logged.length > 8) logged.shift(); if (!writing) writing = setTimeout(write, 200); } catch (x) {} console[kind](...args); };
+  stop.signal.addEventListener('abort', () => { try { document.head.querySelector('meta[name="' + mark + 'Log"]')?.remove(); } catch (x) {} }, { once: true });
+  const Watcher = class extends MutationObserver {
+    constructor(fn) {
+      let runs = 0, since = 0;
+      super((records, self) => {
+        const now = Date.now();
+        if (now - since > 1000) { since = now; runs = 0; }
+        if (++runs > 300) { self.disconnect(); failed(new Error('A MutationObserver of this script ran over 300 times in a second and was stopped: what it does changes the very part it watches, which calls it again without end. Write outside the part it observes, or only when the value differs.')); return; }
+        return fn(records, self);
+      });
+    }
+  };
+${scriptParts(code)
+  .map((p) => `  try {
+    ((whimsy, console, MutationObserver) => {
+${p.code}
+    })(whimsy, said, Watcher);
   } catch (e) {
-    console.error('[Web Whimsy] script', e);
-  }
-})();`;
+    failed(e);
+    console.error('[Web Whimsy] script ${p.name}', e);
+  }`)
+  .join('\n')}
+  return 'on';
+})();
+//# sourceURL=${source}`;
 }
 
 /**

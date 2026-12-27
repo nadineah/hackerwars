@@ -14,7 +14,7 @@ import LocalTime from '@/components/LocalTime';
 import { currentUser } from '@/lib/session';
 import { db, extensionIds, siteUrl } from '@/lib/server';
 import { LICENSE_LONG, LICENSE_SHORT, LICENSE_URL } from '@/lib/license';
-import { describePathScope } from '../../../../../theme-core/src';
+import { describePathScope, scriptSections } from '../../../../../theme-core/src';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,7 +113,14 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               </p>
               <details className="small">
                 <summary>Read the script ({theme.current.script.code.split('\n').length} lines)</summary>
-                <pre style={{ margin: '8px 0 0', maxHeight: 420, overflow: 'auto', fontSize: 12.5, lineHeight: 1.5, padding: 12, borderRadius: 10, border: '1px solid var(--line, #e4dccf)' }}>{theme.current.script.code.split('\n').map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n')}</pre>
+                <div style={{ margin: '8px 0 0', maxHeight: 420, overflow: 'auto', padding: 12, borderRadius: 10, border: '1px solid var(--line, #e4dccf)' }}>
+                  {scriptSections(theme.current.script.code, theme.current.script.about).map((s) => (
+                    <div key={`${s.name}-${s.from}`}>
+                      <p style={{ margin: '0 0 2px' }}><strong>Script &ldquo;{s.name}&rdquo;</strong>{s.about ? `: ${s.about}` : ''}</p>
+                      <pre style={{ margin: '0 0 10px', fontSize: 12.5, lineHeight: 1.5 }}>{s.lines.map((l, i) => `${String(s.from + i).padStart(4)}  ${l}`).join('\n')}</pre>
+                    </div>
+                  ))}
+                </div>
               </details>
             </section>
           )}

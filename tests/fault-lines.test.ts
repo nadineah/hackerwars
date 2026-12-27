@@ -1,5 +1,5 @@
 // Which lines of the page's checks keep a turn open, and which a follow-up had already (src/background/faultLines.ts).
-import { backdropIsThisTurns, backdropShare, withoutOldBackdrop, FAULT, faultKey, faultKeys, faultsIn } from '../src/background/faultLines';
+import { backdropIsThisTurns, backdropShare, withoutOldBackdrop, FAULT, faultKey, faultKeys, faultsIn, oldFaultsApart } from '../src/background/faultLines';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -30,6 +30,22 @@ ok('a follow-up that left it showing as much as before is not asked about it', !
 ok('...one that made it show clearly less is', backdropIsThisTurns(shows(8), 40) && backdropIsThisTurns(shows(9), 15));
 ok('...what such a follow-up is told has the measure taken out, wherever it is said, and everything else left in', withoutOldBackdrop('Saved. ' + shows(14) + ' More.' + '\nThe page checks:\nReadability: fine.\n' + shows(14), 14) === 'Saved.\nThe page checks:\nReadability: fine.\n' && withoutOldBackdrop('Saved. ' + shows(8), 40) === 'Saved. ' + shows(8));
 ok('...and so is a turn that began with no such picture, or a report that says nothing of one', backdropIsThisTurns(shows(8), undefined) && backdropIsThisTurns('', 30));
+
+// 2026-12-26: faults that stayed from turn to turn were explained at the start of every reply
+const TWICE = 'The same see-through colour painted twice: div#bars (400x60, now rgba(26, 20, 44, 0.9) on rgba(26, 20, 44, 0.9)). Each has…';
+const HOVER = "Pointed at, still the site's own background: div#history.jfk-button-hover (rgb(237, 237, 237) on your rgb(26, 20, 44)). It was made…";
+const HELD = 'An animation of yours shows nothing: ww-pulse on span.ww-firefly (its transform held by your rule ".ww-firefly"). A declaration…';
+const THREW = 'The design\'s script is running and has thrown 3 errors; the first: "x is null". Find the cause and send the script again, corrected.';
+ok('the new lines are faults: a doubled see-through colour, a hover background left, an animation held still, a script that threw', [TWICE, HOVER, HELD, THREW].every((l) => FAULT.test(l)) && !FAULT.test('The design\'s script is running, with no error so far.') && !FAULT.test('The design\'s script is not running on this page.'));
+const told = `Saved and applied.\nThe page's checks:\nReadability: fine.\n${TWICE}\n${HOVER}\nLayout moved by your rules: div#panel (…).`;
+const apart = oldFaultsApart(told, faultKeys(`${HOVER}\nLayout moved by your rules: div#panel (…).`));
+ok('a follow-up reads the faults the page had before the turn apart from its own, under words that say to leave them', apart.indexOf(TWICE) < apart.indexOf('As it was before this turn') && apart.indexOf(HOVER) > apart.indexOf('As it was before this turn') && /do not mention them, unless they are what the user asked about/.test(apart), apart);
+ok('...a part laid out against another box stays among this turn\'s (it is held for even when old), and with nothing old the text is as it was', apart.indexOf('Layout moved') < apart.indexOf('As it was before this turn') && oldFaultsApart(told, new Set()) === told && oldFaultsApart(told, faultKeys('Text shown twice (a over b)')) === told);
+
+// a script that was not saved, could not be read, or froze the page: the turn is held open for the correction (it
+// would otherwise end on a save marked as the last, before the AI saw the note)
+ok('a script not saved, one that did not start and one that froze the page are faults of the turn', ['The script was NOT saved: together the design\'s scripts would be over 60,000 characters.', 'The script did NOT start: its text cannot be read as JavaScript (a syntax error).', 'The script started and the page froze: the script kept it busy without end.'].every((l) => faultsIn(`Readability: fine.\n${l}`, new Set()) === l));
+ok('a script that threw and an animation that shows nothing are held for even when old (they are only found once the script was approved and ran)', faultsIn(`${THREW}\n${HELD}\n${HOVER}`, faultKeys(`${THREW}\n${HELD}\n${HOVER}`)) === `${THREW}\n${HELD}` && !/As it was before this turn[\s\S]*has thrown/.test(oldFaultsApart(`${THREW}\n${HOVER}`, faultKeys(`${THREW}\n${HOVER}`))));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

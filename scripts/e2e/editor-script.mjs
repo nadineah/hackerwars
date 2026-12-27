@@ -3,7 +3,9 @@
 //   - the box has Interactive Effects beside Allow Artwork
 //   - a request that needs a script: the script is saved on a theme made for it, as a version; the approval dialog
 //     shows over Edit Mode; nothing runs before "Save and Enable JavaScript"; after it, the effect follows the pointer
-//   - "take it away again": the script goes and stops on the open page
+//   - a second effect asked for: a second script with a name of its own beside the first, which is left as it was;
+//     the dialog asks again for the changed script and says what changed; both run
+//   - "take the first away again": only that one goes, the other stays and runs
 //   - Interactive Effects unticked: no script is written, and the reply says what it needs
 //   node scripts/e2e/editor-script.mjs [--designer id]
 import fs from 'node:fs';
@@ -27,6 +29,10 @@ const f = await start({ label: 'editor-script' });
 const design = () => f.stored(`(all) => { const d = (all['site:${HOST}'] || []).find((x) => x.enabled) || {}; const c = Object.entries(all).filter(([k]) => k.startsWith('convo:')).map(([, v]) => v).find((v) => v.designId === d.id); return { id: d.id, name: d.name, edits: (d.edits || []).length, code: d.script?.code || '', about: d.script?.about || '', approved: (d.script?.approved || []).length, off: !!d.script?.off, versions: (c?.messages || []).filter((m) => m.snapshot).map((m) => (m.changes || []).join(' | ')) }; }`);
 const marks = () => f.page.run(`JSON.stringify(Object.keys(document.documentElement.dataset).filter((k) => k.startsWith('wwScript')))`).then(JSON.parse);
 const dialog = () => f.panel.run(`!!document.querySelector('.js-dialog')`);
+const dialogSays = () => f.panel.run(`(document.querySelector('.js-dialog')?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 700)`);
+/** The design's scripts, as they stand in its one text: [name, text] of each. */
+const partsOf = (code) => code.split(/\n(?=\/\/#ww-script: )/).filter((p) => p.trim()).map((p) => { const m = /^\/\/#ww-script: ([a-z0-9-]+)/.exec(p); return [m ? m[1] : 'main', p.split('\n').slice(m ? 1 : 0).join('\n').trim()]; });
+const scriptErrors = () => f.page.run(`JSON.stringify(Object.entries(document.documentElement.dataset).filter(([k]) => /^wwScript.*Error/.test(k)))`).then(JSON.parse);
 const inEdit = () => f.panel.run(`!!document.querySelector('.ed-claude')`);
 const openBox = () => f.panel.run(`(() => { if (document.querySelector('.ed-claude')) return true; const b = [...document.querySelectorAll('button')].find((x) => /Add or modify with AI/.test(x.textContent || '')); if (!b) return false; b.click(); return true; })()`);
 async function enterEdit() {
@@ -125,12 +131,52 @@ try {
   ok('out of Edit Mode, the heading follows the pointer (it is drawn differently with the pointer left and right)', left !== right, { left, right });
   await f.shot(f.page, 'lean-page');
 
-  // ---- taken away again
+  // ---- a second effect: a second script beside the first
+  const leanParts = partsOf(d.code);
   ok('back in Edit Mode', await enterEdit());
   say('   selected:', await select(H1));
-  const gone = await askBox('remove', 'Take the leaning toward the pointer away again.');
+  const second = await askBox('second', 'Also make this heading turn a different colour for a moment each time I click anywhere on the page.');
   d = await design();
-  ok('“take it away again”: the theme has no script any more, and it stopped on the open page', !d.code && (await marks()).length === 0 && !gone?.error, { code: d.code.slice(0, 120), marks: await marks(), versions: d.versions });
+  let parts = partsOf(d.code);
+  ok('a second script is added under a name of its own, first in the text; the first is left exactly as it was', parts.length === 2 && parts[0][0] !== leanParts[0][0] && parts[1][0] === leanParts[0][0] && parts[1][1] === leanParts[0][1] && !second?.error, { names: parts.map((p) => p[0]), was: leanParts.map((p) => p[0]) });
+  const asks = await dialogSays();
+  ok('the dialog asks again, for the changed script, and says what this change does', /Approve the changed script\?/i.test(asks) && /What changed:/i.test(asks), asks);
+  await f.shot(f.panel, 'dialog-second');
+  fs.writeFileSync(path.join(f.out, 'script-two.js'), d.code);
+  await f.panel.run(`(() => { const b = [...document.querySelectorAll('.js-dialog button')].find((x) => x.textContent.trim() === 'Save and Enable JavaScript'); b?.click(); return !!b; })()`);
+  await sleep(2500);
+  await exitEdit();
+  const colourBefore = await f.page.run(`getComputedStyle(${H1}).color + ' | ' + (${H1}.getAttribute('style') || '') + ' | ' + ${H1}.className`);
+  for (const type of ['mousePressed', 'mouseReleased']) await f.page.cmd('Input.dispatchMouseEvent', { type, x: 700, y: 520, button: 'left', clickCount: 1 });
+  await sleep(250);
+  const colourAfter = await f.page.run(`getComputedStyle(${H1}).color + ' | ' + (${H1}.getAttribute('style') || '') + ' | ' + ${H1}.className`);
+  const l2 = await lookAt(80, 300);
+  const r2 = await lookAt(1100, 300);
+  ok('approved: both run with no error (a click changes the heading; it still follows the pointer)', colourBefore !== colourAfter && l2 !== r2 && (await scriptErrors()).length === 0, { colourBefore, colourAfter, l2, r2, errors: await scriptErrors() });
+
+  // ---- the first taken away again: only that one goes
+  ok('back in Edit Mode', await enterEdit());
+  say('   selected:', await select(H1));
+  const gone = await askBox('remove', 'Take the leaning toward the pointer away again. Keep the colour change on click.');
+  d = await design();
+  parts = partsOf(d.code);
+  ok('“take the leaning away”: only that script goes; the other is left as it was', parts.length === 1 && parts[0][0] !== leanParts[0][0] && !gone?.error, { names: parts.map((p) => p[0]), versions: d.versions });
+  // (a text approved before as part of two is a new text alone: the dialog asks, and the script waits)
+  if (await dialog()) {
+    say('   dialog after the removal:', (await dialogSays()).slice(0, 260));
+    await f.shot(f.panel, 'dialog-removal');
+    await f.panel.run(`(() => { const b = [...document.querySelectorAll('.js-dialog button')].find((x) => x.textContent.trim() === 'Save and Enable JavaScript'); b?.click(); return !!b; })()`);
+    await sleep(2500);
+  }
+  await exitEdit();
+  const l3 = await lookAt(80, 300);
+  const r3 = await lookAt(1100, 300);
+  ok('the heading no longer follows the pointer', l3 === r3, { l3, r3 });
+  ok('back in Edit Mode', await enterEdit());
+  say('   selected:', await select(H1));
+  const all = await askBox('remove-all', 'Take the colour change on click away too.');
+  d = await design();
+  ok('the last one taken away: the theme has no script any more, and it stopped on the open page', !d.code && (await marks()).length === 0 && !all?.error, { code: d.code.slice(0, 120), marks: await marks(), versions: d.versions });
   ok('…as a version too (“Script: removed”)', d.versions.some((v) => /Script: removed/.test(v)), d.versions);
 
   // ---- Interactive Effects unticked: no script

@@ -1,3 +1,4 @@
+import { siteNotes } from './siteNotes';
 import { ADD_KINDS, readPlan, type ClaudePlan } from '../shared/claudePlan';
 import { GOOGLE_FONTS } from '../shared/edits';
 import type { Provider, Thinking, Usage } from '../shared/types';
@@ -169,8 +170,10 @@ const EDIT_TOOL: ToolDef = {
           required: ['id'],
         },
       },
-      script: { type: 'string', description: 'Only when <javascript> allows it: the theme\'s script, complete. Leave out to keep the saved script unchanged; an empty string removes it.' },
-      script_about: { type: 'string', description: 'With script: one or two plain sentences on what the script does, for the user to read before approving it.' },
+      script: { type: 'string', description: 'Only when <javascript> allows it: one of the theme\'s scripts, complete (the one named in script_name). Leave out to keep the saved scripts unchanged; an empty string removes that one.' },
+      script_name: { type: 'string', description: 'With script: the short name of this script (lower case, hyphens: "fireflies", "word-count"). A new name adds a script; the name of a saved one replaces it.' },
+      script_about: { type: 'string', description: 'With script: one or two plain sentences on what this script does, for the user to read before approving it.' },
+      script_change: { type: 'string', description: 'With script, when the theme has scripts already: one plain sentence on what this change does (the user reads it before approving the change).' },
       script_site_code: { type: 'boolean', description: 'Only when <javascript> says the site\'s own code is allowed: true when this script must use the site\'s own JavaScript (its functions or variables). Leave out otherwise.' },
       needs_javascript: { type: 'boolean', description: 'Only when <javascript> says JavaScript is not set up: true when this request needs a script. The user is then shown how to turn it on.' },
       limits: { type: 'string', description: 'What of the request could not be done and why, in one or two plain sentences. Empty when everything was done.' },
@@ -221,8 +224,8 @@ Changing the page:
 - Write words in the page's language.
 ${USABILITY}
 - Behaviours (when the user wants something to happen): ${ACTIONS}. On a site's own link or button it takes over what a click does; on a field: none. On something added with Web Whimsy, also ${LIVE}. ${LIVE_NOTE} Use <today> for dates.
-- JavaScript: <javascript> holds this request's settings for it; when they say you may not write a script, do not write one. A theme carries one script, run on this website's pages. It is for what CSS, pictures and the built-in behaviours cannot do: something that follows typing, the pointer, clicks, scrolling, time or chance; things remembered between visits; where one of the site's own links or buttons goes; a small tool. Prefer CSS or a built-in behaviour when one does what was asked.
-- Give the whole script in script, and in script_about one or two plain sentences on what it does: the user reads them before approving. Nothing runs until the user approves that exact text (so it does not show in your screenshot), and your reply says it starts once they approve it. <theme_script> is the script the theme has now. There is only one: to add to it or change it, send it complete with the new part; leave script out to keep it as it is; an empty string removes it.
+- JavaScript: <javascript> holds this request's settings for it; when they say you may not write a script, do not write one. A theme carries scripts, each with a short name and one thing it does, run on this website's pages; something new is a new script with a name of its own, not put into a saved one. It is for what CSS, pictures and the built-in behaviours cannot do: something that follows typing, the pointer, clicks, scrolling, time or chance; things remembered between visits; where one of the site's own links or buttons goes; a small tool. Prefer CSS or a built-in behaviour when one does what was asked.
+- Send one script at a time: its name in script_name, its whole text in script, and in script_about one or two plain sentences on what it does: the user reads them before approving. Nothing runs until the user approves the scripts (so it does not show in your screenshot), and your reply says it starts once they approve. <theme_script> holds the theme's scripts now, each after a line "//#ww-script: name". One you do not send stays as it is; to remove one, send its name with an empty script.
 - Your CSS for a script is rules ("page" reaches what the script adds). Something added with Web Whimsy is found by its selector in design (part "edits").
 ${SCRIPT_RULES}
 - What cannot be done, say plainly in limits: reading the user's things, sending anything they did not ask to send, running while the page is closed, and what needs a script while <javascript> does not allow one.
@@ -333,6 +336,8 @@ export async function claudeStep(a: {
   painting: 'on' | 'off' | 'unavailable';
   /** May a script be written (Interactive Effects, and Chrome's own switch), may it run inside the site's own code, and the theme's script now. */
   javascript?: ScriptSetting;
+  /** The website, for what is known about it in particular (siteNotes.ts). */
+  host?: string;
   siteCode?: boolean;
   script?: string;
   /** The conversation so far, and the names of what it added (a1, …). */
@@ -432,6 +437,8 @@ function firstContent(a: Parameters<typeof claudeStep>[0]): unknown[] {
     // (the chat's own words for the setting; its "section 5" is the JavaScript lines of these instructions)
     `<javascript>${javascriptSetting(a.javascript, a.siteCode).replace(' (section 5)', '')}</javascript>`,
     a.javascript === 'on' && a.script ? `<theme_script>\n${neutralize(a.script)}\n</theme_script>` : '',
+    // (what is known about this particular website: siteNotes.ts)
+    a.javascript === 'on' && siteNotes(a.host) ? `<site_notes>\n${siteNotes(a.host)}\n</site_notes>` : '',
     a.addedFor ? `<added_for>\n${neutralize(a.addedFor)}\n</added_for>` : '',
     a.conversation ? `<this_conversation>\n${neutralize(a.conversation)}\n</this_conversation>` : '',
     `Targets for changes: ${[...(el ? ['"selection"'] : []), ...others.slice(0, 80).map((t) => `"${t}"`)].join(', ') || 'none'} (around gives more).`,

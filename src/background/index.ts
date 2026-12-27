@@ -59,11 +59,11 @@ import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } 
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { adaptLevel, themeLook } from './adapt';
 import { admitsFault } from './faults';
-import { backdropShare, FAULT, faultKeys, faultsIn, withoutOldBackdrop } from './faultLines';
+import { backdropShare, FAULT, faultKeys, faultsIn, oldFaultsApart, withoutOldBackdrop } from './faultLines';
 import { drawRequest } from '../engine/prompt';
 import { answersMouse, askIllustrator, BOX_INLINE_FOR_MOUSE, changeRequest, INLINE_FOR_MOUSE, MAX_CHANGE_CHARS, MOTION, PICTURE_SCRIPT, pictureScript, readChange } from './illustrator';
-import { scriptsAvailable, syncScripts, watchScripts } from './scripts';
-import { approve, scriptHash, withCode, type DesignScript } from '../shared/script';
+import { scriptsAvailable, syncScripts, tryOn, watchScripts } from './scripts';
+import { approve, scriptHash, scriptState, scriptTaken, TOO_LONG, withCode, withSaid, type DesignScript, type ScriptSaid } from '../shared/script';
 import { modelFor } from '../shared/router';
 import { saysYes } from './consent';
 import { AiFailure, failureWords, passing } from '../shared/failure';
@@ -325,8 +325,7 @@ const snapshotOf = (d: Pick<Design, 'css' | 'ops' | 'edits' | 'script'>): NonNul
  * The design's script after an answer: left as it is, changed, or taken away. A changed script keeps the design's
  * approvals, so a text the user approved before runs again and a new one waits for approval (shared/script.ts).
  */
-const scriptAfter = (was: DesignScript | undefined, said: { code: string; about: string; siteCode?: boolean } | null | undefined): { script?: DesignScript } =>
-  said === undefined ? {} : { script: said ? withCode(was, said.code, said.about, said.siteCode) : undefined };
+const scriptAfter = (was: DesignScript | undefined, said: ScriptSaid | undefined): { script?: DesignScript } => (said === undefined ? {} : { script: said ? withSaid(was, said) : undefined });
 
 async function findDesign(host: string, id: string): Promise<Design | undefined> {
   return (await getDesignsForHost(host)).find((x) => x.id === id);
@@ -512,8 +511,10 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       // Edit Mode's AI: the script is saved on the theme the edits are on (one is made for it when none applies here),
       // as a version of its own, so going back a version takes it away again. Approvals stay with the theme: a text
       // approved before runs again, a new one waits for the approval dialog.
-      const raw = msg.script && typeof msg.script === 'object' ? (msg.script as { code?: unknown; about?: unknown; siteCode?: unknown }) : null;
-      const said = raw && typeof raw.code === 'string' && raw.code.trim() ? { code: raw.code, about: typeof raw.about === 'string' ? raw.about : '', siteCode: raw.siteCode === true } : null;
+      const raw = msg.script && typeof msg.script === 'object' ? (msg.script as { code?: unknown; about?: unknown; siteCode?: unknown; change?: unknown; name?: unknown }) : null;
+      // (one of the theme's scripts: with a name and no text, that one is taken away; with neither, all of them)
+      const named = raw && typeof raw.name === 'string' && raw.name.trim() ? raw.name : '';
+      const said = raw && typeof raw.code === 'string' && (raw.code.trim() || named) ? { code: raw.code, about: typeof raw.about === 'string' ? raw.about : '', siteCode: raw.siteCode === true, change: typeof raw.change === 'string' ? raw.change : '', ...(named ? { name: named } : {}) } : null;
       let d = msg.id ? await findDesign(msg.host, msg.id) : undefined;
       if (msg.id && !d) throw new Error('That theme no longer exists.');
       let made: string | undefined;
@@ -522,7 +523,8 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
         d = (await makeHandTheme(msg.host, msg.create.scope, String(msg.create.path || '/'), [], false, 'edited')).design;
         made = d.name;
       }
-      const script = said ? withCode(d.script, said.code, said.about, said.siteCode) : undefined;
+      const script = said ? withSaid(d.script, said) : undefined;
+      if (said && !scriptTaken(script, said)) throw new Error(`The script was not saved: ${TOO_LONG}. Make it shorter, or take away a script that is no longer needed.`);
       const same = (script?.code ?? '') === (d.script?.code ?? '') && !!script?.siteCode === !!d.script?.siteCode;
       if (!same || (script && script.about !== d.script?.about)) await patchDesign(msg.host, d.id, { script });
       if (!same) {
@@ -889,7 +891,7 @@ async function claudeBoxStep(msg: ClaudeMessage, signal: AbortSignal): Promise<C
       writes.push(enqueue(() => addUsage(provider, model, u)).catch(() => undefined));
     };
     const step = await claudeStep({
-      provider, apiKey, model, effort, prompt, el, targets, painting, javascript, siteCode, script: themeScript, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
+      provider, apiKey, model, effort, prompt, el, targets, painting, javascript, siteCode, script: themeScript, host: typeof msg.host === 'string' ? msg.host : undefined, names, onUsage, onDoing: (words: string) => void chrome.runtime.sendMessage?.({ type: 'ww:boxDoing', text: words.slice(0, 60) })?.catch(() => undefined),
       outline: opt(msg.outline, 6000), look: opt(msg.look, 1500), lang: opt(msg.lang, 20), today: opt(msg.today, 80),
       // the conversation (no length limit: the panel warns when it grows long)
       conversation: opt(msg.conversation, 200_000), addedFor: opt(msg.addedFor, 1500),
@@ -1929,13 +1931,55 @@ function liveView(tabId: number, signal: AbortSignal, host: string): { show: (cs
   return view;
 }
 
+/** How long the page may take to answer its checks before it is taken for frozen. */
+const PAGE_ANSWER_MS = 15_000;
+/** What the AI is told then (faultLines.ts holds a turn for it). */
+const PAGE_FROZEN = 'The page did not answer: it is frozen or kept busy. A script that was just started is the likely cause (a loop without end, or work on every change of the page).';
+
+/**
+ * The script just saved is tried on the page the turn works in (owner, 2026-12-26: "don't have approval mid turn but
+ * just let it do its thing and approve after"). It starts at once on that one tab, as a trial (scripts.ts tryOn:
+ * nothing is registered, so it never comes back by itself), and the AI is told so, with the page's checks saying how it
+ * stands and what it logged: it sees its own script at work and puts right what it finds, as often as its saves
+ * allow. The user is asked once, when the turn has ended, to approve the final text; until they do, nothing is kept
+ * running beyond this tab. A script that freezes the page is taken out of the design and the page is loaded again.
+ */
+async function tryScript(ctx: TurnContext, said?: ScriptSaid): Promise<string> {
+  const d = (await getDesignsForHost(ctx.designHost)).find((x) => x.id === ctx.designId);
+  if (said && !scriptTaken(d?.script, said)) return `\nThe script was NOT saved: ${TOO_LONG}. The design's scripts are as they were. Send it again shorter, or first remove a script that is no longer needed.`;
+  if (!d?.script?.code || d.script.off) return '';
+  const state = await scriptState(d);
+  // (a text the user approved before is running already, by its registration)
+  const tried = state === 'on' ? 'on' : await tryOn(ctx.tabId, d);
+  if (tried === 'no') return "\nThe script is not running: scripts cannot run on this page now. Say in your reply what it will do once it runs, not that it works.";
+  if (tried === 'unreadable') return "\nThe script did NOT start: its text cannot be read as JavaScript (a syntax error, in the script you just sent or in another of the design's scripts). None of the design's scripts runs until it is corrected. Read it through, correct it and send it again.";
+  await new Promise((r) => setTimeout(r, 2500)); // (it starts, and does its first work)
+  const alive = await Promise.race([chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:ping' }).then(() => true).catch(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 6000))]);
+  if (!alive) {
+    // (the script kept the page busy without end: it is taken out, so nobody is asked to approve it, and the page starts anew)
+    await ctx.enqueue(() => patchDesign(ctx.designHost, ctx.designId, { script: undefined }));
+    await chrome.tabs.reload(ctx.tabId).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 6000));
+    return '\nThe script started and the page froze: the script kept it busy without end (a loop, or an observer whose work changes the part it watches). It was taken out of the design and the page loaded again. Find the cause and send the script again, corrected.';
+  }
+  return state === 'on'
+    ? '\nThe script is running on the page (the user approved this text before). The checks below say how it stands and what it logged.'
+    : '\nThe script is running on the page now, as a trial for this turn: the checks below say how it stands and what it logged. Look at what it made (inspect, screenshot) and put right what is wrong before you end. The user is asked to approve it when you end.';
+}
+
 /**
  * The page's own checks (readability, pop-ups, a background picture, overflow, what the design changed by mistake), for
  * the AI. turn: for a follow-up, the design's CSS when the turn began (what moved since) and the selectors just written.
  */
 async function pageReport(tabId: number, turn: { before?: { id: string; css: string } | null; changed?: string[]; prev?: { id: string; css: string }; added?: Rule[] } = {}): Promise<string> {
   await new Promise((r) => setTimeout(r, 700)); // the readability fixes run once the design is applied
-  const report: unknown = await chrome.tabs.sendMessage(tabId, { type: 'ww:checks', ...(turn.before ? { before: turn.before } : {}), ...(turn.changed?.length ? { changed: turn.changed.slice(0, 40) } : {}), ...(turn.prev && turn.added?.length ? { prev: turn.prev, added: turn.added.slice(0, 60) } : {}) }).catch(() => '');
+  // (a page that does not answer in time is frozen or very busy; the turn does not wait for it for ever)
+  const FROZEN = Symbol('frozen');
+  const report: unknown = await Promise.race([
+    chrome.tabs.sendMessage(tabId, { type: 'ww:checks', ...(turn.before ? { before: turn.before } : {}), ...(turn.changed?.length ? { changed: turn.changed.slice(0, 40) } : {}), ...(turn.prev && turn.added?.length ? { prev: turn.prev, added: turn.added.slice(0, 60) } : {}) }).catch(() => ''),
+    new Promise((r) => setTimeout(() => r(FROZEN), PAGE_ANSWER_MS)),
+  ]);
+  if (report === FROZEN) return `\nThe page's checks: ${PAGE_FROZEN}`;
   return typeof report === 'string' && report ? `\nThe page's checks:\n${neutralize(report.slice(0, 2600))}` : '';
 }
 
@@ -2019,6 +2063,12 @@ async function saveSeeThrough(ctx: TurnContext): Promise<void> {
 
 /** How many saves a follow-up gets at the user's request before the AI stops and asks whether to keep trying. */
 const MAX_TRIES = 3;
+/**
+ * ...and how many a turn gets that is trying a script on the page (owner, 2026-12-26). A script is put right by
+ * running it and reading what it logged, one step at a time: the run that got Google Docs' own word count needed
+ * three versions, and the next one stopped at the third with one step left. Each further try is a few cents.
+ */
+const SCRIPT_TRIES = 5;
 /**
  * How many times a new design is saved with submit_design, the design itself counted (a behaviour or a changed picture
  * is saved by its own tool, one call each, and is not a fix pass) (owner, 2026-12-24): three from Subtle to Bold, five at
@@ -2158,16 +2208,19 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   /** Parts a fix styles that are not on screen (a closed menu): the user is told they were not checked, unless it looked. */
   const unchecked = new Set<string>();
   let tries = 1;
+  /** This turn saved a script and tried it on the page: it gets more saves (SCRIPT_TRIES). */
+  let scripted = false;
+  const triesAllowed = () => (scripted ? SCRIPT_TRIES : MAX_TRIES);
   let opened = false;
   const closeUpNote = async (rules: Rule[], prev: { id: string; css: string } | null): Promise<{ text: string; images: string[] }> => {
     if (!input.refinement || !rules.length) return { text: '', images: [] };
     const got = await closeUps(ctx.tabId, rules, prev, answer);
     for (const u of got.unseen) unchecked.add(u);
-    const left = MAX_TRIES - tries;
+    const left = triesAllowed() - tries;
     const parts = [
       got.lines.length ? `\nClose-ups of what this change styles, as the user sees them now (after the window): ${got.lines.join('; ')}.` : '',
       got.unseen.length ? `\nNot on screen now, so not shown: ${got.unseen.join(', ')}. To check one, open what shows it (interact: click or hover), then take a screenshot.` : '',
-      `\nThis was try ${tries} of ${MAX_TRIES} at the user's request. Compare what you see with what the user asked (and their screenshot). If it is right, end with your summary. If not, ${left > 0 ? 'find out why (inspect) and fix it with another edit' : 'end now: say plainly what you tried, what still looks wrong, and ask whether they want you to keep trying'}. If you do not know what else to try, end and say so the same way. Never say it is fixed unless you saw it fixed.`,
+      `\nThis was try ${tries} of ${triesAllowed()} at the user's request. Compare what you see with what the user asked (and their screenshot). If it is right, end with your summary. If not, ${left > 0 ? 'find out why (inspect) and fix it with another edit' : 'end now: say plainly what you tried, what still looks wrong, and ask whether they want you to keep trying'}. If you do not know what else to try, end and say so the same way. Never say it is fixed unless you saw it fixed.`,
     ];
     return { text: neutralize(parts.join('')), images: got.images };
   };
@@ -2203,10 +2256,18 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const has: unknown = await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:backdrop' }).catch(() => true);
     return has === false ? `\nNo picture behind the page: at this intensity the theme needs the setting itself behind the whole page (a soft scene, ${input.illustrations ? 'painted with paint_picture' : 'described to the illustrator'}), seen around and between the content, with readable backings where text sits on it. Small accents alone leave it plain.` : '';
   };
-  const firstReport = (await pageReport(ctx.tabId, { before: turnStart, changed: ruleSelectors(firstAdded.filter((r) => setsColour(r.body))), ...(turnStart ? { prev: turnStart, added: firstAdded } : {}) })) + (await backdropNote());
+  // (a script just saved is tried on the page, so the AI sees it run: tryScript)
+  const approvalNote = (said?: ScriptSaid) => {
+    scripted = true;
+    agent.setup.progress?.('Trying the script on the page', agent.run.usage.inputTokens + agent.run.usage.outputTokens, agent.run.usage, agent.setup.model);
+    return tryScript(ctx, said);
+  };
+  const firstApproval = (agent.out as { script?: ScriptSaid }).script !== undefined ? await approvalNote((agent.out as { script?: ScriptSaid }).script) : '';
+  const firstReport = firstApproval + (await pageReport(ctx.tabId, { before: turnStart, changed: ruleSelectors(firstAdded.filter((r) => setsColour(r.body))), ...(turnStart ? { prev: turnStart, added: firstAdded } : {}) })) + (await backdropNote());
   // (a follow-up no longer ends unseen when the AI calls its change the last: it is shown the change close up first)
   const ultra = !input.refinement && input.level === ULTRA_LEVEL;
   const newSaves = ultra ? ULTRA_SAVES : NEW_SAVES;
+  const savesAllowed = () => (scripted ? Math.max(newSaves, SCRIPT_TRIES) : newSaves);
   // (a new design from Themed up with no picture in it yet: the user expects one, and the illustrator draws it)
   // (a picture written into the CSS counts: an adapted theme brings its own, and is not asked for another)
   const noPicture = !input.refinement && ((input.level ?? 1) >= 2 || !!input.illustrations) && !!first && themeLook(first.css, first.ops).pictures === 0;
@@ -2221,7 +2282,8 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     // (a follow-up: without the measure of the picture behind the page, unless this turn made it show less)
     const text = input.refinement ? withoutOldBackdrop(said, shownAtStart) : said;
     open = faultsIn(text, known, layoutAsked);
-    return text;
+    // (a follow-up reads what was so before the turn apart from what its own change did: faultLines.ts)
+    return input.refinement ? oldFaultsApart(text, known) : text;
   };
   const firstLook = await saved(agent.submitId, note(`${agent.submitId ? 'Saved and applied: the page shows it now.' : 'The picture you changed is in the saved design now, and the page shows it.'}${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and the user ticked the box for painted pictures. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Name it in a <picture> line (type="svg", with w and h) and place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart);
   // (nothing was submitted: a picture of the design was changed with the picture tool alone, so there is no call to
@@ -2266,13 +2328,13 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   const onSubmit = async (call: ToolCall): Promise<ToolAnswer> => {
     // (past its saves: turned down once with what to do, and a submission after that ends the turn, so an AI that
     // keeps submitting is not answered for ever; the user reads the reply of the last version saved)
-    const over = input.refinement ? tries >= MAX_TRIES : tries >= newSaves;
+    const over = input.refinement ? tries >= triesAllowed() : tries >= savesAllowed();
     if (over && refused++) {
       stopped = true;
       return { id: call.id, text: 'Not saved: the turn ends here.', error: true, end: true };
     }
-    if (over && input.refinement) return { id: call.id, text: `Not saved: that was your last try (${MAX_TRIES}) at this request. End now with your summary: say plainly what you tried, what still looks wrong, and ask whether the user wants you to keep trying.`, error: true };
-    if (over) return { id: call.id, text: `Not saved: a new design is saved at most ${newSaves} times, and it has been. End now with your summary. If something is still not right, say so plainly.`, error: true };
+    if (over && input.refinement) return { id: call.id, text: `Not saved: that was your last try (${triesAllowed()}) at this request. End now with your summary: say plainly what you tried, what still looks wrong, and ask whether the user wants you to keep trying.`, error: true };
+    if (over) return { id: call.id, text: `Not saved: a new design is saved at most ${savesAllowed()} times, and it has been. End now with your summary. If something is still not right, say so plainly.`, error: true };
     const design = (await getDesignsForHost(ctx.designHost)).find((d) => d.id === ctx.designId);
     if (!design) return { id: call.id, text: 'The design was deleted meanwhile: end here.', error: true };
     if (design.css !== lastCss) return { id: call.id, text: 'The design was changed meanwhile (by the user or elsewhere), so this was not saved: end here, saying so.', error: true };
@@ -2293,7 +2355,8 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     lastCss = css;
     await waitForVersion(ctx, stamp).catch(() => false);
     const added = newRules(design.css, css);
-    const report = (await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(added.filter((r) => setsColour(r.body))), prev: { id: ctx.designId, css: design.css }, added })) + (await backdropNote());
+    const approval = out.script !== undefined ? await approvalNote(out.script) : '';
+    const report = approval + (await pageReport(ctx.tabId, { before: turnStart, changed: !turnStart ? [] : ruleSelectors(added.filter((r) => setsColour(r.body))), prev: { id: ctx.designId, css: design.css }, added })) + (await backdropNote());
     // its last change, and the page's checks find nothing: the turn ends here (no request to say so)
     rounds++;
     if (call.input.layout === true) layoutAsked = true;
@@ -2302,7 +2365,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     if (!input.refinement && call.input.last === true && looked && !behaved.problems.length && !faultsIn(report, known, layoutAsked) && (!ultra || rounds >= 2)) return { id: call.id, text: 'Saved and applied.', end: true };
     tries++;
     // (a new design is told when one save is left, and when none is)
-    const left = input.refinement ? -1 : newSaves - tries;
+    const left = input.refinement ? -1 : savesAllowed() - tries;
     const leftNote = left === 1 ? '\nIf nothing needs fixing, end with your summary. If something does, one more save is left for this design: put everything into it.' : left === 0 ? `\nThat was the last save for this design (${newSaves}). End now with your summary. If something is still not right, say so plainly.` : '';
     return saved(call.id, note(`Saved and applied.${drawnNow ? ` ${drawnNow}` : ''}${notSaved(behaved.problems)}${await pictureNote(ctx.tabId)}${report}${leftNote}`), added, { id: ctx.designId, css: design.css });
   };
@@ -2335,7 +2398,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     const what = [...unchecked].join(', ');
     await updateReply(ctx, (m) => ({ text: `${m.text}
 
-I couldn’t check my change to ${what} myself, because ${unchecked.size > 1 ? 'they only show' : 'it only shows'} when opened. Have a look and tell me if it’s right.`.slice(0, 1800) }));
+I couldn’t check my change to ${what} myself, because ${unchecked.size > 1 ? 'they only show' : 'it only shows'} when opened. Have a look and tell me if it’s right. If it stays open while you write to me (a dialog usually does), leave it open and say so: I can look at it myself then.`.slice(0, 1800) }));
   }
 }
 

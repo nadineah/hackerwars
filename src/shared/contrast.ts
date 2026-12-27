@@ -17,6 +17,13 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export function parseColor(input: string): Rgba | null {
   const s = input.trim().toLowerCase();
   if (s === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  // (a colour the browser worked out from color-mix() is given as color(srgb r g b / a), each from 0 to 1)
+  const mixed = s.match(/^color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)(?:\s*\/\s*([\d.e-]+)(%?))?\s*\)$/);
+  if (mixed) {
+    const alpha = mixed[4] === undefined ? 1 : mixed[5] === '%' ? Number(mixed[4]) / 100 : Number(mixed[4]);
+    const v = { r: Number(mixed[1]) * 255, g: Number(mixed[2]) * 255, b: Number(mixed[3]) * 255, a: clamp(alpha, 0, 1) };
+    return [v.r, v.g, v.b, v.a].every(Number.isFinite) ? { r: clamp(v.r, 0, 255), g: clamp(v.g, 0, 255), b: clamp(v.b, 0, 255), a: v.a } : null;
+  }
   const m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/);
   if (!m) return null;
   const a = m[4] === undefined ? 1 : m[5] === '%' ? Number(m[4]) / 100 : Number(m[4]);

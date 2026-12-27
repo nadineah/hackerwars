@@ -13,7 +13,7 @@ dom.window.Element.prototype.getBoundingClientRect = function () {
 // (no "what is at this point" here on purpose: the twin is found by where things lie, as a label that lets the pointer
 // through, like Google Docs' title, is never "at" a point)
 
-import { doubledText, unseenCopyOf } from '../src/content/doubled';
+import { clearUnseenCopies, doubledText, keepUnseenCopies, unseenCopyOf } from '../src/content/doubled';
 
 let fails = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -59,6 +59,18 @@ tooWide = false;
 ok('...and nothing when the words fit', doubledText().length === 0, doubledText());
 Object.defineProperty(field, 'scrollWidth', { configurable: true, value: 206 });
 ok('...nor when the site itself cuts them off (as it is without the design)', doubledText().length === 0, doubledText());
+
+// a copy the site hides by its colour stays hidden under a design that recolours what is behind it (2026-12-26: the
+// Google Docs title was doubled from a theme's first version on, with no rule of the theme on the field)
+document.body.style.backgroundColor = '';
+document.head.innerHTML = '<style>#bar { background-color: rgb(248, 250, 253); } .title-input { color: rgb(248, 250, 253); background-color: transparent; } .title-label { color: rgb(31, 31, 31); }</style>';
+document.body.innerHTML = '<div id="bar" data-b="50,10,300,30"><div class="title-label" data-b="60,12,200,24"><span data-b="60,12,200,24">Garden Club</span></div><input class="title-input" data-b="60,12,200,24" value="Garden Club"></div><style data-whimsyweb="d1">#bar { background-color: rgb(26, 20, 44); } .title-label { color: rgb(239, 231, 216); }</style>';
+ok('a design that only recoloured the bar makes the field\'s hidden copy show: told as doubled before the fix', doubledText().length === 1);
+ok('...the copy is kept unseen by the extension itself (no rule of the AI\'s to take out), and nothing is told any more', keepUnseenCopies() === 1 && document.querySelector('.title-input')!.hasAttribute('data-ww-unseen') && /-webkit-text-fill-color:transparent/.test(document.getElementById('ww-unseen-style')?.textContent ?? '') && /:not\(:focus\)/.test(document.getElementById('ww-unseen-style')?.textContent ?? ''));
+ok('...the design is on again after the measurement, and the fix goes when the design is off', !document.querySelector<HTMLStyleElement>('style[data-whimsyweb]')!.disabled && (clearUnseenCopies(), !document.querySelector('[data-ww-unseen]') && !document.getElementById('ww-unseen-style')));
+document.head.innerHTML = '<style>#bar { background-color: rgb(248, 250, 253); } .title-input { color: rgb(31, 31, 31); background-color: transparent; } .title-label { color: rgb(31, 31, 31); visibility: hidden; }</style>';
+document.body.innerHTML = '<div id="bar" data-b="50,10,300,30"><div class="title-label" data-b="60,12,200,24"><span data-b="60,12,200,24">Garden Club</span></div><input class="title-input" data-b="60,12,200,24" value="Garden Club"></div><style data-whimsyweb="d1">#bar { background-color: rgb(26, 20, 44); }</style>';
+ok('a field whose words the site shows is never hidden', keepUnseenCopies() === 0 && !document.querySelector('[data-ww-unseen]'));
 
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

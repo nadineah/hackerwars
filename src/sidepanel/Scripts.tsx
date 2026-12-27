@@ -73,7 +73,10 @@ function useScriptsAllowed(): boolean | null {
   return allowed;
 }
 
-const RISKS = 'A script is JavaScript that runs on this website for you. It can read what is on the page, change the page and use the network, as the website itself can. Web Whimsy shows you every script before it runs, but cannot guarantee that a script is safe.';
+const RISKS = 'A script is JavaScript that runs on this website for you. It can read what is on the page, change the page and use the network, as the website itself can. While Web Whimsy works on your request it may try the script on that page; it is kept only when you approve it. Web Whimsy cannot guarantee that a script is safe.';
+
+/** The same, in a line, for the approval dialog (owner, 2026-12-26: the dialog "has to be much more concise"). */
+const RISKS_SHORT = 'A script can read and change this page and use the network. Web Whimsy cannot guarantee that it is safe.';
 
 /** The boxes beside Allow Artwork: Interactive Effects, and in Advanced "Use site's own code" (unticked until the user ticks it for this website). */
 export function InteractiveCheck({ host, disabled, advanced, onChange }: { host: string | undefined; disabled?: boolean; advanced?: boolean; onChange?: () => void }) {
@@ -258,7 +261,7 @@ export const openScript = (code: string): void => void chrome.tabs.create({ url:
  * new script, a changed one, one that came with an installed theme). Cancel leaves the theme's look as it is and sets
  * the script aside (switched off); "Turn on JavaScript" on the theme's row brings the question back.
  */
-export function ScriptApproval({ designs, host, flash }: { designs: Design[]; host: string | undefined; flash: (text: string) => void }) {
+export function ScriptApproval({ designs, host, flash, hold }: { designs: Design[]; host: string | undefined; flash: (text: string) => void; /** A turn is running: the AI is still trying and changing the script, and the user is asked when it has ended. */ hold?: boolean }) {
   const [ask, setAsk] = useState<{ design: Design; hash: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const allowed = useScriptsAllowed();
@@ -280,33 +283,25 @@ export function ScriptApproval({ designs, host, flash }: { designs: Design[]; ho
       setBusy(false);
     }
   }, [ask, flash]);
-  if (!ask) return null;
+  if (!ask || hold) return null;
   const s = ask.design.script!;
   const addresses = addressesIn(s.code);
   const where = ask.design.scope === 'page' ? `${ask.design.host}${ask.design.path ?? ''} (this page only)` : `${ask.design.host} (every page)`;
+  // (a script that takes the place of one the user approved before: the dialog says what this change does)
+  const changed = !!s.approved?.length && !!s.change;
   return (
     <div className="js-dialog-back" role="presentation">
       <div className="js-dialog" role="dialog" aria-modal="true" aria-labelledby="js-dialog-title">
-        <h2 id="js-dialog-title">Interactive Effects: approve this script</h2>
-        <p className="js-theme">{ask.design.name}</p>
-        <dl>
-          <dt>What it does</dt>
-          <dd>{s.about || 'The AI gave no description. Read the script before approving it.'}</dd>
-          <dt>Where it runs</dt>
-          <dd>{where}</dd>
-          {s.siteCode && (
-            <>
-              <dt>Runs inside the site&rsquo;s own code</dt>
-              <dd>This script can use everything this website itself can, including what the site keeps in memory and the site&rsquo;s own actions.</dd>
-            </>
-          )}
-          <dt>Web addresses found in it</dt>
-          <dd>{addresses.length ? addresses.join(', ') : 'None found.'}</dd>
-        </dl>
-        <p>
-          <button className="link" onClick={() => openScript(s.code)}>Read the full script</button>
+        <h2 id="js-dialog-title">{changed ? 'Approve the changed script?' : 'Approve this script?'}</h2>
+        <p className="js-what">
+          <b>{changed ? 'What changed: ' : 'What it does: '}</b>
+          {(changed ? s.change : s.about) || 'The AI gave no description. Read the script before approving it.'}
         </p>
-        <p className="js-risk">{RISKS}</p>
+        <p className="js-risk">
+          Runs on {where}
+          {s.siteCode ? ', inside the site’s own code (it can use everything the website itself can)' : ''}.{addresses.length ? ` Web addresses in it: ${addresses.join(', ')}.` : ''} {RISKS_SHORT}{' '}
+          <button className="link" onClick={() => openScript(s.code)}>Read the script</button>
+        </p>
         {allowed === false && (
           <p className="js-risk">
             Chrome does not let scripts run yet: turn on <b>Allow User Scripts</b> for Web Whimsy. <button className="link" onClick={openChromeSwitch}>Open Chrome&rsquo;s settings</button>

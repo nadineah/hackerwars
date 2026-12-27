@@ -44,9 +44,10 @@ export default async function Terms() {
         <li>
           <strong>Scripts (Interactive Effects).</strong> When you ask for something that needs it, the AI can write JavaScript that runs in
           your browser on the website you are designing. A script can read what is on that website’s pages, change them and use the network,
-          as the website itself can. It runs only after you have turned on Chrome’s “Allow User Scripts” setting for Web Whimsy and approved
-          that exact script, which we show you first. A changed script asks again, and you can turn a script off at any time. Read a script
-          before you approve it. AI can be wrong: we can’t promise that a script is safe or that it does only what its description says,
+          as the website itself can. Scripts run only after you have turned on Chrome’s “Allow User Scripts” setting for Web Whimsy. While
+          the AI works on a request of yours, it may try the script it is writing on that page, to check that it works. A script is kept,
+          and runs on your later visits, only after you approved that exact script, which we show you when the AI has finished. A changed
+          script asks again, and you can turn a script off at any time. Read a script before you approve it. AI can be wrong: we can’t promise that a script is safe or that it does only what its description says,
           and you use scripts at your own risk.
         </li>
         <li>

@@ -18,6 +18,15 @@ import * as pipeline from '../../web/src/lib/review/pipeline';
 import { TERMS_VERSION } from '../../web/src/lib/review/policy';
 import { openAiScriptReviewer } from '../../web/src/lib/review/script-review';
 import { noMatchProvider } from '../../tests/support/review';
+import { withSaid } from '../../src/shared/script';
+
+// Each test theme carries TWO named scripts, joined as the extension joins them (the one worked on last comes first):
+// the pages show them in sections.
+const BAR = "const bar = document.createElement('div');\nbar.className = 'ww-read-bar';\ndocument.body.append(bar);\nconst draw = () => {\n  const all = document.documentElement.scrollHeight - innerHeight;\n  bar.style.width = (all > 0 ? Math.round((scrollY / all) * 100) : 0) + '%';\n};\naddEventListener('scroll', draw, { signal: whimsy.signal, passive: true });\ndraw();\nwhimsy.onStop(() => bar.remove());";
+const two = (a: { name: string; code: string; about: string }, b: { name: string; code: string; about: string }) => {
+  const s = withSaid(withSaid(undefined, a), b)!;
+  return { code: s.code, about: s.about };
+};
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('This is for the local emulator only: FIRESTORE_EMULATOR_HOST is not set.');
 
@@ -58,8 +67,8 @@ const COUNTER = "const KEY = 'ww-links-today';\nconst today = new Date().toDateS
     return { t, sub: (await d.get('submissions', sub.id))! };
   };
   void TERMS_VERSION;
-  const waiting = await make(`TEST Typing Candle ${stamp}`, 'docs.google.com', 'A castle study for writers, with a candle that answers your typing. (A test theme: safe to delete.)', { code: CANDLE, about: 'Notices when a key is pressed (never what you type) and speeds up the candle while you type, then slows it down when you pause.' }, '#d9c7a3');
-  const live = await make(`TEST Link Counter ${stamp}`, 'en.wikipedia.org', 'Counts the links you click on Wikipedia each day. (A test theme: safe to delete.)', { code: COUNTER, about: 'Counts how many links you click each day, keeps the count in your browser, and shows it on a small button.' }, '#cfe3d4');
+  const waiting = await make(`TEST Typing Candle ${stamp}`, 'docs.google.com', 'A castle study for writers, with a candle that answers your typing. (A test theme: safe to delete.)', two({ name: 'typing-candle', code: CANDLE, about: 'Notices when a key is pressed (never what you type) and speeds up the candle while you type, then slows it down when you pause.' }, { name: 'reading-bar', code: BAR, about: 'Draws a thin bar along the top that grows as you scroll down the page.' }), '#d9c7a3');
+  const live = await make(`TEST Link Counter ${stamp}`, 'en.wikipedia.org', 'Counts the links you click on Wikipedia each day. (A test theme: safe to delete.)', two({ name: 'link-counter', code: COUNTER, about: 'Counts how many links you click each day, keeps the count in your browser, and shows it on a small button.' }, { name: 'reading-bar', code: BAR, about: 'Draws a thin bar along the top that grows as you scroll down the page.' }), '#cfe3d4');
   const p = await admin.approvalProblems(d, live.sub, {});
   const r = await admin.approveSubmission(d, me.id, live.sub.id, { packageHash: live.sub.packageHash, overrides: Object.fromEntries(p.needReason.map((c) => [c, 'A local test theme, read by hand.'])), scriptRead: true });
   const run = async (id: string) => (await pipeline.latestRuns(d, id)).get('script');

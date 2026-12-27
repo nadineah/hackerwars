@@ -1,5 +1,5 @@
 import { withDesignCss } from './apply';
-import { matchesOf, nameOf } from './designOff';
+import { designStyles, matchesOf, nameOf } from './designOff';
 import { splitSelectors } from '../shared/cssRules';
 
 /**
@@ -114,4 +114,75 @@ export function rulesWithoutEffect(prev: { id: string; css: string }, added: Rul
   if (!idle.length) return [];
   const named = idle.slice(0, max).map((j) => `${j.selector.slice(0, 80)} (${[...new Set(j.els.map(nameOf))].slice(0, 2).join(', ')})`);
   return [`New rules that changed nothing on the page: ${named.join('; ')}${idle.length > max ? ` and ${idle.length - max} more` : ''}. Another rule wins over them (an older rule of yours with !important or a stronger selector, or the site's own), or it was so already. Find what wins (inspect), and change or remove that rule instead of adding another.`];
+}
+
+const kebab = (p: string): string => (p === 'cssFloat' ? 'float' : p.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`));
+
+/**
+ * Animations of the design's that show nothing, because a rule of the design holds what they animate with !important
+ * (an important declaration wins over any animation), with no AI. Seen 2026-12-26: a script's fireflies were given
+ * "transform: … !important; opacity: … !important" and an animation of the same two; for three turns they did not
+ * move, and each time the script was rewritten to hear the keys better. Each running or paused animation of the
+ * design's is stepped through its cycle for a moment (nothing is drawn in between) and what it gives is read; one that
+ * changes nothing is named when a rule of the design sets what it animates with !important.
+ */
+export function animationsHeld(max = 3): string[] {
+  const sheets = designStyles();
+  if (!sheets.length || typeof document.getAnimations !== 'function' || typeof CSSAnimation === 'undefined') return [];
+  const names = new Set<string>();
+  const important: { selector: string; props: Set<string> }[] = [];
+  const walk = (rules: CSSRuleList) => {
+    for (const r of Array.from(rules)) {
+      if (r instanceof CSSKeyframesRule) names.add(r.name);
+      else if (r instanceof CSSStyleRule) {
+        const props = new Set<string>();
+        for (let i = 0; i < r.style.length; i++) if (r.style.getPropertyPriority(r.style[i]) === 'important') props.add(r.style[i]);
+        if (props.size) important.push({ selector: r.selectorText, props });
+      } else if ('cssRules' in r && (r as CSSGroupingRule).cssRules) walk((r as CSSGroupingRule).cssRules);
+    }
+  };
+  for (const s of sheets) {
+    try {
+      if (s.sheet) walk(s.sheet.cssRules);
+    } catch {
+      /* a sheet that cannot be read holds nothing here */
+    }
+  }
+  if (!names.size) return [];
+  const found = new Map<string, string>();
+  for (const a of document.getAnimations().slice(0, 400)) {
+    if (!(a instanceof CSSAnimation) || !names.has(a.animationName)) continue;
+    const effect = a.effect instanceof KeyframeEffect ? a.effect : null;
+    const el = effect?.target;
+    if (!effect || !(el instanceof Element) || effect.pseudoElement || a.currentTime === null) continue;
+    const key = `${a.animationName}|${nameOf(el)}`;
+    if (found.has(key)) continue;
+    const props = [...new Set(effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((p) => !['offset', 'computedOffset', 'easing', 'composite'].includes(p)).map(kebab);
+    const timing = effect.getComputedTiming();
+    const cycle = Number(timing.duration) || 0;
+    if (!props.length || !cycle) continue;
+    const cs = getComputedStyle(el);
+    const seen = new Set<string>();
+    const was = a.currentTime;
+    try {
+      for (const at of [0.05, 0.3, 0.55, 0.8]) {
+        a.currentTime = (Number(timing.delay) || 0) + cycle * at;
+        seen.add(props.map((p) => cs.getPropertyValue(p)).join('|'));
+      }
+    } finally {
+      a.currentTime = was;
+    }
+    if (seen.size > 1) continue;
+    const holder = important.find((r) => {
+      try {
+        return el.matches(r.selector) && props.some((p) => r.props.has(p));
+      } catch {
+        return false;
+      }
+    });
+    if (holder) found.set(key, `${a.animationName} on ${nameOf(el)} (its ${props.filter((p) => holder.props.has(p)).join(', ')} held by your rule "${holder.selector.replace(/:where\(:not\(\[data-ww[^)]*\)\)/g, '').slice(0, 80)}")`);
+  }
+  if (!found.size) return [];
+  const all = [...found.values()];
+  return [`An animation of yours shows nothing: ${all.slice(0, max).join('; ')}${all.length > max ? `; and ${all.length - max} more` : ''}. A declaration with !important wins over any animation of the same property: take !important off that property in the rule named, or take the property out of it.`];
 }

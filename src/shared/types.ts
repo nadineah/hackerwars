@@ -219,11 +219,12 @@ export interface ModelChoice {
 /**
  * The designers, the recommended one first (owner's decisions, 2026-12-19, from the comparison in
  * docs/spec-claude-agent.md section 9). Every one of them made sound designs in testing; the notes say what sets it apart.
+ * GPT-6.2 Sol was taken off on 2026-12-26 (owner): in that day's comparison of scripts it cost the most of the
+ * mid-priced models, was the slowest, and failed a hard case that cheaper ones passed. It is still an illustrator.
  */
 export const DESIGNER_MODELS: ModelChoice[] = [
   { id: 'gemini-helium', name: 'Gemini Helium', note: 'recommended' },
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'cheap and fast' },
-  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', note: 'elegant, slower' },
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'fast' },
   { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', note: 'fuller themes' },
   { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'expensive' },
@@ -277,7 +278,6 @@ export const EDITOR_DESIGNER_MODELS: ModelChoice[] = [
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: 'recommended' },
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: 'fast' },
   { id: 'gemini-helium', name: 'Gemini Helium', note: 'thorough, slower' },
-  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', note: 'elegant, slower' },
   { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', note: 'fuller changes' },
   { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: 'expensive' },
   { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', note: 'most capable, expensive' },
@@ -337,6 +337,8 @@ export type ContentMessage =
   | { type: 'ww:extract' }
   /** A design's script is to stop on this page (the design was switched off, changed, or its script was). */
   | { type: 'ww:script:stop'; designId: string }
+  /** A script is being tried on this page while the AI works (not yet approved): the page says so for a few seconds. */
+  | { type: 'ww:script:trial' }
   | { type: 'ww:setOriginal'; original: boolean }
   | { type: 'ww:getState' }
   | { type: 'ww:contrastReview'; designId: string; version: number; path: string }
@@ -487,7 +489,7 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
    * Edit Mode's AI wrote, changed (`script`) or removed (null) the script of design `id`; with `create`, a design is made
    * for it when none applies here. It is saved as a version, with the hand edits made since the last one.
    */
-  | { action: 'setScript'; id?: string; create?: { scope: 'site' | 'page'; path: string }; script: { code: string; about: string; siteCode?: boolean } | null }
+  | { action: 'setScript'; id?: string; create?: { scope: 'site' | 'page'; path: string }; script: { code: string; about: string; siteCode?: boolean; change?: string; name?: string } | null }
   /** Saves the visual-editor edits of design `id`, or creates a design for them (`create`) when none applies here. */
   | { action: 'setEdits'; id?: string; create?: { scope: 'site' | 'page'; path: string }; edits: unknown; expectVersion?: number }
   /** A new, empty theme made by hand (with its own chat); it becomes the one switched on here. */

@@ -1,5 +1,5 @@
 import { parseColor } from '../shared/contrast';
-import { designStyles, nameOf, swapQuietly, withoutDesign } from './designOff';
+import { designStyles, nameOf, OURS, swapQuietly, withoutDesign } from './designOff';
 import { backgroundRules, type AtRule } from '../shared/dropRules';
 
 /**
@@ -55,7 +55,7 @@ export function coveringBoxes(): Cover[] {
   const boxes = Array.from(document.querySelectorAll('body *'))
     .slice(0, 6000)
     .filter((el) => {
-      if (el.closest('[data-whimsyweb], [data-ww], [data-ww-add], [data-ww-live]')) return false;
+      if (el.closest(OURS)) return false;
       const pos = getComputedStyle(el).position;
       if (pos !== 'absolute' && pos !== 'fixed') return false;
       const r = el.getBoundingClientRect();
@@ -100,17 +100,20 @@ const close = (a: { r: number; g: number; b: number }, b: { r: number; g: number
  * covering what comes under them. Left as they are: parts things scroll under (fixed, sticky), parts with a picture of
  * their own, and parts with a picture between them and that colour (a card painted as the backing of words over the
  * theme's scene is meant to be solid). Measured as the design has it, without this module's own fix.
+ *
+ * A see-through colour counts as well (2026-12-26: bars at 90% over a painted scene, the same colour on the boxes
+ * inside them; two such layers add up to a darker strip, which shows more than a solid colour painted twice does).
  */
 export function sameColourParts(): Element[] {
   if (!designStyles().length) return [];
   const candidates = Array.from(document.querySelectorAll('body *'))
     .slice(0, 6000)
     .filter((el) => {
-      if (el.closest('[data-whimsyweb], [data-ww], [data-ww-add], [data-ww-live], [data-ww-part]')) return false;
+      if (el.closest(`${OURS}, [data-ww-part]`)) return false;
       const cs = getComputedStyle(el);
       if (cs.position === 'fixed' || cs.position === 'sticky' || cs.backgroundImage !== 'none') return false;
       const c = parseColor(cs.backgroundColor);
-      if (!c || c.a < 0.95) return false;
+      if (!c || c.a < 0.05) return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
     });
@@ -145,12 +148,14 @@ export function sameColourParts(): Element[] {
     for (let p = el.parentElement; p; p = p.parentElement) {
       const cs = getComputedStyle(p);
       if (hasUrl(cs)) return; // (a picture right behind it)
-      if ((parseColor(cs.backgroundColor)?.a ?? 0) > 0.95) {
+      if ((parseColor(cs.backgroundColor)?.a ?? 0) > 0.05) {
         under = p;
         break;
       }
     }
-    const behind = parseColor(getComputedStyle(under).backgroundColor) ?? { r: 255, g: 255, b: 255, a: 1 };
+    // (no box paints: the page's own white, not the "no colour" of the page element, which reads as black)
+    const painted = parseColor(getComputedStyle(under).backgroundColor);
+    const behind = painted && painted.a > 0.05 ? painted : { r: 255, g: 255, b: 255, a: 1 };
     if (!close(mine, behind)) return;
     const r = el.getBoundingClientRect();
     // (a picture under most of it, like the scene under a card; an icon or a logo beside it, partly under it, is not one)

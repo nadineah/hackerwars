@@ -1,5 +1,5 @@
 import { withDesignCss } from './apply';
-import { nameOf, withoutDesign } from './designOff';
+import { nameOf, OURS, withoutDesign } from './designOff';
 
 /**
  * Parts of the page the design moved or resized without meaning to, with no AI (investigated 2026-12-22 on Google
@@ -20,7 +20,7 @@ function mainParts(): Element[] {
   const out: Element[] = [];
   for (const el of Array.from(document.querySelectorAll('body *')).slice(0, 6000)) {
     if (out.length >= 400) break;
-    if (el.closest('[data-whimsyweb], [data-ww], [data-ww-add], [data-ww-live]')) continue;
+    if (el.closest(OURS)) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 24 || r.height < 24 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
     const pos = getComputedStyle(el).position;

@@ -15,14 +15,48 @@ import { paintedCovers } from './seeThrough';
 import { layoutShifts } from './layout';
 import { splitControls } from './joined';
 import { siteColoursLeft } from './leftover';
+import { hoverLeft } from './hoverLeft';
 import { pictureShows } from './pictureShows';
-import { rulesWithoutEffect, spaceKept } from './tookEffect';
+import { animationsHeld, rulesWithoutEffect, spaceKept } from './tookEffect';
+import { scriptLogName, scriptMark } from '../shared/script';
 
 /** At most this many problems are named, each briefly. */
 const MAX_NAMED = 6;
 
-export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; css: string } | null; changed?: string[]; prev?: { id: string; css: string } | null; added?: { selector: string; body: string }[] } = {}): string {
+/**
+ * How the script of a design shown here stands, as the page knows it: running (the mark the running script leaves),
+ * with any errors it threw, or not running. Until the user approves a script's text it does not run, so nothing it
+ * does can be seen: said plainly, so that a reply does not claim otherwise.
+ */
+export function scriptLines(scripted: string[]): string[] {
+  const data = document.documentElement.dataset;
+  return scripted.slice(0, 2).map((id) => {
+    const mark = scriptMark(id);
+    if (!data[mark]) return 'The design\'s script is not running on this page. Nothing it does can be seen or tried now, so your reply says what it will do, not that it works.';
+    const errors = Number(data[`${mark}Errors`] ?? 0);
+    // (what it logged: its last lines, as the wrapper keeps them)
+    let logged: string[] = [];
+    try {
+      const kept: unknown = JSON.parse(document.head?.querySelector(`meta[name="${scriptLogName(id)}"]`)?.getAttribute('content') ?? '[]');
+      if (Array.isArray(kept)) logged = kept.filter((l): l is string => typeof l === 'string').slice(-8).map((l) => l.replace(/\s+/g, ' ').slice(0, 160));
+    } catch {
+      /* nothing readable was logged */
+    }
+    const log = logged.length ? ` It logged (last lines): ${logged.map((l) => `"${l}"`).join(' | ')}` : ' It logged nothing.';
+    return errors
+      ? `The design's script is running and has thrown ${errors === 1 ? 'an error' : `${errors} errors`}; the first: "${(data[`${mark}Error`] ?? '').slice(0, 200)}". Find the cause and send the script again, corrected.${log}`
+      : `The design's script is running, with no error so far.${log}`;
+  });
+}
+
+export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; css: string } | null; changed?: string[]; prev?: { id: string; css: string } | null; added?: { selector: string; body: string }[] } = {}, scripted: string[] = []): string {
   const lines: string[] = [];
+  // (how the design's script stands is said first: a long report is cut at its end)
+  try {
+    lines.push(...scriptLines(scripted));
+  } catch {
+    /* nothing to say */
+  }
   if (contrastOn) {
     const r = getContrastReport();
     const left = r.failures.filter((f) => !f.reached);
@@ -46,7 +80,7 @@ export function pageChecks(contrastOn: boolean, turn: { before?: { id: string; c
     /* a page that cannot be asked what lies at a point has no word on it */
   }
   // what the design changed that it did not mean to (each on its own: one that cannot be worked out leaves the others)
-  for (const check of [() => paintedCovers(), () => blendedParts(), () => layoutShifts(turn.before), () => splitControls(), () => siteColoursLeft(turn.changed ?? []), () => (turn.prev && turn.added?.length ? rulesWithoutEffect(turn.prev, turn.added) : []), () => (turn.prev && turn.added?.length ? spaceKept(turn.prev, turn.added) : [])]) {
+  for (const check of [() => paintedCovers(), () => blendedParts(), () => layoutShifts(turn.before), () => splitControls(), () => siteColoursLeft(turn.changed ?? []), () => hoverLeft(), () => animationsHeld(), () => (turn.prev && turn.added?.length ? rulesWithoutEffect(turn.prev, turn.added) : []), () => (turn.prev && turn.added?.length ? spaceKept(turn.prev, turn.added) : [])]) {
     try {
       lines.push(...check());
     } catch {

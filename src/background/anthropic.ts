@@ -1,5 +1,6 @@
+import { siteNotes } from './siteNotes';
 import type { Design, DesignScope, DomOp, ImageAttachment, Provider, Usage } from '../shared/types';
-import { scriptAnswer, type ScriptSetting } from '../shared/script';
+import { scriptAnswer, type ScriptSaid, type ScriptSetting } from '../shared/script';
 import { INTENSITY_LEVELS, DEFAULT_LEVEL, ULTRA_LEVEL, clampLevel } from '../shared/types';
 import { editsAsCss } from '../shared/claudeEdits';
 import { layerEdit } from '../shared/revisions';
@@ -359,8 +360,10 @@ const BASE_TOOL = {
       layout: { type: 'boolean', description: 'Follow-up edits only: true when the user asked for this change to the layout (moving, resizing or stacking parts). A rule giving a container position, z-index, overflow, transform or the like is otherwise sent back once before it is saved.' },
       last: { type: 'boolean', description: 'On a small change you are sure of (a fix after your design was saved, or a follow-up edit to a design the user already has): true when nothing more needs your look, so the turn ends here (unless the page checks find a fault). It saves a request and the user has the result sooner. Never on a new design or a redesign.' },
       css: { type: 'string', description: 'The CSS to inject into the page: the complete design, or for a follow-up "edit" only the new rules.' },
-      script: { type: 'string', description: 'Only when REQUEST SETTINGS allow JavaScript: the design\'s script, complete (section 5). Leave out to keep the saved script unchanged; an empty string removes it.' },
-      script_about: { type: 'string', description: 'With script: one or two plain sentences on what the script does, for the user to read before approving it.' },
+      script: { type: 'string', description: 'Only when REQUEST SETTINGS allow JavaScript: one of the design\'s scripts, complete (the one named in script_name; section 5). Leave out to keep the saved scripts unchanged; an empty string removes that one.' },
+      script_name: { type: 'string', description: 'With script: the short name of this script (lower case, hyphens: "fireflies", "word-count"). A new name adds a script; the name of a saved one replaces it.' },
+      script_about: { type: 'string', description: 'With script: one or two plain sentences on what this script does, for the user to read before approving it.' },
+      script_change: { type: 'string', description: 'With script, when the design has scripts already: one plain sentence on what this change does (the user reads it before approving the change).' },
       script_site_code: { type: 'boolean', description: 'Only when REQUEST SETTINGS say the site\'s own code is allowed: true when this script must use the site\'s own JavaScript (its functions or variables). Leave out otherwise.' },
       needs_javascript: { type: 'boolean', description: 'Only when REQUEST SETTINGS say JavaScript is not set up: true when this request needs a script. The user is then shown how to turn it on.' },
       ops: {
@@ -597,7 +600,7 @@ export interface GenerateOutput {
   /** Built-in behaviours it gave elements (they become element edits). */
   behaviors: ChatBehavior[];
   /** The design's script as submitted: its text and what it does; null takes the saved one away; absent leaves it as it is. */
-  script?: { code: string; about: string; siteCode?: boolean } | null;
+  script?: ScriptSaid;
   /** The request needs a script and Chrome's switch for user scripts is not on yet (the panel shows how to turn it on). */
   needsJavascript?: boolean;
   usage: Usage;
@@ -675,7 +678,7 @@ function buildRequest(input: GenerateInput): { messages: Msg[]; assets: Assets }
   const elementEdits = editsAsCss(input.base?.edits);
   const text = [
     input.base
-      ? `<current_design name="${neutralize(input.base.name)}">\nCSS:\n${neutralize(tokenizeCss(input.base.css, assets))}${elementEdits ? `\n\n${neutralize(tokenizeCss(elementEdits, assets))}` : ''}\n\nOps: ${neutralize(JSON.stringify(tokenizeOps(input.base.ops, assets)))}${input.base.script?.code ? `\n\nScript (the design's JavaScript, section 5):\n${neutralize(input.base.script.code)}` : ''}\n</current_design>`
+      ? `<current_design name="${neutralize(input.base.name)}">\nCSS:\n${neutralize(tokenizeCss(input.base.css, assets))}${elementEdits ? `\n\n${neutralize(tokenizeCss(elementEdits, assets))}` : ''}\n\nOps: ${neutralize(JSON.stringify(tokenizeOps(input.base.ops, assets)))}${input.base.script?.code ? `\n\nScripts (the design's JavaScript, section 5; each begins with a line "//#ww-script: name | what it does"):\n${neutralize(input.base.script.code)}` : ''}\n</current_design>`
       : '',
     input.baseNote ? `<design_origin>${neutralize(input.baseNote)}</design_origin>` : '',
     input.designState ? `<design_history>\n${neutralize(input.designState)}\n</design_history>` : '',
@@ -850,7 +853,11 @@ export function agentSettings(input: GenerateInput): string {
     javascriptSetting(input.javascript, input.siteCode),
     input.refinement ? LATER_PASS : level === ULTRA_LEVEL ? ULTRA_PASS : firstPass(level),
     chosenLevel(level, !input.refinement),
-  ].join('\n\n');
+    // (what is known about this particular website, said last: siteNotes.ts)
+    siteNotes(input.host),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /** A picture a design names instead of drawing: where it is used, it is written like this (declaredPictures puts the drawn one there). */

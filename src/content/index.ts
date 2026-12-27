@@ -11,6 +11,7 @@ import { hasBackdrop, pictureShows } from './pictureShows';
 import { pageChecks } from './checks';
 import { structuralRisks } from './structural';
 import { clearSeeThrough, keepSeeThrough, seeThroughFix } from './seeThrough';
+import { clearUnseenCopies, keepUnseenCopies } from './doubled';
 import { clearCloseUps, closeUpTargets } from './closeUps';
 import { wordsOnPictures } from './bareText';
 import { extractPageContext } from './extract';
@@ -115,6 +116,13 @@ async function polish(): Promise<void> {
       else clearSeeThrough();
     } catch {
       /* a page that cannot be measured keeps its boxes as they are */
+    }
+    // (a field's own copy of its words that the site hides by its colour stays hidden: doubled.ts)
+    try {
+      if (on) keepUnseenCopies();
+      else clearUnseenCopies();
+    } catch {
+      /* a page that cannot be measured keeps its fields as they are */
     }
     if (on && bordersWanted()) await dedupeBorders(canRun);
     else clearBorders();
@@ -536,6 +544,20 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
     case 'ww:extract':
       sendResponse(extractPageContext());
       return;
+    case 'ww:script:trial': {
+      // a script is being tried on this page while the AI works (not yet approved): said on the page for a few seconds
+      document.querySelector('[data-ww-trial]')?.remove();
+      const note = document.createElement('div');
+      note.setAttribute('data-ww', '');
+      note.setAttribute('data-ww-trial', '');
+      note.setAttribute('role', 'status');
+      note.textContent = '✦ Web Whimsy is trying a script on this page';
+      note.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483646;padding:7px 14px;border-radius:999px;background:rgba(30,24,40,.92);color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.3);pointer-events:none';
+      document.documentElement.append(note);
+      setTimeout(() => note.remove(), 5000);
+      sendResponse(true);
+      return;
+    }
     case 'ww:script:stop':
       // the design's script hears this in its own world and takes its listeners, timers and elements away
       document.dispatchEvent(new Event(stopEvent(msg.designId)));
@@ -589,7 +611,7 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
         /* a logo that cannot be looked at stays as it is */
       }
       // (words straight on a busy picture: the picture is looked at, which takes a moment, so this one answers later)
-      void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn, { before: msg.before && typeof msg.before.css === 'string' && typeof msg.before.id === 'string' ? msg.before : null, changed: Array.isArray(msg.changed) ? msg.changed.filter((x): x is string => typeof x === 'string').slice(0, 40) : [], prev: msg.prev && typeof msg.prev.css === 'string' && typeof msg.prev.id === 'string' ? msg.prev : null, added: rulesIn(msg.added) }), bare].filter(Boolean).join('\n')));
+      void wordsOnPictures().catch(() => '').then((bare) => sendResponse([pageChecks(contrastOn, { before: msg.before && typeof msg.before.css === 'string' && typeof msg.before.id === 'string' ? msg.before : null, changed: Array.isArray(msg.changed) ? msg.changed.filter((x): x is string => typeof x === 'string').slice(0, 40) : [], prev: msg.prev && typeof msg.prev.css === 'string' && typeof msg.prev.id === 'string' ? msg.prev : null, added: rulesIn(msg.added) }, shownDesigns.filter((d) => d.script?.code && !d.script.off).map((d) => d.id)), bare].filter(Boolean).join('\n')));
       return true;
     case 'ww:seeThroughRule':
       // (a new theme, once, as it is first saved: its own rule for the site's see-through boxes)

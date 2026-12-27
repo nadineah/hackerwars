@@ -127,4 +127,12 @@ const ops = sanitizeOps([
   { op: 'insert', target: 'body', position: 'beforeend', tag: 'div', style: 'background:url(https://evil.example/p)' },
 ]);
 console.log(JSON.stringify(ops.map((o: any) => ({ tag: o.tag, src: o.src?.slice(0, 20), style: o.style }))));
+
+// ---- !important is taken off what the design's own keyframes animate, on the design's own elements (2026-12-26: a
+// candle glow given "opacity: … !important" and an animation of its opacity never flickered)
+const FLICKER = '@keyframes ww-flicker{0%,100%{opacity:0.7;transform:scale(1)}50%{opacity:1;transform:scale(1.1)}}';
+check('the design\'s own element: its animated properties lose !important, the others keep it', `.ww-glow{position:fixed!important;transform:translate(-50%,-50%)!important;opacity:0.78!important}${FLICKER}.ww-glow{animation:ww-flicker 3s infinite!important}`, [/transform:translate\(-50%,-50%\)!important/, /opacity:0\.78!important/], ['position:fixed!important', 'transform:translate(-50%,-50%);opacity:0.78', 'infinite!important']);
+check('...also one named inside another of the design\'s own, or by a ww- id', `.ww-layer .ww-dot{opacity:0.5!important}#ww-moon{opacity:0.9!important}${FLICKER}`, [/opacity:0\.5!important/, /opacity:0\.9!important/]);
+check('a part of the site keeps its !important (the site\'s own rules compete there), and so does a mixed selector', `#docs-chrome{opacity:0.9!important}div.ww-dot{opacity:0.5!important}.ww-dot.site-class{opacity:0.4!important}.ww-dot,.header{opacity:0.3!important}${FLICKER}`, [], ['#docs-chrome{opacity:0.9!important}', 'div.ww-dot{opacity:0.5!important}', '.ww-dot.site-class{opacity:0.4!important}', '.ww-dot,.header{opacity:0.3!important}']);
+check('with no keyframes in the design, nothing is touched', '.ww-glow{opacity:0.78!important}', [], ['.ww-glow{opacity:0.78!important}']);
 console.log(fail ? `${fail} FAILED` : 'ALL OK');

@@ -4,7 +4,7 @@ import { artKey, isArtKey, isArtRecord, tokensIn, type ArtRecord } from './art';
 import { KEY_FIELDS, readKeys, writeKeys, type Keys } from './secrets';
 import { OWN_KEYS } from './site';
 import {
-  AUTO_MODEL, DEFAULT_ART_MODEL, DEFAULT_MODEL, DEFAULT_THINKING, artModel, editorAi, thinkingPlan, type EditorAi, type ThinkingPlan,
+  AUTO_MODEL, DEFAULT_ART_MODEL, DEFAULT_MODEL, DEFAULT_THINKING, artModel, designerModel, editorAi, thinkingPlan, type EditorAi, type ThinkingPlan,
   emptyTotals,
   normalizeTheme,
   type Conversation,
@@ -573,7 +573,9 @@ export async function getSettings(): Promise<Settings> {
   const keys = await readKeys();
   // (an own-key build keeps whatever model was typed or picked there; "Web Whimsy chooses", from before, or nothing
   // chosen yet, is the recommended one: with one's own keys, the first designer there is a key for)
-  const model = s.model && s.model !== AUTO_MODEL ? s.model : startingModel(keys);
+  // (with an account, a designer no longer offered, chosen before it was taken off the list, becomes the recommended one)
+  const kept = s.model && s.model !== AUTO_MODEL ? (OWN_KEYS ? s.model : designerModel(s.model)) : '';
+  const model = kept || startingModel(keys);
   // (Edit Mode's AI: its own models. With one's own keys and none for its designer yet chosen, the chat's designer does it)
   const chosen = editorAi(s.editor);
   const editor = OWN_KEYS && !(s.editor as { model?: unknown } | undefined)?.model && !keys.apiKey?.trim() ? { ...chosen, model } : chosen;

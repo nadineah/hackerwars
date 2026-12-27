@@ -1,3 +1,4 @@
+import { scriptSections } from '../../../../../../theme-core/src';
 import { whenExact } from '@/lib/admin-time';
 import Link from 'next/link';
 import Flash from '@/components/Flash';
@@ -157,7 +158,12 @@ export default async function ReviewSubmission({ params, searchParams }: { param
                   <p className="small" style={{ margin: 0 }}><strong>What its maker says it does:</strong> {d.script.about || '(nothing said)'}</p>
                   {d.script.siteCode && <p className="small" style={{ margin: 0, color: '#8a5300' }}><strong>It asks to run inside the website&rsquo;s own code</strong>, where it can use everything the site itself can.</p>}
                   <p className="small muted" style={{ margin: 0 }}>What the automatic scan and the AI reviewer found is under &ldquo;Script security review&rdquo; in the checks below. Both are advice: neither proves a script safe.</p>
-                  <details className="source small" open><summary>The script ({d.script.code.length.toLocaleString()} characters, {d.script.code.split('\n').length} lines)</summary><pre className="css">{d.script.code.split('\n').map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n')}</pre></details>
+                  <details className="source small" open><summary>The script ({d.script.code.length.toLocaleString()} characters, {d.script.code.split('\n').length} lines)</summary>{scriptSections(d.script.code, d.script.about).map((s) => (
+                    <div key={`${s.name}-${s.from}`}>
+                      <p className="small" style={{ margin: '8px 0 2px' }}><strong>Script &ldquo;{s.name}&rdquo;</strong>{s.about ? `: ${s.about}` : ''}</p>
+                      <pre className="css">{s.lines.map((l, i) => `${String(s.from + i).padStart(4)}  ${l}`).join('\n')}</pre>
+                    </div>
+                  ))}</details>
                 </>
               ) : (
                 <p className="small" style={{ margin: 0 }}>This version has no script. The published version (v{d.previous!.version}) has one: approving this takes the script away.</p>

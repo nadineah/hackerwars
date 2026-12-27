@@ -1,5 +1,5 @@
 import { parseColor } from '../shared/contrast';
-import { nameOf, withoutDesign } from './designOff';
+import { nameOf, OURS, withoutDesign } from './designOff';
 
 /**
  * Split and segmented controls the design pulled apart, with no AI (seen 2026-12-22 on Google Docs: the two halves of
@@ -39,7 +39,7 @@ export function splitControls(max = 2): string[] {
   const boxes = Array.from(document.querySelectorAll('body *'))
     .slice(0, 6000)
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
-    .filter(({ el, r }) => r.height >= 16 && r.height <= 64 && r.width >= 12 && r.width <= 400 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && !el.closest('[data-whimsyweb], [data-ww], [data-ww-add], [data-ww-live]'))
+    .filter(({ el, r }) => r.height >= 16 && r.height <= 64 && r.width >= 12 && r.width <= 400 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && !el.closest(OURS))
     .slice(0, 2500);
   // pairs side by side: touching, level, the same height (found by where their tops are)
   const byTop = new Map<number, typeof boxes>();

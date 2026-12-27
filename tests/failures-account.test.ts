@@ -79,7 +79,8 @@ const wipe = () => {
   const gen = (more: object = {}) => send({ type: 'ww:generate', tabId: 1, prompt: 'a forest', scope: 'site', level: 1, requestId: `a${id++}`, ...more });
   const state = () => JSON.stringify({ sites: sites().map((d) => [d.id, d.css, d.enabled, d.updatedAt]), convos: convos().map((c) => [c.id, c.messages.length]) });
 
-  for (const [model, route] of [['claude-sonnet-5-5', '/ai/messages'], ['gemini-helium', '/ai/gemini'], ['gpt-6.2-sol', '/ai/openai']] as const) {
+  // (no GPT model is offered as a designer since 2026-12-26: the designers go through these two routes)
+  for (const [model, route] of [['claude-sonnet-5-5', '/ai/messages'], ['gemini-helium', '/ai/gemini']] as const) {
     const who = model.split('-')[0];
     await saveModelSettings({ apiKey: '', openaiKey: '', model });
     wipe();

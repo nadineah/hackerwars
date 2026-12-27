@@ -135,7 +135,8 @@ const systemOf = (a: { path: string; body: any }) => JSON.stringify(a.path === '
   await saveEditorAi({ model: 'gpt-6.2-sol' });
   asked.length = 0;
   r = await box();
-  ok('GPT-6.2 Sol as Edit Mode’s designer', r.ok && asked[0].path === '/ai/openai' && effortOf(asked[0]) === 'high' && (await getSettings()).editor.artModel === 'claude-haiku-5-5', [r.error, asked.map((a) => [a.path, effortOf(a)])]);
+  // (owner, 2026-12-26: GPT-6.2 Sol was taken off the designers' lists; it is still an illustrator)
+  ok('GPT-6.2 Sol is no longer one of Edit Mode’s designers: a choice of it is not taken, the designer stays', r.ok && asked[0].path === '/ai/gemini' && modelOf(asked[0]) === 'gemini-helium' && (await getSettings()).editor.artModel === 'claude-haiku-5-5', [r.error, asked.map((a) => [a.path, modelOf(a)])]);
   await Promise.all([saveEditorAi({ model: 'claude-sonnet-5-5' }), saveEditorAi({ artModel: 'gemini-helium' }), saveEditorAi({ effort: 'medium' })]);
   const together = (await getSettings()).editor;
   ok('three choices saved at the same moment are all kept', together.model === 'claude-sonnet-5-5' && together.artModel === 'gemini-helium' && together.effort === 'medium', together);

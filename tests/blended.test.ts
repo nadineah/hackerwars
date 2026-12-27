@@ -78,6 +78,23 @@ ok('a toolbar repainted with its field made see-through: nothing to say', blende
 document.body.innerHTML = SITE;
 ok('no design on the page: nothing to say', blendedParts().length === 0);
 
+// see-through colours (2026-12-26, a night theme over a painted scene: bars at 90%, the same colour on the boxes in them)
+const NIGHT = `<style>#tools { background-color: rgb(237, 242, 250); } #find { background-color: rgb(237, 242, 250); }</style><div id="chrome" data-b="0,0,1200,100"><div id="buttons" data-b="700,0,400,60"><div id="inner" data-b="700,0,200,60"></div></div><div id="tools" data-b="20,60,1000,40"><input id="find" data-b="26,66,44,28"><button id="undo" data-b="80,66,28,28">U</button></div></div><div class="ww-widget" data-b="20,700,190,52"><button data-b="30,710,60,30">Reset</button></div>`;
+const night = (design: string) => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = NIGHT + `<style data-whimsyweb="d1">body { background-image: url(scene.png); } ${design}</style>`;
+};
+night('#chrome, #buttons, #inner { background-color: rgba(26, 20, 44, 0.9); } #tools { background-color: rgba(38, 30, 62, 0.92); } #find { background-color: rgba(18, 13, 32, 0.45); } .ww-widget, .ww-widget button { background-color: rgb(61, 49, 96); }');
+const nightLines = blendedParts();
+const twice = nightLines.find((l) => /^The same see-through colour painted twice/.test(l)) ?? '';
+ok('a see-through colour given again to the boxes inside a bar is named, every one (each adds a darker strip)', /div#buttons \(400x60, now rgba\(26, 20, 44, 0\.9\) on rgba\(26, 20, 44, 0\.9\)\)/.test(twice) && /div#inner/.test(twice) && !/div#chrome/.test(twice), nightLines);
+ok('a field painted see-through in another shade than its toolbar is a patch too (it was not found while only solid colours counted)', nightLines.some((l) => /stand out now as patches: .*input#find \(44x28, now rgba\(18, 13, 32, 0\.45\) on rgba\(38, 30, 62, 0\.92\)\)/.test(l)), nightLines);
+ok('what the design\'s own script added (a class beginning ww-) is not a part of the site: never named', !nightLines.some((l) => /ww-widget|Reset/.test(l)), nightLines);
+night('#chrome { background-color: rgba(26, 20, 44, 0.9); } #tools { background-color: rgba(38, 30, 62, 0.92); } #find { background-color: transparent; }');
+ok('the bar painted once, its boxes left see-through: nothing to say', blendedParts().length === 0, blendedParts());
+night('#chrome, #buttons { background-color: rgba(26, 20, 44, 0.9); }');
+ok('...and the boxes painted again are among the parts a new theme has its own background taken off (by id)', sameColourParts().some((e) => e.id === 'buttons') && seeThroughFix('#chrome, #buttons { background-color: rgba(26, 20, 44, 0.9); }').revert.map((r) => r.selector).join() === '#buttons', sameColourParts().map((e) => e.id));
+
 // parts the site keeps see-through, painted in the very colour behind them (2026-12-23: the menu strip over the title)
 const STRIP = `<style>#chrome { background-color: rgb(248, 250, 253); }</style>
 <div id="chrome" data-b="0,0,1200,100"><div id="titlebox" data-b="50,10,200,30"></div><div id="bars" data-b="0,30,1200,40"><span id="menu" data-b="50,35,40,20">File</span></div><div id="sticky" style="position: sticky" data-b="0,70,1200,20"></div></div>

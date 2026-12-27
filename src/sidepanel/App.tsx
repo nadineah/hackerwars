@@ -2487,7 +2487,7 @@ export function App() {
 
   return (
     <div className="app">
-      <ScriptApproval designs={designs} host={host ?? undefined} flash={flash} />
+      <ScriptApproval designs={designs} host={host ?? undefined} flash={flash} hold={busy} />
       {/* Pinned to the top so navigation is always reachable while the chat scrolls. */}
       <div className="topbar">
         <header className={editMode && !settingsOpen ? 'editing' : undefined}>

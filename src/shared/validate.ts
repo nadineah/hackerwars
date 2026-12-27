@@ -302,6 +302,52 @@ export function quoteDataUrls(css: string): string {
   return out;
 }
 
+/** Is a selector's subject (its last part) one of the design's own elements: named by ww- classes or a ww- id only (what its ops and its script add)? */
+function ownSubject(selector: CssNode): boolean {
+  if (selector.type !== 'Selector') return false;
+  let own = false;
+  let other = false;
+  selector.children.forEach((part) => {
+    if (part.type === 'Combinator') {
+      own = false;
+      other = false;
+    } else if (part.type === 'ClassSelector' || part.type === 'IdSelector') {
+      if (/^ww-/.test(part.name)) own = true;
+      else other = true;
+    } else if (part.type === 'TypeSelector' || part.type === 'NestingSelector') other = true;
+  });
+  return own && !other;
+}
+
+/**
+ * An important declaration wins over any animation of the same property, so "transform: … !important" on an element
+ * keeps an animation of its transform from showing at all (2026-12-26: a design's candle glows never flickered and
+ * its fireflies stayed still for three turns; the AI that writes !important on everything did so again when told not
+ * to). On the design's own elements no rule of the site competes, so !important does nothing there: it is taken off
+ * the properties that the design's own keyframes animate, in rules whose subject is such an element.
+ */
+function freeAnimated(ast: CssNode): void {
+  const animated = new Set<string>();
+  walk(ast, {
+    visit: 'Declaration',
+    enter(d) {
+      if (/keyframes$/i.test(this.atrule?.name ?? '')) animated.add(canon(d.property));
+    },
+  });
+  if (!animated.size) return;
+  const moves = (prop: string) => animated.has(prop) || [...animated].some((a) => a.startsWith(`${prop}-`) || prop.startsWith(`${a}-`));
+  walk(ast, {
+    visit: 'Rule',
+    enter(rule) {
+      if (rule.prelude.type !== 'SelectorList' || /keyframes$/i.test(this.atrule?.name ?? '')) return;
+      if (!rule.prelude.children.toArray().every(ownSubject)) return;
+      rule.block.children.forEach((d) => {
+        if (d.type === 'Declaration' && d.important && moves(canon(d.property))) d.important = false;
+      });
+    },
+  });
+}
+
 function sanitize(input: string, context: 'stylesheet' | 'declarationList', exclusion = '', ancestorExclusion = ''): string {
   let css = String(input ?? '').slice(0, MAX_CSS).replace(/\0/g, '');
   // Keep model output from breaking out of the <style> element it is injected into.
@@ -311,6 +357,7 @@ function sanitize(input: string, context: 'stylesheet' | 'declarationList', excl
     const ast = parse(css, opts);
     clean(ast);
     if (context === 'stylesheet') easeTheLoad(ast);
+    if (context === 'stylesheet') freeAnimated(ast);
     if (exclusion) {
       const guard = parse(exclusion, { context: 'selector' });
       if (guard.type !== 'Selector' || !guard.children.first) return '';

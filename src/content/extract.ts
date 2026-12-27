@@ -373,6 +373,35 @@ function backdropOf(el: Element, page: Rgba): Backdrop {
 }
 
 /** Light or dark where people read: up to 60 pieces of text in the main content area, else the page background. */
+/**
+ * Two things about a page that a script cannot see from its elements, said in a line each when they hold (2026-12-26,
+ * Google Docs: three scripts in a row listened for keys on the document, where none arrive, and a word counter
+ * counted keys because the words are not in the page):
+ * - typing goes to an inner frame of the same site (an editor that takes its keys there);
+ * - most of what the window shows is drawn on a canvas, so its words are not in the page as text.
+ */
+function behindTheElements(): string[] {
+  const lines: string[] = [];
+  for (const frame of Array.from(document.querySelectorAll('iframe')).slice(0, 40)) {
+    let inside: Document | null = null;
+    try {
+      inside = frame.contentDocument;
+    } catch {
+      continue; // (another site's frame)
+    }
+    if (!inside?.body || !(document.activeElement === frame || inside.querySelector('[contenteditable="true"], [contenteditable=""], textarea'))) continue;
+    lines.push(`typing: goes to an inner frame of this site, ${shortName(frame)} (keys pressed there are not heard on this page's document; a script reaches the frame through its contentDocument)`);
+    break;
+  }
+  let drawn = 0;
+  for (const c of Array.from(document.querySelectorAll('canvas')).slice(0, 60)) {
+    const r = c.getBoundingClientRect();
+    drawn += Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+  }
+  if (drawn > innerWidth * innerHeight * 0.25) lines.push('content: most of it is drawn on a canvas, so its words are not in the page as text (a script cannot read or count them from the elements)');
+  return lines;
+}
+
 function toneLine(): string {
   const t = pageTone();
   return `${hasActive() ? 'tone with the current design' : 'site tone'}: ${t.tone} (${t.basis})`;
@@ -437,6 +466,7 @@ export function extractPageContext(): PageContext {
     `title: ${redact(document.title).slice(0, 120)}`,
     cs ? `body: background=${cs.backgroundColor}; color=${cs.color}; font=${cs.fontFamily.slice(0, 80)}` : '',
     toneLine(),
+    ...behindTheElements(),
   ]
     .filter(Boolean)
     .join('\n');

@@ -13,7 +13,7 @@
  */
 import type { Design } from '../shared/types';
 import { getAllDesigns, getDesignsForHost, isSiteKey } from '../shared/storage';
-import { running, scriptBelongs, wrapped } from '../shared/script';
+import { running, scriptBelongs, scriptHash, wrapped } from '../shared/script';
 
 interface UserScripts {
   getScripts(filter?: { ids?: string[] }): Promise<{ id: string; js: { code?: string }[] }[]>;
@@ -53,6 +53,89 @@ const registration = (d: Design, r: { code: string; hash: string; siteCode: bool
   runAt: 'document_idle',
   world: worldOf(r),
 });
+
+/**
+ * A script on trial (owner, 2026-12-26: "don't have approval mid turn but just let it do its thing and approve
+ * after"). While the AI works on a request it may start the script it just wrote on the tab it is working in, to see
+ * it run and put it right; the user is asked to approve the final text when the turn ends. A trial is started on that
+ * one tab and nothing is registered with Chrome, so it does not come back on a reload, on another tab or on another
+ * day: only an approved script does. Which design is on trial where is remembered here, to stop it when the script is
+ * changed, set aside or taken away.
+ */
+const trials = new Map<string, { tabId: number; hash: string }>();
+/**
+ * Chrome may stop the background and start it again while a trial runs on a page: what is on trial is kept for the
+ * browser session too, or Cancel could no longer find the page to stop the script on.
+ */
+const TRIALS_KEY = 'scriptTrials';
+let kept: Promise<void> | null = null;
+const trialsReady = (): Promise<void> =>
+  (kept ??= (async () => {
+    const was = ((await chrome.storage?.session?.get(TRIALS_KEY).catch(() => undefined)) ?? {})[TRIALS_KEY] as Record<string, { tabId: number; hash: string }> | undefined;
+    for (const [id, t] of Object.entries(was ?? {})) if (!trials.has(id) && typeof t?.tabId === 'number' && typeof t.hash === 'string') trials.set(id, t);
+  })());
+const keepTrials = async (): Promise<void> => void (await chrome.storage?.session?.set({ [TRIALS_KEY]: Object.fromEntries(trials) }).catch(() => undefined));
+/** A page that loads anew or is closed has no trial any more (a trial is never registered: it does not come back). */
+async function tabGone(tabId: number): Promise<void> {
+  await trialsReady();
+  let any = false;
+  for (const [id, t] of trials) if (t.tabId === tabId) any = trials.delete(id) || any;
+  if (any) await keepTrials();
+}
+
+/** Stops a design's script on a tab (the one on trial, or any other). */
+export async function stopOn(tabId: number, designId: string): Promise<void> {
+  await trialsReady();
+  await chrome.tabs.sendMessage(tabId, { type: 'ww:script:stop', designId }).catch(() => undefined);
+  if (trials.get(designId)?.tabId === tabId) {
+    trials.delete(designId);
+    await keepTrials();
+  }
+}
+
+/**
+ * Starts a design's script on one tab as a trial. 'no': scripts cannot run here, or the page is not the design's, or
+ * the design changed meanwhile. 'unreadable': the text is not JavaScript that can be read (a syntax error anywhere in
+ * it), so nothing of it started.
+ */
+export async function tryOn(tabId: number, d: Design): Promise<'on' | 'unreadable' | 'no'> {
+  const us = api();
+  if (!d.script?.code || !us?.execute || !(await scriptsAvailable())) return 'no';
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab?.url || !scriptBelongs(d, tab.url)) return 'no';
+  const hash = await scriptHash(d.script.code, d.script.siteCode);
+  await trialsReady();
+  const was = trials.get(d.id);
+  // (the same text is on trial there already: it is left running)
+  if (was?.tabId === tabId && was.hash === hash) return 'on';
+  // (on trial on another tab: stopped there first, or nothing would find it again once this tab takes its place)
+  if (was && was.tabId !== tabId) await stopOn(was.tabId, d.id);
+  await stopOn(tabId, d.id);
+  let ended: unknown = 'on';
+  try {
+    await configure(us);
+    const got = await us.execute({ target: { tabId }, js: [{ code: wrapped(d, d.script.code, hash) }], world: worldOf({ siteCode: !!d.script.siteCode }) });
+    // (the wrapper says how it ended, shared/script.ts; of a text Chrome could not read there is no word at all)
+    if (Array.isArray(got) && got.length) ended = (got[0] as { result?: unknown }).result ?? null;
+  } catch (e) {
+    console.warn('[Web Whimsy] scripts', e);
+    return 'no';
+  }
+  if (ended === null) return 'unreadable';
+  if (ended !== 'on') return 'no';
+  trials.set(d.id, { tabId, hash });
+  await keepTrials();
+  // (set aside, switched off or taken away while it was being started: that change found no trial to stop yet)
+  const now = (await getDesignsForHost(d.host)).find((x) => x.id === d.id);
+  const text = now?.enabled && now.script?.code && !now.script.off ? await scriptHash(now.script.code, now.script.siteCode) : '';
+  if (text !== hash) {
+    await stopOn(tabId, d.id);
+    return 'no';
+  }
+  // (said on the page too: something is running there that the user has not read yet)
+  void chrome.tabs.sendMessage(tabId, { type: 'ww:script:trial' }).catch(() => undefined);
+  return 'on';
+}
 
 /** One change at a time: two quick saves must not register over each other. */
 let chain: Promise<void> = Promise.resolve();
@@ -100,6 +183,15 @@ async function tabsOf(host: string): Promise<chrome.tabs.Tab[]> {
 /** One design changed (or came, or went): its registration and its script on the open pages follow. */
 async function designChanged(was: Design | undefined, now: Design | undefined): Promise<void> {
   const [before, after] = [await running(was), await running(now)];
+  // a script on trial stops when it is no longer the design's script as it stands: set aside (Cancel), switched off,
+  // taken away, or the design is gone or off. (A changed text is started anew by the turn that changed it; one the
+  // user approved goes on: the registered script finds it running already.)
+  await trialsReady();
+  const trial = trials.get((now ?? was)!.id);
+  if (trial) {
+    const text = now?.enabled && now.script?.code && !now.script.off ? await scriptHash(now.script.code, now.script.siteCode) : '';
+    if (text !== trial.hash) await stopOn(trial.tabId, (now ?? was)!.id);
+  }
   const sameRun = before?.hash === after?.hash && was?.scope === now?.scope && was?.path === now?.path && was?.host === now?.host;
   if (sameRun) return;
   const d = (now ?? was)!;
@@ -151,7 +243,13 @@ export const pageMoved = (tabId: number, url: string): Promise<void> =>
     } catch {
       return;
     }
+    await trialsReady();
     for (const d of await getDesignsForHost(host)) {
+      // (a script on trial here that does not belong on the page moved to: stopped, like an approved one)
+      if (trials.get(d.id)?.tabId === tabId && !scriptBelongs(d, url)) {
+        await stopOn(tabId, d.id);
+        continue;
+      }
       // (one's own whole-site design applies everywhere on the site: nothing to stop or start)
       if (d.scope !== 'page' && !d.community) continue;
       const r = await running(d);
@@ -174,6 +272,8 @@ export function watchScripts(): void {
   chrome.tabs?.onUpdated?.addListener((tabId, info, tab) => {
     // (an address change with no load of its own: a single-page site moving on)
     if (info.url && tab.status === 'complete') void pageMoved(tabId, info.url);
+    if (info.status === 'loading') void tabGone(tabId);
   });
+  chrome.tabs?.onRemoved?.addListener((tabId) => void tabGone(tabId));
   void syncScripts();
 }

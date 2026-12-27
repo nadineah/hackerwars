@@ -110,3 +110,58 @@ export function scriptFindings(script: Pick<ThemeScript, 'code' | 'siteCode'>, h
   const rank = { block: 0, flag: 1, info: 2 };
   return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }
+
+/**
+ * A design may carry several scripts, each with a short name and one thing it does (owner, 2026-12-26: "do multiple
+ * scripts but only the one switch to turn them off. review can divide the scripts into sections but just still shows
+ * them all on one page"). They are kept, approved, switched off, shared and reviewed together, as ONE text: each
+ * script begins with a line "//#ww-script: name | what it does". So everything that handles a design's script as a
+ * text goes on as before, and whoever reads it sees the sections. Kept apart they can be changed one at a time (the AI
+ * sends only the one it changes: a long chat no longer resends everything) and an error in one leaves the others
+ * running. A text with no such line is one script, "main".
+ */
+export interface ScriptPart {
+  name: string;
+  about: string;
+  code: string;
+}
+const PART_LINE = /^\/\/#ww-script: ([a-z0-9][a-z0-9-]{0,29})(?: \| (.*))?$/;
+/** A name for a script, from whatever was given: lower case, letters, digits and hyphens. */
+export const scriptName = (given: unknown): string => String(given ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+
+/** The scripts in a design's script text, in the order they stand. `about`: what a text with no section line does (it is one script). */
+export function scriptParts(code: string, about = ''): ScriptPart[] {
+  const head: string[] = [];
+  const found: { name: string; about: string; lines: string[] }[] = [];
+  for (const line of code.split(/\r?\n/)) {
+    const m = PART_LINE.exec(line.trimEnd());
+    if (m) found.push({ name: m[1], about: m[2] ?? '', lines: [] });
+    else if (found.length) found[found.length - 1].lines.push(line);
+    else head.push(line);
+  }
+  const first = head.join('\n').trim();
+  const parts = found.map((p) => ({ name: p.name, about: p.about, code: p.lines.join('\n').trim() })).filter((p) => p.code);
+  return first ? [{ name: 'main', about: found.length ? '' : about, code: first }, ...parts.filter((p) => p.name !== 'main')] : parts;
+}
+
+/** The one text of several scripts (a section line in a script's own text would make two of it: such lines are taken out). */
+export const joinScripts = (parts: ScriptPart[]): string =>
+  parts
+    .map((p) => `//#ww-script: ${scriptName(p.name) || 'main'}${p.about.trim() ? ` | ${p.about.replace(/\s+/g, ' ').trim().slice(0, 200)}` : ''}\n${p.code.split(/\r?\n/).filter((l) => !PART_LINE.test(l.trimEnd())).join('\n').trim()}`)
+    .join('\n\n');
+
+/** For showing a script text in sections on one page: each script with its name, what it does, and its lines numbered as in the whole text. */
+export function scriptSections(code: string, about = ''): { name: string; about: string; from: number; lines: string[] }[] {
+  const all = code.split(/\r?\n/);
+  const out: { name: string; about: string; from: number; lines: string[] }[] = [];
+  let cur: { name: string; about: string; from: number; lines: string[] } | null = null;
+  all.forEach((line, i) => {
+    const m = PART_LINE.exec(line.trimEnd());
+    if (m) out.push((cur = { name: m[1], about: m[2] ?? '', from: i + 2, lines: [] }));
+    else if (cur) cur.lines.push(line);
+    else out.push((cur = { name: 'main', about, from: i + 1, lines: [line] }));
+  });
+  // the empty lines between two scripts belong to neither: a section ends with its last line of text
+  for (const s of out) while (s.lines.length && !s.lines[s.lines.length - 1].trim()) s.lines.pop();
+  return out.filter((s) => s.lines.length);
+}

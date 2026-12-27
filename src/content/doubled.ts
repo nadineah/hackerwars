@@ -8,8 +8,9 @@ import { nameOf, withoutDesign } from './designOff';
  * both show, one over the other, often in two faces. (Seen 2026-12-19 on a Google Docs title: its field has the
  * header's own colour, so on a recoloured header the readability fixes took it for faint text and made it dark.)
  *
- * unseenCopyOf is asked by the readability fixes (contrast.ts), so they leave such a field's words alone; doubledText
- * is a line in the page's checks for when a design's own rules made both show.
+ * unseenCopyOf is asked by the readability fixes (contrast.ts), so they leave such a field's words alone;
+ * keepUnseenCopies keeps a copy the site hides by its colour hidden under any design; doubledText is a line in the
+ * page's checks for when a design's own rules still made both show.
  */
 
 /** The colour painted behind an element (the nearest one that is not see-through), or null. */
@@ -65,6 +66,50 @@ function copyBeside(field: Element): Element | null {
 export function unseenCopyOf(field: Element): Element | null {
   const twin = copyBeside(field);
   return twin && showsWords(twin) ? twin : null;
+}
+
+const UNSEEN = 'data-ww-unseen';
+const UNSEEN_STYLE = 'ww-unseen-style';
+/** Whether the site keeps a field's own copy unseen (measured once for a field: the site's own look does not change). */
+const siteHides = new WeakMap<Element, boolean>();
+
+/**
+ * Keeps unseen the copies the site keeps unseen. The site gives such a field's words the colour of what is behind the
+ * field; a design that recolours what is behind makes them show over the label, though no rule of the design touched
+ * the field, so there is nothing of the AI's to take out (2026-12-26: a Google Docs title was doubled from a theme's
+ * first version on, and the AI was told to remove rules it had not written). The words are made see-through, as good
+ * as the site has them, except while the field is being typed in (the site shows them itself then). How many now.
+ */
+export function keepUnseenCopies(): number {
+  const pairs: { field: Element; twin: Element }[] = [];
+  for (const field of Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type]), input[type="text"], input[type="search"], textarea')).slice(0, 60)) {
+    const twin = copyBeside(field);
+    if (twin) pairs.push({ field, twin });
+  }
+  const fresh = pairs.filter((p) => !siteHides.has(p.field));
+  if (fresh.length) {
+    const hides = withoutDesign(() => fresh.map((p) => !showsWords(p.field) && showsWords(p.twin)));
+    fresh.forEach((p, i) => siteHides.set(p.field, hides[i]));
+  }
+  const keep = new Set(pairs.filter((p) => siteHides.get(p.field)).map((p) => p.field));
+  for (const el of Array.from(document.querySelectorAll(`[${UNSEEN}]`))) if (!keep.has(el)) el.removeAttribute(UNSEEN);
+  for (const el of keep) el.setAttribute(UNSEEN, '');
+  let style = document.getElementById(UNSEEN_STYLE);
+  if (keep.size && !style) {
+    style = document.createElement('style');
+    style.id = UNSEEN_STYLE;
+    style.setAttribute('data-ww', '');
+    style.textContent = `[${UNSEEN}]:not(:focus){-webkit-text-fill-color:transparent!important}`;
+    document.documentElement.append(style);
+  }
+  if (!keep.size) style?.remove();
+  return keep.size;
+}
+
+/** Takes that away (the design is off, or the page shows the site as it is). */
+export function clearUnseenCopies(): void {
+  for (const el of Array.from(document.querySelectorAll(`[${UNSEEN}]`))) el.removeAttribute(UNSEEN);
+  document.getElementById(UNSEEN_STYLE)?.remove();
 }
 
 /** Whether an element's words do not fit its box (or, for a label's words, the box holding them, short of `stop`'s own). */

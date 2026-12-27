@@ -1,5 +1,5 @@
 import { parseColor } from '../shared/contrast';
-import { designStyles, matchesOf, nameOf, withoutDesign } from './designOff';
+import { designStyles, matchesOf, nameOf, OURS, withoutDesign } from './designOff';
 
 /**
  * The site's own accent colours that still show under the design, with no AI (seen 2026-12-22 on Google Docs: a
@@ -67,7 +67,7 @@ export function siteColoursLeft(changed: string[] = [], max = 4): string[] {
   const parts = Array.from(document.querySelectorAll('body *'))
     .slice(0, 6000)
     .filter((el) => {
-      if (el.matches(SKIP) || el.closest(`${LOGO}, [data-whimsyweb], [data-ww], [data-ww-add], [data-ww-live]`)) return false;
+      if (el.matches(SKIP) || el.closest(`${LOGO}, ${OURS}`)) return false;
       const r = el.getBoundingClientRect();
       return r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && r.width * r.height < screen * 0.05;
     })

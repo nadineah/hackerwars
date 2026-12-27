@@ -1362,6 +1362,7 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .js-dialog h2 { margin: 0 0 2px; font-size: 16px; }
 .js-dialog p { margin: 8px 0 0; }
 .js-dialog .js-theme { margin: 0; color: var(--muted); }
+.js-dialog .js-what { margin: 8px 0 0; }
 .js-dialog dl { margin: 10px 0 0; }
 .js-dialog dt { font-weight: 700; margin-top: 8px; }
 .js-dialog dd { margin: 2px 0 0; overflow-wrap: anywhere; }

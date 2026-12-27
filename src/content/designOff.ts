@@ -2,6 +2,14 @@
  * What the page is like without the design, for the page's checks: the design's styles are switched off for a moment,
  * `read` runs, and they are switched on again. It all happens at once, so nothing is drawn in between.
  */
+/**
+ * What the design itself put on the page, which the checks of the site's own parts leave out: its styles, what its ops
+ * and edits added, and what its script added (the elements a script adds carry a class or an id beginning "ww-").
+ * Seen 2026-12-26: a script's floating widget, placed by the design's CSS, was named as a part of the site "laid out
+ * against the window by your rules" after every turn, and every reply began by explaining it.
+ */
+export const OURS = '[data-whimsyweb], [data-ww], [data-ww-add], [data-ww-live], [class^="ww-"], [class*=" ww-"], [id^="ww-"]';
+
 export function designStyles(): HTMLStyleElement[] {
   return Array.from(document.querySelectorAll<HTMLStyleElement>('style[data-whimsyweb], style#ww-live-style'));
 }

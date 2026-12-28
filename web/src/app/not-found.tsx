@@ -11,7 +11,7 @@ export default function NotFound() {
           Explore themes
         </Link>
         <Link className="btn secondary" href="/library">
-          My library
+          My themes
         </Link>
       </div>
     </div>

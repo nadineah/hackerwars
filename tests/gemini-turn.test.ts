@@ -21,7 +21,7 @@ const messages = [
   { role: 'user', content: [
     { type: 'tool_result', tool_use_id: blocks[1].id, content: [{ type: 'text', text: 'the page' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'BBBB' } }] },
     { type: 'tool_result', tool_use_id: blocks[2].id, content: [{ type: 'text', text: 'not valid' }], is_error: true },
-    { type: 'text', text: '(This request has used about 3k tokens so far.)' },
+    { type: 'text', text: '(For you only, not for your reply: this request has used about 3k tokens so far.)' },
   ] },
 ];
 const out = geminiContents(messages);

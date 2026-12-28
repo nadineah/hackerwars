@@ -184,9 +184,13 @@ a.badge:hover { border-color: var(--accent); }
 .theme-card { position: relative; }
 .theme-card .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.86rem; color: var(--muted); }
 .theme-card .creator { position: relative; z-index: 2; }
-/* (beside a collection's card in one list: a collection's picture starts lower, under the sheets that peek out behind it) */
+/* (collections among themes in one list: every card starts at the same height, a collection's with the sheets that
+   peek out behind its picture. The owner, 2026-12-28) */
 .grid.mixed { gap: 26px 20px; }
-.grid.mixed > .theme-card { margin-top: 18px; }
+/* the magnifying glass on a theme's picture (a collection's page: components/ZoomButton.tsx) */
+.theme-card .thumb-zoom { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 999px; background: rgba(24, 16, 34, .8); color: #fff; cursor: zoom-in; }
+.theme-card .thumb-zoom:hover { background: rgba(24, 16, 34, .95); }
+.theme-card .thumb-zoom:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* the end of a list that grows as one scrolls (components/MoreOnScroll.tsx) */
 .more-on-scroll { display: flex; justify-content: center; min-height: 44px; margin-top: 28px; }
 /* a theme's page: its details and its collection, under the pictures */

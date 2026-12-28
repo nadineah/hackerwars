@@ -77,7 +77,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
       <div className="two-col collection">
         <div className="stack">
           {n > 0 ? (
-            <div className="grid">{c.themes.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>
+            <div className="grid">{c.themes.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} zoom />)}</div>
           ) : (
             <div className="empty"><p>No published themes in it yet.</p></div>
           )}

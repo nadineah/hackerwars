@@ -247,7 +247,11 @@ export const CHECK_TOOL: ToolDef = {
   input_schema: { type: 'object', properties: { doing: DOING } },
 };
 
-/** What one step answers: each tool call's result (text, and a screenshot or picture), then the tokens used so far. */
+/**
+ * What one step answers: each tool call's result (text, and a screenshot or picture), then the tokens used so far.
+ * That note says it is not for the reply (owner, 2026-12-28: the Edit Mode AI once told a person "The tokens used so
+ * far don't affect the result").
+ */
 export function toolResults(results: { id: string; text: string; image?: string; images?: string[]; error?: boolean }[], spentTokens: number): unknown[] {
   return [
     ...results.map((r) => ({
@@ -259,6 +263,6 @@ export function toolResults(results: { id: string; text: string; image?: string;
       ],
       ...(r.error ? { is_error: true } : {}),
     })),
-    ...(spentTokens ? [{ type: 'text', text: `(This request has used about ${Math.round(spentTokens / 100) / 10}k tokens so far.)` }] : []),
+    ...(spentTokens ? [{ type: 'text', text: `(For you only, not for your reply: this request has used about ${Math.round(spentTokens / 100) / 10}k tokens so far.)` }] : []),
   ];
 }

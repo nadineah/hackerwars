@@ -31,10 +31,10 @@ export async function sendNotices(db: Db, siteUrl: string, send: ((m: MailMessag
   }
   return n;
 }
-/** A notice as an email, in the same letter as the waitlist's, with a button to My library. */
+/** A notice as an email, in the same letter as the waitlist's, with a button to My themes. */
 export function noticeMail(n: Notice, site: string): { subject: string; text: string; html: string } {
   const library = `${site}/library`;
-  const label = n.kind === 'changes' ? 'Make the changes' : 'Open My library';
+  const label = n.kind === 'changes' ? 'Make the changes' : 'Open My themes';
   const what = n.kind === 'changes' ? 'Changes the moderator asked for' : 'Message from the moderator';
   const text = [n.text, ...(n.message ? ['', `${what}:`, n.message] : []), '', `${label}: ${library}`, '', 'Web Whimsy'].join('\n');
   const html = letter(

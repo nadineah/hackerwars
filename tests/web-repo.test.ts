@@ -187,7 +187,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   }
   (await themes.unpublishByOwner(db, bob.id, l1.id));
   const l1checks = (await themes.publishChecks(db, bob.id, l1.id, true));
-  ok('an owner-unpublished theme with no draft says to use Publish in My library (no crash)', !l1checks.ok && l1checks.problems.some((p) => /"Publish" in My library/.test(p)), l1checks);
+  ok('an owner-unpublished theme with no draft says to use Publish in My themes (no crash)', !l1checks.ok && l1checks.problems.some((p) => /"Publish" in My themes/.test(p)), l1checks);
   await throwsStatus('publish() on it is a clean 400, not a TypeError/500', 400, () => publishViaReview(db, bob.id, l1.id, { permissionConfirmed: true }));
   await themes.saveDraftVersion(db, bob.id, l1.id, ver({ css: 'body{color:#222}', changeNotes: 'tweak' }));
   ok('after editing, an unpublished theme CAN publish its new version', (await themes.publishChecks(db, bob.id, l1.id, true)).ok);

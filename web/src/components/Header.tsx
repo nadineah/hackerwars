@@ -22,7 +22,7 @@ export default async function Header() {
           <Nav
             links={[
               { href: '/explore', label: 'Explore', icon: 'explore' },
-              { href: '/library', label: 'Library', icon: 'library' },
+              { href: '/library', label: 'My themes', icon: 'library' },
               { href: '/publish', label: 'Share', icon: 'publish' },
               // (admins only: moderating, and the dashboard, which is a page of its own and asks them to sign in there)
               ...(user.role === 'moderator' ? ([{ href: '/moderation', label: 'Moderate', icon: 'moderation' }, { href: '/admin', label: 'Dashboard', icon: 'dashboard', outside: true }] as const) : []),

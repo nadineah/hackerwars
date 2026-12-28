@@ -13,7 +13,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
           Try again
         </button>
         <Link className="btn secondary" href="/library">
-          My library
+          My themes
         </Link>
       </div>
       {error.digest && <p className="muted small">Reference: {error.digest}</p>}

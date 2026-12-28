@@ -40,7 +40,7 @@ export default async function Collections({ searchParams }: { searchParams: Prom
       ) : (
         <div className="empty plain" role="status">
           <h2>{q ? 'Nothing matches that search' : 'No collections yet'}</h2>
-          <p>{q ? 'Try other words, or clear the search.' : 'A collection bundles themes you have published. Make the first one from My library.'}</p>
+          <p>{q ? 'Try other words, or clear the search.' : 'A collection bundles themes you have published. Make the first one from My themes.'}</p>
           {q ? <Link className="btn secondary" href="/collections">Clear search</Link> : <Link className="btn" href="/collections/new">New collection</Link>}
         </div>
       )}

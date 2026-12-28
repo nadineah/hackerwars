@@ -19,7 +19,7 @@ export default async function EditCollection({ params }: { params: Promise<{ slu
   const mine = await themesToChooseFrom(db(), user.id);
   return (
     <>
-      <p className="muted small" style={{ margin: 0 }}><Link href="/library">My library</Link> / <Link href={`/collections/${c.slug}`}>{c.title}</Link></p>
+      <p className="muted small" style={{ margin: 0 }}><Link href="/library">My themes</Link> / <Link href={`/collections/${c.slug}`}>{c.title}</Link></p>
       <h1 style={{ marginTop: 6 }}>Edit collection</h1>
       <CollectionForm
         id={c.id}

@@ -466,7 +466,7 @@ export async function publishChecks(db: Reads, userId: string, themeId: string, 
   else if (t.draft && (await db.get('takenDown', takenDownId(userId, cssFingerprint(t.draft.css))))) problems.push('A moderator took this CSS down, so it cannot be published again.');
   if (t.status === 'published' && !changed) problems.push('There are no unpublished changes to publish.');
   // An owner-unpublished theme with no pending edit has nothing new to publish: it is brought back with "Republish".
-  if (t.status === 'unpublished' && t.unpublishedBy !== 'moderation' && !changed) problems.push('Use "Publish" in My library to bring back the published version, or edit it first to publish changes.');
+  if (t.status === 'unpublished' && t.unpublishedBy !== 'moderation' && !changed) problems.push('Use "Publish" in My themes to bring back the published version, or edit it first to publish changes.');
   return { ok: problems.length === 0, problems };
 }
 
@@ -593,7 +593,7 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
   return pictures;
 }
 
-// ------------------------------------------------------------------------------------------ saves ("My library")
+// ------------------------------------------------------------------------------------------ saves ("My themes")
 
 const saveId = (userId: string, themeId: string): string => `${userId}_${themeId}`;
 

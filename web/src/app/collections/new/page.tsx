@@ -13,7 +13,7 @@ export default async function NewCollection() {
   const mine = await themesToChooseFrom(db(), user.id);
   return (
     <>
-      <p className="muted small" style={{ margin: 0 }}><Link href="/library">My library</Link> / Collections</p>
+      <p className="muted small" style={{ margin: 0 }}><Link href="/library">My themes</Link> / Collections</p>
       <h1 style={{ marginTop: 6 }}>New collection</h1>
       <p className="muted" style={{ marginTop: -8, maxWidth: 720 }}>Bundle themes you have published, such as one look made for several websites. People can then apply them all in one go.</p>
       <CollectionForm

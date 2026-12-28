@@ -13,7 +13,7 @@ import { reviewStateFor } from '@/lib/review/pipeline';
 import { db, extensionIds } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
 
-export const metadata: Metadata = { title: 'My library' };
+export const metadata: Metadata = { title: 'My themes' };
 export const dynamic = 'force-dynamic';
 
 /** A version sent for review and not decided yet (the number), else null. */
@@ -64,7 +64,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   return (
     <div className="stack" style={{ gap: 28 }}>
       <div className="spread">
-        <h1 style={{ margin: 0 }}>My library</h1>
+        <h1 style={{ margin: 0 }}>My themes</h1>
         <div className="row">
           {published.length > 0 && (
             <Link className="btn secondary" href="/collections/new">

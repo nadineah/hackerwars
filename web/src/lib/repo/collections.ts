@@ -323,7 +323,7 @@ export async function moderateCollection(db: Db, moderatorId: string, collection
       t,
       hide
         ? { userId: c.ownerId, kind: 'removed', themeId: null, title: `Your collection “${c.title}” was made private`, text: 'A moderator found that its name or description does not follow the community guidelines. Only you can see it now. Its themes are not affected.' }
-        : { userId: c.ownerId, kind: 'restored', themeId: null, title: `Your collection “${c.title}” can be public again`, text: 'A moderator looked at it again. You can make it public from My library.' },
+        : { userId: c.ownerId, kind: 'restored', themeId: null, title: `Your collection “${c.title}” can be public again`, text: 'A moderator looked at it again. You can make it public from My themes.' },
       false,
       now,
     );

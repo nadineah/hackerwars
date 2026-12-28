@@ -105,7 +105,7 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
       <div className="spread">
         <div>
           <p className="muted small" style={{ margin: 0 }}>
-            <Link href="/library">My library</Link> / {t.title}
+            <Link href="/library">My themes</Link> / {t.title}
           </p>
           <h1 style={{ margin: '4px 0' }}>{t.title}</h1>
           <p className="muted" style={{ margin: 0 }}>
@@ -179,10 +179,10 @@ export default async function EditTheme({ params, searchParams }: { params: Prom
               <div className="alert ok" role="status">
                 {review.liveVersion ? `Version ${review.liveVersion} is currently published. ` : ''}Version {sub.versionNumber} is {sub.status === 'APPROVED' ? 'approved and being published' : 'awaiting review'}. You can keep editing: your changes go into a new version, which you can submit after this one.
               </div>
-              <p>You can leave this page now: nothing more is needed from you. The result shows up here, in My library and on your account page.</p>
+              <p>You can leave this page now: nothing more is needed from you. The result shows up here, in My themes and on your account page.</p>
               <div className="row">
                 <Link className="btn" href="/library">
-                  Go to My library
+                  Go to My themes
                 </Link>
                 <Link className="btn secondary" href={edit}>
                   Make a new version

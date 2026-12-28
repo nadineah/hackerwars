@@ -7,7 +7,6 @@ import ReportForm, { ReportSignedOut } from '@/components/ReportForm';
 import GoneThemeReport from '@/components/GoneThemeReport';
 import { findGone } from '@/lib/repo/gone';
 import SaveButton from '@/components/SaveButton';
-import { getProfile } from '@/lib/repo/accounts';
 import { getPublishedThemeBySlug, isSavedBy } from '@/lib/repo/themes';
 import { collectionsWith } from '@/lib/repo/collections';
 import { StackIcon } from '@/components/CollectionCard';
@@ -62,7 +61,6 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
   }
   const user = await currentUser();
   const saved = user ? await isSavedBy(db(), user.id, theme.id) : false;
-  const creator = await getProfile(db(), theme.creator.userId);
   const before = theme.previews.find((p) => p.role === 'before');
   const after = theme.previews.find((p) => p.role === 'after');
   const extras = theme.previews.filter((p) => p.role === 'extra');
@@ -171,7 +169,6 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             </div>
           )}
           </div>
-          {creator?.bio && <p className="muted small">{creator.bio}</p>}
           <span id="report" />
           {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} safety={(await contact(db())).safety} />}
         </div>

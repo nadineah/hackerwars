@@ -4,7 +4,7 @@ import { audit, notify } from '../review/records';
 import type { Collection } from '../tables';
 import { AppError, cleanText, forbidden, notFound, slugify, validateReportDetail } from '../validation';
 import { requireModerator, requireUser } from './accounts';
-import { gallery } from './gallery';
+import { gallery, type Listed } from './gallery';
 import { listOwnThemes, toCard, type ThemeCard } from './themes';
 
 /**
@@ -62,9 +62,15 @@ function ids(input: unknown): string[] {
 
 // ------------------------------------------------------------------------------------------ what everyone sees
 
+/**
+ * Every public theme, by its id: read and indexed once for whatever is being listed (Codex review 2026-12-27: it was
+ * done again for each collection of a list).
+ */
+type ById = Map<string, Listed>;
+const publicById = async (db: Db): Promise<ById> => new Map((await gallery(db)).map((x) => [x.theme.id, x]));
+
 /** A collection's public themes, in its order: from the gallery, so a hidden theme or a suspended maker is never in it. */
-async function publicThemes(db: Db, c: Collection): Promise<{ themes: ThemeCard[]; creator: CollectionCard['creator'] | null }> {
-  const listed = new Map((await gallery(db)).map((x) => [x.theme.id, x]));
+function publicThemes(listed: ById, c: Collection): { themes: ThemeCard[]; creator: CollectionCard['creator'] | null } {
   const mine = c.themeIds.flatMap((id) => {
     const x = listed.get(id);
     return x && x.theme.ownerId === c.ownerId ? [x] : [];
@@ -74,9 +80,9 @@ async function publicThemes(db: Db, c: Collection): Promise<{ themes: ThemeCard[
 
 const open = (c: Collection): boolean => c.status === 'public' && c.hiddenBy !== 'moderation';
 
-async function cardOf(db: Db, c: Collection): Promise<CollectionCard | null> {
+function cardOf(listed: ById, c: Collection): CollectionCard | null {
   if (!open(c)) return null;
-  const { themes, creator } = await publicThemes(db, c);
+  const { themes, creator } = publicThemes(listed, c);
   if (!creator || themes.length < SHOWN_FROM) return null;
   return { id: c.id, slug: c.slug, title: c.title, description: c.description, creator, themes, updatedAt: c.updatedAt };
 }
@@ -84,7 +90,8 @@ async function cardOf(db: Db, c: Collection): Promise<CollectionCard | null> {
 /** Every collection people can see, the most recently changed first. `q` searches its name, words, maker, websites and themes. */
 export async function listPublicCollections(db: Db, opts: { q?: string; username?: string; limit?: number } = {}): Promise<CollectionCard[]> {
   const q = (opts.q ?? '').trim().toLowerCase().slice(0, 80);
-  const cards = (await Promise.all((await db.find('collections', ['status', '==', 'public'])).map((c) => cardOf(db, c)))).flatMap((c) => c ?? []);
+  const listed = await publicById(db);
+  const cards = (await db.find('collections', ['status', '==', 'public'])).flatMap((c) => cardOf(listed, c) ?? []);
   return cards
     .filter((c) => !opts.username || c.creator.username === opts.username.toLowerCase())
     .filter((c) => !q || [c.title, c.description, c.creator.username, ...sitesOf(c.themes), ...c.themes.map((t) => t.title)].some((x) => x.toLowerCase().includes(q)))
@@ -100,35 +107,41 @@ async function bySlug(db: Reads, slug: string): Promise<Collection | null> {
 /** A collection people can see, by its address. One that is private, hidden or too small is the same as "not found". */
 export async function getPublicCollection(db: Db, slug: string): Promise<CollectionCard | null> {
   const c = await bySlug(db, slug);
-  return c && cardOf(db, c);
+  return c && cardOf(await publicById(db), c);
 }
 export async function getPublicCollectionById(db: Db, id: string): Promise<CollectionCard | null> {
   const c = /^[0-9a-f-]{36}$/.test(id) ? await db.get('collections', id) : null;
-  return c && cardOf(db, c);
+  return c && cardOf(await publicById(db), c);
 }
 
 /** The collections people can see that a theme is in (for the theme's own page). */
 export async function collectionsWith(db: Db, themeId: string): Promise<CollectionCard[]> {
   const found = await db.find('collections', ['themeIds', 'array-contains', themeId]);
-  return (await Promise.all(found.map((c) => cardOf(db, c)))).flatMap((c) => c ?? []);
+  const listed = found.length ? await publicById(db) : new Map();
+  return found.flatMap((c) => cardOf(listed, c) ?? []);
 }
 
 // ------------------------------------------------------------------------------------------ what its maker sees
 
-async function viewOf(db: Db, c: Collection): Promise<CollectionView> {
-  const { themes } = await publicThemes(db, c);
-  const own = new Map((await listOwnThemes(db, c.ownerId)).map((t) => [t.id, t]));
-  const by = await db.get('people', c.ownerId);
+/** One maker's collections as they see them: their themes and the public ones are read once for all of them. */
+async function viewsOf(db: Db, ownerId: string, theirs: Collection[]): Promise<CollectionView[]> {
+  if (!theirs.length) return [];
+  const listed = await publicById(db);
+  const own = new Map((await listOwnThemes(db, ownerId)).map((t) => [t.id, t]));
+  const by = await db.get('people', ownerId);
   if (!by) throw notFound('That collection');
-  return {
-    id: c.id, slug: c.slug, title: c.title, description: c.description, creator: { username: by.username, official: by.official }, themes, updatedAt: c.updatedAt,
-    ownerId: c.ownerId, status: c.status, byModerator: c.hiddenBy === 'moderation', listed: open(c) && themes.length >= SHOWN_FROM, all: c.themeIds.flatMap((id) => own.get(id) ?? []),
-  };
+  return theirs.map((c) => {
+    const { themes } = publicThemes(listed, c);
+    return {
+      id: c.id, slug: c.slug, title: c.title, description: c.description, creator: { username: by.username, official: by.official }, themes, updatedAt: c.updatedAt,
+      ownerId: c.ownerId, status: c.status, byModerator: c.hiddenBy === 'moderation', listed: open(c) && themes.length >= SHOWN_FROM, all: c.themeIds.flatMap((id) => own.get(id) ?? []),
+    };
+  });
 }
+const viewOf = async (db: Db, c: Collection): Promise<CollectionView> => (await viewsOf(db, c.ownerId, [c]))[0];
 
 export async function listOwnCollections(db: Db, userId: string): Promise<CollectionView[]> {
-  const mine = (await db.find('collections', ['ownerId', '==', userId])).sort((a, b) => b.updatedAt - a.updatedAt);
-  return Promise.all(mine.map((c) => viewOf(db, c)));
+  return viewsOf(db, userId, (await db.find('collections', ['ownerId', '==', userId])).sort((a, b) => b.updatedAt - a.updatedAt));
 }
 
 /** A collection for its maker, or for a moderator, in any state. Anyone else gets "not found". */

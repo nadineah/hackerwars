@@ -548,9 +548,22 @@ async function collections(): Promise<void> {
   ok('a theme id that is not in the collection is not installed', (await decide(c.requestId, true, deps, [TID])).ok && (await stateOf(c.requestId)).state === 'declined' && (await getAllDesigns()).length === 0);
   c = await ask();
   served = collectionOf([yt, await themeOf(2, 'www.twitch.tv', 'Moonlit Twitch', { css: 'body { color: #ff0000; }' })]);
+  taken.length = 0;
   await decide(c.requestId, true, deps, [yt.themeId, tw.themeId, sp.themeId]);
   st = await stateOf(c.requestId);
   ok('a theme that changed, or left the collection, while the person decided is not installed; the others are', st.themes.map((t: any) => t.state).join() === 'applied,failed,failed' && st.themes[1].code === 'unavailable' && (await hosts()) === 'www.youtube.com', st);
+  ok('...and is not counted as a theme taken', taken.join() === yt.themeId, taken);
+  // the collection cannot be read again when the person says yes (it went private, or the website is away)
+  reset();
+  served = collectionOf([yt, tw]);
+  serve();
+  c = await ask();
+  served = null;
+  taken.length = 0;
+  const lost = await decide(c.requestId, true, deps, [yt.themeId, tw.themeId]);
+  st = await stateOf(c.requestId);
+  ok('a collection that cannot be read again installs nothing, and counts nothing', !lost.ok && st.state === 'failed' && st.code === 'unavailable' && taken.length === 0 && (await getAllDesigns()).length === 0, { lost, st, taken });
+  served = collectionOf([yt, tw, sp]);
 
   // what the website says is not trusted
   reset();

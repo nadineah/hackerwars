@@ -678,11 +678,18 @@ export async function decide(requestId: string, approve: boolean, deps: Deps, pi
 }
 
 /**
- * One theme, once the person has said yes: its pictures, whether they may take it, that it is still the one they were
- * shown (`fresh`: what the website says it is now), its CSS (checked), and then it is stored and switched on.
+ * One theme, once the person has said yes: that it is still the one they were shown (`fresh`: what the website says it
+ * is now), its pictures, whether they may take it, its CSS (checked), and then it is stored and switched on.
  */
 async function installOne(p: ThemeVersionSummary, origin: string, deps: Deps, fresh: () => Promise<Validated>): Promise<{ ok: true; designId: string; message: string } | ExtError> {
-  // its pictures first: a theme that could not be had does not count as one of the month's
+  // What is installed is what was shown: if the theme changed while the person was deciding (its script withdrawn, say),
+  // or is gone, nothing is installed. Asked first: a theme that cannot be had is not counted as taken (asking whether
+  // they may take it counts it). Until 2026-12-27 it was asked after (Codex review: a collection that could not be read
+  // again used up a free account's themes with nothing installed).
+  const now = await fresh();
+  if (!now.ok) return now;
+  if (now.payload.hash !== p.hash) return err('unavailable', 'This theme changed while you were deciding. Please open it again.');
+  // its pictures next, for the same reason
   let pictures: Pictures;
   try {
     pictures = await deps.fetchPictures(p.pictures, origin);
@@ -693,11 +700,6 @@ async function installOne(p: ThemeVersionSummary, origin: string, deps: Deps, fr
   const whyNot = await deps.mayTake(p.themeId);
   // (not 'declined': that is the person saying no, and the website would say so instead of why)
   if (whyNot) return err('not-allowed', whyNot);
-  // What is installed is what was shown: if the theme changed while the person was deciding (its script withdrawn, say),
-  // nothing is installed.
-  const now = await fresh();
-  if (!now.ok) return now;
-  if (now.payload.hash !== p.hash) return err('unavailable', 'This theme changed while you were deciding. Please open it again.');
   const got = await deps.downloadCss(origin, p.themeId, p.versionId);
   if ('whyNot' in got) return err('network', got.whyNot);
   const problem = await cssProblem(got.css, p);

@@ -5,7 +5,7 @@ import type { ContentState, Design } from '../shared/types';
 import { confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from './external';
 import type { ExportedDraft } from '../../theme-core/src';
 
-import { downloadCss, downloadReview, finishSignIn, signOutAs, mayTakeTheme } from '../background/account';
+import { accountState, downloadCss, downloadReview, finishSignIn, signOutAs, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
 export { SITE_URL };
 
@@ -52,6 +52,7 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   signIn: finishSignIn,
   signOut: signOutAs,
   mayTake: mayTakeTheme,
+  themesLeft: async () => (await accountState()).themesLeft ?? null,
   downloadCss,
   downloadReview,
   openPreview,
@@ -86,7 +87,7 @@ async function openPreview({ url, ...preview }: Parameters<Deps['openPreview']>[
 
 type ConfirmMessage =
   | { type: 'ww:community:get'; requestId: string; key: string }
-  | { type: 'ww:community:decide'; requestId: string; key: string; approve: boolean }
+  | { type: 'ww:community:decide'; requestId: string; key: string; approve: boolean; picked?: unknown }
   | { type: 'ww:community:close'; requestId: string; key: string }
   | { type: 'ww:community:popout'; requestId: string; key: string };
 const CONFIRM_TYPES = new Set(['ww:community:get', 'ww:community:decide', 'ww:community:close', 'ww:community:popout']);
@@ -127,7 +128,7 @@ export function initCommunity(enqueue: <T>(job: () => Promise<T>) => Promise<T>)
         case 'ww:community:get':
           return summary(requestId, deps);
         case 'ww:community:decide':
-          return decide(requestId, msg.approve === true, deps);
+          return decide(requestId, msg.approve === true, deps, Array.isArray(msg.picked) ? msg.picked.filter((x): x is string => typeof x === 'string').slice(0, 100) : []);
         case 'ww:community:close':
           if (tabId !== undefined) await closeInPage(tabId);
           return true;

@@ -8,6 +8,7 @@ import { processImage, storeMedia } from '../src/lib/media';
 import { db as openDb } from '../src/lib/server';
 import { ensureOfficialAccount } from '../src/lib/repo/accounts';
 import * as themes from '../src/lib/repo/themes';
+import * as collections from '../src/lib/repo/collections';
 import { validateCommunityCss, versionHash } from '../../theme-core/src';
 
 interface Seed {
@@ -109,6 +110,28 @@ async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: st
     await themes.publish(db, studio.userId, id, { permissionConfirmed: true });
   }
   console.log(`Seed complete: ${created} created, ${updated} updated, ${unchanged} unchanged, ${retired} taken offline (retired).`);
+
+  // The Studio's looks as collections (repo/collections.ts): a look is what its themes' titles begin with, before
+  // " for <website>". Each look that has two or more published themes gets a collection of that name. One that is there
+  // already keeps its name, words and order, and is only given the themes it lacks; nothing is ever taken out here.
+  const looks = new Map<string, string[]>();
+  for (const t of (await db.find('themes', ['ownerId', '==', studio.userId])).filter((x) => x.status === 'published').sort((a, b) => a.title.localeCompare(b.title))) {
+    if (!t.title.includes(' for ')) continue;
+    const look = t.title.split(' for ')[0].trim();
+    looks.set(look, [...(looks.get(look) ?? []), t.id]);
+  }
+  const had = await collections.listOwnCollections(db, studio.userId);
+  let bundled = 0;
+  for (const [look, ids] of looks) {
+    if (ids.length < collections.SHOWN_FROM) continue;
+    const c = had.find((x) => x.title === look);
+    const inIt = c?.all.map((t) => t.id) ?? [];
+    const next = [...inIt, ...ids.filter((id) => !inIt.includes(id))];
+    if (c && next.length === inIt.length) continue;
+    await collections.saveCollection(db, studio.userId, { title: c?.title ?? look, description: c?.description ?? `The ${look} look, made for ${ids.length} websites.`, themeIds: next }, c?.id);
+    bundled++;
+  }
+  console.log(`Collections: ${bundled} made or added to, ${looks.size} looks in all.`);
 })().catch((e) => {
   console.error(e);
   process.exit(1);

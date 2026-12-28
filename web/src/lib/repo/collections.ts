@@ -1,0 +1,277 @@
+import { MAX_COLLECTION_THEMES } from '../../../../theme-core/src';
+import { inParts, newId, type Db, type Reads } from '../db';
+import { audit, notify } from '../review/records';
+import type { Collection } from '../tables';
+import { AppError, cleanText, forbidden, notFound, slugify, validateReportDetail } from '../validation';
+import { requireModerator, requireUser } from './accounts';
+import { gallery } from './gallery';
+import { listOwnThemes, toCard, type ThemeCard } from './themes';
+
+/**
+ * Collections: themes of one maker, bundled under a name, which people can apply together. A collection holds no theme
+ * itself. What others see of it is the themes in it that are public at that moment (published, their maker not
+ * suspended), and it is listed only while at least SHOWN_FROM of them are. Its name and description are shown at once
+ * (the action checks the words first: lib/share.ts), so moderators can make one private, and anyone can report one.
+ */
+export const COLLECTION_LIMITS = { perPerson: 20, themes: MAX_COLLECTION_THEMES, titleChars: 60, descriptionChars: 280 } as const;
+/** A bundle of one is not a collection: with fewer public themes than this, only its maker sees it. */
+export const SHOWN_FROM = 2;
+
+export interface CollectionCard {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  creator: { username: string; official: boolean };
+  /** The themes of it that others can see, in its maker's order. */
+  themes: ThemeCard[];
+  updatedAt: number;
+}
+/** A collection as its maker (or a moderator) sees it. */
+export interface CollectionView extends CollectionCard {
+  ownerId: string;
+  status: Collection['status'];
+  byModerator: boolean;
+  /** Whether other people see it now. */
+  listed: boolean;
+  /** Every theme in it, public or not, in its order. */
+  all: ThemeCard[];
+}
+
+/** The websites a collection's themes are for, each once, in its order. */
+export const sitesOf = (themes: ThemeCard[]): string[] => [...new Set(themes.map((t) => t.siteName))];
+
+const LINK = /\b(?:https?:\/\/|www\.)\S+|\b(?:javascript|data|vbscript|file):/i;
+const MARKUP = /<\s*\/?\s*[a-z][^>]*>|<!--/i;
+
+function words(input: { title: unknown; description?: unknown }): { title: string; description: string } {
+  const title = cleanText(input.title, COLLECTION_LIMITS.titleChars).replace(/\s+/g, ' ');
+  const description = cleanText(input.description, COLLECTION_LIMITS.descriptionChars);
+  if (title.length < 3) throw new AppError(400, `Give the collection a name (3 to ${COLLECTION_LIMITS.titleChars} characters).`, 'title');
+  if (LINK.test(title) || MARKUP.test(title)) throw new AppError(400, 'The name is plain words: no links or markup.', 'title');
+  if (LINK.test(description) || MARKUP.test(description)) throw new AppError(400, 'The description is plain words: no links or markup.', 'description');
+  return { title, description };
+}
+
+function ids(input: unknown): string[] {
+  const list = Array.isArray(input) ? input : [];
+  const clean = [...new Set(list.filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)))];
+  if (clean.length > COLLECTION_LIMITS.themes) throw new AppError(400, `A collection can hold up to ${COLLECTION_LIMITS.themes} themes.`, 'themes');
+  return clean;
+}
+
+// ------------------------------------------------------------------------------------------ what everyone sees
+
+/** A collection's public themes, in its order: from the gallery, so a hidden theme or a suspended maker is never in it. */
+async function publicThemes(db: Db, c: Collection): Promise<{ themes: ThemeCard[]; creator: CollectionCard['creator'] | null }> {
+  const listed = new Map((await gallery(db)).map((x) => [x.theme.id, x]));
+  const mine = c.themeIds.flatMap((id) => {
+    const x = listed.get(id);
+    return x && x.theme.ownerId === c.ownerId ? [x] : [];
+  });
+  return { themes: mine.map((x) => toCard(x.theme, x.by)), creator: mine[0] ? { username: mine[0].by.username, official: mine[0].by.official } : null };
+}
+
+const open = (c: Collection): boolean => c.status === 'public' && c.hiddenBy !== 'moderation';
+
+async function cardOf(db: Db, c: Collection): Promise<CollectionCard | null> {
+  if (!open(c)) return null;
+  const { themes, creator } = await publicThemes(db, c);
+  if (!creator || themes.length < SHOWN_FROM) return null;
+  return { id: c.id, slug: c.slug, title: c.title, description: c.description, creator, themes, updatedAt: c.updatedAt };
+}
+
+/** Every collection people can see, the most recently changed first. `q` searches its name, words, maker, websites and themes. */
+export async function listPublicCollections(db: Db, opts: { q?: string; username?: string; limit?: number } = {}): Promise<CollectionCard[]> {
+  const q = (opts.q ?? '').trim().toLowerCase().slice(0, 80);
+  const cards = (await Promise.all((await db.find('collections', ['status', '==', 'public'])).map((c) => cardOf(db, c)))).flatMap((c) => c ?? []);
+  return cards
+    .filter((c) => !opts.username || c.creator.username === opts.username.toLowerCase())
+    .filter((c) => !q || [c.title, c.description, c.creator.username, ...sitesOf(c.themes), ...c.themes.map((t) => t.title)].some((x) => x.toLowerCase().includes(q)))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, opts.limit ?? Infinity);
+}
+
+async function bySlug(db: Reads, slug: string): Promise<Collection | null> {
+  const to = /^[a-z0-9-]{1,80}$/.test(slug) ? await db.get('collectionSlugs', slug) : null;
+  return to && db.get('collections', to.to);
+}
+
+/** A collection people can see, by its address. One that is private, hidden or too small is the same as "not found". */
+export async function getPublicCollection(db: Db, slug: string): Promise<CollectionCard | null> {
+  const c = await bySlug(db, slug);
+  return c && cardOf(db, c);
+}
+export async function getPublicCollectionById(db: Db, id: string): Promise<CollectionCard | null> {
+  const c = /^[0-9a-f-]{36}$/.test(id) ? await db.get('collections', id) : null;
+  return c && cardOf(db, c);
+}
+
+/** The collections people can see that a theme is in (for the theme's own page). */
+export async function collectionsWith(db: Db, themeId: string): Promise<CollectionCard[]> {
+  const found = await db.find('collections', ['themeIds', 'array-contains', themeId]);
+  return (await Promise.all(found.map((c) => cardOf(db, c)))).flatMap((c) => c ?? []);
+}
+
+// ------------------------------------------------------------------------------------------ what its maker sees
+
+async function viewOf(db: Db, c: Collection): Promise<CollectionView> {
+  const { themes } = await publicThemes(db, c);
+  const own = new Map((await listOwnThemes(db, c.ownerId)).map((t) => [t.id, t]));
+  const by = await db.get('people', c.ownerId);
+  if (!by) throw notFound('That collection');
+  return {
+    id: c.id, slug: c.slug, title: c.title, description: c.description, creator: { username: by.username, official: by.official }, themes, updatedAt: c.updatedAt,
+    ownerId: c.ownerId, status: c.status, byModerator: c.hiddenBy === 'moderation', listed: open(c) && themes.length >= SHOWN_FROM, all: c.themeIds.flatMap((id) => own.get(id) ?? []),
+  };
+}
+
+export async function listOwnCollections(db: Db, userId: string): Promise<CollectionView[]> {
+  const mine = (await db.find('collections', ['ownerId', '==', userId])).sort((a, b) => b.updatedAt - a.updatedAt);
+  return Promise.all(mine.map((c) => viewOf(db, c)));
+}
+
+/** A collection for its maker, or for a moderator, in any state. Anyone else gets "not found". */
+export async function getCollectionFor(db: Db, viewer: { id: string; role: 'user' | 'moderator' }, slug: string): Promise<CollectionView> {
+  const c = await bySlug(db, slug);
+  if (!c || (c.ownerId !== viewer.id && viewer.role !== 'moderator')) throw notFound('That collection');
+  return viewOf(db, c);
+}
+
+/** The themes someone may put in a collection: their own that were published (one taken offline since stays in, unseen). */
+export async function themesToChooseFrom(db: Db, userId: string): Promise<ThemeCard[]> {
+  return (await listOwnThemes(db, userId)).filter((t) => t.status !== 'draft');
+}
+
+export interface CollectionInput {
+  title: unknown;
+  description?: unknown;
+  themeIds: unknown;
+}
+
+/** Makes a collection, or changes one (`id`): its name, its description, and which of the maker's themes are in it, in order. */
+export async function saveCollection(db: Db, userId: string, input: CollectionInput, id?: string): Promise<CollectionView> {
+  await requireUser(db, userId);
+  const w = words(input);
+  const themeIds = ids(input.themeIds);
+  const saved = await db.tx(async (t) => {
+    const mine = await t.find('collections', ['ownerId', '==', userId]);
+    const had = id ? mine.find((c) => c.id === id) : undefined;
+    if (id && !had) throw notFound('That collection'); // not "forbidden": do not reveal it exists
+    if (!had && mine.length >= COLLECTION_LIMITS.perPerson) throw new AppError(400, `You can have up to ${COLLECTION_LIMITS.perPerson} collections.`);
+    const themes = await t.many('themes', themeIds);
+    for (const themeId of themeIds) {
+      const theme = themes.get(themeId);
+      // (one already in it stays, whatever became of it; a new one is a theme of theirs that was published)
+      if (had?.themeIds.includes(themeId) && theme?.ownerId === userId) continue;
+      if (!theme || theme.ownerId !== userId) throw new AppError(400, 'A collection holds your own themes only.', 'themes');
+      if (theme.status === 'draft') throw new AppError(400, `“${theme.title}” is not published yet: publish it first, then add it.`, 'themes');
+    }
+    const now = Date.now();
+    if (had) {
+      const next: Collection = { ...had, ...w, themeIds, updatedAt: now };
+      t.set('collections', next);
+      return next;
+    }
+    // ("new" is the page where one is made)
+    const base = slugify(w.title) === 'new' ? 'new-collection' : slugify(w.title);
+    let slug = base;
+    for (let i = 2; await t.get('collectionSlugs', slug); i++) slug = i < 50 ? `${base}-${i}` : `${base}-${newId().slice(0, 6)}`;
+    const next: Collection = { id: newId(), ownerId: userId, slug, ...w, themeIds, status: 'public', hiddenBy: null, createdAt: now, updatedAt: now };
+    t.set('collectionSlugs', { id: slug, to: next.id });
+    t.set('collections', next);
+    return next;
+  });
+  return viewOf(db, saved);
+}
+
+/** Its maker shows it to everyone, or keeps it to themselves. One a moderator made private stays so. */
+export async function setCollectionStatus(db: Db, userId: string, id: string, status: Collection['status']): Promise<void> {
+  await db.tx(async (t) => {
+    const c = await t.get('collections', id);
+    if (!c || c.ownerId !== userId) throw notFound('That collection');
+    if (status === 'public' && c.hiddenBy === 'moderation') throw forbidden('A moderator made this collection private, so it cannot be made public again.');
+    t.set('collections', { ...c, status, updatedAt: Date.now() });
+  });
+}
+
+/** Deletes the collection only: its themes are not touched. */
+export async function deleteCollection(db: Db, userId: string, id: string): Promise<void> {
+  await db.tx(async (t) => {
+    const c = await t.get('collections', id);
+    if (!c || c.ownerId !== userId) throw notFound('That collection');
+    t.remove('collections', id);
+    t.remove('collectionSlugs', c.slug);
+  });
+  await inParts(db, 'collectionReports', ['collectionId', '==', id], async (t, docs) => docs.forEach((r) => t.remove('collectionReports', r.id)));
+}
+
+/** An account is deleted: its collections go, and the reports it made no longer name it. */
+export async function forgetCollectionsOf(db: Db, userId: string): Promise<void> {
+  for (const c of await db.find('collections', ['ownerId', '==', userId])) await deleteCollection(db, userId, c.id);
+  await inParts(db, 'collectionReports', ['reporterId', '==', userId], async (t, docs) => docs.forEach((r) => t.set('collectionReports', { ...r, reporterId: null })));
+}
+
+// ------------------------------------------------------------------------------------------ reports and moderators
+
+/** Someone signed in says a collection's name or description should not be shown. Their second report of it is the same report. */
+export async function reportCollection(db: Db, reporterId: string, collectionId: string, detailInput: unknown, now = Date.now()): Promise<{ duplicate: boolean }> {
+  await requireUser(db, reporterId);
+  const detail = validateReportDetail(detailInput);
+  if (!(await getPublicCollectionById(db, collectionId))) throw notFound('That collection');
+  return db.tx(async (t) => {
+    const id = `${reporterId}_${collectionId}`;
+    if ((await t.get('collectionReports', id))?.status === 'open') return { duplicate: true };
+    t.set('collectionReports', { id, collectionId, reporterId, detail, status: 'open', createdAt: now, resolvedBy: null, resolvedAt: null });
+    return { duplicate: false };
+  });
+}
+
+export interface CollectionReportView {
+  id: string;
+  collectionId: string;
+  title: string;
+  description: string;
+  slug: string;
+  owner: string;
+  detail: string;
+  createdAt: number;
+}
+
+export async function listCollectionReports(db: Db, moderatorId: string): Promise<CollectionReportView[]> {
+  await requireModerator(db, moderatorId);
+  const waiting = (await db.find('collectionReports', ['status', '==', 'open'])).sort((a, b) => a.createdAt - b.createdAt);
+  const cols = await db.many('collections', waiting.map((r) => r.collectionId));
+  const people = await db.many('people', [...cols.values()].map((c) => c.ownerId));
+  return waiting.flatMap((r) => {
+    const c = cols.get(r.collectionId);
+    return c ? [{ id: r.id, collectionId: c.id, title: c.title, description: c.description, slug: c.slug, owner: people.get(c.ownerId)?.username ?? '', detail: r.detail, createdAt: r.createdAt }] : [];
+  });
+}
+
+/**
+ * A moderator makes a collection private (its maker is told, and cannot make it public again), or lets it be shown
+ * again. Its themes are not touched: each is its own matter. The reports of it that were waiting are answered with it.
+ */
+export async function moderateCollection(db: Db, moderatorId: string, collectionId: string, action: 'hide' | 'show' | 'dismiss', reason = '', now = Date.now()): Promise<void> {
+  await requireModerator(db, moderatorId);
+  await db.tx(async (t) => {
+    const reports = (await t.find('collectionReports', ['collectionId', '==', collectionId])).filter((r) => r.status === 'open');
+    const c = await t.get('collections', collectionId);
+    if (!c) throw notFound('That collection');
+    for (const r of reports) t.set('collectionReports', { ...r, status: action === 'hide' ? 'actioned' : 'dismissed', resolvedBy: moderatorId, resolvedAt: now });
+    if (action === 'dismiss') return;
+    const hide = action === 'hide';
+    if (hide === (c.hiddenBy === 'moderation')) return;
+    t.set('collections', { ...c, status: hide ? 'private' : c.status, hiddenBy: hide ? 'moderation' : null, updatedAt: now });
+    audit(t, { adminId: moderatorId, action: hide ? 'collection made private' : 'collection allowed again', targetType: 'collection', targetId: c.id, before: `${c.status} · ${c.title}`, after: hide ? 'private (moderation)' : c.status, reason: cleanText(reason, 2000), userText: '' }, now);
+    notify(
+      t,
+      hide
+        ? { userId: c.ownerId, kind: 'removed', themeId: null, title: `Your collection “${c.title}” was made private`, text: 'A moderator found that its name or description does not follow the community guidelines. Only you can see it now. Its themes are not affected.' }
+        : { userId: c.ownerId, kind: 'restored', themeId: null, title: `Your collection “${c.title}” can be public again`, text: 'A moderator looked at it again. You can make it public from My library.' },
+      false,
+      now,
+    );
+  });
+}

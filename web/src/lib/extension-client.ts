@@ -62,7 +62,7 @@ export async function detectExtension(extensionIds: string[]): Promise<Detection
 
 export async function fetchInstalled(extensionId: string): Promise<InstalledTheme[]> {
   const r = await sendToExtension(extensionId, { type: 'whimsyweb:installed', protocol: PROTOCOL });
-  return r.ok && 'themes' in r ? r.themes : [];
+  return r.ok && 'themes' in r && !('state' in r) ? r.themes : [];
 }
 
 export { isExtError };

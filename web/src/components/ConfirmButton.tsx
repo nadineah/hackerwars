@@ -39,12 +39,12 @@ export default function ConfirmButton({
       <button type="button" className={`btn ${danger ? 'danger' : 'secondary'}${small ? ' small' : ''}`} onClick={() => ref.current?.showModal()}>
         {label}
       </button>
-      <dialog ref={ref} className="dialog" aria-labelledby={`${fields.themeId ?? fields.submissionId}-${label}`}>
+      <dialog ref={ref} className="dialog" aria-labelledby={`${Object.values(fields)[0]}-${label}`}>
         <form action={send} className="stack">
           {Object.entries(fields).map(([k, v]) => (
             <input key={k} type="hidden" name={k} value={v} />
           ))}
-          <h2 id={`${fields.themeId ?? fields.submissionId}-${label}`}>{title}</h2>
+          <h2 id={`${Object.values(fields)[0]}-${label}`}>{title}</h2>
           <p>{body}</p>
           {state?.error && (
             <div className="alert error" role="alert">

@@ -6,6 +6,9 @@ import Flash from '@/components/Flash';
 import InstalledBadge from '@/components/InstalledBadge';
 import ThemeCard from '@/components/ThemeCard';
 import { listOwnThemes, listSaved, type ThemeCard as Card } from '@/lib/repo/themes';
+import { listOwnCollections, SHOWN_FROM } from '@/lib/repo/collections';
+import { CollectionVisibility, DeleteCollection } from '@/components/CollectionActions';
+import { StackIcon } from '@/components/CollectionCard';
 import { reviewStateFor } from '@/lib/review/pipeline';
 import { db, extensionIds } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
@@ -33,11 +36,12 @@ function Row({ t, ids, actions, waiting = null, changes = false, held = false }:
   );
 }
 
-export default async function Library({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+export default async function Library({ searchParams }: { searchParams: Promise<{ deleted?: string; collection?: string }> }) {
   const user = await requireUserOrRedirect('/library');
   const sp = await searchParams;
   const saved = await listSaved(db(), user.id);
   const own = await listOwnThemes(db(), user.id);
+  const collections = await listOwnCollections(db(), user.id);
   // what is waiting for review: said as such, not as a draft
   const changesAsked = new Set<string>();
   // (one a moderator took down cannot be put back by its maker)
@@ -61,11 +65,19 @@ export default async function Library({ searchParams }: { searchParams: Promise<
     <div className="stack" style={{ gap: 28 }}>
       <div className="spread">
         <h1 style={{ margin: 0 }}>My library</h1>
-        <Link className="btn" href="/publish">
-          Share a theme
-        </Link>
+        <div className="row">
+          {published.length > 0 && (
+            <Link className="btn secondary" href="/collections/new">
+              New collection
+            </Link>
+          )}
+          <Link className="btn" href="/publish">
+            Share a theme
+          </Link>
+        </div>
       </div>
       {sp.deleted && <Flash param="deleted">Theme deleted.</Flash>}
+      {sp.collection && <Flash param="collection">Collection deleted. Its themes are as they were.</Flash>}
 
       <section aria-labelledby="saved">
         <h2 id="saved">Liked themes</h2>
@@ -131,6 +143,40 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           </ul>
         )}
       </section>
+
+      {(published.length > 0 || collections.length > 0) && (
+        <section aria-labelledby="my-collections">
+          <div className="spread">
+            <h2 id="my-collections" style={{ margin: 0 }}>My collections</h2>
+            <Link className="btn secondary small" href="/collections/new">New collection</Link>
+          </div>
+          <p className="muted small">Bundle your published themes, such as one look made for several websites. People can apply a whole collection in one go.</p>
+          {collections.length === 0 ? (
+            <p className="muted">No collections yet.</p>
+          ) : (
+            <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+              {collections.map((c) => (
+                <li key={c.id} className="card-surface spread" style={{ padding: 14 }}>
+                  <div>
+                    <strong>{c.title}</strong>{' '}
+                    <span className="muted small collection-count">· <StackIcon size={13} /> {c.all.length} {c.all.length === 1 ? 'theme' : 'themes'}</span>
+                    <div className="row small muted" style={{ marginTop: 4 }}>
+                      <span className="badge">{c.byModerator ? 'Made private by a moderator' : c.status === 'private' ? 'Private' : c.listed ? 'Public' : `Not shown yet: needs ${SHOWN_FROM} published themes`}</span>
+                      {c.all.length > c.themes.length && c.themes.length >= SHOWN_FROM && <span>{c.all.length - c.themes.length} not public now</span>}
+                    </div>
+                  </div>
+                  <div className="row">
+                    <Link className="btn secondary small" href={`/collections/${c.slug}`}>View</Link>
+                    <Link className="btn secondary small" href={`/collections/${c.slug}/edit`}>Edit</Link>
+                    {!c.byModerator && <CollectionVisibility id={c.id} status={c.status} />}
+                    <DeleteCollection id={c.id} title={c.title} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {inReview.length > 0 && (
         <section aria-labelledby="in-review">

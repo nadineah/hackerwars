@@ -464,6 +464,148 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   ok('the website signing out tells the extension who signed out', out.ok === true && out.signedOut === true && askedOut === 'u9', out);
   ok('...and another website cannot sign it out', ((await handleExternal({ type: 'whimsyweb:sign-out', protocol: P, uid: 'u9' }, { origin: 'https://evil.example' }, deps)) as any).code === 'forbidden-origin');
 
+  // ================================================================== a collection: several themes, one confirmation
+  await collections();
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL crashed', e?.stack ?? e); process.exit(1); });
+
+async function collections(): Promise<void> {
+  const CID = '99999999-9999-4999-8999-999999999999';
+  const CSS = 'body { background: #101418; color: #eeeeee; }';
+  const id = (n: number) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
+  const themeOf = (n: number, hostname: string, title: string, over: Partial<ThemeVersionPayload> = {}) => payload({ themeId: id(n), versionId: id(100 + n), hostname, title, slug: `moonlit-${n}`, css: CSS, pathScope: { mode: 'all' }, ...over });
+  const yt = await themeOf(1, 'www.youtube.com', 'Moonlit YouTube');
+  const tw = await themeOf(2, 'www.twitch.tv', 'Moonlit Twitch');
+  const sp = await themeOf(3, 'open.spotify.com', 'Moonlit Spotify');
+  const yt2 = await themeOf(4, 'www.youtube.com', 'Moonlit YouTube, brighter');
+  const collectionOf = (themes: unknown[], over: Record<string, unknown> = {}) => ({ collectionId: CID, slug: 'moonlit', title: 'Moonlit Nights', creator: { username: 'luna' }, themes, ...over });
+  /** The website: the collection as it is now, and the one CSS all of its themes have. */
+  let served: unknown = collectionOf([yt, tw, sp]);
+  const serve = () => void (respond = (url) => (url.includes('/api/v1/collections/') ? (served ? { body: served } : { status: 404 }) : { body: { css: CSS } }));
+  const ask = (extra: any = {}) => call({ type: 'whimsyweb:install-collection', protocol: P, collectionId: CID, ...extra }) as Promise<any>;
+  const stateOf = async (requestId: string) => (await call({ type: 'whimsyweb:status', protocol: P, requestId })) as any;
+  const hosts = async () => (await getAllDesigns()).filter((d) => d.community && d.enabled).map((d) => d.host).sort().join(', ');
+
+  ok('ping says collections can be applied', ((await call({ type: 'whimsyweb:ping', protocol: P })) as any).capabilities.includes('install-collection'));
+  reset();
+  serve();
+  taken.length = downloaded.length = 0;
+  ok('a bad collection id is refused, and another website may not ask', (await ask({ collectionId: 'nope' })).code === 'bad-request' && ((await call({ type: 'whimsyweb:install-collection', protocol: P, collectionId: CID }, { origin: 'https://evil.example' })) as any).code === 'forbidden-origin');
+  let c = await ask();
+  ok('a collection is read from the asking website in one request and waits for ONE confirmation', c.ok && fetched.join() === `${ORIGIN}/api/v1/collections/${CID}` && opened.length === 1 && sessionReqs[c.requestId].state === 'awaiting-confirmation', { c, fetched });
+  ok('nothing is stored, counted or downloaded before the answer', (await getAllDesigns()).length === 0 && taken.length === 0 && downloaded.length === 0);
+  ok('...and while it waits, another request is "busy"', (await ask()).code === 'busy' && ((await install()) as any).code === 'busy');
+  const shown: any = await summary(c.requestId, deps);
+  ok('the confirmation lists every theme, with its website', shown.kind === 'collection' && shown.title === 'Moonlit Nights' && shown.creator === '@luna' && shown.items.map((i: any) => `${i.title}|${i.siteName}|${i.state}`).join(';') === 'Moonlit YouTube|YouTube|new;Moonlit Twitch|Twitch|new;Moonlit Spotify|Spotify|new', shown);
+  const two = await decide(c.requestId, true, deps, [yt.themeId, sp.themeId]);
+  let st = await stateOf(c.requestId);
+  ok('the ticked themes are installed and on, each for its own website; the one left unticked is not', two.ok && (await hosts()) === 'open.spotify.com, www.youtube.com' && st.state === 'applied' && st.collectionId === CID && st.themes.map((t: any) => t.state).join() === 'applied,skipped,applied', { two, st });
+  ok('each installed theme counted as a theme taken, and only those', taken.join() === [yt.themeId, sp.themeId].join() && downloaded.join() === [yt.themeId, sp.themeId].join(), { taken, downloaded });
+  ok('the website’s list of installed themes has them', ((await call({ type: 'whimsyweb:installed', protocol: P })) as any).themes.length === 2);
+
+  // asked again: what is installed is said, and only the rest is done
+  taken.length = downloaded.length = 0;
+  c = await ask();
+  const again: any = await summary(c.requestId, deps);
+  ok('asked again, the installed ones are shown as installed', again.items.map((i: any) => i.state).join() === 'had,new,had', again.items);
+  await decide(c.requestId, true, deps, [tw.themeId, yt.themeId]);
+  st = await stateOf(c.requestId);
+  ok('...and only the missing one is installed and counted', st.themes.map((t: any) => t.state).join() === 'had,applied,had' && taken.join() === tw.themeId && (await hosts()) === 'open.spotify.com, www.twitch.tv, www.youtube.com', { st, taken });
+  c = await ask();
+  st = await stateOf(c.requestId);
+  ok('with all of it installed and on there is nothing to confirm', c.ok && opened.length === 2 && st.state === 'applied' && st.themes.every((t: any) => t.state === 'had'), st);
+
+  // a free account's limit: each theme is asked for by itself, and the one refused is said so
+  reset();
+  serve();
+  taken.length = 0;
+  const real = deps.mayTake;
+  deps.mayTake = async (themeId) => (taken.push(themeId), taken.length > 1 ? 'You have used your free themes. Upgrade to take more.' : '');
+  deps.themesLeft = async () => 1;
+  c = await ask();
+  ok('how many themes a free account may still take is told to the confirmation', ((await summary(c.requestId, deps)) as any).left === 1);
+  const limited = await decide(c.requestId, true, deps, [yt.themeId, tw.themeId, sp.themeId]);
+  st = await stateOf(c.requestId);
+  ok('past the limit the rest are not installed, and why is said for each', limited.ok && st.state === 'applied' && st.themes.map((t: any) => t.state).join() === 'applied,failed,failed' && st.themes[1].code === 'not-allowed' && /free themes/.test(st.themes[1].message) && (await hosts()) === 'www.youtube.com', st);
+  deps.mayTake = async (themeId) => (taken.push(themeId), 'Sign in first.');
+  c = await ask();
+  const none = await decide(c.requestId, true, deps, [tw.themeId, sp.themeId]);
+  st = await stateOf(c.requestId);
+  ok('when none can be installed the request failed, with the reason', !none.ok && st.state === 'failed' && st.code === 'not-allowed' && st.message === 'Sign in first.' && (await hosts()) === 'www.youtube.com', { none, st });
+  deps.mayTake = real;
+  delete deps.themesLeft;
+
+  // declining, nothing ticked, and the collection changing meanwhile
+  reset();
+  serve();
+  c = await ask();
+  ok('declining installs nothing', (await decide(c.requestId, false, deps)).ok && (await stateOf(c.requestId)).state === 'declined' && (await getAllDesigns()).length === 0);
+  c = await ask();
+  ok('saying yes with nothing ticked is a no', (await decide(c.requestId, true, deps, [])).ok && (await stateOf(c.requestId)).state === 'declined' && (await getAllDesigns()).length === 0);
+  c = await ask();
+  ok('a theme id that is not in the collection is not installed', (await decide(c.requestId, true, deps, [TID])).ok && (await stateOf(c.requestId)).state === 'declined' && (await getAllDesigns()).length === 0);
+  c = await ask();
+  served = collectionOf([yt, await themeOf(2, 'www.twitch.tv', 'Moonlit Twitch', { css: 'body { color: #ff0000; }' })]);
+  await decide(c.requestId, true, deps, [yt.themeId, tw.themeId, sp.themeId]);
+  st = await stateOf(c.requestId);
+  ok('a theme that changed, or left the collection, while the person decided is not installed; the others are', st.themes.map((t: any) => t.state).join() === 'applied,failed,failed' && st.themes[1].code === 'unavailable' && (await hosts()) === 'www.youtube.com', st);
+
+  // what the website says is not trusted
+  reset();
+  served = collectionOf([yt, { ...tw, hash: 'f'.repeat(64) }, { ...sp, themeId: 'not-an-id' }, { ...sp, hostname: 'accounts.google.com' }, yt]);
+  serve();
+  c = await ask();
+  const mixed: any = await summary(c.requestId, deps);
+  ok('themes that are malformed, twice in it, or for a website themes cannot be for are left out, and counted', mixed.items.map((i: any) => i.title).join() === 'Moonlit YouTube,Moonlit Twitch' && mixed.dropped === 3, mixed);
+  await decide(c.requestId, true, deps, [yt.themeId, tw.themeId]);
+  st = await stateOf(c.requestId);
+  ok('a theme whose CSS is not the one it says (its hash) is not installed; the others are', st.themes.map((t: any) => t.state).join() === 'applied,failed' && st.themes[1].code === 'integrity' && (await hosts()) === 'www.youtube.com', st);
+  for (const [name, body] of [['an answer for another collection', collectionOf([yt], { collectionId: id(999) })], ['one with no themes', collectionOf([])], ['one with too many themes', collectionOf(Array.from({ length: 25 }, () => yt))], ['one whose themes all fail', collectionOf([{ ...yt, formatVersion: 99 }])], ['one with no name', collectionOf([yt], { title: '' })]] as const) {
+    reset();
+    served = body;
+    serve();
+    const bad = await ask();
+    ok(`${name} is refused, and nothing waits`, !bad.ok && opened.length === 0 && Object.keys(sessionReqs).length === 0, bad);
+  }
+  reset();
+  served = null;
+  serve();
+  ok('a collection that is gone (or private) says so', (await ask()).code === 'unavailable');
+
+  // two themes for one website: both are installed, the later one is the one that is on
+  reset();
+  served = collectionOf([yt, yt2]);
+  serve();
+  c = await ask();
+  await decide(c.requestId, true, deps, [yt.themeId, yt2.themeId]);
+  const onYt = (await getDesignsForHost('www.youtube.com')).filter((d) => d.community);
+  ok('two themes for one website: both are kept, and the later one is on', onYt.length === 2 && onYt.filter((d) => d.enabled).map((d) => d.name).join() === 'Moonlit YouTube, brighter', onYt.map((d) => [d.name, d.enabled]));
+
+  // a theme with JavaScript: its look is installed, its script waits for the person's own yes
+  reset();
+  const script = { code: 'whimsy.onStop(() => {});', about: 'Nothing much.' };
+  const js = await themeOf(5, 'www.twitch.tv', 'Moonlit Twitch, live', { script, hash: await versionHash({ hostname: 'www.twitch.tv', pathScope: { mode: 'all' }, css: CSS, script }) } as Partial<ThemeVersionPayload>);
+  served = collectionOf([yt, js]);
+  serve();
+  c = await ask();
+  ok('a theme with JavaScript says so in the confirmation, with its script to read', ((await summary(c.requestId, deps)) as any).items[1].script?.code === script.code);
+  await decide(c.requestId, true, deps, [yt.themeId, js.themeId]);
+  const withJs = (await getDesignsForHost('www.twitch.tv')).find((d) => d.community);
+  ok('...its look is on, and its script comes with no approval', !!withJs?.enabled && withJs.script?.code === script.code && !withJs.script.approved?.length, withJs?.script);
+
+  // an answer being carried out is not timed out under it
+  reset();
+  served = collectionOf([yt, tw]);
+  serve();
+  c = await ask();
+  const slow = deps.mayTake;
+  deps.mayTake = async (themeId) => {
+    clock += REQUEST_TTL_MS + 1000; // (the answer takes its time)
+    return (await stateOf(c.requestId)).state === 'awaiting-confirmation' ? slow(themeId) : 'timed out under it';
+  };
+  await decide(c.requestId, true, deps, [yt.themeId, tw.themeId]);
+  deps.mayTake = slow;
+  ok('a request being carried out is not timed out meanwhile', (await stateOf(c.requestId)).themes.map((t: any) => t.state).join() === 'applied,applied');
+}

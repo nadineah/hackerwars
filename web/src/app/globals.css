@@ -456,3 +456,57 @@ dd, dd code { overflow-wrap: anywhere; }
 .password-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
 .password-eye:hover { color: var(--ink, inherit); }
 .password-eye:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* ---------- collections: a pile of themes, like a playlist (components/CollectionCard.tsx) ---------- */
+.grid.collections { gap: 26px 20px; }
+.collection-card { position: relative; display: flex; flex-direction: column; }
+/* the first theme's picture on top; the next two peek out above it, each a little narrower and paler */
+.pile { position: relative; display: block; padding-top: 18px; }
+.pile-back { position: absolute; left: 50%; height: 60%; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); transform: translateX(-50%); transition: transform .18s ease; }
+.pile-back.b2 { top: 0; width: 84%; }
+.pile-back.b1 { top: 9px; width: 92%; }
+.pile-back img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.pile-back::after { content: ''; position: absolute; inset: 0; background: var(--bg); }
+.pile-back.b2::after { opacity: .5; }
+.pile-back.b1::after { opacity: .25; }
+.pile-top { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); box-shadow: 0 2px 10px var(--shadow); transition: transform .18s ease, box-shadow .18s ease; }
+.pile-top img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.pile-top .noimg { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 0.85rem; }
+.pile-count { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: rgba(24, 16, 34, .8); color: #fff; font-size: 0.8rem; font-weight: 600; backdrop-filter: blur(6px); }
+.collection-card:hover .pile-top { transform: translateY(2px); box-shadow: 0 10px 26px var(--shadow); }
+.collection-card:hover .pile-back.b1 { transform: translateX(-50%) translateY(-3px); }
+.collection-card:hover .pile-back.b2 { transform: translateX(-50%) translateY(-6px); }
+.collection-card .body { display: flex; flex-direction: column; gap: 3px; padding: 12px 4px 0; }
+.collection-card h3 { margin: 0; font-size: 1.05rem; }
+.collection-card h3 a { text-decoration: none; }
+.collection-card h3 a::after { content: ''; position: absolute; inset: 0; } /* the whole card opens the collection */
+.collection-card h3 a:focus-visible { outline: none; }
+.collection-card:has(h3 a:focus-visible) .pile-top { outline: 3px solid var(--focus); outline-offset: 2px; }
+.collection-card .sites { margin: 0; color: var(--muted); font-size: 0.86rem; }
+.collection-card .creator { position: relative; z-index: 2; width: fit-content; color: var(--muted); font-size: 0.86rem; }
+.collections-row { margin-bottom: 18px; }
+/* on Explore: one row of them, as many as fit (the rest are on the Collections page); room left for the shadows */
+.collections-row .grid { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; margin: 0 -10px; padding: 0 10px 14px; }
+/* a collection's page on a narrow window: the button that applies it comes before its themes */
+@media (max-width: 900px) { .two-col.collection > aside { order: -1; } }
+.collection-count { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+.in-collections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.in-collections li { display: flex; align-items: center; gap: 8px; }
+.in-collections svg { flex: none; color: var(--muted); }
+/* what became of each theme after "Apply all" (components/ApplyCollection.tsx) */
+.apply-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.apply-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; }
+.apply-results .what { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apply-results .muted { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apply-results .badge { grid-column: 2; grid-row: 1 / span 2; }
+/* choosing a collection's themes (components/CollectionForm.tsx) */
+.pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pick-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.pick-row[data-in] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.pick-thumb { flex: none; width: 72px; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.pick-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.pick-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pick-words strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.icon { min-width: 36px; padding-left: 0; padding-right: 0; }
+@media (max-width: 560px) { .pick-row { flex-wrap: wrap; } .pick-words { flex-basis: calc(100% - 90px); } }
+@media (prefers-reduced-motion: reduce) { .pile-back, .pile-top { transition: none; } }

@@ -37,9 +37,13 @@ export const POLICY = {
   /** New themes a person may start, and versions they may publish, in a day. */
   newTheme: { limit: 5, windowMs: 86_400_000 },
   publish: { limit: 10, windowMs: 86_400_000 },
-  /** Times one visitor may ask for a theme (two for each they download): at once, and in a day. */
-  download: { limit: 20, windowMs: 60_000 },
-  downloadDay: { limit: 200, windowMs: 86_400_000 },
+  /**
+   * Times one visitor may ask for a theme (up to three for each they apply: what it is, the same again when they say
+   * yes, its CSS): at once, and in a day. A collection applied at once asks twice for itself and once for each theme's
+   * CSS, up to MAX_COLLECTION_THEMES of them. (Copying the library is held back by the account's themes, not by this.)
+   */
+  download: { limit: 60, windowMs: 60_000 },
+  downloadDay: { limit: 300, windowMs: 86_400_000 },
   draftSave: { limit: 120, windowMs: 3600_000 },
   /**
    * Pictures a person may upload (each at most MAX_UPLOAD_BYTES), in an hour and in a day. One theme alone can bring
@@ -64,4 +68,6 @@ export const POLICY = {
   signInEmailSender: { limit: 10, windowMs: 3600_000 },
   signInEmailAll: { limit: 300, windowMs: 3600_000 },
   save: { limit: 300, windowMs: 3600_000 },
+  /** Changes one person may make to their collections (each change of words is read by AI, which costs a little). */
+  collection: { limit: 40, windowMs: 3600_000 },
 } as const;

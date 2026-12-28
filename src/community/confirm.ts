@@ -1,5 +1,5 @@
 import './confirm.css';
-import type { ConfirmSummary } from './external';
+import type { ConfirmCollection, ConfirmSummary } from './external';
 
 /**
  * The install confirmation. It is an extension-owned page, so a website cannot fake or auto-click it. Everything shown
@@ -104,9 +104,147 @@ function onlyWhenSeen(watched: HTMLElement[], button: HTMLButtonElement, hint: H
   };
 }
 
+/**
+ * A collection: every theme of it in a list, each ticked or not, and one Apply for the ticked ones. Ticked to begin
+ * with: what is not installed and on already, one theme for each website (the first), and on a free account no more
+ * new themes than it may still take.
+ */
+function collection(s: ConfirmCollection) {
+  document.documentElement.classList.add('many');
+  const h = el('h1', 'Apply this collection?');
+  const intro = el('p', undefined, 'site');
+  intro.append(el('strong', s.title), el('span', ` by ${s.creator} · ${s.items.length} ${s.items.length === 1 ? 'theme' : 'themes'}`, 'by'));
+  const list = el('ul', undefined, 'themes');
+  const boxes = new Map<string, HTMLInputElement>();
+  const sites = new Set<string>();
+  let free = s.left ?? Infinity;
+  for (const item of s.items) {
+    const li = el('li');
+    const lab = el('label');
+    const box = el('input');
+    box.type = 'checkbox';
+    if (item.state === 'had') {
+      box.checked = true;
+      box.disabled = true;
+    } else {
+      // (a theme had before, in any version, is not another theme: only new ones use up a free account's themes)
+      const fits = item.state !== 'new' || free > 0;
+      box.checked = !sites.has(item.hostname) && fits;
+      if (box.checked && item.state === 'new') free--;
+      boxes.set(item.themeId, box);
+    }
+    if (box.checked) sites.add(item.hostname);
+    const words = el('span', undefined, 'words');
+    words.append(el('strong', item.title), el('span', `${item.siteName} · ${item.scope}`, 'where'));
+    const tags = el('span', undefined, 'tags');
+    if (item.state !== 'new') tags.append(el('span', item.state === 'had' ? 'Installed' : item.state === 'update' ? 'Update' : 'Switched off', 'tag'));
+    if (item.script) tags.append(el('span', 'JavaScript', 'tag js'));
+    lab.append(box, words, tags);
+    li.append(lab);
+    if (item.script) {
+      const lines = item.script.code.split('\n');
+      const d = el('details');
+      d.append(el('summary', `Read its script (${lines.length} line${lines.length === 1 ? '' : 's'})`), el('p', `What its maker says it does: ${item.script.about || 'nothing was said.'}${item.script.siteCode ? ' It asks to run inside the website’s own code.' : ''}`), el('pre', lines.map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n'), 'script-code'));
+      li.append(d);
+    }
+    list.append(li);
+  }
+  const limit = el('p', '', 'note');
+  const twice = el('p', '', 'hint');
+  let agree: HTMLInputElement | null = null;
+  const js = el('label', undefined, 'script-note script-agree');
+  if (s.items.some((i) => i.script && i.state !== 'had')) {
+    agree = el('input');
+    agree.type = 'checkbox';
+    js.append(agree, el('span', 'Some of these themes include JavaScript. Applying installs their look only: each script stays off until I approve it in the Web Whimsy panel.'));
+  }
+  const note = el('p', `Each theme changes its own website only. A design you use there now is switched off and comes back if you remove the theme. From ${s.origin}.${s.dropped ? ` ${s.dropped} of its themes cannot be used by this version of the extension and ${s.dropped === 1 ? 'is' : 'are'} left out.` : ''}`, 'hint');
+  const err = el('p', '', 'error');
+  const buttons = el('div', undefined, 'row');
+  const yes = el('button', 'Apply', 'primary');
+  const no = el('button', 'Cancel');
+  buttons.append(yes, no);
+
+  const picked = () => s.items.filter((i) => boxes.get(i.themeId)?.checked);
+  const count = () => {
+    const now = picked();
+    yes.textContent = now.length ? `Apply ${now.length} ${now.length === 1 ? 'theme' : 'themes'}` : 'Apply';
+    yes.dataset.none = now.length ? '' : '1';
+    // what a free account may still take, and what happens to the rest
+    const fresh = now.filter((i) => i.state === 'new').length;
+    limit.hidden = s.left === null;
+    if (s.left !== null) limit.textContent = `Your free account can take ${s.left} more ${s.left === 1 ? 'theme' : 'themes'}${fresh > s.left ? `, and ${fresh} new ones are ticked: the first ${s.left} will be applied. Web Whimsy Plus has no such limit.` : '. Themes you had before do not count, nor do accessibility themes.'}`;
+    // two for one website: both are installed, and the lower one is the one that is on
+    const seen = new Set<string>();
+    const doubled = new Set<string>();
+    for (const i of now) (seen.has(i.hostname) ? doubled : seen).add(i.hostname);
+    const names = s.items.filter((i) => doubled.has(i.hostname)).map((i) => i.siteName);
+    twice.hidden = doubled.size === 0;
+    twice.textContent = doubled.size ? `More than one ticked theme is for ${[...new Set(names)].join(' and ')}: the lower one in the list will be the one that is on.` : '';
+    if (agree) js.hidden = !now.some((i) => i.script);
+  };
+  for (const box of boxes.values()) box.addEventListener('change', () => (count(), settle()));
+
+  const parts: HTMLElement[] = [h, intro, list, limit, twice, ...(agree ? [js] : []), note, err, buttons];
+  let guard: Guard = { hold: (on) => void (yes.disabled = on), clickCounts: async () => true };
+  let held = false;
+  // (nothing ticked: Apply is off whatever else holds)
+  const settle = () => {
+    if (!held && !inPage) yes.disabled = !picked().length;
+  };
+  if (inPage) {
+    const hint = el('p', 'Apply turns on once this box is fully in view, with nothing over it.', 'hint');
+    const out = el('button', 'Confirm in a separate window instead', 'link');
+    out.onclick = async () => {
+      out.disabled = true;
+      if (!(await send<boolean>({ type: 'ww:community:popout' }))) out.disabled = false;
+    };
+    parts.push(hint, out);
+    // (the heading at its top and the button at its bottom: both wholly in view means all of it is)
+    guard = onlyWhenSeen([h, intro, list, yes], yes, hint);
+  }
+  app.replaceChildren(...parts);
+  count();
+  settle();
+  no.focus();
+
+  const answer = async (approve: boolean) => {
+    const now = picked();
+    const missing = approve && !now.length ? 'Tick at least one theme, or press Cancel.' : approve && agree && now.some((i) => i.script) && !agree.checked ? 'Tick the box about JavaScript first, or press Cancel.' : '';
+    if (missing) {
+      err.textContent = missing;
+      guard.hold(false);
+      return;
+    }
+    err.textContent = '';
+    held = true;
+    guard.hold(true);
+    no.disabled = true;
+    for (const box of boxes.values()) box.disabled = true;
+    if (approve) yes.textContent = 'Applying…';
+    const r = await send<{ ok: boolean; message?: string } | null>({ type: 'ww:community:decide', approve, picked: now.map((i) => i.themeId) });
+    if (!approve) return close();
+    // (some applied and some not is still done: what became of each is listed on the website's page)
+    if (r?.ok) return done(`${r.message ?? 'Installed.'}${now.some((i) => i.script) ? ' Scripts are not running: open the Web Whimsy panel on a theme’s website to read and approve its script.' : ''}`, true);
+    done(r?.message ?? 'Something went wrong.', false);
+  };
+  yes.onclick = async (e) => {
+    if (!e.isTrusted) return;
+    const at = performance.now();
+    guard.hold(true);
+    if (await guard.clickCounts(at)) return void answer(true);
+    guard.hold(false);
+  };
+  no.onclick = () => void answer(false);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !no.disabled) void answer(false);
+  });
+}
+
 async function main() {
-  const s = await send<ConfirmSummary | null>({ type: 'ww:community:get' });
+  const s = await send<ConfirmSummary | ConfirmCollection | null>({ type: 'ww:community:get' });
   if (!s) return done('This request is no longer waiting for an answer.', false);
+  if ('kind' in s) return collection(s);
 
   const h = el('h1', s.update ? 'Update this theme?' : s.reenable ? 'Turn this theme back on?' : 'Apply this theme?');
   const site = el('p', `This will change how ${s.siteName} (${s.hostname}) looks in this browser.`, 'site');
@@ -165,6 +303,8 @@ async function main() {
   const answer = async (approve: boolean) => {
     if (approve && agree && !agree.checked) {
       err.textContent = 'Tick the box about JavaScript first, or press Cancel.';
+      // (Apply works again once the box is ticked: it was left switched off here until 2026-12-27)
+      guard.hold(false);
       return;
     }
     guard.hold(true);

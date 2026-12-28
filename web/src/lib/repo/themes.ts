@@ -106,7 +106,7 @@ const byRole = (roles: Preview['role'][]) => (a: Preview, b: Preview) => roles.i
 /** The picture a theme is shown by. */
 export const cardPreview = (t: Theme): string | null => [...t.previews].sort(byRole(['after', 'extra', 'before']))[0]?.mediaId ?? null;
 
-const toCard = (t: Theme, by: Person): ThemeCard => ({
+export const toCard = (t: Theme, by: Person): ThemeCard => ({
   id: t.id,
   slug: t.slug,
   title: t.title,
@@ -554,6 +554,8 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
     const keptVersions = new Set(held.map((s) => s.versionId));
     // a screenshot can be shared with their other themes: their working copies and their submissions use it too
     const otherThemes = (await t.find('themes', ['ownerId', '==', userId])).filter((x) => x.id !== themeId);
+    // (it leaves the collections it was in: repo/collections.ts)
+    const collections = await t.find('collections', ['themeIds', 'array-contains', themeId]);
     const keptMedia = new Set([
       ...held.flatMap((s) => s.meta.previews.map((p) => p.mediaId)),
       ...theirs.filter((s) => s.themeId !== themeId).flatMap((s) => s.meta.previews.map((p) => p.mediaId)),
@@ -569,6 +571,7 @@ export async function deleteTheme(db: Db, userId: string, themeId: string): Prom
       if (!others && !(await t.find('people', ['avatarId', '==', id], { limit: 1 })).length) gone.push(id);
     }
     for (const id of gone) t.remove('media', id);
+    for (const c of collections) t.set('collections', { ...c, themeIds: c.themeIds.filter((x) => x !== themeId), updatedAt: now });
     for (const v of theme.versions) if (!keptVersions.has(v.id)) t.remove('versions', v.id);
     // a theme that was public leaves a small record, so that someone who still has it can report it (repo/gone.ts);
     // its link stays its own (no later theme gets it), so that such a report is never about another theme

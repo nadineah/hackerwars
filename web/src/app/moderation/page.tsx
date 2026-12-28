@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { decideGoneAction, escalateReportAction, moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
 import { listGoneReports } from '@/lib/repo/gone';
+import { listCollectionReports } from '@/lib/repo/collections';
+import { moderateCollectionAction } from '@/app/collections/actions';
 import { suspendAction } from './themes/actions';
 import { HIDES_PER_DAY, listModerationLog, listReports } from '@/lib/repo/moderation';
 import { db } from '@/lib/server';
@@ -29,6 +31,8 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const waitingThemes = (await db().find('submissions', null, { newest: 'createdAt', limit: 2000 })).filter((s) => ['SUBMITTED', 'PROCESSING', 'PENDING_REVIEW', 'CHECK_ERROR'].includes(s.status));
   // themes that are gone, reported by someone who still has them (repo/gone.ts)
   const goneReports = await listGoneReports(db(), user.id);
+  // collections whose name or description someone reported (repo/collections.ts)
+  const collectionReports = await listCollectionReports(db(), user.id);
   const log = await listModerationLog(db(), user.id, 50);
   const now = Date.now();
   const tasks = await listTasks(db(), user.id, now);
@@ -67,6 +71,29 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
       </section>
       <TasksSection tasks={tasks.open} now={now} />
       <CopyrightSection cases={cases} />
+      {collectionReports.length > 0 && (
+        <section className="stack" aria-labelledby="collection-reports">
+          <h2 id="collection-reports">Reports of collections</h2>
+          <p className="muted small">About a collection’s name or description only. Making one private leaves its themes as they are, and tells its maker.</p>
+          <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+            {collectionReports.map((r) => (
+              <li key={r.id} className="card-surface stack">
+                <div>
+                  <strong><Link href={`/collections/${r.slug}`}>{r.title}</Link></strong> <span className="muted small">· by @{r.owner} · reported {when(r.createdAt)}</span>
+                  {r.description && <p className="small" style={{ margin: '4px 0 0' }}>{r.description}</p>}
+                </div>
+                <p style={{ margin: 0 }}><span className="muted small">The report:</span> {r.detail}</p>
+                <form action={moderateCollectionAction} className="row">
+                  <input type="hidden" name="collectionId" value={r.collectionId} />
+                  <button className="btn danger small" name="action" value="hide">Make the collection private</button>
+                  <button className="btn secondary small" name="action" value="dismiss">Dismiss</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {goneReports.length > 0 && (
         <section className="stack" id="gone">
           <h2>Reports of themes that are gone</h2>

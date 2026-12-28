@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import Filters from '@/components/Filters';
 import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
+import CollectionCard from '@/components/CollectionCard';
+import { listPublicCollections } from '@/lib/repo/collections';
 import { galleryFacets, listPublishedThemes } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
 import { kindOf } from '@/lib/tags';
@@ -30,6 +32,8 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
   // the websites there are themes for (and the one asked for)
   const sites = [...facets.hostnames, ...(hostname && !facets.hostnames.some((s) => s.hostname === hostname) ? [{ hostname, name: siteName(hostname) }] : [])].sort((a, b) => a.name.localeCompare(b.name));
   const filtered = !!(sp.q || hostname || sp.tag || kind);
+  // collections: a row of them on the first page, while nothing is being searched for (all of them: /collections)
+  const collections = !filtered && result.page === 1 ? await listPublicCollections(db(), { limit: FIRST_ROW }) : [];
 
   return (
     <>
@@ -44,6 +48,18 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
             </Link>
           ))}
         </div>
+      )}
+
+      {collections.length > 0 && (
+        <section aria-labelledby="collections" className="collections-row">
+          <div className="spread">
+            <h2 id="collections" style={{ margin: 0 }}>Collections</h2>
+            <Link href="/collections">See all collections →</Link>
+          </div>
+          <p className="muted small" style={{ margin: '4px 0 14px' }}>Themes that belong together. Apply a whole collection in one go.</p>
+          <div className="grid collections">{collections.map((c) => <CollectionCard key={c.id} collection={c} first />)}</div>
+          <h2 style={{ margin: '28px 0 0' }}>Themes</h2>
+        </section>
       )}
 
       {/* (with nothing found, the message below says so, once) */}

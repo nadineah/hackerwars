@@ -20,8 +20,8 @@ export default function Nav({ links }: { links: { href: string; label: string; i
               <span>{label}</span>
             </a>
           );
-        // (a theme's own page belongs to exploring)
-        const here = path === href || path.startsWith(`${href}/`) || (icon === 'explore' && /^\/(themes\/[^/]+|creators\/[^/]+)$/.test(path));
+        // (a theme's own page, a maker's and a collection's belong to exploring)
+        const here = path === href || path.startsWith(`${href}/`) || (icon === 'explore' && /^\/(themes\/[^/]+|creators\/[^/]+|collections(\/[^/]+)?)$/.test(path));
         return (
           <Link key={href} href={href} aria-current={here ? 'page' : undefined}>
             <Icon size={19} />

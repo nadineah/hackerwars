@@ -152,6 +152,36 @@ export interface Save {
   themeId: string;
   createdAt: number;
 }
+/**
+ * Themes of one maker, bundled under a name (repo/collections.ts). It holds no theme itself: what others see of it is
+ * the themes in it that are public at that moment, and it is listed only while at least two are.
+ */
+export interface Collection {
+  id: string;
+  ownerId: string;
+  slug: string;
+  title: string;
+  description: string;
+  /** Its themes, in the maker's order: only their own. */
+  themeIds: string[];
+  /** public: everyone sees it. private: only its maker does. */
+  status: 'public' | 'private';
+  /** A moderator made it private: its maker cannot make it public again. */
+  hiddenBy?: 'moderation' | null;
+  createdAt: number;
+  updatedAt: number;
+}
+/** Someone said a collection's name or description should not be shown. */
+export interface CollectionReport {
+  id: string;
+  collectionId: string;
+  reporterId: string | null;
+  detail: string;
+  status: 'open' | 'actioned' | 'dismissed';
+  createdAt: number;
+  resolvedBy: string | null;
+  resolvedAt: number | null;
+}
 export interface Report {
   id: string;
   themeId: string;
@@ -725,7 +755,7 @@ export interface AdminAction {
   id: string;
   adminId: string;
   action: string;
-  targetType: 'submission' | 'theme' | 'user' | 'report' | 'config' | 'incident';
+  targetType: 'submission' | 'theme' | 'user' | 'report' | 'config' | 'incident' | 'collection';
   targetId: string;
   before: string;
   after: string;

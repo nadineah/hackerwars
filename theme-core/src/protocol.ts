@@ -1,4 +1,4 @@
-import { INTEGRATION_PROTOCOL_VERSION, type Appearance, type PathScope } from './format';
+import { INTEGRATION_PROTOCOL_VERSION, type Appearance, type PathScope, type ThemeVersionSummary } from './format';
 
 /**
  * The ONLY messages the website may send the extension (chrome.runtime.sendMessage with the extension id,
@@ -8,7 +8,10 @@ import { INTEGRATION_PROTOCOL_VERSION, type Appearance, type PathScope } from '.
  */
 export const PROTOCOL = INTEGRATION_PROTOCOL_VERSION;
 
-export type ExtCapability = 'install-theme' | 'preview-theme' | 'installed-list' | 'draft-export' | 'my-designs' | 'review-preview';
+export type ExtCapability = 'install-theme' | 'preview-theme' | 'installed-list' | 'draft-export' | 'my-designs' | 'review-preview' | 'install-collection';
+
+/** The most themes a collection holds (the website's limit, and the most the extension takes in one request). */
+export const MAX_COLLECTION_THEMES = 24;
 
 export type PingRequest = { type: 'whimsyweb:ping'; protocol: number };
 export type InstallRequest = {
@@ -18,6 +21,21 @@ export type InstallRequest = {
   /** Pin an exact version (the one the visitor was looking at). Omit for "current". */
   versionId?: string;
 };
+/**
+ * A collection: several themes of one maker, asked about in ONE confirmation. The extension reads the collection from
+ * the website itself (GET /api/v1/collections/{id}: every theme as GET /api/v1/themes/{id} gives it, in one answer),
+ * checks every theme exactly as it checks a single one, shows them all, and installs the ones the person leaves
+ * ticked. Each theme counts as a theme taken, as when applied alone.
+ */
+export type InstallCollectionRequest = { type: 'whimsyweb:install-collection'; protocol: number; collectionId: string };
+/** What the website says a collection is: its name, its maker, and its public themes in its maker's order. */
+export interface CollectionSummary {
+  collectionId: string;
+  slug: string;
+  title: string;
+  creator: { username: string };
+  themes: ThemeVersionSummary[];
+}
 /** Shows a theme on its website in a new tab, until that page is left. Nothing is installed. */
 export type PreviewRequest = { type: 'whimsyweb:preview'; protocol: number; themeId: string; versionId?: string };
 export type StatusRequest = { type: 'whimsyweb:status'; protocol: number; requestId: string };
@@ -35,7 +53,7 @@ export type ReviewPreviewRequest = { type: 'whimsyweb:review-preview'; protocol:
 export type SignInRequest = { type: 'whimsyweb:sign-in'; protocol: number; state: string } & ({ token: string } | { refreshToken: string });
 /** The website signed out: the extension does too, when it is signed in as the same person. */
 export type SignOutRequest = { type: 'whimsyweb:sign-out'; protocol: number; uid: string };
-export type ExtRequest = SignInRequest | SignOutRequest | PingRequest | InstallRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest | MyDesignsRequest | ShareDesignRequest | ReviewPreviewRequest;
+export type ExtRequest = SignInRequest | SignOutRequest | PingRequest | InstallRequest | InstallCollectionRequest | PreviewRequest | StatusRequest | InstalledRequest | GetDraftRequest | UninstallRequest | MyDesignsRequest | ShareDesignRequest | ReviewPreviewRequest;
 
 export type ErrorCode =
   | 'bad-request'
@@ -64,11 +82,24 @@ export type PreviewResponse = { ok: true; previewing: true };
  * theme and switched it on; the website must never claim success before that.
  */
 export type InstallState = 'awaiting-confirmation' | 'applied' | 'declined' | 'failed';
+/** What became of one theme of a collection: applied now, had already (and on), left unticked, or not applied (why). */
+export interface CollectionThemeResult {
+  themeId: string;
+  title: string;
+  hostname: string;
+  state: 'applied' | 'had' | 'skipped' | 'failed';
+  message?: string;
+  code?: ErrorCode;
+}
 export type StatusResponse = {
   ok: true;
   requestId: string;
   state: InstallState;
+  /** (for a collection: its first theme) */
   themeId: string;
+  /** A collection was asked for: it, and each of its themes ("applied" overall when at least one was). */
+  collectionId?: string;
+  themes?: CollectionThemeResult[];
   version?: number;
   hostname?: string;
   /** True when a tab on the target site is open and the theme is active there right now. */

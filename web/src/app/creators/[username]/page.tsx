@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
 import { getProfileByUsername } from '@/lib/repo/accounts';
 import { listThemesByCreator } from '@/lib/repo/themes';
+import CollectionCard from '@/components/CollectionCard';
+import { listPublicCollections } from '@/lib/repo/collections';
 import { db } from '@/lib/server';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +22,7 @@ export default async function Creator({ params }: { params: Promise<Params> }) {
   const profile = await getProfileByUsername(db(), username);
   if (!profile) notFound();
   const published = await listThemesByCreator(db(), profile.username);
+  const collections = await listPublicCollections(db(), { username: profile.username });
   return (
     <>
       <div className="profile-head">
@@ -38,6 +41,12 @@ export default async function Creator({ params }: { params: Promise<Params> }) {
           {profile.bio && <p style={{ margin: 0 }}>{profile.bio}</p>}
         </div>
       </div>
+      {collections.length > 0 && (
+        <>
+          <h2>{collections.length === 1 ? '1 collection' : `${collections.length} collections`}</h2>
+          <div className="grid collections" style={{ marginBottom: 32 }}>{collections.map((c) => <CollectionCard key={c.id} collection={c} first />)}</div>
+        </>
+      )}
       <h2>{published.length === 1 ? '1 theme' : `${published.length} themes`}</h2>
       {published.length > 0 ? (
         <div className="grid">{published.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>

@@ -30,3 +30,24 @@ button:disabled { opacity: .55; cursor: default; }
 .script-note details { margin-top: 2px; min-width: 0; }
 .script-code { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid #e6d7b8; border-radius: 8px; padding: 8px; }
 .script-agree { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+
+/* a collection: its themes in a list that scrolls by itself, so the heading and the buttons stay in view */
+.many main { height: 100vh; min-height: 0; }
+.many .site { font-size: 16px; font-weight: 400; }
+.many .site .by { color: var(--muted); }
+.themes { list-style: none; margin: 0; padding: 0; flex: 0 1 auto; min-height: 64px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.themes li { padding: 9px 12px; }
+.themes li + li { border-top: 1px solid var(--line); }
+.themes label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.themes input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.themes .words { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.themes .words strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.themes .where { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.themes .tags { display: flex; gap: 6px; flex: none; }
+.tag { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tag.js { border-color: #d9b36a; background: #fff8ea; color: #3b2f1a; }
+.themes details { margin: 6px 0 0 28px; font-size: 13px; min-width: 0; }
+.themes details p { margin: 6px 0 0; }
+.many .note, .many .script-note { font-size: 13px; padding: 8px 12px; }
+.many .script-agree { font-weight: 400; }
+.many button.primary[data-none='1'] { opacity: .55; }

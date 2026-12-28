@@ -20,6 +20,8 @@ import {
   type MyDesign,
   type PathScope,
   type ThemeVersionSummary,
+  type CollectionThemeResult,
+  MAX_COLLECTION_THEMES,
   MAX_SHARED_SCRIPT_CHARS,
 } from '../../theme-core/src';
 import type { Design } from '../shared/types';
@@ -52,6 +54,26 @@ export interface Req {
   message?: string;
   code?: ErrorCode;
   designId?: string;
+  /** A collection was asked for: all of its themes, in one confirmation (`payload` is its first). */
+  many?: Many;
+}
+
+/** A collection's themes as one request: what each is, what is installed of it, and what became of it once answered. */
+export interface Many {
+  collectionId: string;
+  title: string;
+  creator: string;
+  /** Themes of it this extension cannot take (malformed, too new, for a website themes cannot be for): left out. */
+  dropped: number;
+  /** How many more themes a free account may take (null: no such limit, or not known). */
+  left: number | null;
+  items: {
+    payload: ThemeVersionSummary;
+    installed?: { version: number; versionId: string; enabled: boolean };
+    /** This very version is installed and on: nothing to do. */
+    had: boolean;
+    result?: CollectionThemeResult;
+  }[];
 }
 
 export interface Draft {
@@ -95,6 +117,8 @@ export interface Deps {
   withPictures: (css: string, pictures: Pictures) => Promise<string>;
   /** Whether this person may take this theme from the library now: '' if so, else why not. */
   mayTake: (themeId: string) => Promise<string>;
+  /** How many more themes a free account may take (null: no such limit, or not known). Only said in a collection's confirmation. */
+  themesLeft?: () => Promise<number | null>;
   /** Signs the extension in, if it is the sign-in it asked for. */
   signIn: (state: string, given: { token: string } | { refreshToken: string }) => Promise<boolean>;
   /** The website signed out: signs out when signed in as `uid` (true: it did). */
@@ -107,6 +131,8 @@ export const REQUEST_TTL_MS = 5 * 60_000;
 export const DRAFT_TTL_MS = 10 * 60_000;
 const RETAIN_MS = 30 * 60_000;
 const MAX_PAYLOAD_BYTES = 200_000;
+/** (a collection's answer holds every theme's summary, each with its script, if it has one) */
+const MAX_COLLECTION_BYTES = 800_000;
 const UUID = /^[0-9a-f-]{36}$/;
 const err = (code: ErrorCode, message: string): ExtError => ({ ok: false, code, message });
 
@@ -135,9 +161,11 @@ export async function handleExternal(raw: unknown, sender: { origin?: string; id
 
   switch (msg.type) {
     case 'whimsyweb:ping':
-      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export', 'my-designs', 'review-preview'] };
+      return { ok: true, protocol: PROTOCOL, extensionVersion: deps.extensionVersion(), capabilities: ['install-theme', 'preview-theme', 'installed-list', 'draft-export', 'my-designs', 'review-preview', 'install-collection'] };
     case 'whimsyweb:install':
       return install(msg, origin, deps, sender.frameId === 0 ? sender.tab?.id : undefined);
+    case 'whimsyweb:install-collection':
+      return installCollection(msg, origin, deps, sender.frameId === 0 ? sender.tab?.id : undefined);
     case 'whimsyweb:preview':
       return preview(msg, origin, deps);
     case 'whimsyweb:status':
@@ -179,7 +207,8 @@ async function load(deps: Deps): Promise<Record<string, Req>> {
   let changed = false;
   for (const [id, r] of Object.entries(all)) {
     // A confirmation nobody answered becomes "declined" rather than blocking every later install.
-    if (r.state === 'awaiting-confirmation' && now - r.createdAt > REQUEST_TTL_MS) {
+    // (one being carried out, a collection's themes one after another, is not timed out under it)
+    if (r.state === 'awaiting-confirmation' && now - r.createdAt > REQUEST_TTL_MS && !answering.has(id)) {
       all[id] = { ...r, state: 'declined', message: 'The confirmation window was not answered in time.' };
       if (r.windowId !== undefined) void deps.closeWindow(r.windowId).catch(() => undefined);
       if (r.tabId !== undefined) void deps.closeInPage?.(r.tabId).catch(() => undefined);
@@ -231,23 +260,26 @@ async function cssProblem(css: string, p: ThemeVersionSummary): Promise<ExtError
   return pictureHashes(css).every((h) => p.pictures.includes(h)) ? null : err('invalid-theme', 'A picture is missing.');
 }
 
-async function fetchPayload(origin: string, themeId: string, versionId: string | undefined, deps: Deps): Promise<{ ok: true; json: unknown } | ExtError> {
-  const url = `${origin}/api/v1/themes/${themeId}${versionId ? `?version=${versionId}` : ''}`;
+function fetchPayload(origin: string, themeId: string, versionId: string | undefined, deps: Deps): Promise<{ ok: true; json: unknown } | ExtError> {
+  return fetchJson(`${origin}/api/v1/themes/${themeId}${versionId ? `?version=${versionId}` : ''}`, MAX_PAYLOAD_BYTES, 'theme', deps);
+}
+
+async function fetchJson(url: string, maxBytes: number, what: 'theme' | 'collection', deps: Deps): Promise<{ ok: true; json: unknown } | ExtError> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10_000);
   try {
     const res = await deps.fetch(url, { credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: ctrl.signal, headers: { Accept: 'application/json' } });
-    if (res.status === 404) return err('unavailable', 'This theme is no longer available.');
+    if (res.status === 404) return err('unavailable', `This ${what} is no longer available.`);
     if (!res.ok) return err('network', `The theme server answered ${res.status}.`);
     const text = await res.text();
-    if (text.length > MAX_PAYLOAD_BYTES) return err('invalid-theme', 'The theme is unexpectedly large.');
+    if (text.length > maxBytes) return err('invalid-theme', `The ${what} is unexpectedly large.`);
     try {
       return { ok: true, json: JSON.parse(text) };
     } catch {
       return err('invalid-theme', 'The theme server sent something that is not JSON.');
     }
   } catch {
-    return err('network', 'Could not download the theme.');
+    return err('network', `Could not download the ${what}.`);
   } finally {
     clearTimeout(timer);
   }
@@ -384,10 +416,89 @@ async function install(msg: Record<string, unknown>, origin: string, deps: Deps,
   return { ok: true, requestId };
 }
 
+// ------------------------------------------------------------------------------------------ a collection
+
+type Collection = { title: string; creator: string; dropped: number; themes: ThemeVersionSummary[] };
+
+/**
+ * A collection as the website gives it, with every theme checked as a single theme is (validateSummary). A theme that
+ * does not pass is left out and counted; a collection none of whose themes pass cannot be had.
+ */
+async function lookUpCollection(origin: string, collectionId: string, deps: Deps): Promise<({ ok: true } & Collection) | ExtError> {
+  const got = await fetchJson(`${origin}/api/v1/collections/${collectionId}`, MAX_COLLECTION_BYTES, 'collection', deps);
+  if (!got.ok) return got;
+  const c = (got.json ?? {}) as { collectionId?: unknown; title?: unknown; creator?: { username?: unknown }; themes?: unknown };
+  const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+  if (c.collectionId !== collectionId || !str(c.title, 100) || !c.creator || !str(c.creator.username, 60) || !Array.isArray(c.themes)) return err('invalid-theme', 'The collection data is malformed.');
+  if (c.themes.length === 0 || c.themes.length > MAX_COLLECTION_THEMES) return err('invalid-theme', 'The collection is empty or too large.');
+  const themes: ThemeVersionSummary[] = [];
+  for (const raw of c.themes as { themeId?: unknown }[]) {
+    const themeId = typeof raw?.themeId === 'string' && UUID.test(raw.themeId) ? raw.themeId : '';
+    const v = themeId && !themes.some((t) => t.themeId === themeId) ? validateSummary(raw, { themeId }, deps.extensionVersion()) : null;
+    if (v?.ok) themes.push(v.payload);
+  }
+  if (!themes.length) return err('unavailable', 'None of this collection’s themes can be applied in this browser. Try updating the extension.');
+  return { ok: true, title: c.title, creator: `@${c.creator.username}`, dropped: c.themes.length - themes.length, themes };
+}
+
+/** A collection is asked for: one confirmation shows all of its themes. Nothing is downloaded or stored before the answer. */
+async function installCollection(msg: Record<string, unknown>, origin: string, deps: Deps, tabId?: number): Promise<ExtResponse> {
+  if (typeof msg.collectionId !== 'string' || !UUID.test(msg.collectionId)) return err('bad-request', 'Bad collection id.');
+  if (Object.values(await load(deps)).some((r) => r.state === 'awaiting-confirmation')) return err('busy', 'Another theme is waiting for your confirmation.');
+  const c = await lookUpCollection(origin, msg.collectionId, deps);
+  if (!c.ok) return c;
+
+  const mine = (await deps.communityDesigns()).filter((d) => d.community?.origin === origin);
+  const items: Many['items'] = c.themes.map((payload) => {
+    const d = mine.find((x) => x.community!.themeId === payload.themeId);
+    const had = !!d?.enabled && d.community!.versionId === payload.versionId && d.community!.hash === payload.hash;
+    return { payload, had, ...(d ? { installed: { version: d.community!.version, versionId: d.community!.versionId, enabled: d.enabled } } : {}) };
+  });
+  const requestId = deps.randomId();
+  const left = (await deps.themesLeft?.().catch(() => null)) ?? null;
+  const many: Many = { collectionId: msg.collectionId, title: c.title, creator: c.creator, dropped: c.dropped, left, items };
+  const base: Req = { requestId, origin, payload: items[0].payload, state: 'awaiting-confirmation', createdAt: deps.now(), many };
+
+  // Every theme of it is installed and on already: nothing to confirm, and nothing to claim falsely.
+  if (items.every((i) => i.had)) {
+    await inTurn(async () => {
+      const now = await load(deps);
+      now[requestId] = { ...base, state: 'applied', message: 'Every theme of this collection was already installed and is active.', many: { ...many, items: items.map((i) => ({ ...i, result: resultOf(i.payload, 'had') })) } };
+      await deps.saveRequests(now);
+    });
+    return { ok: true, requestId };
+  }
+
+  const key = deps.randomId();
+  const taken = await inTurn(async () => {
+    const now = await load(deps);
+    if (Object.values(now).some((r) => r.state === 'awaiting-confirmation')) return false;
+    now[requestId] = { ...base, key, ...(tabId !== undefined ? { tabId } : {}) };
+    await deps.saveRequests(now);
+    return true;
+  });
+  if (!taken) return err('busy', 'Another theme is waiting for your confirmation.');
+  try {
+    const windowId = await deps.openConfirm(requestId, key, tabId);
+    if (windowId !== undefined) await inWindow(requestId, windowId, deps);
+  } catch {
+    await inTurn(async () => {
+      const now = await load(deps);
+      delete now[requestId];
+      await deps.saveRequests(now);
+    });
+    return err('failed', 'The extension could not open its confirmation window.');
+  }
+  return { ok: true, requestId };
+}
+
+const resultOf = (p: ThemeVersionSummary, state: CollectionThemeResult['state'], more: { message?: string; code?: ErrorCode } = {}): CollectionThemeResult => ({ themeId: p.themeId, title: p.title, hostname: p.hostname, state, ...more });
+
 async function status(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
   if (typeof msg.requestId !== 'string') return err('bad-request', 'Bad request id.');
   const r = (await load(deps))[msg.requestId];
   if (!r || r.origin !== origin) return err('not-found', 'Unknown request.');
+  if (r.many) return { ok: true, requestId: r.requestId, state: r.state, themeId: r.payload.themeId, collectionId: r.many.collectionId, themes: r.many.items.flatMap((i) => i.result ?? []), message: r.message, code: r.code };
   let activeOnOpenTab: boolean | undefined;
   if (r.state === 'applied' && r.designId) {
     const tabs = await deps.tabsOn(r.payload.hostname);
@@ -472,9 +583,54 @@ export interface ConfirmSummary {
   willReplace: string[];
 }
 
-export async function summary(requestId: string, deps: Deps): Promise<ConfirmSummary | null> {
+/** A collection's confirmation: every theme of it, each to be ticked or not. */
+export interface ConfirmCollection {
+  kind: 'collection';
+  requestId: string;
+  title: string;
+  creator: string;
+  origin: string;
+  /** How many more themes a free account may take (null: no such limit, or not known). */
+  left: number | null;
+  dropped: number;
+  items: {
+    themeId: string;
+    title: string;
+    siteName: string;
+    hostname: string;
+    scope: string;
+    version: number;
+    /** new: not installed. update: an earlier version is. off: this version is, switched off. had: this version is, and on. */
+    state: 'new' | 'update' | 'off' | 'had';
+    script: ConfirmSummary['script'];
+  }[];
+}
+
+const scriptOf = (p: ThemeVersionSummary): ConfirmSummary['script'] => (p.script?.code ? { code: p.script.code, about: p.script.about, siteCode: p.script.siteCode === true } : null);
+
+export async function summary(requestId: string, deps: Deps): Promise<ConfirmSummary | ConfirmCollection | null> {
   const r = (await load(deps))[requestId];
   if (!r || r.state !== 'awaiting-confirmation') return null;
+  if (r.many)
+    return {
+      kind: 'collection',
+      requestId,
+      title: r.many.title,
+      creator: r.many.creator,
+      origin: r.origin,
+      left: r.many.left,
+      dropped: r.many.dropped,
+      items: r.many.items.map(({ payload: p, installed, had }) => ({
+        themeId: p.themeId,
+        title: p.title,
+        siteName: siteName(p.hostname),
+        hostname: p.hostname,
+        scope: describePathScope(p.pathScope),
+        version: p.version,
+        state: had ? 'had' : !installed ? 'new' : installed.versionId === p.versionId ? 'off' : 'update',
+        script: scriptOf(p),
+      })),
+    };
   const p = r.payload;
   return {
     requestId,
@@ -487,15 +643,15 @@ export async function summary(requestId: string, deps: Deps): Promise<ConfirmSum
     origin: r.origin,
     license: p.license,
     cssBytes: p.cssBytes,
-    script: p.script?.code ? { code: p.script.code, about: p.script.about, siteCode: p.script.siteCode === true } : null,
+    script: scriptOf(p),
     update: r.installed && r.installed.version !== p.version ? { from: r.installed.version } : null,
     reenable: !!r.installed && r.installed.versionId === p.versionId && !r.installed.enabled,
     willReplace: [],
   };
 }
 
-/** Called by the confirmation window. Only then is anything stored or applied. */
-export async function decide(requestId: string, approve: boolean, deps: Deps): Promise<{ ok: boolean; message?: string }> {
+/** Called by the confirmation window. Only then is anything stored or applied. `picked`: for a collection, the themes left ticked. */
+export async function decide(requestId: string, approve: boolean, deps: Deps, picked: string[] = []): Promise<{ ok: boolean; message?: string }> {
   // (while it is answered, the confirmation going away is not a no; taken in turn with that, so one or the other wins)
   const mine = await inTurn(async () => {
     if (answering.has(requestId)) return false;
@@ -505,7 +661,7 @@ export async function decide(requestId: string, approve: boolean, deps: Deps): P
   });
   if (!mine) return { ok: false, message: 'This request is no longer waiting.' };
   try {
-    return await answer(requestId, approve, deps);
+    return await answer(requestId, approve, deps, picked);
   } catch {
     // (something unexpected: it ends here, rather than waiting on an answer already given)
     await inTurn(async () => {
@@ -521,57 +677,91 @@ export async function decide(requestId: string, approve: boolean, deps: Deps): P
   }
 }
 
-async function answer(requestId: string, approve: boolean, deps: Deps): Promise<{ ok: boolean; message?: string }> {
-  const reqs = await load(deps);
-  const r = reqs[requestId];
-  if (!r || r.state !== 'awaiting-confirmation') return { ok: false, message: 'This request is no longer waiting.' };
-  if (!approve) {
-    reqs[requestId] = { ...r, state: 'declined', code: 'declined', message: 'You declined the request.' };
-    await deps.saveRequests(reqs);
-    return { ok: true };
-  }
-  const p = r.payload;
-  const fail = async (code: ErrorCode, message: string) => {
-    reqs[requestId] = { ...r, state: 'failed', code, message };
-    await deps.saveRequests(reqs);
-    return { ok: false, message };
-  };
+/**
+ * One theme, once the person has said yes: its pictures, whether they may take it, that it is still the one they were
+ * shown (`fresh`: what the website says it is now), its CSS (checked), and then it is stored and switched on.
+ */
+async function installOne(p: ThemeVersionSummary, origin: string, deps: Deps, fresh: () => Promise<Validated>): Promise<{ ok: true; designId: string; message: string } | ExtError> {
   // its pictures first: a theme that could not be had does not count as one of the month's
   let pictures: Pictures;
   try {
-    pictures = await deps.fetchPictures(p.pictures, r.origin);
+    pictures = await deps.fetchPictures(p.pictures, origin);
   } catch {
-    return fail('network', 'The theme’s pictures could not be downloaded. Please try again.');
+    return err('network', 'The theme’s pictures could not be downloaded. Please try again.');
   }
   // (one they had before, or a newer version of it, is not another theme)
   const whyNot = await deps.mayTake(p.themeId);
   // (not 'declined': that is the person saying no, and the website would say so instead of why)
-  if (whyNot) return fail('not-allowed', whyNot);
+  if (whyNot) return err('not-allowed', whyNot);
   // What is installed is what was shown: if the theme changed while the person was deciding (its script withdrawn, say),
   // nothing is installed.
-  const fresh = await lookUp({ themeId: p.themeId, versionId: p.versionId }, r.origin, deps);
-  if (!fresh.ok) return fail(fresh.code, fresh.message);
-  if (fresh.payload.hash !== p.hash) return fail('unavailable', 'This theme changed while you were deciding. Please open it again.');
-  const got = await deps.downloadCss(r.origin, p.themeId, p.versionId);
-  if ('whyNot' in got) return fail('network', got.whyNot);
+  const now = await fresh();
+  if (!now.ok) return now;
+  if (now.payload.hash !== p.hash) return err('unavailable', 'This theme changed while you were deciding. Please open it again.');
+  const got = await deps.downloadCss(origin, p.themeId, p.versionId);
+  if ('whyNot' in got) return err('network', got.whyNot);
   const problem = await cssProblem(got.css, p);
-  if (problem) return fail(problem.code, problem.message);
+  if (problem) return problem;
   let css: string;
   try {
     css = await deps.withPictures(got.css, pictures);
   } catch {
-    return fail('failed', 'The extension could not save the theme’s pictures.');
+    return err('failed', 'The extension could not save the theme’s pictures.');
   }
-  const design = designFor(p, css, r.origin, deps);
+  const design = designFor(p, css, origin, deps);
   try {
     const out = await deps.install(design);
-    const stored = (await deps.communityDesigns()).find((d) => d.community?.themeId === p.themeId && d.community.origin === r.origin);
-    reqs[requestId] = { ...r, state: 'applied', designId: stored?.id ?? design.id, message: out.displacedIds.length ? 'Installed. Your previous design for this site was switched off and will come back if you remove this theme.' : 'Installed.' };
+    const stored = (await deps.communityDesigns()).find((d) => d.community?.themeId === p.themeId && d.community.origin === origin);
+    return { ok: true, designId: stored?.id ?? design.id, message: out.displacedIds.length ? 'Installed. Your previous design for this site was switched off and will come back if you remove this theme.' : 'Installed.' };
   } catch {
-    reqs[requestId] = { ...r, state: 'failed', code: 'failed', message: 'The extension could not save the theme.' };
+    return err('failed', 'The extension could not save the theme.');
+  }
+}
+
+async function answer(requestId: string, approve: boolean, deps: Deps, picked: string[]): Promise<{ ok: boolean; message?: string }> {
+  const reqs = await load(deps);
+  const r = reqs[requestId];
+  if (!r || r.state !== 'awaiting-confirmation') return { ok: false, message: 'This request is no longer waiting.' };
+  // (a collection with nothing ticked is a no)
+  if (!approve || (r.many && !r.many.items.some((i) => !i.had && picked.includes(i.payload.themeId)))) {
+    reqs[requestId] = { ...r, state: 'declined', code: 'declined', message: 'You declined the request.' };
+    await deps.saveRequests(reqs);
+    return { ok: true };
+  }
+  if (r.many) {
+    reqs[requestId] = await answerMany(r, r.many, picked, deps);
+  } else {
+    const p = r.payload;
+    const done = await installOne(p, r.origin, deps, () => lookUp({ themeId: p.themeId, versionId: p.versionId }, r.origin, deps));
+    reqs[requestId] = done.ok ? { ...r, state: 'applied', designId: done.designId, message: done.message } : { ...r, state: 'failed', code: done.code, message: done.message };
   }
   await deps.saveRequests(reqs);
   return { ok: reqs[requestId].state === 'applied', message: reqs[requestId].message };
+}
+
+/**
+ * A collection's ticked themes, one after another, in its order: each exactly as a single theme is installed (so each
+ * counts as a theme taken, and one that may not be taken is said so and the next is tried). What the website says the
+ * collection is now is read once more first: a theme that changed or left it meanwhile is not installed.
+ */
+async function answerMany(r: Req, many: Many, picked: string[], deps: Deps): Promise<Req> {
+  const now = await lookUpCollection(r.origin, many.collectionId, deps);
+  const items: Many['items'] = [];
+  for (const item of many.items) {
+    const p = item.payload;
+    if (item.had) items.push({ ...item, result: resultOf(p, 'had') });
+    else if (!picked.includes(p.themeId)) items.push({ ...item, result: resultOf(p, 'skipped') });
+    else {
+      const fresh = now.ok ? now.themes.find((t) => t.themeId === p.themeId && t.versionId === p.versionId) : undefined;
+      const done = await installOne(p, r.origin, deps, async () => (fresh ? { ok: true, payload: fresh } : now.ok ? err('unavailable', 'This theme changed while you were deciding. Please open the collection again.') : now));
+      items.push({ ...item, result: done.ok ? resultOf(p, 'applied', { message: done.message }) : resultOf(p, 'failed', { message: done.message, code: done.code }) });
+    }
+  }
+  const applied = items.filter((i) => i.result?.state === 'applied').length;
+  const failed = items.filter((i) => i.result?.state === 'failed');
+  const base = { ...r, many: { ...many, items } };
+  if (!applied) return { ...base, state: 'failed', code: failed[0]?.result?.code ?? 'failed', message: failed[0]?.result?.message ?? 'No theme was installed.' };
+  return { ...base, state: 'applied', message: `${applied} ${applied === 1 ? 'theme' : 'themes'} installed${failed.length ? `, ${failed.length} not: ${failed[0].result!.message}` : '.'}` };
 }
 
 // What this worker saw happen meanwhile (lost when it restarts; a request then just expires).

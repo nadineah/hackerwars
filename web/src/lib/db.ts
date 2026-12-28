@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
-import type { ClaimDoc, GoneTheme, Account, AdminAction, AdminNote, Alert, CheckRun, ModerationCache, Notice, Privilege, ReviewAsset, Submission, Config, CopyrightCase, InboxMessage, InboxSync, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Task, Theme, Version, Pointer, RemakeWaiting, Waiting, EmailChange, WebSession } from './tables';
+import type { ClaimDoc, Collection, CollectionReport, GoneTheme, Account, AdminAction, AdminNote, Alert, CheckRun, ModerationCache, Notice, Privilege, ReviewAsset, Submission, Config, CopyrightCase, InboxMessage, InboxSync, Count, Customer, DayDoc, Hit, Incident, IncidentLog, JourneyDoc, Media, Person, Picture, RefusedPicture, Report, Save, ModLog, TakenDown, Task, Theme, Version, Pointer, RemakeWaiting, Waiting, EmailChange, WebSession } from './tables';
 
 /**
  * What the library keeps: Firestore online (next to the accounts and the admin's settings, which it only reads), and
@@ -17,6 +17,10 @@ export interface Tables {
   pictures: Picture;
   refusedPictures: RefusedPicture;
   saves: Save;
+  /** Themes bundled by their maker (repo/collections.ts); collectionSlugs: slug -> collection. */
+  collections: Collection;
+  collectionSlugs: Pointer;
+  collectionReports: CollectionReport;
   reports: Report;
   modLog: ModLog;
   takenDown: TakenDown;

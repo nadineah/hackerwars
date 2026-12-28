@@ -5,6 +5,7 @@ import type { Account, Person } from '../tables';
 import { AppError, cleanBio, forbidden, notFound, unauthorized, validateDisplayName, validateUsername } from '../validation';
 import { touchGallery } from './gallery';
 import { deleteTheme } from './themes';
+import { forgetCollectionsOf } from './collections';
 
 export interface User {
   id: string;
@@ -130,6 +131,7 @@ export async function deleteAccount(db: Db, userId: string): Promise<string[]> {
     await removeFiles(ids);
     gone.push(...ids);
   };
+  await forgetCollectionsOf(db, userId);
   for (const theme of await db.find('themes', ['ownerId', '==', userId])) await remove(await deleteTheme(db, userId, theme.id));
   await inParts(db, 'saves', ['userId', '==', userId], async (t, saves) => {
     const themes = await t.many('themes', saves.map((x) => x.themeId));

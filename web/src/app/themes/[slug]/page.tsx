@@ -9,6 +9,8 @@ import { findGone } from '@/lib/repo/gone';
 import SaveButton from '@/components/SaveButton';
 import { getProfile } from '@/lib/repo/accounts';
 import { getPublishedThemeBySlug, isSavedBy } from '@/lib/repo/themes';
+import { collectionsWith } from '@/lib/repo/collections';
+import { StackIcon } from '@/components/CollectionCard';
 import { contact } from '@/lib/contact';
 import LocalTime from '@/components/LocalTime';
 import { currentUser } from '@/lib/session';
@@ -65,6 +67,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
   const after = theme.previews.find((p) => p.role === 'after');
   const extras = theme.previews.filter((p) => p.role === 'extra');
   const isOwner = user?.id === theme.creator.userId;
+  const inCollections = await collectionsWith(db(), theme.id);
 
   return (
     <>
@@ -165,6 +168,23 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             {theme.tags.length > 0 && <div className="chips" style={{ marginTop: 12 }}>{theme.tags.map((t) => <Link key={t} className="badge" href={`/explore?tag=${encodeURIComponent(t)}`}>{t}</Link>)}</div>}
             {theme.current.changeNotes && <p className="small" style={{ marginTop: 12 }}><strong>What is new:</strong> {theme.current.changeNotes}</p>}
           </div>
+          {inCollections.length > 0 && (
+            <div className="card-surface">
+              <h3>Part of a collection</h3>
+              <ul className="in-collections">
+                {inCollections.map((c) => (
+                  <li key={c.id}>
+                    <StackIcon />
+                    <span>
+                      <Link href={`/collections/${c.slug}`}>{c.title}</Link>
+                      <span className="muted small"> · {c.themes.length} themes</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small" style={{ margin: '10px 0 0' }}>Open it to apply all of its themes in one go.</p>
+            </div>
+          )}
           {creator?.bio && <p className="muted small">{creator.bio}</p>}
         </aside>
       </div>

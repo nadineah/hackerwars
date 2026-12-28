@@ -9,7 +9,7 @@ demo-whimsyweb "node server/emulator-free-test.mjs"`).
 
 | | Without paying | Paying | Admin |
 |---|---|---|---|
-| AI credit | $0.60, once (`PLAN.intro`) | the plan's monthly credits, and what was bought on top | their monthly amount (`PLAN.admin`) |
+| AI credit | $0.50, once (`PLAN.intro`; $0.60 until 2026-12-27) | the plan's monthly credits, and what was bought on top | their monthly amount (`PLAN.admin`) |
 | Intensity | Subtle, Themed | all four | all four |
 | How hard the models think | low, always | as set in Settings | as set |
 | Decorative library themes | 2, ever (one had before is free to get again) | 200 new ones a month (only to stop copying the lot) | any |

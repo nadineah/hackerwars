@@ -258,14 +258,17 @@ async function main() {
   row('Size', `${(s.cssBytes / 1000).toFixed(1)} KB of CSS`);
   row('From', s.origin);
   if (s.update) row('Replaces', `Your installed version ${s.update.from}`);
-  const note = el('p', 'Themes are style sheets only. They cannot run scripts, read the page, or leave this site. Any design you currently use on this website is switched off and comes back if you remove the theme. You can turn it off any time from the Web Whimsy panel.', 'note');
+  // (said of this theme, not of all themes: a theme can have a script since 2026-12-26, and this one says so below when it has)
+  const what = s.script
+    ? 'Applying it installs the look. Its script stays switched off until you approve it in the Web Whimsy panel, where you are shown it again: it never runs before that.'
+    : 'This theme is a style sheet with no script: it changes how the website looks.';
+  const note = el('p', `${what} Any design you currently use on this website is switched off and comes back if you remove the theme. You can turn it off any time from the Web Whimsy panel.`, 'note');
   // A theme with JavaScript says so here, shows every line of it, and asks for a tick: applying installs the look,
   // and the script stays off until the person approves it in the panel (where it is shown again). Its text is put
   // in as text, never as markup.
   let agree: HTMLInputElement | null = null;
   const js = el('div', undefined, 'script-note');
   if (s.script) {
-    note.textContent = (note.textContent ?? '').replace('Themes are style sheets only. They cannot run scripts, read the page, or leave this site.', 'Applying it installs the look. Its script stays switched off until you approve it in the Web Whimsy panel, where you are shown it again: it never runs before that.');
     const lines = s.script.code.split('\n');
     js.append(el('strong', 'This theme includes JavaScript (Interactive Effects).'));
     js.append(el('p', `What its maker says it does: ${s.script.about || 'nothing was said.'}`));

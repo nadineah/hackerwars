@@ -3,6 +3,7 @@ import { agentSettings, chatTools, firstDirection, systemPromptFor, type Generat
 import { PAINT_TOOL, PICTURE_PROPS, PICTURE_TOOL } from '../src/background/agentTools';
 import { BOX_PICTURE_TOOL, BOX_SYSTEM } from '../src/background/elementAi';
 import { SCRIPT_RULES, SHARED_PROMPT } from '../src/background/sharedPrompt';
+import { siteNotes } from '../src/background/siteNotes';
 import { COST, GOAL, PITFALLS, SUMMARY, USABILITY } from '../src/background/commonRules';
 import { clampLevel, INTENSITY_LEVELS, levelOf } from '../src/shared/types';
 
@@ -113,6 +114,7 @@ ok('a part that answers the mouse is made by the illustrator too, and needs the 
 ok('...and a picture that does not show is a matter of placement, not of changing it', /placed wrongly: fix where it is placed in your CSS, not with a change/.test(PICTURE_TOOL.description));
 
 // ---- JavaScript in Edit Mode (2026-12-26): its AI writes scripts by the same rules as the chat's
+ok('a script can be for one part of a website: its first line names its pages (the Docs notes say so for documents)', /\/\/#ww-pages: \/document/.test(SCRIPT_RULES) && /\/\/#ww-pages: \/document/.test(siteNotes('docs.google.com')) && /Sheets \(\/spreadsheets\)/.test(siteNotes('docs.google.com')));
 ok('the chat and Edit Mode\'s AI are given the same lines on how a script is written', SCRIPT_RULES.split('\n').length === 10 && SHARED_PROMPT.includes(SCRIPT_RULES) && BOX_SYSTEM.includes(SCRIPT_RULES));
 // (2026-12-26, the owner's Moonlit chat: a word counter counted keys, fireflies listened on the wrong document and were held still by !important, and "That fixed it!" was said of a script that had not run)
 ok('a script\'s rules: a count comes from the page, not from keys; typing may go to an inner frame; no !important on what an animation changes; its elements are named ww-', /keys and clicks miss pasting, undo, menus and what was there before/.test(SCRIPT_RULES) && /typing goes to an inner frame, listen there/.test(SCRIPT_RULES) && /Do not put !important on a property an animation changes/.test(SCRIPT_RULES) && /adds elements with a class beginning ww-/.test(SCRIPT_RULES));

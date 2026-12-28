@@ -120,6 +120,21 @@ export function scriptFindings(script: Pick<ThemeScript, 'code' | 'siteCode'>, h
  * sends only the one it changes: a long chat no longer resends everything) and an error in one leaves the others
  * running. A text with no such line is one script, "main".
  */
+/**
+ * Where one script runs, when that is not every page its design applies to: its first line may read
+ * "//#ww-pages: /document /spreadsheets", the starts of its pages' paths. No such line: every page. The line is part
+ * of the script's own text, so it is shown, approved, shared and fingerprinted with it.
+ * (2026-12-27: a word count made for Google Docs showed on Google Sheets too: both are docs.google.com.)
+ */
+const PAGES_LINE = /^\/\/#ww-pages:(.*)$/;
+export function scriptPages(code: string): string[] {
+  const first = code.split(/\r?\n/).find((l) => l.trim()) ?? '';
+  const m = PAGES_LINE.exec(first.trim());
+  if (!m) return [];
+  const paths = m[1].split(/[\s,]+/).filter((p) => /^\/[\w.~%/-]+$/.test(p)).map((p) => `/${p.split('/').filter(Boolean).join('/')}`);
+  return [...new Set(paths)].filter((p) => p !== '/').slice(0, 12);
+}
+
 export interface ScriptPart {
   name: string;
   about: string;

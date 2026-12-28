@@ -92,7 +92,8 @@ export function UploadRules({ settings }: { settings: ModerationSettings }) {
             <thead><tr><th style={{ textAlign: 'left' }}>Check, in order</th><th style={{ textAlign: 'left' }}>What it does</th><th style={{ textAlign: 'left' }}>If it doesn’t pass</th></tr></thead>
             <tbody>
               <tr><td>Validation</td><td>The package is intact and theirs; the listing, sizes and counts are within limits</td><td>Can never be approved</td></tr>
-              <tr><td>Security</td><td>CSS only, no outside addresses, safe drawings, no hidden characters (links in the words are a warning)</td><td>Can never be approved</td></tr>
+              <tr><td>Security</td><td>The style sheet: nothing unsafe, no outside addresses, safe drawings, no hidden characters (links in the words are a warning)</td><td>Can never be approved</td></tr>
+              <tr><td>Script</td><td>A theme with JavaScript: our own scan of its text, then an AI’s reading of it. That reading is advice: read the script yourself. A theme without a script passes at once</td><td>What the scan blocks can never be approved. A flag, or a review that could not run: approve only with a written reason</td></tr>
               <tr><td>Assets</td><td>Makes clean copies of every picture and drawing, for review</td><td>Can never be approved</td></tr>
               <tr><td>Arachnid Shield</td><td>Every picture, and every drawing turned into a picture, must come back “no match”. A moving drawing is turned into a picture with its animation taken out and every part fully visible, so nothing it only shows later is missed (admins can also watch it move on the review page)</td><td>Can never be approved. A match stops everything else (the table below)</td></tr>
               <tr><td>OpenAI text</td><td>Title, description, tags, notes, picture descriptions</td><td>Approve only with a written reason</td></tr>

@@ -84,10 +84,10 @@ export default function PlanCard() {
           )}
           <p className="hint">
             {monthly && <>{creditsUsed(plan.usedEver)} used in all.{' '}</>}
-            {planLine ? `${planLine}${plan.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}` : 'A plan is $7.50 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
+            {planLine ? `${planLine}${plan.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}` : 'A plan is $6.99 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
           </p>
           <div className="row">
-            {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $7.50 a month', true)}
+            {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $6.99 a month', true)}
           </div>
         </>
       )}

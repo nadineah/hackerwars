@@ -8,7 +8,7 @@
  */
 import type { Design } from './types';
 import { appliesOn } from './scope';
-import { joinScripts, scriptName, scriptParts, SENSITIVE_SEGMENT } from '../../theme-core/src';
+import { joinScripts, scriptName, scriptPages, scriptParts, SENSITIVE_SEGMENT } from '../../theme-core/src';
 
 export interface DesignScript {
   /** The script, as it was written. */
@@ -168,6 +168,9 @@ const sourceName = (designId: string): string => `ww-script-${designId.replace(/
  * - `whimsy.signal` is aborted and `whimsy.onStop` callbacks run when the design is switched off, changed or left,
  *   so the script can take its listeners, timers and elements away;
  * - each of the design's scripts (theme-core scriptParts) runs by itself: one that throws leaves the others running;
+ * - a script whose first line names its pages (theme-core scriptPages: "//#ww-pages: /document") starts only on those,
+ *   and is stopped (its own whimsy.signal) when a single-page site moves on to a page that is not one of them, and
+ *   started when it comes to one (the address is looked at twice a second, only when some script names its pages);
  * - an error it throws, at its start or later (in a listener, a timer), is counted on the page beside the mark, with
  *   the first one's message, so the page's checks can say so (2026-12-26: the AI could not tell whether a script it
  *   had written ran at all, and said it worked). Only errors that happened in this script's own code are counted;
@@ -195,7 +198,6 @@ export function wrapped(d: Pick<Design, 'id' | 'scope' | 'path' | 'community'>, 
   const mine = (e) => String((e && e.stack) || '').includes(${JSON.stringify(source)});
   addEventListener('error', (ev) => { if (ev.filename === ${JSON.stringify(source)} || mine(ev.error)) failed(ev.error || ev.message); }, { signal: stop.signal });
   addEventListener('unhandledrejection', (ev) => { if (mine(ev.reason)) failed(ev.reason); }, { signal: stop.signal });
-  const whimsy = { signal: stop.signal, onStop: (fn) => stop.signal.addEventListener('abort', () => { try { fn(); } catch (e) { console.error('[Web Whimsy] script', e); } }, { once: true }) };
   const logged = [];
   let writing = 0;
   const write = () => { writing = 0; try { let m = document.head.querySelector('meta[name="' + mark + 'Log"]'); if (!m) { m = document.createElement('meta'); m.name = mark + 'Log'; document.head.appendChild(m); } m.content = JSON.stringify(logged); } catch (x) {} };
@@ -214,16 +216,25 @@ export function wrapped(d: Pick<Design, 'id' | 'scope' | 'path' | 'community'>, 
       });
     }
   };
+  const parts = [
 ${scriptParts(code)
-  .map((p) => `  try {
-    ((whimsy, console, MutationObserver) => {
+  .map((p) => `    { name: ${JSON.stringify(p.name)}, pages: ${JSON.stringify(scriptPages(p.code))}, run: (whimsy, console, MutationObserver) => {
 ${p.code}
-    })(whimsy, said, Watcher);
-  } catch (e) {
-    failed(e);
-    console.error('[Web Whimsy] script ${p.name}', e);
-  }`)
+    } },`)
   .join('\n')}
+  ];
+  const here = (pages) => { if (!pages.length) return true; const p = '/' + location.pathname.split('/').filter(Boolean).join('/'); return pages.some((b) => p === b || p.startsWith(b + '/')); };
+  const going = new Map();
+  const begin = (part) => {
+    const own = new AbortController();
+    going.set(part, own);
+    const whimsy = { signal: own.signal, onStop: (fn) => own.signal.addEventListener('abort', () => { try { fn(); } catch (e) { console.error('[Web Whimsy] script', e); } }, { once: true }) };
+    try { part.run(whimsy, said, Watcher); } catch (e) { failed(e); console.error('[Web Whimsy] script ' + part.name, e); }
+  };
+  const sync = () => { for (const part of parts) { const own = going.get(part); if (here(part.pages)) { if (!own) begin(part); } else if (own) { going.delete(part); own.abort(); } } };
+  stop.signal.addEventListener('abort', () => { for (const own of going.values()) own.abort(); going.clear(); }, { once: true });
+  sync();
+  if (parts.some((part) => part.pages.length)) { let was = location.pathname; const moved = setInterval(() => { if (location.pathname !== was) { was = location.pathname; sync(); } }, 500); stop.signal.addEventListener('abort', () => clearInterval(moved), { once: true }); }
   return 'on';
 })();
 //# sourceURL=${source}`;

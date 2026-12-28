@@ -28,7 +28,7 @@ const OPENAI_KEY = defineSecret('OPENAI_KEY');
 const GEMINI_KEY = defineSecret('GEMINI_KEY');
 const STRIPE_KEY = defineSecret('STRIPE_KEY');
 const STRIPE_WEBHOOK = defineSecret('STRIPE_WEBHOOK');
-/** Stripe's ids of the $7.50 monthly plan and the top-ups, and where people come back to after paying (.env.<project>). */
+/** Stripe's ids of the monthly plan ($6.99) and the top-ups, and where people come back to after paying (.env.<project>). */
 const PLAN_PRICE = defineString('PLAN_PRICE');
 const TOPUP_PRICE = { '5': defineString('TOPUP5_PRICE'), '10': defineString('TOPUP10_PRICE') };
 const SITE_URL = defineString('SITE_URL');

@@ -3,6 +3,7 @@
 // the pages it declares), that it starts once, and that the stop event takes it away. Run in a pretend page (jsdom).
 import { JSDOM } from 'jsdom';
 import { approve, running, scriptHash, scriptState, stopEvent, withCode, wrapped } from '../src/shared/script';
+import { scriptPages } from '../theme-core/src';
 import type { Design } from '../src/shared/types';
 
 let fails = 0;
@@ -43,6 +44,33 @@ const ranAt = (d: Design, path: string, times = 1): { ran: number; win: JSDOM['w
   ok('the stop event runs what it registered for stopping, and takes its mark away', twice.win.document.documentElement.getAttribute('data-stopped') === '1' && !Object.keys(twice.win.document.documentElement.dataset).some((k) => k.startsWith('wwScript')));
   twice.win.eval(wrapped(site, CODE, 'h1'));
   ok('after a stop it can be started again', Number(twice.win.document.documentElement.getAttribute('data-ran')) === 2);
+
+  // ---- a script for one part of a website (2026-12-27: a Google Docs word count showed on Google Sheets too)
+  ok('a script names its pages in its first line; no such line, or only "/", is every page', scriptPages('//#ww-pages: /document /spreadsheets/\nlet a;').join() === '/document,/spreadsheets' && scriptPages('\n\n//#ww-pages: /a,/b//c\nx').join() === '/a,/b/c' && scriptPages('let a;\n//#ww-pages: /document').length === 0 && scriptPages('//#ww-pages: /').length === 0 && scriptPages('//#ww-pages: javascript:x <b> ../up').length === 0);
+  const mark = (name: string) => `document.documentElement.setAttribute('data-${name}', String(Number(document.documentElement.getAttribute('data-${name}') || 0) + 1));\nwhimsy.onStop(() => document.documentElement.setAttribute('data-${name}-stopped', '1'));`;
+  const TWO = `//#ww-script: word-goal | counts words\n//#ww-pages: /document\n${mark('goal')}\n\n//#ww-script: sparkle | everywhere\n${mark('sparkle')}`;
+  const at = (path: string) => {
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: `https://docs.example${path}`, runScripts: 'outside-only' });
+    dom.window.eval(wrapped(site, TWO, 'h2'));
+    const n = (name: string) => dom.window.document.documentElement.getAttribute(`data-${name}`);
+    return { n, win: dom.window };
+  };
+  const doc = at('/document/d/abc123/edit');
+  const sheet = at('/spreadsheets/d/xyz789/edit');
+  ok('a script that names its pages starts on them', doc.n('goal') === '1' && doc.n('sparkle') === '1');
+  ok('...and not on the website\'s other pages, where the design\'s other scripts still start', sheet.n('goal') === null && sheet.n('sparkle') === '1', [sheet.n('goal'), sheet.n('sparkle')]);
+  ok('a path that only begins with the same letters is not one of its pages', at('/documents-old').n('goal') === null && at('/document').n('goal') === '1' && at('/document/').n('goal') === '1');
+  // a single-page site moving on, with no load of its own
+  doc.win.history.pushState({}, '', '/spreadsheets/d/xyz789/edit');
+  await new Promise((r) => setTimeout(r, 700));
+  ok('when the page moves on to one that is not its own, that script is stopped (the others go on)', doc.n('goal-stopped') === '1' && doc.n('sparkle-stopped') === null && doc.n('sparkle') === '1', [doc.n('goal-stopped'), doc.n('sparkle-stopped')]);
+  doc.win.history.pushState({}, '', '/document/d/other/edit');
+  await new Promise((r) => setTimeout(r, 700));
+  ok('...and started again when it comes back to one', doc.n('goal') === '2' && doc.n('sparkle') === '1', [doc.n('goal'), doc.n('sparkle')]);
+  doc.win.document.dispatchEvent(new doc.win.Event(stopEvent(site.id)));
+  ok('switched off, all of them stop', doc.n('sparkle-stopped') === '1');
+  doc.win.close();
+  sheet.win.close();
 
   // ---- approval follows the exact text, and where it runs
   const h = await scriptHash('a');

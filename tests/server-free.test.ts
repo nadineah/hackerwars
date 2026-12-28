@@ -65,23 +65,23 @@ function memory() {
 void (async () => {
   // ---------------------------------------------------------------- the introductory AI, in an account
   const a = freshAccount();
-  ok('a new account has $0.60 of introductory AI, once', a.intro === usd(0.6) && balance(a, WED) === usd(0.6) && PLAN.intro === usd(0.6));
+  ok('a new account has $0.50 of introductory AI, once', a.intro === PLAN.intro && balance(a, WED) === PLAN.intro && PLAN.intro === usd(0.5));
   ok('...and does not count as paying', !paying(a, WED));
   ok('a request of theirs comes out of it', hold(a, 'r1', usd(0.1), WED).free === true && a.holds.r1.free === true);
   const took = settle(a, 'r1', usd(0.25), WED);
-  ok('...what it really cost is taken, and counted as given away', !!took && took.given === usd(0.25) && a.intro === usd(0.35) && a.topup === 0 && a.used.ever === usd(0.25), [took, a.intro]);
-  ok('...and it is paid for once', settle(a, 'r1', usd(0.25), WED) === false && a.intro === usd(0.35));
+  ok('...what it really cost is taken, and counted as given away', !!took && took.given === usd(0.25) && a.intro === PLAN.intro - usd(0.25) && a.topup === 0 && a.used.ever === usd(0.25), [took, a.intro]);
+  ok('...and it is paid for once', settle(a, 'r1', usd(0.25), WED) === false && a.intro === PLAN.intro - usd(0.25));
   hold(a, 'r2', usd(1), WED);
-  ok('two requests at once cannot spend the same introductory AI: the second is told to wait while the first runs', a.holds.r2.amount === usd(0.35) && why(() => hold(a, 'r3', usd(0.1), WED)) === 'wait');
-  settle(a, 'r2', usd(0.34), WED);
+  ok('two requests at once cannot spend the same introductory AI: the second is told to wait while the first runs', a.holds.r2.amount === PLAN.intro - usd(0.25) && why(() => hold(a, 'r3', usd(0.1), WED)) === 'wait');
+  settle(a, 'r2', PLAN.intro - usd(0.26), WED);
   ok('with less than a request’s worth left, nothing more starts', a.intro === usd(0.01) && why(() => hold(a, 'r4', 1, WED)) === 'no_allowance');
   ok('it never comes back: not next month, not next year', why(() => hold(a, 'r5', 1, WED + 40 * DAY)) === 'no_allowance' && why(() => hold(a, 'r6', 1, WED + 400 * DAY)) === 'no_allowance' && a.intro === usd(0.01));
 
   // what a request is known to cost before it starts (what it sends, a picture's price) has to be covered
   const tight = freshAccount();
-  ok('a request that sends more than the introductory AI covers does not start', why(() => hold(tight, 'big', usd(3), WED, usd(0.61))) === 'no_allowance' && !tight.holds.big && tight.intro === usd(0.6));
-  ok('...one whose sending is covered does, though what it writes back might still go over', hold(tight, 'fits', usd(3), WED, usd(0.6)).free === true && tight.holds.fits.amount === usd(0.6));
-  settle(tight, 'fits', usd(0.55), WED);
+  ok('a request that sends more than the introductory AI covers does not start', why(() => hold(tight, 'big', usd(3), WED, PLAN.intro + usd(0.01))) === 'no_allowance' && !tight.holds.big && tight.intro === PLAN.intro);
+  ok('...one whose sending is covered does, though what it writes back might still go over', hold(tight, 'fits', usd(3), WED, PLAN.intro).free === true && tight.holds.fits.amount === PLAN.intro);
+  settle(tight, 'fits', PLAN.intro - usd(0.05), WED);
   ok('...and with little left, a small request still starts while a larger one does not', why(() => hold(tight, 'more', usd(1), WED, usd(0.06))) === 'no_allowance' && hold(tight, 'less', usd(1), WED, usd(0.04)).free === true);
 
   // subscribing after using some of the free credits: that use is still this month's
@@ -89,24 +89,24 @@ void (async () => {
   hold(joiner, 's1', usd(0.1), WED);
   settle(joiner, 's1', usd(0.04), WED);
   startMonth(joiner, WED + 30 * DAY);
-  ok('the first month of a plan still counts what was used on the free credits before it', joiner.used.month === usd(0.04) && joiner.used.ever === usd(0.04) && balance(joiner, WED) === PLAN.monthly + usd(0.56), joiner.used);
+  ok('the first month of a plan still counts what was used on the free credits before it', joiner.used.month === usd(0.04) && joiner.used.ever === usd(0.04) && balance(joiner, WED) === PLAN.monthly + PLAN.intro - usd(0.04), joiner.used);
   startMonth(joiner, WED + 60 * DAY);
   ok('...and a renewal starts the count afresh', joiner.used.month === 0 && joiner.used.ever === usd(0.04));
 
   const over = freshAccount();
-  hold(over, 'x', usd(0.6), WED);
+  hold(over, 'x', PLAN.intro, WED);
   const overTook = settle(over, 'x', usd(0.75), WED);
-  ok('a last request that cost more than was left: all of it was given away, the rest is owed', !!overTook && overTook.given === usd(0.75) && over.intro === 0 && over.topup === -usd(0.15) && balance(over, WED) === -usd(0.15), [overTook, over]);
+  ok('a last request that cost more than was left: all of it was given away, the rest is owed', !!overTook && overTook.given === usd(0.75) && over.intro === 0 && over.topup === PLAN.intro - usd(0.75) && balance(over, WED) === PLAN.intro - usd(0.75), [overTook, over]);
 
   const sub = freshAccount();
   startMonth(sub, MONTH);
   ok('with a plan: paying, and what was paid for is used first', paying(sub, WED) && hold(sub, 'p', usd(1), WED).free === false);
   settle(sub, 'p', usd(1), WED);
-  ok('...the introductory AI is untouched meanwhile', sub.intro === usd(0.6) && sub.monthly.left === PLAN.monthly - usd(1));
+  ok('...the introductory AI is untouched meanwhile', sub.intro === PLAN.intro && sub.monthly.left === PLAN.monthly - usd(1));
   sub.monthly.left = usd(0.05);
   hold(sub, 'q', usd(1), WED);
   const spill = settle(sub, 'q', usd(0.2), WED);
-  ok('a paid request that cost more than was left is owed: it never goes on into the introductory AI (which only requests set aside under the ceilings spend)', !!spill && spill.given === 0 && sub.monthly.left === 0 && sub.intro === usd(0.6) && sub.topup === -usd(0.15), [spill, sub]);
+  ok('a paid request that cost more than was left is owed: it never goes on into the introductory AI (which only requests set aside under the ceilings spend)', !!spill && spill.given === 0 && sub.monthly.left === 0 && sub.intro === PLAN.intro && sub.topup === -usd(0.15), [spill, sub]);
   ok('...and then requests come out of the introductory AI', hold(sub, 'q2', usd(0.1), WED).free === true);
   release(sub, 'q2');
   ok('a request that was not begun leaves nothing set aside', Object.keys(sub.holds).length === 0);
@@ -164,7 +164,7 @@ void (async () => {
   const today = () => m.days[new Date(now).toISOString().slice(0, 10)] ?? { spent: 0, free: 0, admin: 0 };
 
   const first = await ask(claude({ level: 2 }));
-  ok('someone who never paid can use AI at once, out of their introductory AI', first.status === 200 && !first.error && acc('free1').intro === usd(0.6) - cost && sent.length === 1, [first, acc('free1')]);
+  ok('someone who never paid can use AI at once, out of their introductory AI', first.status === 200 && !first.error && acc('free1').intro === PLAN.intro - cost && sent.length === 1, [first, acc('free1')]);
   ok('...it is counted as free use: in the day’s numbers and under the ceilings, and nothing stays set aside', today().spent === cost && today().free === cost && m.free.daySpent === cost && m.free.weekSpent === cost && Object.keys(m.free.holds).length === 0 && Object.keys(acc('free1').holds).length === 0, [today(), m.free]);
   ok('the first two intensity levels are free (and a request that names none)', !(await ask(claude({ level: 1 }))).error && !(await ask(claude())).error);
 
@@ -201,7 +201,7 @@ void (async () => {
   const paidBefore = { ...m.free };
   const full = await ask(claude({ level: 4, output_config: { effort: 'high' } }), 'sub1');
   ok('paying: every level, and thinking as hard as asked', !full.error && sent.at(-1)!.body.output_config.effort === 'high');
-  ok('...what was paid for is no free use: not under the ceilings', m.free.daySpent === paidBefore.daySpent && acc('sub1').intro === usd(0.6) && acc('sub1').monthly.left === PLAN.monthly - cost);
+  ok('...what was paid for is no free use: not under the ceilings', m.free.daySpent === paidBefore.daySpent && acc('sub1').intro === PLAN.intro && acc('sub1').monthly.left === PLAN.monthly - cost);
   await ask({ model: 'gemini-helium', level: 3, body: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }], generationConfig: { thinkingConfig: { thinkingLevel: 'high' } } } }, 'sub1', gemini);
   ok('...on Gemini too', sent.at(-1)!.body.generationConfig.thinkingConfig.thinkingLevel === 'high');
   reply = () => Response.json({ usage: { input_tokens: 1000, output_tokens: 2000 } });
@@ -210,7 +210,7 @@ void (async () => {
   let asked = 0;
   let last: Asked = first;
   while (!last.error && asked < 40) (last = await ask(claude(), 'free2')), asked++;
-  ok('the introductory AI is used up after about 60 cents; then nothing more is sent', last.error === 'no_allowance' && asked === Math.ceil((usd(0.6) - 20_000) / cost) + 1 && acc('free2').intro < 20_000 + cost, [asked, last, acc('free2').intro]);
+  ok('the introductory AI is used up after about 50 cents; then nothing more is sent', last.error === 'no_allowance' && asked === Math.ceil((PLAN.intro - 20_000) / cost) + 1 && acc('free2').intro < 20_000 + cost, [asked, last, acc('free2').intro]);
   ok('...and a request that asks for nothing free (a picture) is refused the same', (await ask({ prompt: 'a lake', size: '1024x1024', quality: 'low' }, 'free2', image as typeof messages)).error === 'no_allowance');
 
   // the ceilings on everyone's free use together
@@ -226,10 +226,10 @@ void (async () => {
   ok('...someone paying is not held to it', !(await ask(claude({ level: 4 }), 'sub1')).error);
   m.limits.freeDay = dayUsed;
   const told = await summary(ai, 'free3');
-  ok('...and the extension is told, with the time', told.paused?.kind === 'day' && told.paused.resets === Date.UTC(2026, 11, 17) && told.intro === usd(0.6) && told.left === usd(0.6), told);
+  ok('...and the extension is told, with the time', told.paused?.kind === 'day' && told.paused.resets === Date.UTC(2026, 11, 17) && told.intro === PLAN.intro && told.left === PLAN.intro, told);
   ok('...someone paying, or with nothing free left, is not told so', (await summary(ai, 'sub1')).paused === null && (await summary(ai, 'free2')).paused === null);
   now = Date.UTC(2026, 11, 17, 0, 0, 1);
-  ok('after midnight (UTC) it goes on', !(await ask(claude(), 'free3')).error && acc('free3').intro === usd(0.6) - cost && (await summary(ai, 'free3')).paused === null);
+  ok('after midnight (UTC) it goes on', !(await ask(claude(), 'free3')).error && acc('free3').intro === PLAN.intro - cost && (await summary(ai, 'free3')).paused === null);
   m.limits.freeDay = usd(15);
   m.limits.freeWeek = m.free.weekSpent + worst - 1;
   const week = await ask(claude(), 'free3');
@@ -260,7 +260,7 @@ void (async () => {
   await new Promise((r) => setTimeout(r, 20));
   for (const go of open) go();
   const sameDone = await Promise.all(same);
-  ok('one person asking many times at once gains nothing by it', m.free.daySpent <= m.limits.freeDay && sameDone.every((r) => r.error === 'free_cap_day' || r.error === 'too_many') && Object.keys(acc('rushA').holds).length === 0 && acc('rushA').intro === usd(0.6), [sameDone.map((r) => r.error), m.free.daySpent]);
+  ok('one person asking many times at once gains nothing by it', m.free.daySpent <= m.limits.freeDay && sameDone.every((r) => r.error === 'free_cap_day' || r.error === 'too_many') && Object.keys(acc('rushA').holds).length === 0 && acc('rushA').intro === PLAN.intro, [sameDone.map((r) => r.error), m.free.daySpent]);
   reply = () => Response.json({ usage: { input_tokens: 1000, output_tokens: 2000 } });
   m.limits.freeDay = usd(15);
 
@@ -269,7 +269,7 @@ void (async () => {
     throw new Error('network');
   };
   const heldBefore = m.free.daySpent;
-  ok('a request that fails costs nothing and leaves nothing set aside under the ceilings', (await ask(claude(), 'free4')).error === 'network' && m.free.daySpent === heldBefore && Object.keys(m.free.holds).length === 0 && acc('free4').intro === usd(0.6));
+  ok('a request that fails costs nothing and leaves nothing set aside under the ceilings', (await ask(claude(), 'free4')).error === 'network' && m.free.daySpent === heldBefore && Object.keys(m.free.holds).length === 0 && acc('free4').intro === PLAN.intro);
   reply = () => Response.json({ usage: { input_tokens: 1000, output_tokens: 2000 } });
 
   // admins
@@ -298,7 +298,7 @@ void (async () => {
   m.limits.freeWeek = usd(75);
 
   const toldFree = await summary(ai, 'new1');
-  ok('what the extension is told of a new account', toldFree.plan === 'free' && !toldFree.paying && !toldFree.admin && toldFree.intro === usd(0.6) && toldFree.left === usd(0.6) && toldFree.themesLeft === 2 && toldFree.paused === null, toldFree);
+  ok('what the extension is told of a new account', toldFree.plan === 'free' && !toldFree.paying && !toldFree.admin && toldFree.intro === PLAN.intro && toldFree.left === PLAN.intro && toldFree.themesLeft === 2 && toldFree.paused === null, toldFree);
   ok('...and of someone paying', (await summary(ai, 'sub1')).paying === true && (await summary(ai, 'sub1')).themesLeft === null);
 
   // ---------------------------------------------------------------- themes

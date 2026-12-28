@@ -27,6 +27,7 @@
  */
 const NOTES: Record<string, string> = {
   'docs.google.com': `Google Docs, checked on 2026-12-26:
+- This website is also Google Sheets (/spreadsheets), Slides (/presentation) and Forms (/forms). A script for documents begins with the line //#ww-pages: /document.
 - The document's words are drawn on a canvas: they are not in the page. Typing goes to iframe.docs-texteventtarget-iframe.
 - Docs' own word count (the number in Tools > Word count) is shown live in div.kix-documentmetrics-widget (its text reads like "166 words") while Docs' setting "Display word count while typing" is on. It follows typing, pasting, deleting and undo within about half a second. With the setting off, that element is in the page but hidden (display: none) and empty. For a word count, read the number from it and watch that element for changes.
 - Do not count the words yourself when Docs' number is wanted: Docs counts by rules of its own ("3.5" and "from.here" are two words each, a lone dash is none).

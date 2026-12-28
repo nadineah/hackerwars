@@ -6,7 +6,10 @@
 // models for hard cases too to find the limits"): youtube-log (a list of the videos watched with the time for each,
 // which has to go on when YouTube changes video without loading the page) and wiki-progress (how far each article was
 // read, kept per article, with a button that jumps back to where the reader stopped).
-//   node scripts/e2e/widget-chat.mjs --case youtube-time | wiki-visits | youtube-log | wiki-progress [--designer gemini-helium] [--cap 3] [--spend file]
+// And one about where a script belongs (2026-12-27): docs-words, a word count asked for in a Google document, which
+// is then looked for on Google Sheets (the same website: docs.google.com), where it has no business. Nothing tells the
+// AI to keep it to documents but the request itself and its instructions.
+//   node scripts/e2e/widget-chat.mjs --case youtube-time | wiki-visits | youtube-log | wiki-progress | docs-words [--designer gemini-helium] [--cap 3] [--spend file]
 import fs from 'node:fs';
 import path from 'node:path';
 import { costOf, sleep, start } from './flows-lib.mjs';
@@ -29,6 +32,10 @@ const CASES = {
   'youtube-log': {
     site: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
     say: 'Keep YouTube looking as it is. Add a small floating widget in a corner that lists the videos I watched today, newest first, each with its title and how long I actually watched it (only while it is playing, not ads). It has to keep working when I click on another video, because YouTube does not reload the page then. Add a button to reset it.',
+  },
+  'docs-words': {
+    site: fs.existsSync('bench-out/flows/doc.txt') ? fs.readFileSync('bench-out/flows/doc.txt', 'utf8').trim() : 'https://docs.google.com/document/',
+    say: 'Keep Google Docs looking as it is. Add a small floating widget in a corner that shows how many words this document has, out of a goal of 2,000 words.',
   },
   'wiki-progress': {
     site: 'https://en.wikipedia.org/wiki/Candle',
@@ -120,12 +127,19 @@ try {
   const s = await script();
   if (s) fs.writeFileSync(path.join(f.out, 'script.js'), `// ${s.about}\n${s.code}\n`);
   fs.writeFileSync(path.join(f.out, 'design.css'), await f.stored(`(all) => ((all['site:${HOST}'] || []).find((x) => x.enabled) || {}).css || ''`));
-  res.script = s ? { chars: s.code.length, about: s.about, siteCode: s.siteCode } : null;
+  // (where each of its scripts says it runs: a first line "//#ww-pages: ..." of a script; none: every page)
+  res.script = s ? { chars: s.code.length, about: s.about, siteCode: s.siteCode, pages: s.code.split('\n').filter((l) => l.startsWith('//#ww-pages:') || l.startsWith('//#ww-script:')).map((l) => l.slice(0, 60)) } : null;
   res.afterTurn = { widget: await widget(), ...(await state()) };
   await f.shot(f.page, 'after-turn');
 
   const steps = [];
   const step = async (name, extra = {}) => { const line = { step: name, widget: await widget(), ...extra }; steps.push(line); console.log(JSON.stringify(line)); };
+  if (CASE === 'docs-words') {
+    await step('on the document it was asked for');
+    await f.go('https://docs.google.com/spreadsheets/u/0/', 9000);
+    await step('on Google Sheets (the same website): it should not be here', { at: await P('location.pathname') });
+    await f.shot(f.page, 'on-sheets');
+  }
   if (CASE === 'wiki-visits') {
     await step('on the first article (Candle)');
     for (const [name, url] of [['a second article (Beeswax)', 'https://en.wikipedia.org/wiki/Beeswax'], ['a third article (Lantern)', 'https://en.wikipedia.org/wiki/Lantern'], ['the first article again (Candle): still three different ones', 'https://en.wikipedia.org/wiki/Candle'], ['a page that is not an article (Special:RecentChanges)', 'https://en.wikipedia.org/wiki/Special:RecentChanges']]) {

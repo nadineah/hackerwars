@@ -112,8 +112,8 @@ function memory() {
   const poor = freshAccount();
   startMonth(poor, MONTH);
   poor.monthly.left = usd(0.1);
-  hold(poor, 'x', usd(0.6), NOW);
-  ok('two requests at once cannot spend the same money: the second is told to wait (the money is only set aside, not gone)', why(() => hold(poor, 'y', usd(0.6), NOW)) === 'wait');
+  hold(poor, 'x', PLAN.intro, NOW);
+  ok('two requests at once cannot spend the same money: the second is told to wait (the money is only set aside, not gone)', why(() => hold(poor, 'y', PLAN.intro, NOW)) === 'wait');
   settle(poor, 'x', usd(0.3), NOW);
   ok('the last request may go a little under; nothing more can start', balance(poor, NOW) === -usd(0.2) && why(() => hold(poor, 'z', 1, NOW)) === 'no_allowance');
   startMonth(poor, MONTH + 1000);

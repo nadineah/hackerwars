@@ -50,20 +50,20 @@ void (async () => {
   ok('...accessibility themes, and anything paid for, are theirs as for anyone', why(() => takeTheme(second, 'easy', NOW, { open: true })) === '' && (startMonth(second, NOW + 30 * DAY), why(() => hold(second, 'p', usd(0.1), NOW)) === '') && themesLeft(second, NOW) === null);
 
   // the first uses some, is deleted, and comes back
-  hold(first, 'a', usd(0.6), NOW);
+  hold(first, 'a', PLAN.intro, NOW);
   settle(first, 'a', usd(0.45), NOW);
   takeTheme(first, 'd1', NOW);
   takeTheme(first, 'easy1', NOW, { open: true });
   const left = leftBy(first, NOW);
-  ok('a deleted account leaves word of what it had left: its introductory AI, and its decorative themes', left.uid === '' && left.intro === usd(0.15) && left.themes === 1 && left.at === NOW, left);
+  ok('a deleted account leaves word of what it had left: its introductory AI, and its decorative themes', left.uid === '' && left.intro === PLAN.intro - usd(0.45) && left.themes === 1 && left.at === NOW, left);
   const back = freshAccount();
   const c3 = takeClaim(back, 'u3', left, false, NOW + 10 * DAY);
-  ok('made again with the same address, it goes on from there', back.intro === usd(0.15) && decorativeHad(back) === 1 && themesLeft(back, NOW) === 1 && c3?.uid === 'u3', [back, c3]);
+  ok('made again with the same address, it goes on from there', back.intro === PLAN.intro - usd(0.45) && decorativeHad(back) === 1 && themesLeft(back, NOW) === 1 && c3?.uid === 'u3', [back, c3]);
   ok('...one more decorative theme, then none', why(() => takeTheme(back, 'd2', NOW)) === '' && why(() => takeTheme(back, 'd3', NOW)) === 'theme_limit');
   const backAgain = leftBy(back, NOW + 20 * DAY);
   const third = freshAccount();
   takeClaim(third, 'u4', backAgain, false, NOW + 21 * DAY);
-  ok('deleting and coming back again gains nothing', third.intro === usd(0.15) && themesLeft(third, NOW) === 0, third);
+  ok('deleting and coming back again gains nothing', third.intro === PLAN.intro - usd(0.45) && themesLeft(third, NOW) === 0, third);
   const late = freshAccount();
   const c4 = takeClaim(late, 'u5', left, false, NOW + CLAIM_KEEP_MS + DAY);
   ok('after a year the word is forgotten: a new account starts afresh', late.intro === PLAN.intro && themesLeft(late, NOW) === 2 && c4?.uid === 'u5');
@@ -78,17 +78,17 @@ void (async () => {
   // ---- an account whose address changes
   const mover = freshAccount();
   const atA = takeClaim(mover, 'm', null, false, NOW, 'key-a');
-  hold(mover, 'x', usd(0.6), NOW);
+  hold(mover, 'x', PLAN.intro, NOW);
   settle(mover, 'x', usd(0.3), NOW);
   ok('an account is looked at under the mark of its address', atA?.uid === 'm' && mover.claimKey === 'key-a' && takeClaim(mover, 'm', atA, false, NOW, 'key-a') === null);
   const atB = takeClaim(mover, 'm', null, false, NOW, 'key-b');
-  ok('when its address changes it keeps what it has, and holds the new address’s record too', atB?.uid === 'm' && mover.claimKey === 'key-b' && mover.intro === usd(0.3), [atB, mover]);
+  ok('when its address changes it keeps what it has, and holds the new address’s record too', atB?.uid === 'm' && mover.claimKey === 'key-b' && mover.intro === PLAN.intro - usd(0.3), [atB, mover]);
   const newAtA = freshAccount();
   takeClaim(newAtA, 'n', atA, false, NOW, 'key-a');
   ok('...so a new account with the old address gets nothing free while that account lives', newAtA.intro === 0 && themesLeft(newAtA, NOW) === 0);
   const taken = freshAccount();
   takeClaim(taken, 't', null, false, NOW, 'key-c');
-  ok('...and changing to an address another live account holds takes nothing from either', takeClaim(mover, 'm', { uid: 't', intro: 0, themes: 0, at: NOW }, false, NOW, 'key-c') === null && mover.intro === usd(0.3) && taken.intro === PLAN.intro);
+  ok('...and changing to an address another live account holds takes nothing from either', takeClaim(mover, 'm', { uid: 't', intro: 0, themes: 0, at: NOW }, false, NOW, 'key-c') === null && mover.intro === PLAN.intro - usd(0.3) && taken.intro === PLAN.intro);
 
   // ---- the website: deleting an account leaves the word
   const db = testDb();

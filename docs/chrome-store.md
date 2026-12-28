@@ -32,7 +32,7 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 >
 > Web Whimsy changes how websites look in your browser only. Nobody else sees it, and nothing on the website itself changes.
 >
-> Designing with AI takes a subscription: $7.50 a month. Using themes from the gallery doesn't; you can get one free every month.
+> Designing with AI takes a subscription: $6.99 a month. Using themes from the gallery doesn't; you can get one free every month.
 
 **Website:** https://webwhimsy.com **Support:** help@webwhimsy.com **Privacy policy:** https://webwhimsy.com/privacy
 

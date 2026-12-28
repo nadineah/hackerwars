@@ -9,8 +9,8 @@ export const PLAN = {
    * new ones in a calendar month, which is only there to stop copying the lot. Accessibility themes are never counted.
    */
   themes: { free: 2, plus: 200 },
-  /** AI everyone gets once, without paying, to try it. */
-  intro: usd(0.6),
+  /** AI everyone gets once, without paying, to try it (50 cents since 2026-12-27; 60 before: accounts keep what they have left). */
+  intro: usd(0.5),
   /** The intensity levels there are without paying (1 Subtle, 2 Themed); 3 Bold and 4 Ultra come with paying. */
   freeLevels: 2,
   /** The most introductory AI all accounts together may use in a day and in a week, until the dashboard says otherwise. */

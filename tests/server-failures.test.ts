@@ -86,12 +86,12 @@ void (async () => {
   ] as const) {
     reply = answer as () => Response;
     const r = await ask(claude(), 'free1');
-    ok(`${what}: it costs nothing, and nothing stays set aside (in the account, or under the ceilings on free use)`, acc('free1').intro === usd(0.6) && clean('free1') && m.days.spent === 0 && m.free.daySpent === 0, [r, acc('free1'), m.free]);
+    ok(`${what}: it costs nothing, and nothing stays set aside (in the account, or under the ceilings on free use)`, acc('free1').intro === PLAN.intro && clean('free1') && m.days.spent === 0 && m.free.daySpent === 0, [r, acc('free1'), m.free]);
     ok(`...and our own key's trouble is not passed on`, !/x-api-key/.test(r.text), r.text);
   }
   reply = () => Response.json({ usage: { input_tokens: 1000, output_tokens: 2000 } });
   await ask(claude(), 'free1');
-  ok('tried again after all those failures, it is charged once', acc('free1').intro === usd(0.6) - cost && m.days.spent === cost && m.free.daySpent === cost && clean('free1'), [acc('free1').intro, m.days]);
+  ok('tried again after all those failures, it is charged once', acc('free1').intro === PLAN.intro - cost && m.days.spent === cost && m.free.daySpent === cost && clean('free1'), [acc('free1').intro, m.days]);
 
   // an answer that breaks off: what had been written is charged, once, and counted under the ceilings
   reply = () => stream([start, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'x'.repeat(5000) } }], true);
@@ -129,7 +129,7 @@ void (async () => {
   await ask(claude(), 'sub');
   reply = () => Response.json({ usage: { input_tokens: 1000, output_tokens: 2000 } });
   await ask(claude(), 'sub');
-  ok('paying: two failures and then an answer are charged once, and never as free use', acc('sub').monthly.left === PLAN.monthly - cost && acc('sub').intro === usd(0.6) && Object.keys(acc('sub').holds).length === 0 && m.free.daySpent === cost + partial + textCost('claude-opus-5-5', { input: 100, output: 1, cacheRead: 0, cacheWrite: 0 }) + cost, [acc('sub').monthly.left, m.free.daySpent]);
+  ok('paying: two failures and then an answer are charged once, and never as free use', acc('sub').monthly.left === PLAN.monthly - cost && acc('sub').intro === PLAN.intro && Object.keys(acc('sub').holds).length === 0 && m.free.daySpent === cost + partial + textCost('claude-opus-5-5', { input: 100, output: 1, cacheRead: 0, cacheWrite: 0 }) + cost, [acc('sub').monthly.left, m.free.daySpent]);
 
   // ---- pictures
   reply = () => Response.json({ error: { message: 'server error' } }, { status: 500 });
@@ -153,7 +153,7 @@ void (async () => {
   m2.fail.freeUse = 1;
   m2.reset();
   const noCeiling = await ask2('f');
-  ok('the record of free use cannot be reached: the request is not made, and what was set aside in the account is let go', noCeiling === 'database unavailable' && Object.keys((m2.accounts.get('f') ?? freshAccount()).holds).length === 0 && (m2.accounts.get('f') ?? freshAccount()).intro === usd(0.6), [noCeiling, m2.accounts.get('f')]);
+  ok('the record of free use cannot be reached: the request is not made, and what was set aside in the account is let go', noCeiling === 'database unavailable' && Object.keys((m2.accounts.get('f') ?? freshAccount()).holds).length === 0 && (m2.accounts.get('f') ?? freshAccount()).intro === PLAN.intro, [noCeiling, m2.accounts.get('f')]);
   m2.fail.freeUse = 0;
   // (the account cannot be written when the answer is in: the request was made and paid for by us)
   m2.fail.accountWrite = 2;

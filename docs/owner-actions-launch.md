@@ -53,7 +53,7 @@ Everything to paste is in `docs/chrome-store.md`. In short:
 The owner does 1–5 in the Stripe dashboard in **live** mode; nothing there affects the site until step 6.
 
 1. Finish activating the account (business details, bank, statement descriptor such as `WEBWHIMSY`).
-2. **Product catalog** → three products: *Web Whimsy plan* $7.50 USD recurring monthly; *400 AI credits* $5 one-off;
+2. **Product catalog** → three products: *Web Whimsy plan* $6.99 USD recurring monthly; *400 AI credits* $5 one-off;
    *850 AI credits* $10 one-off. Send the three `price_…` ids (not secret).
 3. **Settings → Billing → Customer portal**, like the sandbox: cancel at the end of the billing period (with
    reasons); pause on, 1 month; switching plans off; payment methods and invoice history on.
@@ -69,7 +69,7 @@ The owner does 1–5 in the Stripe dashboard in **live** mode; nothing there aff
    The server and the website both use `STRIPE_KEY`.
 7. Then (Claude or a developer): the three price ids into `server/.env.web-whimsy` (`PLAN_PRICE`, `TOPUP5_PRICE`,
    `TOPUP10_PRICE`); deploy `functions:server` and `functions:library`; `node scripts/e2e/stripe-mode.mjs` must say
-   `cs_live_`. Then one real $7.50 subscription with the owner's own card, refunded in Stripe.
+   `cs_live_`. Then one real $6.99 subscription with the owner's own card, refunded in Stripe.
 
 Accounts linked to a sandbox customer get a new live one by themselves the first time they open a payment page.
 

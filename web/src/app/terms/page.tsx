@@ -141,8 +141,8 @@ export default async function Terms() {
       <h2>6. Plans, credits and payment</h2>
       <ul className="stack">
         <li>
-          Designing with AI uses credits. Every account gets 60 credits once, free, to try it with, at the Subtle and Themed levels. The
-          Plus plan is $7.50 a month: it includes 500 credits each month, the Bold and Ultra levels, and the settings for how hard the AI
+          Designing with AI uses credits. Every account gets 50 credits once, free, to try it with, at the Subtle and Themed levels. The
+          Plus plan is $6.99 a month: it includes 500 credits each month, the Bold and Ultra levels, and the settings for how hard the AI
           thinks. Prices are shown before you pay.
         </li>
         <li>

@@ -187,10 +187,10 @@ export const WithdrawButton = ({ submissionId, small = true }: { submissionId: s
   />
 );
 
-/** "Delete draft" or "Delete theme": everything about it goes, after an are-you-sure. */
+/** "Delete" (the owner, 2026-12-28: not "Delete theme"; the are-you-sure says which): everything about it goes. */
 export const DeleteThemeButton = ({ themeId, draft }: { themeId: string; draft: boolean }) => (
   <ConfirmButton
-    label={draft ? 'Delete draft' : 'Delete theme'}
+    label="Delete"
     title={draft ? 'Delete this draft?' : 'Delete this theme?'}
     body={draft ? 'The draft and its screenshots are removed for good. The design in your extension is not touched.' : 'The theme, all its versions and screenshots are removed for good. People who already applied it keep their copy in their own browsers.'}
     confirmLabel={draft ? 'Delete draft' : 'Delete theme'}
@@ -208,7 +208,7 @@ export function VisibilityButtons({ themeId, status, byModerator }: { themeId: s
         key="unpublish"
         label="Unpublish"
         title="Take it out of the public library?"
-        body="Nobody new can find or apply it, and people who already applied it keep their copy. Unlike deleting, the theme stays here: you can republish this same version later without another review."
+        body="Removed from the explore page. The theme stays here: you can republish the same version later."
         confirmLabel="Unpublish"
         action={unpublishAction.bind(null, themeId)}
         fields={{ themeId }}

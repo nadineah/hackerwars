@@ -25,7 +25,7 @@ import { missingPictures } from '../pictures';
 import type { GoneTheme, Issue, MetaSnapshot, Person, Preview, Submission, Theme, ThemeStatus, Version, VersionState } from '../tables';
 import { AppError, cleanChangeNotes, cleanCompatNotes, cleanDescription, forbidden, normalizeTags, notFound, slugify, validateAppearance, validateTitle } from '../validation';
 import { hides, isHidden, requireUser } from './accounts';
-import { gallery, touchGallery } from './gallery';
+import { gallery, touchGallery, type Listed } from './gallery';
 import { THEME_LICENSE } from '../license';
 
 // ------------------------------------------------------------------------------------------ shapes
@@ -150,22 +150,25 @@ const newestFirst = (a: Theme, b: Theme) => (b.publishedAt ?? 0) - (a.publishedA
 /** Ranked themes first, lowest rank first; unranked ones after them, all alike. */
 const byRank = (a: Theme, b: Theme) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER);
 
+/** Whether a published theme is among what a list was asked for: its website, look, tag, kind, and the words searched for. */
+export function listFilter(opts: ListOptions): (x: Listed) => boolean {
+  const tag = opts.tag?.toLowerCase();
+  const kind = opts.kind?.toLowerCase();
+  const q = (opts.q ?? '').trim().toLowerCase().slice(0, 80);
+  return ({ theme: t, by }) =>
+    (!opts.hostname || t.hostname === opts.hostname) &&
+    (!opts.appearance || t.appearance === opts.appearance) &&
+    (!tag || t.tags.includes(tag)) &&
+    (!kind || t.tags.includes(kind)) &&
+    // Also match the friendly site name ("wiki" -> en.wikipedia.org), not just the hostname.
+    (!q || [t.title, t.description, t.tags.join(' '), t.hostname, by.username, siteName(t.hostname)].some((x) => x.toLowerCase().includes(q)));
+}
+
 /** Public gallery listing. ONLY published themes ever appear here. */
 export async function listPublishedThemes(db: Db, opts: ListOptions = {}): Promise<{ items: ThemeCard[]; total: number; page: number; pages: number; pageSize: number }> {
   const pageSize = Math.min(48, Math.max(1, opts.pageSize ?? 12));
   const page = Math.max(1, Math.floor(opts.page ?? 1));
-  const tag = opts.tag?.toLowerCase();
-  const kind = opts.kind?.toLowerCase();
-  const q = (opts.q ?? '').trim().toLowerCase().slice(0, 80);
-  const found = (await gallery(db)).filter(
-    ({ theme: t, by }) =>
-      (!opts.hostname || t.hostname === opts.hostname) &&
-      (!opts.appearance || t.appearance === opts.appearance) &&
-      (!tag || t.tags.includes(tag)) &&
-      (!kind || t.tags.includes(kind)) &&
-      // Also match the friendly site name ("wiki" -> en.wikipedia.org), not just the hostname.
-      (!q || [t.title, t.description, t.tags.join(' '), t.hostname, by.username, siteName(t.hostname)].some((x) => x.toLowerCase().includes(q))),
-  );
+  const found = (await gallery(db)).filter(listFilter(opts));
   // most saved: our curation first (Theme.rank), then real saves
   found.sort((a, b) => (opts.sort === 'saved' ? byRank(a.theme, b.theme) || b.theme.saves - a.theme.saves : 0) || newestFirst(a.theme, b.theme));
   // (a page past the end shows the last one, not an empty page that says nothing was published)

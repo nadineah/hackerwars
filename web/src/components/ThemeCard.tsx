@@ -1,16 +1,21 @@
 import Link from 'next/link';
 import type { ThemeCard as Card } from '@/lib/repo/themes';
-import PreviewZoom from './PreviewZoom';
 
 /** How many cards make up a list's first row (the grid has three or four across): their pictures come first. */
 export const FIRST_ROW = 4;
 
+/**
+ * A theme in a list, on a white card (a collection's card has none: the two are told apart at a glance). The whole
+ * card opens the theme's page (the owner, 2026-12-28: no large preview in between, as a collection's card works).
+ */
 export default function ThemeCard({ theme, first }: { theme: Card; first?: boolean }) {
   return (
     <article className="theme-card">
       <div className="thumb">
         {theme.previewMediaId ? (
-          <PreviewZoom mediaId={theme.previewMediaId} alt={`Preview of the ${theme.title} theme on ${theme.siteName}`} title={theme.title} href={`/themes/${theme.slug}`} first={first} />
+          // Previews are re-encoded WebP served from our own origin.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/media/${theme.previewMediaId}`} alt={`Preview of the ${theme.title} theme on ${theme.siteName}`} loading={first ? 'eager' : 'lazy'} fetchPriority={first ? 'high' : 'low'} />
         ) : (
           <div className="noimg">No preview</div>
         )}

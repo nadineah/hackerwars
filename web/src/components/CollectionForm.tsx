@@ -94,7 +94,7 @@ export default function CollectionForm(p: Props) {
         ) : (
           <ul className="pick-list">{inIt.map((c, i) => row(c, i))}</ul>
         )}
-        <p className="hint">The first theme’s picture is the collection’s cover. A collection is shown to others once it has two published themes.</p>
+        <p className="hint">The first theme’s picture is the collection’s cover.</p>
       </section>
 
       <section aria-labelledby="to-add">
@@ -118,9 +118,12 @@ export default function CollectionForm(p: Props) {
         </div>
       )}
       <div className="row">
-        <button className="btn" disabled={pending}>
-          {pending ? 'Checking and saving…' : p.id ? 'Save collection' : 'Create collection'}
-        </button>
+        {/* (a new one: greyed out until two themes are in it, with why; a button that is off shows no tooltip of its own everywhere, so the words are on what holds it. One that exists can always be saved: Codex review 2026-12-28) */}
+        <span title={!p.id && chosen.length < 2 ? 'A collection needs at least two themes. Add another theme first.' : undefined}>
+          <button className="btn" disabled={pending || (!p.id && chosen.length < 2)}>
+            {pending ? 'Checking and saving…' : p.id ? 'Save collection' : 'Create collection'}
+          </button>
+        </span>
         <Link className="btn secondary" href={p.cancelHref}>Cancel</Link>
       </div>
     </form>

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PROTOCOL, type CollectionThemeResult } from '../../../theme-core/src';
-import { detectExtension, fetchInstalled, sendToExtension, type Detection } from '@/lib/extension-client';
+import { detectExtension, lookAgain, fetchInstalled, sendToExtension, type Detection } from '@/lib/extension-client';
 
 interface Props {
   collectionId: string;
@@ -37,8 +37,10 @@ export default function ApplyCollection(p: Props) {
     poll.current = null;
   };
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (asked = false) => {
     setPhase({ t: 'detecting' });
+    // (asked for by the person: see lookAgain)
+    if (asked && !(await lookAgain())) return;
     const d = await detectExtension(p.extensionIds);
     if (!d.found) return setPhase({ t: 'missing', detection: d });
     if (!d.ping.capabilities.includes('install-collection')) return setPhase({ t: 'old' });
@@ -77,7 +79,7 @@ export default function ApplyCollection(p: Props) {
     <div className="apply-box" aria-live="polite">
       <h2 style={{ fontSize: '1.1rem' }}>Apply the whole collection</h2>
       <p className="small muted">
-        One confirmation for all {n} themes, through the Web Whimsy extension. It lists every theme, and you choose which to apply.
+        Applies all {n} themes at once through the Web Whimsy extension. You can leave out any you don’t want.
       </p>
 
       {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension…</p>}
@@ -86,7 +88,7 @@ export default function ApplyCollection(p: Props) {
         <div className="stack">
           <div className="alert warn">{phase.detection.message}</div>
           <Link className="btn" href="/install">Install the extension</Link>
-          <button className="btn secondary" type="button" onClick={() => void check()}>I installed it: check again</button>
+          <button className="btn secondary" type="button" onClick={() => void check(true)}>I installed it: check again</button>
         </div>
       )}
 

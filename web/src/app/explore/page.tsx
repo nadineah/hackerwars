@@ -3,8 +3,9 @@ import type { Metadata } from 'next';
 import Filters from '@/components/Filters';
 import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
 import CollectionCard from '@/components/CollectionCard';
-import { listPublicCollections } from '@/lib/repo/collections';
-import { galleryFacets, listPublishedThemes } from '@/lib/repo/themes';
+import { listExplore } from '@/lib/repo/collections';
+import MoreOnScroll from '@/components/MoreOnScroll';
+import { galleryFacets } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
 import { kindOf } from '@/lib/tags';
 import { normalizeHostname, siteName } from '../../../../theme-core/src';
@@ -27,13 +28,19 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
   const kind = kindOf(sp.kind)?.tag;
   const sort = sp.sort === 'recent' ? 'recent' : 'saved';
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
-  const result = await listPublishedThemes(db(), { q: sp.q, hostname, tag: sp.tag, kind, sort, page, pageSize: 12 });
   const facets = await galleryFacets(db());
   // the websites there are themes for (and the one asked for)
   const sites = [...facets.hostnames, ...(hostname && !facets.hostnames.some((s) => s.hostname === hostname) ? [{ hostname, name: siteName(hostname) }] : [])].sort((a, b) => a.name.localeCompare(b.name));
   const filtered = !!(sp.q || hostname || sp.tag || kind);
-  // collections: a row of them on the first page, while nothing is being searched for (all of them: /collections)
-  const collections = !filtered && result.page === 1 ? await listPublicCollections(db(), { limit: FIRST_ROW }) : [];
+  // Collections and the themes in none of them, in one list with one ranking; a collection stands for its themes,
+  // searched for or not. The list grows as the person scrolls (MoreOnScroll, no Next button: the owner, 2026-12-28):
+  // `page` in the address is how many parts of it are shown.
+  const PART = 12;
+  const MOST = 40;
+  const shown = Math.min(page, MOST);
+  const list = await listExplore(db(), { q: sp.q, hostname, tag: sp.tag, kind, sort, pageSize: PART * shown });
+  const result = { total: list.themes };
+  const items = list.items;
 
   return (
     <>
@@ -50,23 +57,17 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
         </div>
       )}
 
-      {collections.length > 0 && (
-        <section aria-labelledby="collections" className="collections-row">
-          <div className="spread">
-            <h2 id="collections" style={{ margin: 0 }}>Collections</h2>
-            <Link href="/collections">See all collections →</Link>
-          </div>
-          <p className="muted small" style={{ margin: '4px 0 14px' }}>Themes that belong together. Apply a whole collection in one go.</p>
-          <div className="grid collections">{collections.map((c) => <CollectionCard key={c.id} collection={c} first />)}</div>
-          <h2 style={{ margin: '28px 0 0' }}>Themes</h2>
-        </section>
-      )}
-
       {/* (with nothing found, the message below says so, once) */}
       {result.total > 0 && (
       <p className="muted" role="status">
         {`${result.total} ${result.total === 1 ? 'theme' : 'themes'}`}
         {hostname && ` for ${siteName(hostname)}`}
+        {list.collections > 0 && (
+          <>
+            {' · '}
+            <Link href="/collections">{`${list.collections} ${list.collections === 1 ? 'collection' : 'collections'}`}</Link>
+          </>
+        )}
         {filtered && (
           <>
             {' · '}
@@ -76,8 +77,10 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
       </p>
       )}
 
-      {result.items.length > 0 ? (
-        <div className="grid">{result.items.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>
+      {items.length > 0 ? (
+        <div className="grid mixed">
+          {items.map((x, i) => (x.kind === 'collection' ? <CollectionCard key={x.collection.id} collection={x.collection} first={i < FIRST_ROW} /> : <ThemeCard key={x.theme.id} theme={x.theme} first={i < FIRST_ROW} />))}
+        </div>
       ) : (
         <div className="empty plain" role="status">
           <h2>{filtered ? 'Nothing matches those filters' : 'No themes have been published yet'}</h2>
@@ -86,13 +89,8 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
         </div>
       )}
 
-      {result.pages > 1 && (
-        <nav className="pagination" aria-label="Pagination">
-          {result.page > 1 ? <Link className="btn secondary small" href={href(sp, { page: String(result.page - 1) })}>← Previous</Link> : <span />}
-          <span className="muted">Page {result.page} of {result.pages}</span>
-          {result.page < result.pages ? <Link className="btn secondary small" href={href(sp, { page: String(result.page + 1) })}>Next →</Link> : <span />}
-        </nav>
-      )}
+      {/* (at the most that is shown in one list, it says so: asking for more would give the same list again. Codex review 2026-12-28) */}
+      {list.pages > 1 && (shown < MOST ? <MoreOnScroll key={shown} href={href(sp, { page: String(shown + 1) })} /> : <p className="muted" role="status" style={{ textAlign: 'center', marginTop: 28 }}>These are the first {PART * MOST}. Search, or pick a website or a tag, to find the rest.</p>)}
     </>
   );
 }

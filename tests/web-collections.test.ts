@@ -57,11 +57,22 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
 
   const made = await col.saveCollection(db, alice.id, { title: '  Moonlit   Nights ', description: 'One look for every site.', themeIds: [tw, yt, tw] });
   ok('a collection is made: its name tidied, its address from the name, public, each theme once and in order', made.title === 'Moonlit Nights' && made.slug === 'moonlit-nights' && made.status === 'public' && titles(made) === 'Moonlit Twitch, Moonlit YouTube' && made.listed, made);
-  const twin = await col.saveCollection(db, alice.id, { title: 'Moonlit Nights', themeIds: [sp] });
-  ok('a second one of the same name gets an address of its own', twin.slug === 'moonlit-nights-2', twin.slug);
+  await throwsStatus('one is not made with a single theme (2026-12-28: only its maker would see it)', 400, () => col.saveCollection(db, alice.id, { title: 'Moonlit Nights', themeIds: [sp] }));
+  const twinMade = await col.saveCollection(db, alice.id, { title: 'Moonlit Nights', themeIds: [sp, yt] });
+  ok('a second one of the same name gets an address of its own', twinMade.slug === 'moonlit-nights-2', twinMade.slug);
+  // (later a theme is taken out of it: one theme is left)
+  const twin = await col.saveCollection(db, alice.id, { title: 'Moonlit Nights', themeIds: [sp] }, twinMade.id);
 
   // ------------------------------------------------------------------ what others see
   const listed = await col.listPublicCollections(db);
+  // the explore page with nothing searched for: collections among the themes, a collection's themes through it only
+  const explore = await col.listExplore(db, { sort: 'saved' });
+  const loose = explore.items.flatMap((x) => (x.kind === 'theme' ? [x.theme.id] : []));
+  ok('explore lists a collection once, and its themes through it only (2026-12-28)', explore.items.filter((x) => x.kind === 'collection').map((x) => x.kind === 'collection' && x.collection.id).join() === made.id && !loose.includes(yt) && !loose.includes(tw) && explore.collections === 1, explore.items.map((x) => (x.kind === 'theme' ? x.theme.title : `[${x.collection.title}]`)));
+  ok('...a theme of no collection others see is listed by itself, and every public theme is counted', loose.includes(sp) && loose.includes(bobs) && explore.themes === loose.length + 2, { loose: loose.length, themes: explore.themes });
+  const forTwitch = await col.listExplore(db, { hostname: 'www.twitch.tv' });
+  ok('...a collection stands for its themes when a website is picked or words are searched for, too', forTwitch.items.some((x) => x.kind === 'collection' && x.collection.id === made.id) && !forTwitch.items.some((x) => x.kind === 'theme' && x.theme.id === tw) && (await col.listExplore(db, { q: 'moonlit nights' })).items.some((x) => x.kind === 'collection') && (await col.listExplore(db, { q: 'no such words' })).items.length === 0, forTwitch.items.map((x) => x.kind));
+  ok('...page by page, and a page past the end is the last one', (await col.listExplore(db, { pageSize: 1, page: 99 })).items.length === 1 && (await col.listExplore(db, { pageSize: 1 })).pages === loose.length + 1);
   ok('it is listed, with its maker’s username and its themes', listed.length === 1 && listed[0].id === made.id && listed[0].creator.username === (await accounts.getProfile(db, alice.id))!.username && titles(listed[0]) === 'Moonlit Twitch, Moonlit YouTube', listed);
   ok('one with a single public theme is not listed, and its page is not found', !listed.some((c) => c.id === twin.id) && (await col.getPublicCollection(db, twin.slug)) === null && !twin.listed);
   ok('it is found by a website it has a theme for, by a theme’s name, and not by other words', (await col.listPublicCollections(db, { q: 'twitch' })).length === 1 && (await col.listPublicCollections(db, { q: 'moonlit you' })).length === 1 && (await col.listPublicCollections(db, { q: 'spotify' })).length === 0);
@@ -123,8 +134,9 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   ok('nothing of a suspended maker is shown', (await col.listPublicCollections(db)).length === 0 && (await col.getPublicCollection(db, 'moonlit-nights')) === null);
   await db.put('accounts', { id: alice.id });
   await changed();
-  for (let i = 0; i < col.COLLECTION_LIMITS.perPerson - 2; i++) await col.saveCollection(db, alice.id, { title: `Set ${i}`, themeIds: [] });
-  await throwsStatus('there is a most one person can have', 400, () => col.saveCollection(db, alice.id, { title: 'One too many', themeIds: [] }));
+  const pair = [await theme(alice.id, 'Pair One', 'www.youtube.com'), await theme(alice.id, 'Pair Two', 'www.twitch.tv')];
+  for (let i = 0; i < col.COLLECTION_LIMITS.perPerson - 2; i++) await col.saveCollection(db, alice.id, { title: `Set ${i}`, themeIds: pair });
+  await throwsStatus('there is a most one person can have', 400, () => col.saveCollection(db, alice.id, { title: 'One too many', themeIds: pair }));
   await col.deleteCollection(db, alice.id, made.id);
   ok('deleted: gone, its address free, its themes still published', (await db.get('collections', made.id)) === null && (await db.get('collectionSlugs', 'moonlit-nights')) === null && (await themes.listPublishedThemes(db)).items.some((t) => t.id === yt));
   await col.reportCollection(db, alice.id, (await col.saveCollection(db, bob.id, { title: 'Bob’s pair', themeIds: [bobs, await theme(bob.id, 'Bob’s YouTube', 'www.youtube.com')] })).id, 'This is a test report of it.');

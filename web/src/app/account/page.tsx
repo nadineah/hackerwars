@@ -59,7 +59,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       {changed === 'changed' && <Flash param="email">Your email address is changed. Sign in with {user.email} from now on.</Flash>}
       {signout === 'failed' && <div className="alert error" role="alert">We couldn’t sign you out just now. Please try again in a moment.</div>}
       {paid && <Flash param="paid">Thank you! It can take a few seconds to show here and in the extension.</Flash>}
-      {/* (as wide as Explore and My library, in two columns: the account itself on the left, what is public of it on the right) */}
+      {/* (as wide as Explore and My library, one card after another: the account itself first, then what is public of it) */}
       <div className="account-cols">
         <div className="stack">
           <section className="card-surface stack" id="plan" aria-labelledby="plan-h">

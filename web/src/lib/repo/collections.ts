@@ -5,7 +5,7 @@ import type { Collection } from '../tables';
 import { AppError, cleanText, forbidden, notFound, slugify, validateReportDetail } from '../validation';
 import { requireModerator, requireUser } from './accounts';
 import { gallery, type Listed } from './gallery';
-import { listOwnThemes, toCard, type ThemeCard } from './themes';
+import { listFilter, listOwnThemes, toCard, type ListOptions, type ThemeCard } from './themes';
 
 /**
  * Collections: themes of one maker, bundled under a name, which people can apply together. A collection holds no theme
@@ -99,6 +99,45 @@ export async function listPublicCollections(db: Db, opts: { q?: string; username
     .slice(0, opts.limit ?? Infinity);
 }
 
+export type ExploreItem = { kind: 'theme'; theme: ThemeCard } | { kind: 'collection'; collection: CollectionCard };
+
+/**
+ * The explore page's list: collections and the themes that are in none of them, together. A collection stands for its
+ * themes (the owner, 2026-12-28: a theme of one is not "hanging around freely" as well, and searching or picking a
+ * tag shows the collection, not its themes one by one): it is listed when any of its themes is asked for, or when its
+ * own name or words are searched for. One ranking for both, the themes' own (repo/themes.ts): a collection stands
+ * where its best-placed theme would, then by its themes' likes together, then by its newest theme.
+ * `themes`: how many themes were asked for in all, those inside collections too.
+ */
+export async function listExplore(db: Db, opts: ListOptions = {}): Promise<{ items: ExploreItem[]; themes: number; collections: number; page: number; pages: number }> {
+  const pageSize = Math.min(480, Math.max(1, opts.pageSize ?? 12));
+  const listed = await publicById(db);
+  const asked = listFilter(opts);
+  const wanted = new Set([...listed.values()].filter(asked).map((x) => x.theme.id));
+  const q = (opts.q ?? '').trim().toLowerCase().slice(0, 80);
+  // (a search for a collection's own name finds it when no other filter is set: its themes need not say the words)
+  const named = (c: CollectionCard) => !!q && !opts.hostname && !opts.tag && !opts.kind && !opts.appearance && [c.title, c.description].some((x) => x.toLowerCase().includes(q));
+  const every = (await db.find('collections', ['status', '==', 'public'])).flatMap((c) => cardOf(listed, c) ?? []);
+  const cards = every.filter((c) => c.themes.some((t) => wanted.has(t.id)) || named(c));
+  const held = new Set(every.flatMap((c) => c.themes.map((t) => t.id)));
+  const UNRANKED = Number.MAX_SAFE_INTEGER;
+  type Placed = { item: ExploreItem; rank: number; saves: number; at: number };
+  const place = (item: ExploreItem, themes: Listed['theme'][]): Placed => ({
+    item,
+    rank: Math.min(UNRANKED, ...themes.map((t) => t.rank ?? UNRANKED)),
+    saves: themes.reduce((n, t) => n + t.saves, 0),
+    at: Math.max(0, ...themes.map((t) => t.publishedAt ?? 0)),
+  });
+  const all: Placed[] = [
+    ...cards.map((c) => place({ kind: 'collection', collection: c }, c.themes.flatMap((t) => listed.get(t.id)?.theme ?? []))),
+    ...[...listed.values()].filter((x) => wanted.has(x.theme.id) && !held.has(x.theme.id)).map((x) => place({ kind: 'theme', theme: toCard(x.theme, x.by) }, [x.theme])),
+  ];
+  all.sort((a, b) => (opts.sort === 'recent' ? 0 : a.rank - b.rank || b.saves - a.saves) || b.at - a.at);
+  const pages = Math.max(1, Math.ceil(all.length / pageSize));
+  const page = Math.min(Math.max(1, Math.floor(opts.page ?? 1)), pages);
+  return { items: all.slice((page - 1) * pageSize, page * pageSize).map((x) => x.item), themes: wanted.size, collections: cards.length, page, pages };
+}
+
 async function bySlug(db: Reads, slug: string): Promise<Collection | null> {
   const to = /^[a-z0-9-]{1,80}$/.test(slug) ? await db.get('collectionSlugs', slug) : null;
   return to && db.get('collections', to.to);
@@ -172,6 +211,8 @@ export async function saveCollection(db: Db, userId: string, input: CollectionIn
     const had = id ? mine.find((c) => c.id === id) : undefined;
     if (id && !had) throw notFound('That collection'); // not "forbidden": do not reveal it exists
     if (!had && mine.length >= COLLECTION_LIMITS.perPerson) throw new AppError(400, `You can have up to ${COLLECTION_LIMITS.perPerson} collections.`);
+    // (one of a single theme would be seen by its maker alone: it is not made. Owner, 2026-12-28)
+    if (!had && themeIds.length < SHOWN_FROM) throw new AppError(400, 'A collection needs at least two themes.', 'themes');
     const themes = await t.many('themes', themeIds);
     for (const themeId of themeIds) {
       const theme = themes.get(themeId);

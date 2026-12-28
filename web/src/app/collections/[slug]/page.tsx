@@ -66,15 +66,16 @@ export default async function CollectionPage({ params, searchParams }: { params:
         {isOwner && own && (
           <div className="row">
             <Link className="btn secondary small" href={`/collections/${c.slug}/edit`}>Edit</Link>
-            {!own.byModerator && <CollectionVisibility id={c.id} status={own.status} />}
+            {/* (no "Make private" for one that nobody else sees anyway: too few published themes) */}
+            {!own.byModerator && (own.listed || own.status === 'private') && <CollectionVisibility id={c.id} status={own.status} />}
             <DeleteCollection id={c.id} title={c.title} />
           </div>
         )}
       </div>
 
+      {c.description && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 18px' }}>{c.description}</p>}
       <div className="two-col collection">
         <div className="stack">
-          {c.description && <p style={{ whiteSpace: 'pre-wrap', marginTop: 0 }}>{c.description}</p>}
           {n > 0 ? (
             <div className="grid">{c.themes.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} />)}</div>
           ) : (
@@ -88,7 +89,6 @@ export default async function CollectionPage({ params, searchParams }: { params:
         </div>
         <aside className="stack">
           {n > 0 && <ApplyCollection collectionId={c.id} themes={c.themes.map((t) => ({ id: t.id, title: t.title, siteName: t.siteName, version: t.version }))} extensionIds={extensionIds()} />}
-          <p className="muted small">Each theme changes one website only. Applying a collection counts each theme you apply, as when you apply them one by one.</p>
           {shown && (user ? !isOwner && <ReportCollection id={c.id} /> : <Link className="btn danger small" href={`/sign-in?next=${encodeURIComponent(`/collections/${c.slug}`)}`}>Sign in to report</Link>)}
           {user?.role === 'moderator' && own && (
             <form action={moderateCollectionAction} className="card-surface stack">

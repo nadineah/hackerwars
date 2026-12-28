@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PROTOCOL, versionAtLeast, type ErrorCode, type InstalledTheme } from '../../../theme-core/src';
-import { detectExtension, fetchInstalled, sendToExtension, type Detection } from '@/lib/extension-client';
+import { detectExtension, lookAgain, fetchInstalled, sendToExtension, type Detection } from '@/lib/extension-client';
 
 interface Props {
   themeId: string;
@@ -49,8 +49,10 @@ export default function ApplyPanel(p: Props) {
     poll.current = null;
   };
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (asked = false) => {
     setPhase({ t: 'detecting' });
+    // (asked for by the person: see lookAgain)
+    if (asked && !(await lookAgain())) return;
     const d = await detectExtension(p.extensionIds);
     if (!d.found) return setPhase({ t: 'missing', detection: d });
     const need = p.minExtensionVersion;
@@ -104,7 +106,7 @@ export default function ApplyPanel(p: Props) {
   return (
     <div className="apply-box" aria-live="polite">
       <h2 style={{ fontSize: '1.1rem' }}>Apply this theme</h2>
-      <p className="small muted">Applies to <strong>{p.siteName}</strong> only, through the Web Whimsy extension. The extension asks you to confirm before anything changes.</p>
+      <p className="small muted">Applies to <strong>{p.siteName}</strong> only, through the Web Whimsy extension.</p>
 
       {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension…</p>}
 
@@ -112,7 +114,7 @@ export default function ApplyPanel(p: Props) {
         <div className="stack">
           <div className="alert warn">{phase.detection.message}</div>
           <Link className="btn" href={`/install?theme=${encodeURIComponent(p.slug)}`}>Install the extension</Link>
-          <button className="btn secondary" type="button" onClick={() => void check()}>I installed it: check again</button>
+          <button className="btn secondary" type="button" onClick={() => void check(true)}>I installed it: check again</button>
         </div>
       )}
 

@@ -132,21 +132,8 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               addresses, which cannot be guaranteed for every website; owner, 2026-12-27) */}
           {theme.current.script?.code && <p className="muted small">This theme has a script as well as a look. The script runs only if you approve it.</p>}
 
-        </div>
-
-        <aside className="stack">
-          <ApplyPanel
-            themeId={theme.id}
-            versionId={theme.current.id}
-            version={theme.current.version}
-            slug={theme.slug}
-            siteName={theme.siteName}
-            hostname={theme.hostname}
-            minExtensionVersion={theme.current.minExtensionVersion ?? undefined}
-            extensionIds={extensionIds()}
-          />
-          <span id="report" />
-          {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} safety={(await contact(db())).safety} />}
+          {/* (under the pictures, not squeezed in at the side: the owner, 2026-12-28. The side keeps "Apply this theme" alone) */}
+          <div className="under-cards">
           <div className="card-surface">
             <h3>Details</h3>
             <dl className="facts">
@@ -183,7 +170,23 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               <p className="muted small" style={{ margin: '10px 0 0' }}>Open it to apply all of its themes in one go.</p>
             </div>
           )}
+          </div>
           {creator?.bio && <p className="muted small">{creator.bio}</p>}
+          <span id="report" />
+          {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} safety={(await contact(db())).safety} />}
+        </div>
+
+        <aside className="stack">
+          <ApplyPanel
+            themeId={theme.id}
+            versionId={theme.current.id}
+            version={theme.current.version}
+            slug={theme.slug}
+            siteName={theme.siteName}
+            hostname={theme.hostname}
+            minExtensionVersion={theme.current.minExtensionVersion ?? undefined}
+            extensionIds={extensionIds()}
+          />
         </aside>
       </div>
     </>

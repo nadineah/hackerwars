@@ -304,13 +304,20 @@ export function ScriptApproval({ designs, host, flash, hold }: { designs: Design
           {s.siteCode ? ', inside the site’s own code (it can use everything the website itself can)' : ''}.{addresses.length ? ` Web addresses in it: ${addresses.join(', ')}.` : ''} {RISKS_SHORT}{' '}
           <button className="link" onClick={() => openScript(s.code)}>Read the script</button>
         </p>
+        {/* (Chrome's own switch first: a script approved while it is off would not run, and nothing would say why.
+            The panel asks Chrome every two seconds, so the button changes by itself when the person comes back) */}
         {allowed === false && (
-          <p className="js-risk">
-            Chrome does not let scripts run yet: turn on <b>Allow User Scripts</b> for Web Whimsy. <button className="link" onClick={openChromeSwitch}>Open Chrome&rsquo;s settings</button>
-          </p>
+          <ol className="js-steps">
+            <li>Press <b>Open Chrome&rsquo;s settings</b> and turn on <b>Allow User Scripts</b>. Chrome asks this once.</li>
+            <li>Come back here and press <b>Save and Enable JavaScript</b>.</li>
+          </ol>
         )}
         <div className="js-actions">
-          <button className="primary" disabled={busy} onClick={() => void approve()}>Save and Enable JavaScript</button>
+          {allowed === false ? (
+            <button className="primary" onClick={openChromeSwitch}>Open Chrome&rsquo;s settings</button>
+          ) : (
+            <button className="primary" disabled={busy || allowed === null} onClick={() => void approve()}>Save and Enable JavaScript</button>
+          )}
           <button
             disabled={busy}
             onClick={() => {

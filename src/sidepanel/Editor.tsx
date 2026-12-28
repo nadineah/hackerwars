@@ -1,4 +1,5 @@
 import { OWN_KEYS } from '../shared/site';
+import { creditWords } from '../shared/credits';
 import { Fragment, createContext, memo, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TREE_BATCH } from '../shared/treeRange';
@@ -3527,7 +3528,7 @@ function aboutOf(info: SelectionInfo | null): string {
 /** What the Claude box's card says it is about. */
 /** What the box works on, in the card's corner: the selection (nothing when none is selected: it then works on whatever is asked). */
 function claudeHint(info: SelectionInfo | null): string | undefined {
-  if (!info) return undefined;
+  if (!info) return 'select something first';
   if (info.multi?.group) return `all ${info.multi.count} like this`;
   return info.multi ? `${info.multi.count} selected` : 'this element';
 }
@@ -3654,6 +3655,8 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
   const [doing, setDoing] = useState('');
   const [asking, setAsking] = useState<{ request: string; about: string } | null>(null);
   const stopRef = useRef(false);
+  /** A request is under way from its first moment (state follows a render later: a second press must not start another). */
+  const going = useRef(false);
   /** The request in progress (each of its steps): Stop and closing Edit Mode cancel it in the background. */
   const requestRef = useRef('');
   const cancelRequest = () => {
@@ -3743,7 +3746,11 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
   };
   const go = async (carryOn?: string) => {
     const prompt = (carryOn ?? text).trim();
-    if (!prompt || busy) return;
+    if (!prompt || busy || going.current || (!info && carryOn === undefined)) return;
+    going.current = true;
+    // 3. (the turn's own name: what it used is written on this turn, whichever is the latest by then)
+    const turnId = crypto.randomUUID();
+    let meter: { id?: string } | null = null;
     setBusy('Looking');
     setDoing('Looking at the selection');
     setSpent(0);
@@ -3764,10 +3771,11 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
     let applied = 0;
     let needsJavascript = false;
     /** The turn as it went (failed: after some of it was applied, so what was done is kept with why it ended). */
-    const record = (failed = '') =>
+    const record = (failed = '') => {
       setTurns((list) => [
         ...list,
         {
+          id: turnId,
           request: prompt,
           about,
           reply: failed ? `${reply ? `${reply} ` : ''}It could not finish: ${failed}` : (stopRef.current ? `Stopped. ${reply}`.trim() : reply) || (applied ? 'Done.' : 'Nothing was changed.'),
@@ -3779,7 +3787,11 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
           ...(needsJavascript ? { needsJavascript: true } : {}),
         },
       ]);
+    };
     try {
+      // (what this request uses, read from the account's own count as a chat request's is: background, creditMeter.
+      // Read before anything is asked of the AI)
+      meter = OWN_KEYS ? null : await ask<{ id?: string }>({ type: 'ww:credits:begin' }).catch(() => null);
       // the page's parts (to place new elements and name parts to change); the selection's outline and a picture of
       // it; and what this conversation changed before, as it looks now ("they still do not match"). Stop is heard
       // after each (this can take a while): nothing is asked then
@@ -3958,6 +3970,15 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
       setDoing('');
       setAsking(null);
       requestRef.current = '';
+      going.current = false;
+      if (meter?.id) {
+        void ask<{ credits?: number | null }>({ type: 'ww:credits:end', id: meter.id })
+          .then((r) => {
+            const credits = r?.credits;
+            if (typeof credits === 'number') setTurns((list) => list.map((t) => (t.id === turnId ? { ...t, credits } : t)));
+          })
+          .catch(() => undefined);
+      }
     }
   };
   /** One lookup Claude asked for, answered by the page (a ref becomes the part's id). */
@@ -4000,15 +4021,13 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
     painted[id] = r.token;
     return { id: c.id, text: `Painted "${id}" (${r.w}x${r.h}; transparent parts show grey here). Use it as url("picture:${id}") in rules, or by id for selection.picture or a picture element.`, image: r.image };
   };
-  // with nothing selected, now and then the example is something it can make happen (decided once, so it does not flicker)
-  const [noneIdea] = useState(() => Math.random());
-  const placeholder = mine.length
-    ? info
+  // (it works once something is selected: what is asked is about that, though it may change other parts too. The
+  // whole look is the Chat's. Owner, 2026-12-28)
+  const placeholder = !info
+    ? 'Select something on the page first'
+    : mine.length
       ? 'e.g. a bit less, add one more, or make this match'
-      : 'e.g. a bit less, or add one more'
-    : info
-      ? behaviourIdea(info) ?? 'e.g. make it look like parchment, put a little star in its corner, or add a matching button under it'
-      : (noneIdea < 1 / 3 ? 'e.g. a live clock in the header, or a bar showing how far I have read' : 'e.g. a banner above the video grid saying “New this week”, or a darker page background');
+      : behaviourIdea(info) ?? 'e.g. make it look like parchment, put a little star in its corner, or add a matching button under it';
   return (
     <section className="ed-ask ed-claude" ref={box}>
       {(mine.length > 0 || asking) && (
@@ -4022,11 +4041,17 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
               <div className="bubble assistant">
                 <div>{t.reply}</div>
                 {t.limits && <p className="hint ed-limits">{t.limits}</p>}
-                {t.tokens && (
-                  <div className="bubble-foot">
-                    <span title="Tokens this request used: read (with the cached ones) and written">{kTokens(t.tokens.in)} in · {kTokens(t.tokens.out)} out</span>
-                  </div>
-                )}
+                {OWN_KEYS
+                  ? t.tokens && (
+                      <div className="bubble-foot">
+                        <span title="Tokens this request used: read (with the cached ones) and written">{kTokens(t.tokens.in)} in · {kTokens(t.tokens.out)} out</span>
+                      </div>
+                    )
+                  : typeof t.credits === 'number' && (
+                      <div className="bubble-foot">
+                        <span title="AI credits this request used. What you have left is in Settings, under Account.">{creditWords(t.credits)}</span>
+                      </div>
+                    )}
               </div>
             </Fragment>
           ))}
@@ -4041,7 +4066,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
                   {doing || busy}
                   <Dots />
                 </span>
-                {spent > 0 && <span className="ed-chat-spent">{kTokens(spent)}</span>}
+                {OWN_KEYS && spent > 0 && <span className="ed-chat-spent">{kTokens(spent)}</span>}
               </div>
             </>
           )}
@@ -4077,13 +4102,14 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
         </div>
       )}
       {taking === 'snip' && <p className="hint shot-note">On the page: drag over what you want to show, draw on it if you like, then Done. Esc cancels.</p>}
+      {!info && <p className="hint ed-pick-first">Select something on the page to change it with AI. For the whole look, use Chat.</p>}
       <div className="ed-shot-tools">
-        <button className="ghost small-btn" disabled={!!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('shot')} title="Capture what the page shows now and send it with your next message (uses more tokens)">
+        <button className="ghost small-btn" disabled={!info || !!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('shot')} title={`Capture what the page shows now and send it with your next message (uses more ${OWN_KEYS ? 'tokens' : 'credits'})`}>
           <CameraIcon size={16} />
           Screenshot
         </button>
         <span className="ed-shot-sep" aria-hidden="true" />
-        <button className="ghost small-btn" disabled={!!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('snip')} title="Drag over just the part of the page you want to show (uses more tokens)">
+        <button className="ghost small-btn" disabled={!info || !!taking || shots.length >= MAX_BOX_SHOTS} onClick={() => void take('snip')} title={`Drag over just the part of the page you want to show (uses more ${OWN_KEYS ? 'tokens' : 'credits'})`}>
           <ScissorsIcon size={16} />
           Snip
         </button>
@@ -4094,6 +4120,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
           rows={3}
           value={text}
           placeholder={placeholder}
+          disabled={!info}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape' && busy) return void (e.preventDefault(), stop());
@@ -4110,7 +4137,7 @@ function ClaudeBox({ tabId, swapPicture, info, host, page, turns, setTurns, pain
             Stop
           </button>
         ) : (
-          <button className="primary" onClick={() => void go()} disabled={!text.trim()}>
+          <button className="primary" onClick={() => void go()} disabled={!text.trim() || !info}>
             Send
           </button>
         )}

@@ -493,6 +493,7 @@ export async function getUsage(): Promise<UsageStats> {
     anthropic: { ...emptyTotals(), ...u.anthropic },
     openai: { ...emptyTotals(), ...u.openai },
     byModel: u.byModel ?? {},
+    ...(typeof u.month === 'string' ? { month: u.month, monthByModel: u.monthByModel ?? {} } : {}),
   };
 }
 
@@ -513,8 +514,17 @@ export async function addUsage(provider: Provider, model: string, usage: Usage):
     since: cur.since ?? Date.now(),
     [provider]: addTo(cur[provider], usage),
     byModel: { ...cur.byModel, [model]: { provider, ...addTo(prevModel ?? emptyTotals(), usage) } },
+    // (the account's month, once it is known: setUsageMonth)
+    ...(cur.month ? { monthByModel: { ...cur.monthByModel, [model]: { provider, ...addTo(cur.monthByModel?.[model] ?? emptyTotals(), usage) } } } : {}),
   };
   await chrome.storage.local.set({ [USAGE_KEY]: next });
+}
+
+/** The account's month (types.ts usageMonth), whenever the account is read: another month than the counts' own starts the month's counts again. */
+export async function setUsageMonth(month: string): Promise<void> {
+  const cur = await getUsage();
+  if (cur.month === month) return;
+  await chrome.storage.local.set({ [USAGE_KEY]: { ...cur, month, monthByModel: {} } });
 }
 
 export async function resetUsage(): Promise<void> {

@@ -380,6 +380,8 @@ export function decorationPseudo(spot: DecorationSpot, free: ('::before' | '::af
  * (`looked`): a follow-up shows Claude those again as they look now ("they still do not match").
  */
 export interface ClaudeTurn {
+  /** The turn's own name (turns made before 2026-12-28 have none). */
+  id?: string;
   request: string;
   /** What was selected when it was asked ("Button "Sign in"", "all 21 like "Tab"", "the page"). */
   about?: string;
@@ -391,6 +393,8 @@ export interface ClaudeTurn {
   looked?: AiContextKind[];
   /** Tokens the request used: read (with the cached ones) and written. */
   tokens?: { in: number; out: number };
+  /** What the request used, in credits, read from the account's own count (accounts; not in own-key builds). */
+  credits?: number;
   /** Part of it waits for a script, and Chrome's switch for user scripts is not on yet (the box shows how to turn it on). */
   needsJavascript?: boolean;
 }

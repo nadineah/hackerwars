@@ -6,6 +6,12 @@ import { pageTone } from './extract';
  * its scroll bars stay pale strips down a dark page. Here the page is measured as it shows now, and the browser is
  * told which it is. Only `color-scheme` is set, never the scroll bars' own colours: those would bring back scroll bars
  * a site has hidden or made thin on purpose.
+ *
+ * Frames keep the site's own word. A frame is a page of its own, and its colours do not follow ours: when the page
+ * around it says dark and the frame says light, the browser lays a solid white sheet under the frame. Under a
+ * see-through frame that covers the window (Google Docs' Share dialog) that sheet hid the whole page. With the
+ * site's own word on them, frames are drawn as they were before the design (owner, 2026-12-28). The rule has no
+ * weight of its own, so a rule of the site or of a theme wins.
  */
 
 const STYLE_ID = 'ww-scheme-style';
@@ -31,7 +37,8 @@ function decide(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.setAttribute('data-ww', '');
-  style.textContent = `html{color-scheme:${tone} !important}`;
+  const sites = /^[a-z -]+$/.test(said.trim()) ? said.trim() : 'normal';
+  style.textContent = `html{color-scheme:${tone} !important}:where(iframe){color-scheme:${sites}}`;
   (document.head ?? document.documentElement).appendChild(style);
 }
 

@@ -26,34 +26,42 @@ export const DESIGNER_MENU = { label: 'Designer', title: 'The AI that designs. I
 export const ILLUSTRATOR_MENU = { label: 'Image Illustrator', title: 'The AI that draws. Every drawn picture (backgrounds, decorations, icons) is made and changed by it. Painted artwork is separate: that is Allow Artwork.' };
 
 /**
- * A choice of a few steps (how hard the AI thinks: Low, Medium, High), in the look of the chat's Intensity choice.
- * A radio group: arrow keys move between the steps.
+ * A choice of a few steps in order (how hard the AI thinks: Low, Medium, High): the step it is at, with a button
+ * down and a button up (the owner, 2026-12-28: "like a stepper with three options instead of 3 buttons"). Arrow keys
+ * step too; it stops at each end.
  */
 export function Stepper<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; disabled?: boolean }) {
+  const at = Math.max(0, options.indexOf(value));
+  const name = (o: T) => o[0].toUpperCase() + o.slice(1);
+  const step = (by: 1 | -1) => {
+    const to = options[at + by];
+    if (to !== undefined && !disabled) onChange(to);
+  };
   return (
-    <div className="level-seg stepper" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o}
-          type="button"
-          role="radio"
-          aria-checked={o === value}
-          className={o === value ? 'on' : ''}
-          disabled={disabled}
-          onClick={() => o !== value && onChange(o)}
-          onKeyDown={(e) => {
-            const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-            if (!step) return;
-            e.preventDefault();
-            const next = options[(options.indexOf(value) + step + options.length) % options.length];
-            onChange(next);
-            ((e.currentTarget.parentElement?.children[options.indexOf(next)] as HTMLElement | undefined) ?? null)?.focus();
-          }}
-          tabIndex={o === value ? 0 : -1}
-        >
-          {o[0].toUpperCase() + o.slice(1)}
-        </button>
-      ))}
+    <div
+      className="stepper"
+      role="spinbutton"
+      tabIndex={disabled ? -1 : 0}
+      aria-label={label}
+      aria-valuemin={1}
+      aria-valuemax={options.length}
+      aria-valuenow={at + 1}
+      aria-valuetext={name(options[at])}
+      aria-disabled={disabled || undefined}
+      onKeyDown={(e) => {
+        const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+        if (!by) return;
+        e.preventDefault();
+        step(by);
+      }}
+    >
+      <button type="button" tabIndex={-1} aria-label={`${label}: lower`} title="Lower" disabled={disabled || at === 0} onClick={() => step(-1)}>
+        −
+      </button>
+      <span className="stepper-value">{name(options[at])}</span>
+      <button type="button" tabIndex={-1} aria-label={`${label}: higher`} title="Higher" disabled={disabled || at === options.length - 1} onClick={() => step(1)}>
+        +
+      </button>
     </div>
   );
 }

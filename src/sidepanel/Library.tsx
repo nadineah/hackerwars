@@ -160,24 +160,29 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   const adaptLabel = sameSite ? 'Adapt to this page' : 'Adapt to this site';
   const adaptTip = `Uses AI to give this ${sameSite ? 'page' : 'site'} this theme’s look. It’s made by the models you have selected now${ctx.designerName ? ` (${ctx.designerName})` : ''}, so it can differ from the original.`;
 
-  const items: MenuItem[] = [];
-  if (convo) items.push({ label: 'Open chat', onSelect: () => act.openChat(convo) });
-  if (convo) items.push({ label: 'Clear chat', onSelect: () => act.clearChat(d), disabled: ctx.busy });
-  if (act.canUndoClear(d)) items.push({ label: 'Undo clear chat', onSelect: () => act.undoClearChat(d), disabled: ctx.busy });
-  items.push({ label: 'Open site', onSelect: () => act.openSite(d.host) });
-  if (canAdapt) items.push({ label: adaptLabel, onSelect: () => act.adapt(d), disabled: ctx.busy });
-  if (host && !d.community && !(sameSite && ctx.fits(d))) items.push({ label: sameSite ? 'Use on this page' : 'Copy to this site', onSelect: () => act.copyHere(d), disabled: ctx.busy });
-  if (d.community) {
-    // Someone else's theme: you can make your own editable copy (no AI call yet; a chat opens), or see it on the website.
-    items.push({ label: sameSite ? 'Customize with AI' : 'Customize with AI (open the site first)', onSelect: () => act.copyHere(d), disabled: ctx.busy || !sameSite });
-    items.push({ label: 'View on Web Whimsy', onSelect: () => act.viewTheme(d) });
-    items.push({ label: 'Report theme…', onSelect: () => act.reportTheme(d) });
-  }
-  if (!d.community) items.push({ label: 'Share…', onSelect: () => act.share(d), separator: items.length > 0 });
-  if (sameSite && ctx.fits(d) && d.enabled) items.push({ label: d.thumb ? 'Refresh preview' : 'Create preview', onSelect: () => act.refreshPreview(d) });
-  items.push({ label: 'Rename', onSelect: () => act.rename(d) });
-  if (!d.community) items.push({ label: 'Make a copy', onSelect: () => act.duplicate(d), disabled: ctx.busy });
-  items.push({ label: d.community ? 'Remove theme' : 'Delete', onSelect: () => act.remove(d), danger: true, separator: true });
+  // The menu, in four groups with a line between them and no headings, what is used most first: go to it; use its
+  // look somewhere else; the theme itself (share, name, copy, picture); take things away.
+  const groups: MenuItem[][] = [[], [], [], []];
+  const [go, reuse, keep, away] = groups;
+  if (convo) go.push({ label: 'Open chat', onSelect: () => act.openChat(convo) });
+  go.push({ label: 'Open site', onSelect: () => act.openSite(d.host) });
+  if (canAdapt) reuse.push({ label: adaptLabel, onSelect: () => act.adapt(d), disabled: ctx.busy });
+  // (a plain copy only within one site, where its style sheet fits. From another site there is "Adapt to this site":
+  // a style sheet written for another site names that site's parts and does next to nothing here. The owner, 2026-12-28.)
+  if (sameSite && !d.community && !ctx.fits(d)) reuse.push({ label: 'Use on this page', onSelect: () => act.copyHere(d), disabled: ctx.busy });
+  // Someone else's theme: you can make your own editable copy (no AI call yet; a chat opens), or see it on the website.
+  if (d.community) reuse.push({ label: sameSite ? 'Customize with AI' : 'Customize with AI (open the site first)', onSelect: () => act.copyHere(d), disabled: ctx.busy || !sameSite });
+  keep.push(d.community ? { label: 'View on Web Whimsy', onSelect: () => act.viewTheme(d) } : { label: 'Share…', onSelect: () => act.share(d) });
+  keep.push({ label: 'Rename', onSelect: () => act.rename(d) });
+  if (!d.community) keep.push({ label: 'Make a copy', onSelect: () => act.duplicate(d), disabled: ctx.busy });
+  if (sameSite && ctx.fits(d) && d.enabled) keep.push({ label: d.thumb ? 'Refresh preview' : 'Create preview', onSelect: () => act.refreshPreview(d) });
+  // (the owner, 2026-12-28: "I just want view script as a submenu option if there is a script")
+  if (d.script?.code) keep.push({ label: 'View script', title: 'Opens this theme’s JavaScript in a tab of its own.', onSelect: () => openScript(d.script!.code) });
+  if (convo) away.push({ label: 'Clear chat', title: 'Empties this theme’s chat. The theme stays exactly as it is, but you can no longer go back to its earlier versions.', onSelect: () => act.clearChat(d), disabled: ctx.busy });
+  if (act.canUndoClear(d)) away.push({ label: 'Undo clear chat', onSelect: () => act.undoClearChat(d), disabled: ctx.busy });
+  if (d.community) away.push({ label: 'Report theme…', onSelect: () => act.reportTheme(d) });
+  away.push({ label: d.community ? 'Remove theme' : 'Delete', onSelect: () => act.remove(d), danger: true });
+  const items: MenuItem[] = groups.filter((g) => g.length).flatMap((g, i) => g.map((item, j) => (i > 0 && j === 0 ? { ...item, separator: true } : item)));
 
   return (
     <li className={`drow${on ? ' on' : ''}`}>
@@ -203,7 +208,7 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
         <RowMenu label={`More for ${d.name}`} items={items} />
       </div>
       {/* quick actions: a line of their own under the row (beside the picture they had no room for their words) */}
-      {((on && (convo || canAdapt)) || d.script?.code) && (
+      {((on && (convo || canAdapt)) || d.script?.off) && (
         <div className="drow-quick">
           {on && convo && (
             <button type="button" className="quick-btn" onClick={() => act.openChat(convo)}>
@@ -215,14 +220,8 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
               <span aria-hidden="true">✦</span> {adaptLabel}
             </button>
           )}
-          {d.script?.code && (
-            <>
-              <button type="button" className="quick-btn" title="Opens this theme’s JavaScript in a tab of its own" onClick={() => openScript(d.script!.code)}>
-                View script
-              </button>
-              <ScriptOffButton design={d} className="quick-btn" />
-            </>
-          )}
+          {/* (only for a script that is off: "Turn on JavaScript") */}
+          <ScriptOffButton design={d} className="quick-btn" />
         </div>
       )}
     </li>

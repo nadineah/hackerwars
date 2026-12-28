@@ -37,7 +37,8 @@ const said = () => document.getElementById('ww-scheme-style')?.textContent ?? ''
   document.body.style.backgroundColor = 'rgb(10, 20, 15)';
   syncScheme();
   await later(120);
-  ok('a page that shows dark while the site says nothing is told dark', /color-scheme:dark/.test(said()), said());
+  ok('a page that shows dark while the site says nothing is told dark', /html\{color-scheme:dark/.test(said()), said());
+  ok('...and its frames keep the site’s own word, in a rule any other rule beats (2026-12-28: a white sheet hid the page under Docs’ Share dialog)', /:where\(iframe\)\{color-scheme:(normal|light)\}/.test(said()), said());
   document.body.style.backgroundColor = 'rgb(250, 250, 245)';
   syncScheme();
   await later(120);

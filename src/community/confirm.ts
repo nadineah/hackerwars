@@ -151,13 +151,9 @@ function collection(s: ConfirmCollection) {
   }
   const limit = el('p', '', 'note');
   const twice = el('p', '', 'hint');
-  let agree: HTMLInputElement | null = null;
-  const js = el('label', undefined, 'script-note script-agree');
-  if (s.items.some((i) => i.script && i.state !== 'had')) {
-    agree = el('input');
-    agree.type = 'checkbox';
-    js.append(agree, el('span', 'Some of these themes include JavaScript. Applying installs their look only: each script stays off until I approve it in the Web Whimsy panel.'));
-  }
+  // (said, not asked with a tick: the approval that counts is the panel's, beside the script. Owner, 2026-12-28)
+  const scripted = s.items.some((i) => i.script && i.state !== 'had');
+  const js = el('p', 'Some of these themes include JavaScript. Applying installs their look only: each script stays off until you approve it in the Web Whimsy panel.', 'script-note');
   const note = el('p', `Each theme changes its own website only. A design you use there now is switched off and comes back if you remove the theme. From ${s.origin}.${s.dropped ? ` ${s.dropped} of its themes cannot be used by this version of the extension and ${s.dropped === 1 ? 'is' : 'are'} left out.` : ''}`, 'hint');
   const err = el('p', '', 'error');
   const buttons = el('div', undefined, 'row');
@@ -181,11 +177,11 @@ function collection(s: ConfirmCollection) {
     const names = s.items.filter((i) => doubled.has(i.hostname)).map((i) => i.siteName);
     twice.hidden = doubled.size === 0;
     twice.textContent = doubled.size ? `More than one ticked theme is for ${[...new Set(names)].join(' and ')}: the lower one in the list will be the one that is on.` : '';
-    if (agree) js.hidden = !now.some((i) => i.script);
+    js.hidden = !now.some((i) => i.script);
   };
   for (const box of boxes.values()) box.addEventListener('change', () => (count(), settle()));
 
-  const parts: HTMLElement[] = [h, intro, list, limit, twice, ...(agree ? [js] : []), note, err, buttons];
+  const parts: HTMLElement[] = [h, intro, list, limit, twice, ...(scripted ? [js] : []), note, err, buttons];
   let guard: Guard = { hold: (on) => void (yes.disabled = on), clickCounts: async () => true };
   let held = false;
   // (nothing ticked: Apply is off whatever else holds)
@@ -210,7 +206,7 @@ function collection(s: ConfirmCollection) {
 
   const answer = async (approve: boolean) => {
     const now = picked();
-    const missing = approve && !now.length ? 'Tick at least one theme, or press Cancel.' : approve && agree && now.some((i) => i.script) && !agree.checked ? 'Tick the box about JavaScript first, or press Cancel.' : '';
+    const missing = approve && !now.length ? 'Tick at least one theme, or press Cancel.' : '';
     if (missing) {
       err.textContent = missing;
       guard.hold(false);
@@ -263,10 +259,9 @@ async function main() {
     ? 'Applying it installs the look. Its script stays switched off until you approve it in the Web Whimsy panel, where you are shown it again: it never runs before that.'
     : 'This theme is a style sheet with no script: it changes how the website looks.';
   const note = el('p', `${what} Any design you currently use on this website is switched off and comes back if you remove the theme. You can turn it off any time from the Web Whimsy panel.`, 'note');
-  // A theme with JavaScript says so here, shows every line of it, and asks for a tick: applying installs the look,
-  // and the script stays off until the person approves it in the panel (where it is shown again). Its text is put
-  // in as text, never as markup.
-  let agree: HTMLInputElement | null = null;
+  // A theme with JavaScript says so here and shows every line of it: applying installs the look, and the script
+  // stays off until the person approves it in the panel (where it is shown again). Its text is put in as text, never
+  // as markup. (No tick is asked for: it granted nothing. Owner, 2026-12-28)
   const js = el('div', undefined, 'script-note');
   if (s.script) {
     const lines = s.script.code.split('\n');
@@ -276,11 +271,7 @@ async function main() {
     js.append(el('p', 'A script can read what is on this website’s pages and change them. Web Whimsy’s reviewers read and approved this exact script; that is a check, not a guarantee that it is safe.'));
     const d = el('details');
     d.append(el('summary', `Read the script (${lines.length} line${lines.length === 1 ? '' : 's'})`), el('pre', lines.map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n'), 'script-code'));
-    const lab = el('label', undefined, 'script-agree');
-    agree = el('input');
-    agree.type = 'checkbox';
-    lab.append(agree, el('span', 'I know this theme includes JavaScript. It stays off until I approve it in the Web Whimsy panel.'));
-    js.append(d, lab);
+    js.append(d);
   }
   const err = el('p', '', 'error');
   const buttons = el('div', undefined, 'row');
@@ -304,12 +295,6 @@ async function main() {
   no.focus();
 
   const answer = async (approve: boolean) => {
-    if (approve && agree && !agree.checked) {
-      err.textContent = 'Tick the box about JavaScript first, or press Cancel.';
-      // (Apply works again once the box is ticked: it was left switched off here until 2026-12-27)
-      guard.hold(false);
-      return;
-    }
     guard.hold(true);
     no.disabled = true;
     const r = await send<{ ok: boolean; message?: string } | null>({ type: 'ww:community:decide', approve });

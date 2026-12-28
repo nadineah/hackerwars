@@ -94,7 +94,7 @@ The moderators' queue marks submissions that have JavaScript. Everywhere a scrip
 the publish form, the extension's install confirmation) it is put in as text, never as markup, so reading it cannot run it.
 
 The public page marks a theme that has JavaScript and shows the script. The extension's install confirmation says so too,
-shows every line, and asks for a tick. Installing gives the look at once; the script comes unapproved and waits for that
+and shows every line (no tick is asked for since 2026-12-28: it granted nothing). Installing gives the look at once; the script comes unapproved and waits for that
 person's own approval in the panel (the approval dialog), and a preview shows the look only.
 
 ## Owner's to-do before this is live

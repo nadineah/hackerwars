@@ -67,7 +67,10 @@ import { approve, scriptHash, scriptState, scriptTaken, TOO_LONG, withCode, with
 import { modelFor } from '../shared/router';
 import { saysYes } from './consent';
 import { AiFailure, failureWords, passing } from '../shared/failure';
-import { accountFull, accountGemini as sharedAccountGemini, initAccount, isSignedIn, VIA_ACCOUNT, wordsFor } from './account';
+import { accountFull, accountGemini as sharedAccountGemini, accountState, initAccount, isSignedIn, VIA_ACCOUNT, wordsFor } from './account';
+import { CREDIT } from '../shared/credits';
+import { setUsageMonth } from '../shared/storage';
+import { usageMonth } from '../shared/types';
 import { claudeStep } from './elementAi';
 import { paintPictures } from './addPictures';
 import { validateEdits, type VisualEdit } from '../shared/edits';
@@ -251,6 +254,18 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage | MutateMessage | C
   }
   if ((msg as { type?: string })?.type === 'ww:boxPicture') {
     void boxPicture(msg as unknown as { tabId: unknown; call: unknown; javascript?: unknown }).then(sendResponse, (e: unknown) => sendResponse({ id: '', text: said(e, false), error: true }));
+    return true;
+  }
+  // (an Edit Mode request, which the panel runs step by step: its credits are read as a chat turn's are)
+  if ((msg as { type?: string })?.type === 'ww:credits:begin') {
+    if (OWN_KEYS) return void sendResponse({ id: '' });
+    const begun = beginCredits();
+    // (answered once the count before the request is read: the panel asks the AI only after this)
+    void begun.ready.then(() => sendResponse({ id: begun.id }));
+    return true;
+  }
+  if ((msg as { type?: string })?.type === 'ww:credits:end') {
+    void endCredits(String((msg as { id?: unknown }).id ?? '')).then((credits) => sendResponse({ credits }), () => sendResponse({ credits: null }));
     return true;
   }
   if ((msg as { type?: string })?.type === 'ww:paint') {
@@ -925,8 +940,13 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
   const started = Date.now();
   /** This turn's own id (the request's, when the panel gave one): what the design engine's session goes by. */
   const turnId = requestId ?? newId();
+  const meter = OWN_KEYS ? null : creditMeter();
   try {
-    return await generateTurn(msg, controller.signal, turnId);
+    // (the account's count is read before anything is asked of the AI: read late, it would leave out what was used first)
+    if (meter) await meter.ready;
+    const out = await generateTurn(msg, controller.signal, turnId);
+    const credits = out.ok && meter ? await meter.used() : null;
+    return out.ok && credits !== null ? { ...out, conversation: (await noteCredits(out.conversation.id, credits)) ?? out.conversation } : out;
   } catch (e) {
     if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) {
       return { ok: false, error: 'Stopped.', cancelled: true };
@@ -944,7 +964,82 @@ async function handleGenerate(msg: BackgroundMessage): Promise<GenerateResponse>
     await closeEngine(turnId, controller.signal.aborted).catch(() => undefined);
     if (requestId) await closeClassic(requestId, msg, controller.signal.aborted, started).catch(() => undefined);
     generationFinished();
+    // (the account's figures in Settings follow: whatever the turn came to, something was used)
+    if (meter) { meter.done(); void chrome.runtime.sendMessage({ type: 'ww:account:changed' })?.catch(() => undefined); }
   }
+}
+
+/**
+ * What a turn used, in credits: the account's own count of everything used, read before the turn and after it (so it
+ * is what the account was charged, pictures and checks included, and adds up to what is left). Null when it cannot
+ * be told: the count could not be read, or another turn ran beside this one (its use would be counted in).
+ */
+let turnsRunning = 0;
+let turnsBegun = 0;
+function creditMeter(): { ready: Promise<void>; used(): Promise<number | null>; done(): void } {
+  const mine = ++turnsBegun;
+  const alone = turnsRunning++ === 0;
+  const count = (): Promise<number | null> => accountState().then((a) => {
+    if (typeof a.usedEver !== 'number' || a.unreachable) return null;
+    // (this browser's counts by model follow the account's month: Settings, "Credits by AI model")
+    void enqueue(() => setUsageMonth(usageMonth(a))).catch(() => undefined);
+    return a.usedEver;
+  }, () => null);
+  const before = count();
+  // (the request waits for that first reading, four seconds at most: one that came later than that is not trusted,
+  // and the request then shows no figure)
+  let read = false;
+  let late = false;
+  void before.then(() => (read = true));
+  const ready = Promise.race([before.then(() => undefined), new Promise<void>((go) => setTimeout(() => ((late = !read), go()), 4000))]);
+  let open = true;
+  return {
+    ready,
+    async used() {
+      const [a, b] = [await before, await count()];
+      return !late && alone && turnsBegun === mine && a !== null && b !== null && b >= a ? (b - a) / CREDIT : null;
+    },
+    done() {
+      if (open) turnsRunning--;
+      open = false;
+    },
+  };
+}
+
+/** Requests the panel runs itself (Edit Mode's AI), by an id it is given: open until it ends them, ten minutes at most. */
+const panelMeters = new Map<string, ReturnType<typeof creditMeter>>();
+function beginCredits(): { id: string; ready: Promise<void> } {
+  const id = newId();
+  const meter = creditMeter();
+  panelMeters.set(id, meter);
+  // (a panel closed mid-request never ends it: it must not keep later requests from being counted)
+  setTimeout(() => {
+    if (panelMeters.delete(id)) meter.done();
+  }, 600_000);
+  return { id, ready: meter.ready };
+}
+async function endCredits(id: string): Promise<number | null> {
+  const meter = panelMeters.get(id);
+  if (!meter) return null;
+  panelMeters.delete(id);
+  try {
+    return await meter.used();
+  } finally {
+    meter.done();
+    void chrome.runtime.sendMessage({ type: 'ww:account:changed' })?.catch(() => undefined);
+  }
+}
+
+/** The credits a turn used, kept with its reply (the conversation's last message from the AI). */
+function noteCredits(conversationId: string, credits: number): Promise<Conversation | undefined> {
+  return enqueue(async () => {
+    const convo = await getConversation(conversationId);
+    const reply = convo ? [...convo.messages].reverse().find((m) => m.role === 'assistant' && !m.kind) : undefined;
+    if (!convo || !reply) return convo;
+    const next = { ...convo, messages: convo.messages.map((m) => (m.id === reply.id ? { ...m, credits } : m)) };
+    await putConversation(next);
+    return next;
+  });
 }
 
 /** Asks the page's content script for its outline. It can be a moment late right after a load, so try twice. */
@@ -1226,10 +1321,12 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   };
   // Claude works as an agent (docs/spec-claude-agent.md): it looks, tries and paints as it needs, then submits; after
   // the design is saved it checks and refines it as it sees fit.
-  // what it is doing, the tokens so far and, for a model whose price is known, about what they cost
+  // what it is doing. With a person's own keys (development builds) also the tokens so far and, for a model whose
+  // price is known, about what they cost; with an account neither is shown: people see credits, under the reply.
   const progress = (doing: string, tokens: number, usage?: Usage, model?: string) => {
     const cost = usage && model ? costOf(usage, model) : null;
-    void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text: `${doing} · ${Math.round(tokens / 100) / 10}k tokens${cost !== null ? ` · about ${dollars(cost)}` : ''}` })?.catch(() => undefined);
+    const text = OWN_KEYS ? `${doing} · ${Math.round(tokens / 100) / 10}k tokens${cost !== null ? ` · about ${dollars(cost)}` : ''}` : doing;
+    void chrome.runtime.sendMessage?.({ type: 'ww:progress', requestId: msg.requestId, text })?.catch(() => undefined);
   };
   const live = liveView(msg.tabId, signal, page.host);
   const desk: BehaviorDesk = { queued: [], edits: () => base?.edits ?? [], saveNow: null };
@@ -2248,9 +2345,13 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   // (a submission marked layout: true says the user asked for the move: its layout changes are not held for)
   let layoutAsked = (agent.out.raw as { layout?: unknown }).layout === true;
   const firstAdded = turnStart ? newRules(turnStart.css, savedCss) : [];
+  // (a submission marked no_picture: true says the request names specific changes and no picture: at Subtle and
+  // Themed the design is then not asked for one. Owner, 2026-12-28: "make the heading plum" had been painted a paper
+  // wash. Bold and Ultra keep theirs: choosing them asks for it)
+  const noPictureAsked = (agent.out.raw as { no_picture?: unknown }).no_picture === true && (input.level ?? 2) <= 2;
   // (a first design from Themed up must have a picture behind the whole page: owner, 2026-12-23, small accents alone
   // looked plain and random. Measured on the page, and held for like the page's other faults)
-  const wantsBackdrop = !input.refinement && (input.level ?? 2) >= 2;
+  const wantsBackdrop = !input.refinement && (input.level ?? 2) >= 2 && !noPictureAsked;
   const backdropNote = async (): Promise<string> => {
     if (!wantsBackdrop) return '';
     const has: unknown = await chrome.tabs.sendMessage(ctx.tabId, { type: 'ww:backdrop' }).catch(() => true);
@@ -2270,7 +2371,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
   const savesAllowed = () => (scripted ? Math.max(newSaves, SCRIPT_TRIES) : newSaves);
   // (a new design from Themed up with no picture in it yet: the user expects one, and the illustrator draws it)
   // (a picture written into the CSS counts: an adapted theme brings its own, and is not asked for another)
-  const noPicture = !input.refinement && ((input.level ?? 1) >= 2 || !!input.illustrations) && !!first && themeLook(first.css, first.ops).pictures === 0;
+  const noPicture = !input.refinement && !noPictureAsked && ((input.level ?? 1) >= 2 || !!input.illustrations) && !!first && themeLook(first.css, first.ops).pictures === 0;
   let rounds = 0;
   /** Submissions turned down for being past the turn's saves. */
   let refused = 0;

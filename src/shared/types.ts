@@ -140,7 +140,16 @@ export interface UsageStats {
   anthropic: UsageTotals;
   openai: UsageTotals;
   byModel: Record<string, ModelUsage>;
+  /**
+   * The same counts for the account's running month only (Settings, "Credits by AI model"): `month` names it (the time
+   * it ends, as the account says; 'all': an account with no monthly credits), and a new month starts them again.
+   */
+  month?: string;
+  monthByModel?: Record<string, ModelUsage>;
 }
+
+/** The name of an account's running month, for those counts: when it renews or ends; 'all' when it has no month. */
+export const usageMonth = (a: { renews?: number | null; ends?: number | null }): string => String(a.renews ?? a.ends ?? 'all');
 
 export const emptyTotals = (): UsageTotals => ({
   inputTokens: 0,
@@ -618,6 +627,11 @@ export interface ChatMessage {
   /** A revision that was undone and then replaced by a newer change (kept in the transcript, never applied again). */
   discarded?: boolean;
   usage?: Usage;
+  /**
+   * What the request this reply answers used, in credits (credits.ts): the account's own count before and after the
+   * whole turn. Absent when that could not be told (own keys; the count unreadable; another request ran beside it).
+   */
+  credits?: number;
   /**
    * Development builds: what this reply cost in dollars, from the use each provider reported and its prices: every
    * model request of the turn (also the ones behind tools and checks), and the pictures painted or edited for it.

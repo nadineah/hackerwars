@@ -29,7 +29,7 @@ button:disabled { opacity: .55; cursor: default; }
 .script-note p { margin: 0; }
 .script-note details { margin-top: 2px; min-width: 0; }
 .script-code { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid #e6d7b8; border-radius: 8px; padding: 8px; }
-.script-agree { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+
 
 /* a collection: its themes in a list that scrolls by itself, so the heading and the buttons stay in view */
 .many main { height: 100vh; min-height: 0; }
@@ -49,5 +49,5 @@ button:disabled { opacity: .55; cursor: default; }
 .themes details { margin: 6px 0 0 28px; font-size: 13px; min-width: 0; }
 .themes details p { margin: 6px 0 0; }
 .many .note, .many .script-note { font-size: 13px; padding: 8px 12px; }
-.many .script-agree { font-weight: 400; }
+
 .many button.primary[data-none='1'] { opacity: .55; }

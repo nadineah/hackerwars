@@ -11,6 +11,8 @@ export interface MenuItem {
   separator?: boolean;
   /** Why it is greyed out, shown under the label while disabled. */
   hint?: string;
+  /** What it does, in a sentence, for an entry whose name does not say (shown when the pointer rests on it). */
+  title?: string;
 }
 
 /**
@@ -85,6 +87,7 @@ function MenuButton({ item, close }: { item: MenuItem; close: () => void }): Rea
         role="menuitem"
         className={item.danger ? 'menu-item danger' : 'menu-item'}
         disabled={item.disabled}
+        title={item.title}
         onClick={() => {
           close();
           item.onSelect();

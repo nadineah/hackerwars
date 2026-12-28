@@ -3,6 +3,8 @@ import { InteractiveCheck, interactiveOn, PermissionsMenu, ScriptApproval, Scrip
 import { Reveal } from './Reveal';
 import { appliesOn, appliesTo, isAutoName, normalizePath, scopeOf, pageKind } from '../shared/scope';
 import { OWN_KEYS, SITE_URL } from '../shared/site';
+import { creditWords, FREE_CREDITS } from '../shared/credits';
+import { creditsAbout, modelName, PAINTER } from '../shared/creditEstimate';
 import { pickIdeas } from './ideas';
 import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
 import { useAttachments, type Attachment } from './useAttachments';
@@ -75,6 +77,7 @@ import {
   type UsageStats,
   type UsageTotals,
   totalTokens,
+  usageMonth,
   INTENSITY_LEVELS,
   DEFAULT_LEVEL,
   NEW_DESIGN_LEVEL,
@@ -320,6 +323,43 @@ export function UsageSection({
           Reset counts
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Which AI a person's credits go to: the credits each model has used in this browser, most first. An estimate from
+ * this browser's own counts (creditEstimate.ts), said so in the words above and under the list and not before every
+ * figure. No date and no reset (the owner, 2026-12-28: "extra confusion for no real benefit"). The account's exact
+ * figures are in the Account card.
+ * Credits, not tokens: a token of one model costs many times a token of another, so tokens do not say where credits went.
+ */
+export function CreditsByModel({ usage, month, monthly }: { usage: UsageStats | null; /** The account's running month (types.ts usageMonth). */ month: string; /** The account has monthly credits. */ monthly: boolean }) {
+  if (!usage) return <p className="hint">Loading…</p>;
+  // (counts of another month than the account's are over: the new month has used nothing here yet)
+  const rows = Object.entries(usage.month === month ? usage.monthByModel ?? {} : {})
+    .filter(([, m]) => m.requests > 0)
+    .map(([id, m]) => ({ id, name: modelName(id), requests: m.requests, credits: creditsAbout(id, m) }))
+    .sort((a, b) => (b.credits ?? 0) - (a.credits ?? 0));
+  const most = Math.max(0, ...rows.map((r) => r.credits ?? 0));
+  if (!rows.length) return <p className="hint">{monthly ? 'Nothing used yet this month.' : 'Nothing used yet. This fills in after your first request.'}</p>;
+  return (
+    <div className="usage">
+      {rows.map((r) => (
+        <div key={r.id} className="usage-card">
+          <div className="usage-row">
+            <span className="usage-name">{r.name}</span>
+            <strong>{r.credits === null ? '' : creditWords(r.credits)}</strong>
+          </div>
+          <div className="bar" role="img" aria-label={r.credits === null ? r.name : `${r.name}: ${creditWords(r.credits)}`}>
+            {most > 0 && (r.credits ?? 0) > 0 && <span className="bar-seg part-in" style={{ width: `${((r.credits ?? 0) / most) * 100}%` }} />}
+          </div>
+          <div className="usage-legend">
+            <span>{r.requests.toLocaleString()} {r.id === PAINTER ? (r.requests === 1 ? 'picture' : 'pictures') : r.requests === 1 ? 'request' : 'requests'}</span>
+          </div>
+        </div>
+      ))}
+      <p className="hint">An estimate from this browser’s own count. Your exact credits are at the top, under Account.</p>
     </div>
   );
 }
@@ -881,8 +921,9 @@ export function App() {
         model: s.model,
       });
       cacheTheme(s.theme);
-      // first run: no account and no key yet
-      if (!s.apiKey) void chrome.runtime.sendMessage({ type: 'ww:account:get' }).then((a?: { email?: string | null }) => !a?.email && setSettingsOpen(true), () => setSettingsOpen(true));
+      // first run with one's own keys (development builds): no key yet, so Settings opens to take one. With accounts a
+      // newcomer stays on the chat screen, which says what this is and has the sign-in button (the welcome card below).
+      if (OWN_KEYS && !s.apiKey) setSettingsOpen(true);
     });
   }, [refreshConvos, refreshAllDesigns]);
 
@@ -1033,7 +1074,9 @@ export function App() {
     const entries = thread.querySelectorAll('.bubble, .activity');
     const last = entries[entries.length - 1] as HTMLElement | undefined;
     const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    if (!last) return maxY;
+    // (nothing said yet: the page starts at its top, where the welcome and the ideas are; the box to type in stays in
+    // sight by itself)
+    if (!last) return 0;
     const header = document.querySelector<HTMLElement>('.topbar');
     const lastTop = last.getBoundingClientRect().top + window.scrollY - (header?.getBoundingClientRect().height ?? 0) - 12;
     return Math.max(0, Math.min(maxY, lastTop));
@@ -1570,7 +1613,9 @@ export function App() {
         ) : null}
         <div className="bubble-foot">
           <span>{fmt(m.createdAt)}</span>
-          {m.usage && <span title="Input tokens (cached portion) and output tokens">{fmtUsage(m.usage)}</span>}
+          {/* what the request used: credits for people with an account; tokens only with one's own keys (development builds) */}
+          {!OWN_KEYS && typeof m.credits === 'number' && m.credits > 0 && <span title="AI credits this request used. What you have left is in Settings, under Account.">{creditWords(m.credits)}</span>}
+          {OWN_KEYS && m.usage && <span title="Input tokens (cached portion) and output tokens">{fmtUsage(m.usage)}</span>}
           {OWN_KEYS && m.cost && <span className="dev-cost" title="What this reply cost: every model request of the turn, and the pictures painted for it">{costLine(m.cost)}</span>}
           {tag && <span className="ver">{tag}</span>}
           {goBackButton(m)}
@@ -1634,6 +1679,20 @@ export function App() {
             </button>
           )}
         </p>
+      )}
+      {signedOut && (
+        <section className="welcome" aria-labelledby="welcome-title">
+          <h2 id="welcome-title">Welcome to Web Whimsy</h2>
+          <p>Describe a look and it restyles the website you’re on. Your first {FREE_CREDITS} credits are free.</p>
+          <div className="welcome-actions">
+            <button className="primary" onClick={() => void chrome.runtime.sendMessage({ type: 'ww:account:signIn' }).catch(() => undefined)}>
+              Sign in or create an account
+            </button>
+            <button className="link" onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/explore` })}>
+              Browse ready-made themes
+            </button>
+          </div>
+        </section>
       )}
       <div className="thread" ref={threadRef} data-conv={currentId ?? ''}>
         {(!current || blankNew || handStarted) && !pending && (
@@ -2326,14 +2385,6 @@ export function App() {
         </div>
       </section>
 
-      <section className="set-card" aria-labelledby="set-usage">
-        <div className="set-head">
-          <h2 id="set-usage">Token usage</h2>
-          <p className="set-sub">What your requests have used so far, from the providers' own counts.</p>
-        </div>
-        <UsageSection usage={usage} selected={providerOf(settings.model)} onReset={resetUsageCounts} />
-      </section>
-
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-thinking">
@@ -2344,7 +2395,7 @@ export function App() {
               </span>
             )}
           </h2>
-          <p className="set-sub">More thinking can give better results and takes longer. It is paid for like writing, so High can use several times as much of your allowance. Which models design and draw is chosen beside each chat box.</p>
+          <p className="set-sub">More thinking can give better results and takes longer. It is paid for like writing, so High can use several times as many credits. Which models design and draw is chosen beside each chat box.</p>
         </summary>
         {locked && <Upgrade what="Choosing how hard they think" account={account} flash={flash} />}
         {locked && <p className="set-sub">Without a plan, both think at Low at every intensity.</p>}
@@ -2475,6 +2526,26 @@ export function App() {
 
 
       <ScriptSettings />
+
+      {/* where the credits went, last of the settings (the owner, 2026-12-28): by AI model, in credits. With one's own
+          keys (development builds) there are no credits: the providers' token counts stay, here too. */}
+      {OWN_KEYS ? (
+        <details className="set-card set-fold">
+          <summary className="set-head">
+            <h2 id="set-usage">Token usage</h2>
+            <p className="set-sub">What your requests have used so far, from the providers' own counts.</p>
+          </summary>
+          <UsageSection usage={usage} selected={providerOf(settings.model)} onReset={resetUsageCounts} />
+        </details>
+      ) : (
+        <details className="set-card set-fold">
+          <summary className="set-head">
+            <h2 id="set-usage">Credits by AI model</h2>
+            <p className="set-sub">About how many of your credits each AI has used in this browser{account?.plan === 'plus' || account?.renews ? ' this month' : ''}.</p>
+          </summary>
+          <CreditsByModel usage={usage} month={usageMonth(account ?? {})} monthly={account?.plan === 'plus' || !!account?.renews} />
+        </details>
+      )}
 
       <section className="set-card" aria-labelledby="set-contact">
         <div className="set-head">

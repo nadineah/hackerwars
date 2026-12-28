@@ -410,6 +410,12 @@ body { overflow-x: hidden; }
 .composer button.new-chat:hover:not(:disabled) { background: var(--row-active); border-color: var(--plum); }
 
 /* the empty chat (before the first message), in the same type and card style as the Library */
+/* a newcomer's welcome, at the top of the chat screen until they sign in */
+.welcome { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.welcome h2 { margin: 0; font-size: 18px; line-height: 1.25; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.welcome p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink); }
+.welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 4px; }
+.welcome-actions .primary { white-space: nowrap; }
 .intro { padding: 8px 2px 4px; text-align: left; color: var(--ink); }
 .intro > p { margin: 0 0 12px; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .intro > p strong { font-weight: 700; color: var(--plum); }
@@ -691,6 +697,7 @@ textarea { scrollbar-gutter: auto; }
 .ed-reply { font-size: 13.5px; }
 .ed-empty { display: flex; flex-direction: column; gap: 4px; padding: 18px; border: 1px dashed var(--line); border-radius: 18px; color: var(--muted); font-size: 14px; text-align: center; }
 .ed-empty strong { color: var(--ink); font-size: 15px; }
+.ed-pick-first { margin: 0 0 6px; }
 /* controls inside an option row sit side by side at their natural width */
 .ed-inline > select, .ed-inline > input:not([type='range']), .ed-inline > label { width: auto; flex: none; margin: 0; }
 .ed-inline > select { max-width: 160px; }
@@ -1292,9 +1299,13 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .set-sub-head { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .set-sub-head h3 { margin: 0; font-size: 15px; }
 .editor-effort { margin-top: 14px; display: grid; gap: 6px; }
-.editor-effort .stepper { max-width: 260px; }
-/* the three-way choices of how hard the AI thinks (Stepper): the Intensity look, smaller */
-.stepper button { flex: 1 1 0; padding: 5px 6px; font-size: 12.5px; }
+/* how hard the AI thinks (Stepper): the step it is at, between a button down and a button up */
+.stepper { display: inline-flex; align-items: center; justify-self: start; width: max-content; border: 1px solid var(--line); border-radius: 999px; background: var(--card); padding: 2px; }
+.stepper:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+.stepper button { width: 30px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font-size: 17px; line-height: 1; cursor: pointer; }
+.stepper button:hover:not(:disabled) { background: var(--accent-soft); color: var(--plum); }
+.stepper button:disabled { opacity: 0.3; cursor: default; }
+.stepper-value { min-width: 68px; text-align: center; font-size: 13.5px; font-weight: 600; }
 /* the model menus beside a chat box: two side by side, small */
 /* (it sits between the tick boxes and the toolbar: the toolbar's buttons bring space of their own above them, so less is left under this row) */
 .model-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 -4px; }
@@ -1325,8 +1336,11 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 
 /* Library: quick actions under an active design (the rest stays behind the row's menu) */
 /* (a line of their own, as wide as the row: each button keeps its words on one line, and the buttons wrap) */
-.drow:has(> .drow-quick) { flex-wrap: wrap; row-gap: 8px; }
-.drow-quick { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+/* (the owner, 2026-12-28: the quick buttons sit beside the picture, under the name, and may run on under Active) */
+/* (the picture's column has the picture's own width: .thumb-box) */
+.drow:has(> .drow-quick) { display: grid; grid-template-columns: clamp(84px, 24%, 122px) minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; }
+.drow:has(> .drow-quick) > :first-child { grid-row: 1 / span 2; width: 100%; }
+.drow-quick { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .quick-btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex: none; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; line-height: 1.2; background: transparent; border: 1px solid var(--line); color: var(--ink); }
 /* (a border that stands out from the row behind it, in every look) */
 .quick-btn { border-color: color-mix(in srgb, var(--muted) 75%, transparent); }
@@ -1375,6 +1389,7 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .js-dialog dt { font-weight: 700; margin-top: 8px; }
 .js-dialog dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .js-risk { font-size: 13px; color: var(--muted); }
+.js-steps { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.4; display: grid; gap: 4px; }
 button.link { border: none; background: none; padding: 0; color: var(--plum); text-decoration: underline; cursor: pointer; font: inherit; }
 
 /* "Polish this page": its row closes and opens smoothly (the height and the gap after it go to nothing while it fades) */

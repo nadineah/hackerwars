@@ -486,7 +486,9 @@ dd, dd code { overflow-wrap: anywhere; }
 .collection-card .creator { position: relative; z-index: 2; width: fit-content; color: var(--muted); font-size: 0.86rem; }
 .collections-row { margin-bottom: 18px; }
 /* on Explore: one row of them, as many as fit (the rest are on the Collections page); room left for the shadows */
-.collections-row .grid { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; margin: 0 -10px; padding: 0 10px 14px; }
+/* (the room for the shadows below is each card's own: room under the row itself would show the top of the next one) */
+.collections-row .grid { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; margin: 0 -10px; padding: 0 10px; }
+.collections-row .collection-card { margin-bottom: 14px; }
 /* a collection's page on a narrow window: the button that applies it comes before its themes */
 @media (max-width: 900px) { .two-col.collection > aside { order: -1; } }
 .collection-count { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }

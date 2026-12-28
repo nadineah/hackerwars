@@ -128,11 +128,9 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
             </section>
           )}
 
-          <p className="muted small">
-            {theme.current.script?.code
-              ? 'The look of a theme cannot read your data. This theme also has a script, which runs only if you approve it. Neither runs on sign-in, security or payment pages.'
-              : 'Themes change how a page looks; they cannot read your data. They never run on sign-in, security or payment pages.'}
-          </p>
+          {/* (no promise here about what a theme can never do: pages for signing in or paying are kept out by their
+              addresses, which cannot be guaranteed for every website; owner, 2026-12-27) */}
+          {theme.current.script?.code && <p className="muted small">This theme has a script as well as a look. The script runs only if you approve it.</p>}
 
         </div>
 

@@ -2081,6 +2081,17 @@ export function App() {
       openChat: (c) => void openConvo(c),
       openSite: (h) => { if (/^[a-z0-9.-]+$/i.test(h)) void chrome.tabs.create({ url: `https://${h}/` }); },
       viewTheme: (d) => void (d.community && chrome.tabs.create({ url: `${SITE_URL}/themes/${encodeURIComponent(d.community.slug)}` })),
+      // a collection's themes, one after another (each as its own switch does it)
+      switchAll: (themes, enabled) =>
+        void (async () => {
+          for (const d of themes) await run(d.host, { action: 'activate', id: d.id, enabled });
+        })(),
+      removeAll: (title, themes) =>
+        void (async () => {
+          if (!window.confirm(`Remove the ${themes.length} themes of “${title}”?`)) return;
+          for (const d of themes) await run(d.host, { action: 'delete', id: d.id });
+        })(),
+      viewCollection: (slug) => void chrome.tabs.create({ url: `${SITE_URL}/collections/${encodeURIComponent(slug)}` }),
       reportTheme: (d) => void (d.community && chrome.tabs.create({ url: `${SITE_URL}/themes/${encodeURIComponent(d.community.slug)}#report` })),
     },
   };

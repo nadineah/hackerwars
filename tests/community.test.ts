@@ -12,7 +12,7 @@ const mem: Record<string, any> = {};
 };
 
 import { DRAFT_TTL_MS, REQUEST_TTL_MS, confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from '../src/community/external';
-import { getAllDesigns, getCommunityDesigns, getDesignsForHost, installCommunityDesign, removeDesign, upsertDesign } from '../src/shared/storage';
+import { getAllDesigns, getCommunityDesigns, getDesignsForHost, installCommunityDesign, joinCollection, removeDesign, upsertDesign } from '../src/shared/storage';
 import { appliesOn, appliesTo } from '../src/shared/scope';
 import type { Design } from '../src/shared/types';
 import { INTEGRATION_PROTOCOL_VERSION as P, THEME_FORMAT_VERSION, validateCommunityCss, versionHash, type PathScope, type ThemeVersionPayload } from '../theme-core/src';
@@ -96,6 +96,7 @@ const deps: Deps = {
   },
   withPictures: async (css) => css,
   mayTake: async (id) => (taken.push(id), limit),
+  joinCollection: (origin, themeIds, collection) => joinCollection(origin, themeIds, collection),
 };
 
 async function payload(over: Partial<ThemeVersionPayload> = {}, rehash = true): Promise<ThemeVersionPayload> {
@@ -504,6 +505,8 @@ async function collections(): Promise<void> {
   ok('the ticked themes are installed and on, each for its own website; the one left unticked is not', two.ok && (await hosts()) === 'open.spotify.com, www.youtube.com' && st.state === 'applied' && st.collectionId === CID && st.themes.map((t: any) => t.state).join() === 'applied,skipped,applied', { two, st });
   ok('each installed theme counted as a theme taken, and only those', taken.join() === [yt.themeId, sp.themeId].join() && downloaded.join() === [yt.themeId, sp.themeId].join(), { taken, downloaded });
   ok('the website’s list of installed themes has them', ((await call({ type: 'whimsyweb:installed', protocol: P })) as any).themes.length === 2);
+  const tags = async () => (await getAllDesigns()).filter((d) => d.community).map((d) => `${d.host}:${d.community!.collections?.map((x) => x.title).join('+') ?? '-'}`).sort().join(' | ');
+  ok('each remembers the collection it was applied with (the Library lists them together)', (await tags()) === 'open.spotify.com:Moonlit Nights | www.youtube.com:Moonlit Nights' && (await getAllDesigns()).every((d) => d.community?.collections?.[0].id === CID && d.community.collections[0].slug === 'moonlit'), await tags());
 
   // asked again: what is installed is said, and only the rest is done
   taken.length = downloaded.length = 0;
@@ -516,6 +519,29 @@ async function collections(): Promise<void> {
   c = await ask();
   st = await stateOf(c.requestId);
   ok('with all of it installed and on there is nothing to confirm', c.ok && opened.length === 2 && st.state === 'applied' && st.themes.every((t: any) => t.state === 'had'), st);
+
+  // a theme of it updated by itself stays in the collection; one installed by itself before is marked when the collection is applied
+  respond = (url) => (url.includes('/api/v1/collections/') ? { body: served } : url.includes('/api/v1/themes/') ? { body: { ...yt, version: 2, versionId: id(201) } } : { body: { css: CSS } });
+  const single: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: yt.themeId });
+  await decide(single.requestId, true, deps);
+  const ytNow = (await getDesignsForHost('www.youtube.com')).find((d) => d.community);
+  ok('updated by itself, a theme stays in its collection', ytNow?.community?.version === 2 && ytNow.community.collections?.[0].id === CID, ytNow?.community);
+  reset();
+  respond = (url) => (url.includes('/api/v1/themes/') ? { body: tw } : { body: { css: CSS } });
+  const alone: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: tw.themeId });
+  await decide(alone.requestId, true, deps);
+  ok('a theme applied by itself is in no collection', (await tags()) === 'www.twitch.tv:-', await tags());
+  serve();
+  c = await ask();
+  await decide(c.requestId, true, deps, [yt.themeId]);
+  ok('...until the collection is applied: what was installed already is marked as part of it too', (await tags()) === 'www.twitch.tv:Moonlit Nights | www.youtube.com:Moonlit Nights', await tags());
+  // a second collection that shares a theme with the first: the theme is then in both (Codex review 2026-12-27: it left the first)
+  const CID2 = '88888888-8888-4888-8888-888888888888';
+  served = collectionOf([yt, sp], { collectionId: CID2, title: 'Late Hours', slug: 'late-hours' });
+  const second: any = await call({ type: 'whimsyweb:install-collection', protocol: P, collectionId: CID2 });
+  await decide(second.requestId, true, deps, [sp.themeId]);
+  ok('a theme in two collections that were both applied is in both', (await tags()) === 'open.spotify.com:Late Hours | www.twitch.tv:Moonlit Nights | www.youtube.com:Moonlit Nights+Late Hours', await tags());
+  served = collectionOf([yt, tw, sp]);
 
   // a free account's limit: each theme is asked for by itself, and the one refused is said so
   reset();
@@ -575,7 +601,7 @@ async function collections(): Promise<void> {
   await decide(c.requestId, true, deps, [yt.themeId, tw.themeId]);
   st = await stateOf(c.requestId);
   ok('a theme whose CSS is not the one it says (its hash) is not installed; the others are', st.themes.map((t: any) => t.state).join() === 'applied,failed' && st.themes[1].code === 'integrity' && (await hosts()) === 'www.youtube.com', st);
-  for (const [name, body] of [['an answer for another collection', collectionOf([yt], { collectionId: id(999) })], ['one with no themes', collectionOf([])], ['one with too many themes', collectionOf(Array.from({ length: 25 }, () => yt))], ['one whose themes all fail', collectionOf([{ ...yt, formatVersion: 99 }])], ['one with no name', collectionOf([yt], { title: '' })]] as const) {
+  for (const [name, body] of [['an answer for another collection', collectionOf([yt], { collectionId: id(999) })], ['one whose address is not a plain one', collectionOf([yt], { slug: '../x' })], ['one with no themes', collectionOf([])], ['one with too many themes', collectionOf(Array.from({ length: 25 }, () => yt))], ['one whose themes all fail', collectionOf([{ ...yt, formatVersion: 99 }])], ['one with no name', collectionOf([yt], { title: '' })]] as const) {
     reset();
     served = body;
     serve();

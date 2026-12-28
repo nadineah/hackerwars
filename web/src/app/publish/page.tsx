@@ -14,7 +14,7 @@ export default async function Publish({ searchParams }: { searchParams: Promise<
   const draft = typeof sp.draft === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(sp.draft) ? sp.draft : undefined;
   const me = await requireUserOrRedirect(draft ? `/publish?draft=${draft}` : '/publish');
   return (
-    <div className="narrow stack" style={{ margin: '0 auto' }}>
+    <div className={draft ? 'narrow stack' : 'stack'} style={{ margin: '0 auto' }}>
       <h1>Share a theme</h1>
       {draft ? (
         <>

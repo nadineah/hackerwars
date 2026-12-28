@@ -7,6 +7,7 @@ import {
   AUTO_MODEL, DEFAULT_ART_MODEL, DEFAULT_MODEL, DEFAULT_THINKING, artModel, designerModel, editorAi, thinkingPlan, type EditorAi, type ThinkingPlan,
   emptyTotals,
   normalizeTheme,
+  type CollectionTag,
   type Conversation,
   type Design,
   type DesignScope,
@@ -294,11 +295,33 @@ export async function installCommunityDesign(design: Design): Promise<{ displace
   const prior = list.find((d) => d.community?.themeId === design.community!.themeId) ?? null;
   const mates = list.filter((d) => d.id !== prior?.id && d.enabled && slotOf(d) === slotOf(design));
   const displacedIds = [...new Set([...(prior?.community?.displacedIds ?? []), ...mates.map((d) => d.id)])];
-  const saved: Design = { ...design, id: prior?.id ?? design.id, createdAt: prior?.createdAt ?? design.createdAt, updatedAt: now, community: { ...design.community!, displacedIds } };
+  // (updated by itself later, or applied with another collection, it stays in the collections it was applied with)
+  const collections = withCollections(prior?.community?.collections, design.community!.collections);
+  const saved: Design = { ...design, id: prior?.id ?? design.id, createdAt: prior?.createdAt ?? design.createdAt, updatedAt: now, community: { ...design.community!, displacedIds, ...(collections.length ? { collections } : {}) } };
   const next = list.filter((d) => d.id !== prior?.id).map((d) => (d.enabled && slotOf(d) === slotOf(saved) ? { ...d, enabled: false, updatedAt: now } : d));
   next.push(saved);
   await writeSite(design.host, next);
   return { displacedIds, replaced: prior };
+}
+
+/** The collections a theme is in, with more of them: one it is in already takes the newer name; none is ever dropped. */
+function withCollections(had: CollectionTag[] | undefined, more: CollectionTag[] | undefined): CollectionTag[] {
+  const out = [...(had ?? [])];
+  for (const c of more ?? []) {
+    const at = out.findIndex((x) => x.id === c.id);
+    if (at >= 0) out[at] = c;
+    else out.push(c);
+  }
+  return out;
+}
+
+/** Themes of a collection that were installed before it was applied as one: they are marked as part of it too. Nothing else of them changes. */
+export async function joinCollection(origin: string, themeIds: string[], collection: CollectionTag): Promise<void> {
+  const mine = (await getAllDesigns()).filter((d) => d.community?.origin === origin && themeIds.includes(d.community.themeId) && !d.community.collections?.some((c) => c.id === collection.id));
+  for (const host of new Set(mine.map((d) => d.host))) {
+    const list = await getDesignsForHost(host);
+    await writeSite(host, list.map((d) => (mine.some((m) => m.id === d.id) ? { ...d, community: { ...d.community!, collections: withCollections(d.community!.collections, [collection]) } } : d)));
+  }
 }
 
 /** All designs installed from the community website, across sites (for the "installed" query). */

@@ -112,6 +112,12 @@ export interface RowActions {
   reportTheme: (d: Design) => void;
   /** Opens a community theme's page on the website. */
   viewTheme: (d: Design) => void;
+  /** A collection's switch: turns these themes on, or off, one after another. */
+  switchAll: (themes: Design[], enabled: boolean) => void;
+  /** Removes every theme of a collection (asks first). */
+  removeAll: (title: string, themes: Design[]) => void;
+  /** Opens a collection's page on the website. */
+  viewCollection: (slug: string) => void;
 }
 export interface LibCtx {
   host: string | null;
@@ -144,7 +150,8 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   const colors = useMemo(() => paletteOf(d.css), [d.css]);
   const on = d.enabled;
   const sameSite = !!host && d.host === host;
-  const sub = d.descriptor ?? (d.community ? `Community · by ${d.community.creator}` : snippet(d.prompt, 42));
+  const inCollections = d.community?.collections?.map((c) => c.title) ?? [];
+  const sub = d.descriptor ?? (d.community ? `${inCollections.length ? `${inCollections.join(', ')} collection${inCollections.length > 1 ? 's' : ''}` : 'Community'} · by ${d.community.creator}` : snippet(d.prompt, 42));
   const where = scopeOf(d) === 'page' ? scopeLabel(d) : '';
 
   // Adapting: for a design that does not already cover the page that is open. One from another site becomes this
@@ -232,6 +239,110 @@ export function GroupHead({ host, count, favicons }: { host: string; count: numb
   );
 }
 
+// ------------------------------------------------------------------------------------------ collections
+
+/** Themes that were applied together as a collection (community.collections), as the Library lists them. */
+export interface InstalledCollection {
+  id: string;
+  title: string;
+  slug: string;
+  /** Its installed themes, by website. */
+  themes: Design[];
+  /** The websites it has a theme for, and for how many of them one of its themes is on. */
+  sites: string[];
+  on: number;
+}
+
+/** The collections among the installed themes: each two or more of them were applied with, by name. */
+export function collectionsOf(designs: Design[]): InstalledCollection[] {
+  // (a theme may be in several: it is then listed in each)
+  const by = new Map<string, Design[]>();
+  for (const d of designs) for (const c of d.community?.collections ?? []) by.set(c.id, [...(by.get(c.id) ?? []), d]);
+  return [...by]
+    .filter(([, themes]) => themes.length >= 2)
+    .map(([id, unsorted]) => {
+      const themes = [...unsorted].sort((a, b) => byText(siteName(a.host), siteName(b.host)) || byName(a, b));
+      // (its name as it was when it was last applied)
+      const c = [...unsorted].sort((a, b) => b.community!.installedAt - a.community!.installedAt)[0].community!.collections!.find((x) => x.id === id)!;
+      const sites = [...new Set(themes.map((d) => d.host))];
+      return { id: c.id, title: c.title, slug: c.slug, themes, sites, on: sites.filter((h) => themes.some((d) => d.host === h && d.enabled)).length };
+    })
+    .sort((a, b) => byText(a.title, b.title) || (a.id < b.id ? -1 : 1));
+}
+
+/**
+ * What a collection's switch changes. On: for each website where none of its themes is on, the first of them (two
+ * themes for one website cannot both be on). Off: every one that is on.
+ */
+export function toSwitch(c: InstalledCollection, on: boolean): Design[] {
+  if (!on) return c.themes.filter((d) => d.enabled);
+  return c.sites.flatMap((h) => {
+    const here = c.themes.filter((d) => d.host === h);
+    return here.some((d) => d.enabled) ? [] : [here[0]];
+  });
+}
+
+const StackIcon = ({ size = 18 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3 3 8l9 5 9-5-9-5z" />
+    <path d="m3 13 9 5 9-5" />
+    <path d="m3 17.5 9 5 9-5" opacity=".55" />
+  </svg>
+);
+
+function CollectionRow({ c, ctx }: { c: InstalledCollection; ctx: LibCtx }) {
+  const { act } = ctx;
+  const all = c.on === c.sites.length;
+  const names = c.sites.map(siteName);
+  // (short: the panel is narrow)
+  const state = all ? 'All on' : c.on ? `${c.on} of ${c.sites.length} on` : 'Off';
+  const sites = `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`;
+  const items: MenuItem[] = [];
+  if (!all) items.push({ label: 'Turn all on', onSelect: () => act.switchAll(toSwitch(c, true), true) });
+  if (c.on) items.push({ label: 'Turn all off', onSelect: () => act.switchAll(toSwitch(c, false), false) });
+  items.push({ label: 'View on Web Whimsy', onSelect: () => act.viewCollection(c.slug) });
+  items.push({ label: 'Remove collection', onSelect: () => act.removeAll(c.title, c.themes), danger: true, separator: true });
+  return (
+    <li className={`drow${c.on ? ' on' : ''}`}>
+      <div className="cpile">
+        <Thumb design={c.themes[0]} fallbackSrc={ctx.fallbackSrc} />
+      </div>
+      <div className="drow-text">
+        <span className="drow-name" title={c.title}>{c.title}</span>
+        <span className="drow-sub">{state} · {c.themes.length} themes</span>
+        <span className="drow-sub" title={names.join(', ')}>{sites}</span>
+      </div>
+      <div className="drow-actions">
+        <button
+          className={`apply-btn${all ? ' active' : ''}`}
+          aria-pressed={all}
+          title={all ? 'All of its themes are on. Click to turn them all off.' : 'Turn on its theme for every website'}
+          onClick={() => act.switchAll(toSwitch(c, !all), !all)}
+        >
+          {all ? <><CheckIcon size={15} /> Active</> : 'Apply all'}
+        </button>
+        <RowMenu label={`More for the collection ${c.title}`} items={items} />
+      </div>
+    </li>
+  );
+}
+
+/** At the top of the Library, when themes were applied as a collection: one switch for all of them. They stay listed under their websites too. */
+function CollectionGroup({ list, ctx }: { list: InstalledCollection[]; ctx: LibCtx }) {
+  if (!list.length) return null;
+  return (
+    <section className="group">
+      <h3 className="group-head">
+        <span className="favicon" aria-hidden="true"><StackIcon /></span>
+        <span className="group-name">Collections</span>
+        <span className="count" aria-label={`${list.length} ${list.length === 1 ? 'collection' : 'collections'}`}>· {list.length}</span>
+        <span className="rule" aria-hidden="true" />
+      </h3>
+      <ul className="rows">{list.map((c) => <CollectionRow key={c.id} c={c} ctx={ctx} />)}</ul>
+    </section>
+  );
+}
+
 // ------------------------------------------------------------------------------------------ Library
 
 function SiteGroups({ list, ctx }: { list: Design[]; ctx: LibCtx }) {
@@ -254,7 +365,9 @@ function SiteGroups({ list, ctx }: { list: Design[]; ctx: LibCtx }) {
 
 export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }: { designs: Design[]; ctx: LibCtx; query: string; setQuery: (v: string) => void; onExplore: () => void; header?: ReactNode }) {
   const q = query.trim().toLowerCase();
-  const shown = q ? designs.filter((d) => `${d.name} ${siteName(d.host)} ${d.host} ${d.descriptor ?? ''} ${d.prompt}`.toLowerCase().includes(q)) : designs;
+  const shown = q ? designs.filter((d) => `${d.name} ${siteName(d.host)} ${d.host} ${d.descriptor ?? ''} ${d.prompt} ${d.community?.collections?.map((c) => c.title).join(' ') ?? ''}`.toLowerCase().includes(q)) : designs;
+  // (a collection is shown whole, when the search finds any of its themes)
+  const collections = collectionsOf(designs).filter((c) => !q || c.themes.some((d) => shown.includes(d)));
   return (
     <div className="lib">
       {header}
@@ -264,7 +377,10 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
       ) : shown.length === 0 ? (
         <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a theme name.</div>
       ) : (
-        <SiteGroups list={shown} ctx={ctx} />
+        <>
+          <CollectionGroup list={collections} ctx={ctx} />
+          <SiteGroups list={shown} ctx={ctx} />
+        </>
       )}
       <button className="explore-link" onClick={onExplore}>
         Explore community themes <ArrowRightIcon size={18} />

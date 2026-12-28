@@ -61,6 +61,8 @@ export interface Req {
 /** A collection's themes as one request: what each is, what is installed of it, and what became of it once answered. */
 export interface Many {
   collectionId: string;
+  /** (its address on the website: the Library links to it) */
+  slug: string;
   title: string;
   creator: string;
   /** Themes of it this extension cannot take (malformed, too new, for a website themes cannot be for): left out. */
@@ -119,6 +121,8 @@ export interface Deps {
   mayTake: (themeId: string) => Promise<string>;
   /** How many more themes a free account may take (null: no such limit, or not known). Only said in a collection's confirmation. */
   themesLeft?: () => Promise<number | null>;
+  /** Marks themes that were installed already as part of the collection they were now applied with. */
+  joinCollection?: (origin: string, themeIds: string[], collection: { id: string; title: string; slug: string }) => Promise<void>;
   /** Signs the extension in, if it is the sign-in it asked for. */
   signIn: (state: string, given: { token: string } | { refreshToken: string }) => Promise<boolean>;
   /** The website signed out: signs out when signed in as `uid` (true: it did). */
@@ -298,7 +302,7 @@ function badIds(msg: Record<string, unknown>): ExtError | null {
   return null;
 }
 
-const designFor = (p: ThemeVersionSummary, css: string, origin: string, deps: Deps): Design => {
+const designFor = (p: ThemeVersionSummary, css: string, origin: string, deps: Deps, collection?: { id: string; title: string; slug: string }): Design => {
   const now = deps.now();
   return {
     id: deps.randomId(),
@@ -313,7 +317,7 @@ const designFor = (p: ThemeVersionSummary, css: string, origin: string, deps: De
     ...(p.script?.code ? { script: { code: p.script.code, about: p.script.about.slice(0, 600), ...(p.script.siteCode === true ? { siteCode: true } : {}) } } : {}),
     createdAt: now,
     updatedAt: now,
-    community: { themeId: p.themeId, versionId: p.versionId, version: p.version, slug: p.slug, hash: p.hash, creator: p.creator.displayName, pathScope: p.pathScope, displacedIds: [], origin, installedAt: now },
+    community: { themeId: p.themeId, versionId: p.versionId, version: p.version, slug: p.slug, hash: p.hash, creator: p.creator.displayName, pathScope: p.pathScope, displacedIds: [], origin, installedAt: now, ...(collection ? { collections: [collection] } : {}) },
   };
 };
 
@@ -418,7 +422,7 @@ async function install(msg: Record<string, unknown>, origin: string, deps: Deps,
 
 // ------------------------------------------------------------------------------------------ a collection
 
-type Collection = { title: string; creator: string; dropped: number; themes: ThemeVersionSummary[] };
+type Collection = { title: string; slug: string; creator: string; dropped: number; themes: ThemeVersionSummary[] };
 
 /**
  * A collection as the website gives it, with every theme checked as a single theme is (validateSummary). A theme that
@@ -427,9 +431,9 @@ type Collection = { title: string; creator: string; dropped: number; themes: The
 async function lookUpCollection(origin: string, collectionId: string, deps: Deps): Promise<({ ok: true } & Collection) | ExtError> {
   const got = await fetchJson(`${origin}/api/v1/collections/${collectionId}`, MAX_COLLECTION_BYTES, 'collection', deps);
   if (!got.ok) return got;
-  const c = (got.json ?? {}) as { collectionId?: unknown; title?: unknown; creator?: { username?: unknown }; themes?: unknown };
+  const c = (got.json ?? {}) as { collectionId?: unknown; slug?: unknown; title?: unknown; creator?: { username?: unknown }; themes?: unknown };
   const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
-  if (c.collectionId !== collectionId || !str(c.title, 100) || !c.creator || !str(c.creator.username, 60) || !Array.isArray(c.themes)) return err('invalid-theme', 'The collection data is malformed.');
+  if (c.collectionId !== collectionId || !str(c.title, 100) || !str(c.slug, 100) || !/^[a-z0-9-]+$/.test(c.slug) || !c.creator || !str(c.creator.username, 60) || !Array.isArray(c.themes)) return err('invalid-theme', 'The collection data is malformed.');
   if (c.themes.length === 0 || c.themes.length > MAX_COLLECTION_THEMES) return err('invalid-theme', 'The collection is empty or too large.');
   const themes: ThemeVersionSummary[] = [];
   for (const raw of c.themes as { themeId?: unknown }[]) {
@@ -438,7 +442,7 @@ async function lookUpCollection(origin: string, collectionId: string, deps: Deps
     if (v?.ok) themes.push(v.payload);
   }
   if (!themes.length) return err('unavailable', 'None of this collection’s themes can be applied in this browser. Try updating the extension.');
-  return { ok: true, title: c.title, creator: `@${c.creator.username}`, dropped: c.themes.length - themes.length, themes };
+  return { ok: true, title: c.title, slug: c.slug, creator: `@${c.creator.username}`, dropped: c.themes.length - themes.length, themes };
 }
 
 /** A collection is asked for: one confirmation shows all of its themes. Nothing is downloaded or stored before the answer. */
@@ -456,11 +460,12 @@ async function installCollection(msg: Record<string, unknown>, origin: string, d
   });
   const requestId = deps.randomId();
   const left = (await deps.themesLeft?.().catch(() => null)) ?? null;
-  const many: Many = { collectionId: msg.collectionId, title: c.title, creator: c.creator, dropped: c.dropped, left, items };
+  const many: Many = { collectionId: msg.collectionId, slug: c.slug, title: c.title, creator: c.creator, dropped: c.dropped, left, items };
   const base: Req = { requestId, origin, payload: items[0].payload, state: 'awaiting-confirmation', createdAt: deps.now(), many };
 
   // Every theme of it is installed and on already: nothing to confirm, and nothing to claim falsely.
   if (items.every((i) => i.had)) {
+    await deps.joinCollection?.(origin, items.map((i) => i.payload.themeId), tagOf(many)).catch(() => undefined);
     await inTurn(async () => {
       const now = await load(deps);
       now[requestId] = { ...base, state: 'applied', message: 'Every theme of this collection was already installed and is active.', many: { ...many, items: items.map((i) => ({ ...i, result: resultOf(i.payload, 'had') })) } };
@@ -492,6 +497,8 @@ async function installCollection(msg: Record<string, unknown>, origin: string, d
   return { ok: true, requestId };
 }
 
+/** What a theme applied with a collection remembers of it (the Library lists such themes together). */
+const tagOf = (many: Many): { id: string; title: string; slug: string } => ({ id: many.collectionId, title: many.title, slug: many.slug });
 const resultOf = (p: ThemeVersionSummary, state: CollectionThemeResult['state'], more: { message?: string; code?: ErrorCode } = {}): CollectionThemeResult => ({ themeId: p.themeId, title: p.title, hostname: p.hostname, state, ...more });
 
 async function status(msg: Record<string, unknown>, origin: string, deps: Deps): Promise<ExtResponse> {
@@ -681,7 +688,7 @@ export async function decide(requestId: string, approve: boolean, deps: Deps, pi
  * One theme, once the person has said yes: that it is still the one they were shown (`fresh`: what the website says it
  * is now), its pictures, whether they may take it, its CSS (checked), and then it is stored and switched on.
  */
-async function installOne(p: ThemeVersionSummary, origin: string, deps: Deps, fresh: () => Promise<Validated>): Promise<{ ok: true; designId: string; message: string } | ExtError> {
+async function installOne(p: ThemeVersionSummary, origin: string, deps: Deps, fresh: () => Promise<Validated>, collection?: { id: string; title: string; slug: string }): Promise<{ ok: true; designId: string; message: string } | ExtError> {
   // What is installed is what was shown: if the theme changed while the person was deciding (its script withdrawn, say),
   // or is gone, nothing is installed. Asked first: a theme that cannot be had is not counted as taken (asking whether
   // they may take it counts it). Until 2026-12-27 it was asked after (Codex review: a collection that could not be read
@@ -710,7 +717,7 @@ async function installOne(p: ThemeVersionSummary, origin: string, deps: Deps, fr
   } catch {
     return err('failed', 'The extension could not save the theme’s pictures.');
   }
-  const design = designFor(p, css, origin, deps);
+  const design = designFor(p, css, origin, deps, collection);
   try {
     const out = await deps.install(design);
     const stored = (await deps.communityDesigns()).find((d) => d.community?.themeId === p.themeId && d.community.origin === origin);
@@ -755,10 +762,12 @@ async function answerMany(r: Req, many: Many, picked: string[], deps: Deps): Pro
     else if (!picked.includes(p.themeId)) items.push({ ...item, result: resultOf(p, 'skipped') });
     else {
       const fresh = now.ok ? now.themes.find((t) => t.themeId === p.themeId && t.versionId === p.versionId) : undefined;
-      const done = await installOne(p, r.origin, deps, async () => (fresh ? { ok: true, payload: fresh } : now.ok ? err('unavailable', 'This theme changed while you were deciding. Please open the collection again.') : now));
+      const done = await installOne(p, r.origin, deps, async () => (fresh ? { ok: true, payload: fresh } : now.ok ? err('unavailable', 'This theme changed while you were deciding. Please open the collection again.') : now), tagOf(many));
       items.push({ ...item, result: done.ok ? resultOf(p, 'applied', { message: done.message }) : resultOf(p, 'failed', { message: done.message, code: done.code }) });
     }
   }
+  // (the ones that were installed and on already are part of it too)
+  await deps.joinCollection?.(r.origin, items.filter((i) => i.had).map((i) => i.payload.themeId), tagOf(many)).catch(() => undefined);
   const applied = items.filter((i) => i.result?.state === 'applied').length;
   const failed = items.filter((i) => i.result?.state === 'failed');
   const base = { ...r, many: { ...many, items } };

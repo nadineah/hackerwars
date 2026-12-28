@@ -31,6 +31,12 @@ export interface Usage {
   cacheWriteTokens?: number;
 }
 
+/** What an installed theme remembers of a collection it was applied with (its address on the website: the Library links to it). */
+export interface CollectionTag {
+  id: string;
+  title: string;
+  slug: string;
+}
 /** Set on designs installed from the community website. Their CSS is the creator's, never edited by the model. */
 export interface CommunityMeta {
   themeId: string;
@@ -46,6 +52,11 @@ export interface CommunityMeta {
   /** The website the theme came from (used to fetch updates from the same trusted origin). */
   origin: string;
   installedAt: number;
+  /**
+   * The collections it was applied with, when it was: the Library lists such themes together, with one switch for all.
+   * (Several: a maker may put one theme in more than one collection, and both may be applied.)
+   */
+  collections?: CollectionTag[];
 }
 
 export interface Design {

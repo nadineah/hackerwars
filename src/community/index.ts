@@ -1,5 +1,5 @@
 import { tokensIn } from '../shared/art';
-import { getAllDesigns, getCommunityDesigns, installCommunityDesign, loadArtRecords, markArtFresh, deleteDesignAndChat } from '../shared/storage';
+import { getAllDesigns, getCommunityDesigns, installCommunityDesign, joinCollection, loadArtRecords, markArtFresh, deleteDesignAndChat } from '../shared/storage';
 import { bringIn, fetchPictures, forSharing } from './pictures';
 import type { ContentState, Design } from '../shared/types';
 import { confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from './external';
@@ -53,6 +53,7 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   signOut: signOutAs,
   mayTake: mayTakeTheme,
   themesLeft: async () => (await accountState()).themesLeft ?? null,
+  joinCollection: (origin, themeIds, collection) => enqueue(() => joinCollection(origin, themeIds, collection)),
   downloadCss,
   downloadReview,
   openPreview,

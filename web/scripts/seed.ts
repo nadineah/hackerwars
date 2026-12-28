@@ -24,12 +24,17 @@ interface Seed {
   previewAlt: string;
   /** Artwork the CSS names as url("ww-pic:<hash>"): a PNG in seed/pictures, and the fingerprint the CSS was written with. */
   pictures?: { file: string; hash: string }[];
+  /** Its script, if it has one: the text is in seed/themes beside the CSS; `about` says what it does. */
+  script?: { file: string; about: string };
   /** Not in the library any more (website-design-themes/library.json): taken offline, kept to be brought back. */
   retired?: boolean;
 }
 
 const root = path.resolve('seed');
-const seeds = JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) as Seed[];
+/** SEED_ONLY=a,b: only these themes (their seed names) are looked at; every other theme and the collections are left as they are. */
+const onlyThese = new Set((process.env.SEED_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+const seeds = (JSON.parse(readFileSync(path.join(root, 'themes.json'), 'utf8')) as Seed[]).filter((s) => !onlyThese.size || onlyThese.has(s.file.replace(/\.css$/, '')));
+if (onlyThese.size && seeds.length !== onlyThese.size) throw new Error(`SEED_ONLY names ${onlyThese.size} themes, ${seeds.length} of them are in seed/themes.json`);
 
 /** Themes whose screenshots were taken again: their previews are replaced (SEED_REPLACE_PREVIEWS=a,b or all). */
 const toReplace = new Set((process.env.SEED_REPLACE_PREVIEWS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
@@ -82,7 +87,8 @@ async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: st
       }
       continue;
     }
-    const input = { css, pathScope: s.pathScope, changeNotes: 'Initial release.' };
+    const script = s.script ? { code: readFileSync(path.join(root, 'themes', s.script.file), 'utf8').trim(), about: s.script.about } : null;
+    const input = { css, pathScope: s.pathScope, changeNotes: 'Initial release.', ...(script ? { script } : {}) };
     let id: string;
     if (!existing) {
       const t = await themes.createDraft(db, studio.userId, { title: s.title, description: s.description, hostname: s.hostname, tags: s.tags, appearance: s.appearance, license: s.license, compatNotes: s.compatNotes }, input);
@@ -92,14 +98,14 @@ async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: st
       id = existing.id;
       const t = await themes.getThemeForOwner(db, studio.userId, id);
       const latest = t.draft ?? t.current;
-      const newHash = await versionHash({ hostname: s.hostname, pathScope: s.pathScope, css: report.css });
+      const newHash = await versionHash({ hostname: s.hostname, pathScope: s.pathScope, css: report.css, ...(script ? { script } : {}) });
       await themes.updateMeta(db, studio.userId, id, { title: s.title, description: s.description, tags: s.tags, appearance: s.appearance, license: s.license, compatNotes: s.compatNotes });
       if (latest?.hash === newHash && t.status === 'published') {
         if (replacing(slugBase)) await addPreviews(db, studio.userId, id, s, slugBase);
         unchanged++;
         continue;
       }
-      await themes.saveDraftVersion(db, studio.userId, id, { ...input, changeNotes: 'Updated style sheet.' });
+      await themes.saveDraftVersion(db, studio.userId, id, { ...input, changeNotes: script ? 'Updated.' : 'Updated style sheet.' });
       updated++;
     }
 
@@ -112,6 +118,7 @@ async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: st
   console.log(`Seed complete: ${created} created, ${updated} updated, ${unchanged} unchanged, ${retired} taken offline (retired).`);
 
   // the Studio's looks as collections (studio-collections.ts)
+  if (onlyThese.size) return;
   const done = await bundleLooks(db, studio.userId);
   console.log(`Collections: ${done.made} made or added to, ${done.looks} looks in all.`);
 })().catch((e) => {

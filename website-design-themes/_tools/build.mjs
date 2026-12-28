@@ -87,8 +87,12 @@ export async function buildTheme(c, t, rules) {
     if (!/pointer-events:none/.test(m[2]) && !/z-index:(-1|0)[;}]|z-index:(-1|0)$/.test(m[2])) { report.ok = false; report.errors.push({ code: 'decoration-takes-clicks', message: `${m[1].trim().slice(0, 80)} has no pointer-events:none` }); }
   }
   const pathScope = t.pathScope ?? { mode: 'all' };
-  const hash = report.ok ? await rules.versionHash({ hostname: site.hostname, pathScope, css: report.css }) : '';
-  return { css, report, drawings, pictures, hash, pathScope, site };
+  // its script, if it has one ({ code, about }): scanned as the website scans an uploaded one
+  const script = t.script ?? null;
+  const findings = script ? rules.scriptFindings(script, site.hostname) : [];
+  for (const f of findings.filter((x) => x.severity === 'block')) { report.ok = false; report.errors.push({ code: `script-${f.code}`, message: `The script: ${f.message}` }); }
+  const hash = report.ok ? await rules.versionHash({ hostname: site.hostname, pathScope, css: report.css, ...(script ? { script } : {}) }) : '';
+  return { css, report, drawings, pictures, hash, pathScope, site, script, findings };
 }
 
 /** The CSS as a browser needs it to look at a theme without the extension: pictures written in. */
@@ -141,10 +145,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         drawings: [...b.drawings.keys()].map((n) => `assets/${n}.svg`),
         screenshots: fs.existsSync(path.join(dir, 'screenshots')) ? fs.readdirSync(path.join(dir, 'screenshots')).map((f) => `screenshots/${f}`) : [],
         css: b.css,
+        ...(b.script ? { script: b.script } : {}),
       };
       fs.writeFileSync(path.join(dir, 'theme.json'), JSON.stringify(meta, null, 2));
+      if (b.script) fs.writeFileSync(path.join(dir, 'script.js'), b.script.code + '\n');
       const s = b.report.stats;
-      console.log(b.report.ok ? 'ok  ' : 'FAIL', id, `${s.bytes}B of 60000, drawings ${s.dataUriChars} of 45000, pictures ${b.pictures.size}`, b.report.ok ? '' : JSON.stringify(b.report.errors.slice(0, 4)));
+      console.log(b.report.ok ? 'ok  ' : 'FAIL', id, `${s.bytes}B of 60000, drawings ${s.dataUriChars} of 45000, pictures ${b.pictures.size}`, b.script ? `script ${b.script.code.length} of ${rules.MAX_SHARED_SCRIPT_CHARS} chars (the reviewer is shown: ${b.findings.map((f) => `${f.severity} ${f.code}`).join(', ') || 'nothing'})` : '', b.report.ok ? '' : JSON.stringify(b.report.errors.slice(0, 4)));
       if (!b.report.ok) bad++;
     }
   }

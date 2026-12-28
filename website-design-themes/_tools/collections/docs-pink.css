@@ -1,0 +1,121 @@
+/* Google Docs Pink: documents, pink and sweet. Written by hand (2026-12-28) on top of the Docs kit (kits/docs.mjs, which
+   colours Docs' own parts from the palette). docs-pink.mjs puts each rule under the document page only and makes each
+   declaration !important; @scene@ and the other @names@ are its pictures.
+   --pk says how pink the room is, from 0 (pale) to 1 (all pink). It is 1 unless the theme's script moves it: with
+   "Pinker as you write" on, it grows with the words written. */
+
+body{--pk:1;--p-ink:#5a2a3f;--p-rose:#d93d78;--p-deep:#b82a62;--p-line:#f6bdd3;--p-cute:"Segoe Print","Chalkboard SE","Bradley Hand","Comic Sans MS",cursive;background-color:#ffeef4}
+
+/* ---------- the room: a painted pink sky, under a pale veil that lifts as it gets pinker ---------- */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#ffdce8 @scene@ center 40%/cover no-repeat}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#fffafc;opacity:calc((1 - var(--pk))*.84);transition:opacity 1.4s ease}
+#docs-editor-container,#docs-editor,#kix-appview,.kix-appview-editor-container,.kix-appview-editor,.kix-zoom-scrollable-container,.docs-editor-container{background:transparent}
+
+/* ---------- the page: white, soft corners, a pink glow that deepens ---------- */
+div.kix-page-paginated{border-radius:16px;outline:none;border:1px solid var(--p-line);box-shadow:0 12px 36px rgba(217,61,120,calc(.08 + var(--pk)*.16)),0 0 0 5px rgba(255,255,255,.55),0 0 0 6px rgba(246,189,211,.7)}
+div.kix-page-paginated canvas{border-radius:16px}
+
+/* ---------- the header: clear, so the sky shows ---------- */
+body.docs-gm,#docs-chrome,#docs-header,#docs-header-container,#docs-chrome-cover-container,.docs-titlebar-container,#docs-titlebar-container,#docs-menubars,#docs-bars,.docs-titlebar-buttons,#docs-branding-container{background:transparent}
+#docs-chrome{background:linear-gradient(180deg,rgba(255,244,248,.72) 0%,rgba(255,244,248,.4) 62%,rgba(255,244,248,0) 100%);border-bottom:none}
+#docs-header .docs-titlebar-buttons{height:58px}
+/* Docs' mark, top left: a little heart */
+#docs-branding-logo-link{background:@heart@ center/32px 32px no-repeat}
+#docs-branding-logo-link>div{opacity:0}
+/* the title (Docs sizes the field by a hidden copy: both get the same letters) */
+input.docs-title-input,span#docs-title-input-label-inner{font-family:var(--p-cute);color:var(--p-deep);letter-spacing:.01em}
+input.docs-title-input:hover,input.docs-title-input:focus{background:rgba(255,255,255,.7)}
+#docs-menubar .menu-button{color:var(--p-ink);border-radius:10px}
+#docs-menubar .menu-button:hover,#docs-menubar .menu-button.goog-control-open{background:rgba(255,255,255,.75);color:var(--p-deep)}
+/* Share: a rose pill */
+#docs-titlebar-share-client-button{display:inline-flex;border-radius:9999px;overflow:hidden;box-shadow:0 3px 10px rgba(217,61,120,.3)}
+#docs-titlebar-share-client-button div.goog-inline-block.jfk-button.jfk-button-action,#docs-titlebar-share-client-button div#scb-quick-actions-menu-button{border:none;border-radius:0;box-shadow:none;margin:0}
+#docs-titlebar-share-client-button div#scb-quick-actions-menu-button{border-left:1px solid rgba(255,255,255,.45)}
+/* not part of this look: Gemini and the Upgrade button */
+#docs-gemini-menu,#docs-sidekick-button-container,.appsElementsSidekickEntryPointRoot,.kixWizBarkickWrapper,.appsElementsSidekickBarkickBarkick,button[data-idom-class*="appsElementsWorkspaceButtonActionPepGlobalButton"],button.appsElementsWorkspaceButtonActionPepGlobalButton,.appsElementsWorkspaceButtonActionRecommendationButtonActionContainer,#workspace-onegoogle-pep-container{display:none}
+
+/* ---------- the toolbar: a soft pill, pinker with the room ---------- */
+#docs-toolbar-wrapper{background:color-mix(in srgb,#ffd0e2 calc(var(--pk)*100%),#fffafc);border:2px solid #fff;border-radius:22px;margin:0 12px 6px 12px;box-shadow:0 4px 14px rgba(217,61,120,.16),0 0 0 1px var(--p-line);transition:background-color 1.4s ease}
+#docs-toolbar-wrapper .goog-toolbar-button,#docs-toolbar-wrapper .goog-toolbar-menu-button,#docs-toolbar-wrapper .goog-toolbar-combo-button,#docs-toolbar-wrapper .goog-toolbar-select,#docs-toolbar-mode-switcher,#docs-transform-toolbar-menu-button{background-color:transparent;border-radius:10px}
+#docs-toolbar-wrapper .goog-toolbar-button:hover,#docs-toolbar-wrapper .goog-toolbar-menu-button:hover,#docs-toolbar-wrapper .goog-toolbar-combo-button:hover{background-color:rgba(255,255,255,.8)}
+#docs-toolbar-wrapper .goog-toolbar-button-checked,#docs-toolbar-wrapper .goog-toolbar-toggle-button-checked,#docs-toolbar-wrapper .goog-toolbar-menu-button-open{background-color:#ffa9cb;color:#7a1f45}
+#docs-toolbar-wrapper input.goog-toolbar-combo-button-input{background:rgba(255,255,255,.7);border-color:var(--p-line)}
+#docs-toolbar-wrapper input.docs-omnibox-input:not(:focus){background:transparent;border-color:transparent;box-shadow:none}
+#docs-toolbar-wrapper input.docs-omnibox-input:not(:focus):hover{background:rgba(255,255,255,.8);border-radius:10px}
+button.assisted-actions-omnibox-button{background:transparent;border:none}
+
+/* ---------- menus: round and soft ---------- */
+.goog-menu{border-radius:14px;box-shadow:0 12px 30px rgba(217,61,120,.22)}
+.goog-menuitem{border-radius:8px;margin:0 4px}
+
+/* ---------- tabs and outline (left): frosted, so its words read over the sky ---------- */
+.navigation-widget,.navigation-widget-unified-styling{background:rgba(255,247,250,.84)}
+.kix-outlines-widget-header-contents{background:transparent}
+
+/* ---------- the rulers: marks on the sky, no bands ---------- */
+#kix-vertical-ruler,#kix-horizontal-ruler,.kix-ruler-background,.kix-ruler-inner,div.docs-ruler-background-inner,div.docs-ruler-background{background:transparent;border-color:rgba(217,61,120,.2)}
+#kix-horizontal-ruler,.docs-horizontal-ruler{border-bottom:none}
+#kix-vertical-ruler,.docs-vertical-ruler{border-right:none}
+#kix-vertical-ruler::before{display:none}
+
+/* ---------- the button that opens Docs' side panel (bottom right): a pink tab with a heart's colour ---------- */
+.docs-companion-app-switcher-container{background:transparent;border:none}
+.companion-collapser-button-container,div.app-switcher-button.companion-collapser-button{background:transparent;border:none;color:#fff}
+.companion-collapser-button .app-switcher-button-icon-background{background:linear-gradient(180deg,#ff8dbb,#e85c96);box-shadow:-2px 4px 10px rgba(217,61,120,.35),inset 0 0 0 2px rgba(255,255,255,.6)}
+.companion-collapser-button .app-switcher-button-icon{color:#fff}
+
+/* ---------- scrollbars ---------- */
+::-webkit-scrollbar-thumb{background:#f7a8c6;border-radius:8px}
+
+/* ---------- Docs' own word count: read by the word goal, not shown ---------- */
+.kix-documentmetrics-widget,.kix-documentmetrics-widget-button{opacity:0;pointer-events:none;position:fixed;left:-9999px;top:-9999px}
+
+/* ---------- the word goal (made by the theme's script). Sizes are in em: its corner grip scales all of it ---------- */
+.ww-pk{position:fixed;left:20px;bottom:28px;z-index:600;width:19em;font:600 13px/1.25 "Google Sans",Roboto,Arial,sans-serif;font-size:calc(13px*var(--ww-k,1));color:var(--p-ink);user-select:none;touch-action:none;cursor:grab;box-sizing:border-box}
+.ww-pk.is-dragging{cursor:grabbing}
+.ww-pk *{box-sizing:border-box}
+.ww-pk-pill{position:relative;display:flex;align-items:center;gap:.6em;padding:.65em .7em .65em .95em;border-radius:1.5em;background:rgba(255,255,255,.93);border:2px solid #ffb3d1;box-shadow:0 6px 18px rgba(217,61,120,.25),inset 0 0 0 2px #fff}
+.ww-pk-info{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.35em}
+.ww-pk-top{display:flex;align-items:baseline;gap:.4em;white-space:nowrap}
+.ww-pk-count{font-size:1.25em;font-weight:700;color:var(--p-deep);font-variant-numeric:tabular-nums}
+.ww-pk-of{font-size:.88em;font-weight:500;color:#8a4b66;overflow:hidden;text-overflow:ellipsis}
+/* five hearts that fill */
+.ww-pk-hearts{position:relative;width:7.5em;height:1.35em;background:@heart-empty@ 0 50%/1.5em 1.35em repeat-x}
+.ww-pk-fill{position:absolute;inset:0 auto 0 0;width:0;background:@heart-full@ 0 50%/1.5em 1.35em repeat-x;transition:width .35s ease-out}
+.ww-pk button{appearance:none;margin:0;font:inherit;font-size:.86em;line-height:1.2;cursor:pointer;color:#fff;background:#cc2f6b;border:none;border-radius:99px;padding:.5em .9em;box-shadow:0 2px 0 #a3204f;transition:background .15s,transform .15s}
+.ww-pk button:hover{background:#d93d78}
+.ww-pk button:active{transform:translateY(1px);box-shadow:0 1px 0 #a3204f}
+.ww-pk button.ww-pk-more{position:relative;width:2em;height:2em;padding:0;flex:none;background:#ffe3ee;box-shadow:0 2px 0 #f6bdd3;color:var(--p-deep)}
+.ww-pk-more::before{content:"";position:absolute;left:50%;top:50%;width:.5em;height:.5em;margin:-.38em 0 0 -.25em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .25s;pointer-events:none}
+.ww-pk.is-open .ww-pk-more::before{transform:translateY(.25em) rotate(225deg)}
+.ww-pk-grip{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;cursor:nwse-resize;touch-action:none}
+/* the settings (above the count; near the top of the window, below it) */
+.ww-pk-up{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;pointer-events:none}
+.ww-pk.is-low .ww-pk-up{bottom:auto;top:100%}
+.ww-pk-panel{display:none;margin:.7em 0;pointer-events:auto;padding:1em 1.1em 1.1em;border-radius:1.4em;background:rgba(255,255,255,.97);border:2px solid #ffb3d1;box-shadow:0 12px 30px rgba(217,61,120,.28);cursor:default}
+.ww-pk.is-open .ww-pk-panel{display:block}
+.ww-pk-row{display:flex;align-items:center;justify-content:space-between;gap:.8em}
+.ww-pk-note+.ww-pk-row,.ww-pk-row+.ww-pk-row{margin-top:.9em;padding-top:.9em;border-top:2px dotted #f9c9dc}
+.ww-pk-label{font-weight:700;color:var(--p-deep)}
+.ww-pk-note{margin:.35em 0 0;font-size:.88em;font-weight:500;line-height:1.4;color:#8a4b66}
+.ww-pk-step{display:flex;align-items:center;gap:.45em}
+.ww-pk-step b{min-width:3.2em;text-align:center;font-weight:700;color:var(--p-deep);font-variant-numeric:tabular-nums}
+.ww-pk .ww-pk-step button{width:1.9em;height:1.9em;padding:0;font-size:1em;line-height:1}
+.ww-pk button.ww-pk-switch{position:relative;flex:none;width:3em;height:1.7em;padding:0;background:#ecd9e1;box-shadow:inset 0 1px 2px rgba(90,42,63,.2)}
+.ww-pk-switch::before{content:"";position:absolute;left:.2em;top:50%;width:1.3em;height:1.3em;margin-top:-.65em;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(90,42,63,.3);transition:transform .2s;pointer-events:none}
+.ww-pk button.ww-pk-switch[aria-checked="true"]{background:#cc2f6b}
+.ww-pk-switch[aria-checked="true"]::before{transform:translateX(1.3em)}
+.ww-pk.is-done .ww-pk-pill{border-color:#ee5c97;box-shadow:0 0 22px rgba(238,92,151,.55),0 6px 18px rgba(217,61,120,.3),inset 0 0 0 2px #fff}
+/* hearts: a few round the count at each quarter, and a sky full of them at the goal */
+.ww-pk-fx{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.ww-pk-fx i,.ww-pk-sky i{position:absolute;left:-9px;top:-9px;width:18px;height:18px;opacity:0!soft;background:@heart-full@ center/contain no-repeat}
+.ww-pk-sky{position:fixed;inset:0;z-index:599;pointer-events:none;overflow:hidden}
+.ww-pk-sky i{left:var(--x,50%);top:auto;bottom:-30px;width:var(--w,22px);height:var(--w,22px)}
+@keyframes ww-pk-pop{0%{opacity:0;transform:translate(0,0) scale(.3)}18%{opacity:1;transform:translate(calc(var(--dx)*.45),calc(var(--dy)*.45)) scale(1.2)}70%{opacity:.95}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.6)}}
+@keyframes ww-pk-rise{0%{opacity:0;transform:translate(0,0) rotate(-12deg) scale(.6)}12%{opacity:.95}50%{transform:translate(var(--sway),-52vh) rotate(12deg) scale(1)}88%{opacity:.9}100%{opacity:0;transform:translate(0,-108vh) rotate(-10deg) scale(1.05)}}
+@keyframes ww-pk-cheer{0%,100%{transform:none}30%{transform:scale(1.06) rotate(-1.5deg)}60%{transform:scale(.98) rotate(1deg)}}
+@media (prefers-reduced-motion:no-preference){
+  .ww-pk-fx i{animation:ww-pk-pop 1.8s cubic-bezier(.15,.7,.3,1) var(--d,0s) both}
+  .ww-pk-sky i{animation:ww-pk-rise var(--t,4.5s) ease-in var(--d,0s) both}
+  .ww-pk.is-cheer .ww-pk-pill{animation:ww-pk-cheer .7s ease-in-out 2}
+}

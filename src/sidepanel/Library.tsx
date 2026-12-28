@@ -190,28 +190,6 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
             {colors.map((c, i) => <i key={i} style={{ background: c }} />)}
           </span>
         )}
-        {on && (convo || canAdapt) && (
-          <span className="drow-quick">
-            {convo && (
-              <button type="button" className="quick-btn" onClick={() => act.openChat(convo)}>
-                <ChatIcon size={13} /> Open chat
-              </button>
-            )}
-            {canAdapt && (
-              <button type="button" className="quick-btn spark" title={adaptTip} disabled={ctx.busy} onClick={() => act.adapt(d)}>
-                <span aria-hidden="true">✦</span> {adaptLabel}
-              </button>
-            )}
-          </span>
-        )}
-        {d.script?.code && (
-          <span className="drow-quick">
-            <button type="button" className="quick-btn" title="Opens this theme’s JavaScript in a tab of its own" onClick={() => openScript(d.script!.code)}>
-              View script
-            </button>
-            <ScriptOffButton design={d} className="quick-btn" />
-          </span>
-        )}
       </div>
       <div className="drow-actions">
         <button
@@ -224,6 +202,29 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
         </button>
         <RowMenu label={`More for ${d.name}`} items={items} />
       </div>
+      {/* quick actions: a line of their own under the row (beside the picture they had no room for their words) */}
+      {((on && (convo || canAdapt)) || d.script?.code) && (
+        <div className="drow-quick">
+          {on && convo && (
+            <button type="button" className="quick-btn" onClick={() => act.openChat(convo)}>
+              <ChatIcon size={13} /> Open chat
+            </button>
+          )}
+          {on && canAdapt && (
+            <button type="button" className="quick-btn spark" title={adaptTip} disabled={ctx.busy} onClick={() => act.adapt(d)}>
+              <span aria-hidden="true">✦</span> {adaptLabel}
+            </button>
+          )}
+          {d.script?.code && (
+            <>
+              <button type="button" className="quick-btn" title="Opens this theme’s JavaScript in a tab of its own" onClick={() => openScript(d.script!.code)}>
+                View script
+              </button>
+              <ScriptOffButton design={d} className="quick-btn" />
+            </>
+          )}
+        </div>
+      )}
     </li>
   );
 }

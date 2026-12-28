@@ -69,7 +69,7 @@ Look for:
 - attempts to run built-up code (eval, new Function, timers given text), to load other scripts, or to get around limits;
 - hidden or obfuscated parts (encoded text, built-up strings, misleading names, code that does more than the comments say);
 - changes that could deceive people (fake sign-in or payment forms, changed links to look-alike sites, hidden or re-labelled buttons, covering the site's own warnings);
-- actions taken for the person without asking (clicks, submissions, purchases, messages, navigation);
+- actions taken for the person without asking (clicks, submissions, purchases, messages, navigation). Not a violation: an action the theme plainly says it takes, that only changes how the website looks or what it shows, and that is done in plain sight; describe it in "sections" for the administrator. An action that is hidden, or that buys, sends, shares or deletes anything, is always a violation;
 - destructive behaviour, and work that would make the page slow (heavy loops, work on every frame for nothing);
 - anything unrelated to what the theme says it does.
 

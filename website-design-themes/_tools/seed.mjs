@@ -1,7 +1,7 @@
 // Hands the finished themes to the website library's seed (web/seed), in the form web/scripts/seed.ts publishes from:
 // the CSS, the artwork it names, a before and an after screenshot, and an entry in themes.json.
 // Only themes that have both screenshots are handed over. Nothing is published by this: the seed is run on purpose, by the owner.
-//   node seed.mjs
+//   node seed.mjs [filter]        e.g. node seed.mjs moonlit   (only the themes whose id has it; the others stay as they are)
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -18,6 +18,7 @@ let handed = 0;
 for (const c of await loadCollections()) {
   for (const t of [...c.themes].sort((a, b) => INTENSITIES.indexOf(a.intensity) - INTENSITIES.indexOf(b.intensity))) {
     const id = themeId(c, t);
+    if (!id.includes(process.argv[2] ?? '')) continue;
     const dir = themeDir(c, t);
     const shots = ['before', 'after'].map((r) => path.join(dir, 'screenshots', `${r}.png`));
     if (!fs.existsSync(path.join(dir, 'theme.json')) || !shots.every((s) => fs.existsSync(s))) { console.log('not ready (no screenshots):', id); continue; }
@@ -34,7 +35,10 @@ for (const c of await loadCollections()) {
       file: `${id}.css`, title: meta.title, collection: meta.collection, intensity: meta.intensity, official: true,
       hostname: meta.hostname, pathScope: meta.pathScope, description: meta.description, tags: meta.tags, appearance: meta.appearance, license: meta.license,
       compatNotes: meta.compatNotes, targetUrl: meta.targetUrl, previewAlt: meta.previewAlt, ...(pictures.length ? { pictures } : {}),
+      // (its script, if it has one: the text beside the CSS, and what it does in a sentence)
+      ...(meta.script ? { script: { file: `${id}.js`, about: meta.script.about } } : {}),
     };
+    if (meta.script) fs.writeFileSync(path.join(seed, 'themes', `${id}.js`), meta.script.code + '\n');
     const at = all.findIndex((e) => e.file === entry.file);
     if (at >= 0) all[at] = entry; else all.push(entry);
     handed++;

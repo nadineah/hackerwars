@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launch, sleep } from './cdp.mjs';
 import { asExtension } from './extension.mjs';
-import { signedInSite, SWEEP_PROFILE, themeOnLoad } from './inject.mjs';
+import { signedInSite, SWEEP_PROFILE, TEST_DOC, themeOnLoad } from './inject.mjs';
 import { themeFolders } from './audit.mjs';
 
 const args = process.argv.slice(2);
@@ -25,13 +25,26 @@ const meta = JSON.parse(fs.readFileSync(path.join(folders.get(id), 'theme.json')
 const light = meta.appearance !== 'dark';
 // Google Calendar follows the account's own appearance setting, not the browser's, so one pass shows all there is
 // and Spotify's web player is always dark
-const SCHEMES = SCHEMES_ARG ? SCHEMES_ARG.split(',') : /calendar/i.test(meta.site) ? ['account'] : /spotify/i.test(meta.site) ? ['dark'] : ['light', 'dark'];
+const SCHEMES = SCHEMES_ARG ? SCHEMES_ARG.split(',') : /calendar|docs/i.test(meta.site) ? ['account'] : /spotify/i.test(meta.site) ? ['dark'] : ['light', 'dark'];
 const CHECK = fs.readFileSync(path.join(import.meta.dirname, 'sweep-check.js'), 'utf8').replaceAll('__WW_LIGHT__', String(light));
 
 // the views of each site: a page, and optionally something to open on it: `open` = a selector, clicked on the first
 // visible match (and `text`: only a match whose text contains it)
 const CAL = 'https://calendar.google.com/calendar/u/0/r';
+const DOCS_HOME = 'https://docs.google.com/document/u/0/';
 const VIEWS = {
+  // Google Docs: the test document (bench-out/flows/doc.txt) and Docs' home page; menus and panels opened on the document
+  docs: [
+    { name: 'document', url: TEST_DOC },
+    { name: 'file-menu', url: TEST_DOC, open: '#docs-file-menu' },
+    { name: 'format-menu', url: TEST_DOC, open: '#docs-format-menu' },
+    { name: 'insert-menu', url: TEST_DOC, open: '#docs-insert-menu' },
+    { name: 'font-list', url: TEST_DOC, open: '#docs-font-family' },
+    { name: 'styles-list', url: TEST_DOC, open: '[aria-label="Styles"]' },
+    { name: 'comments', url: TEST_DOC, open: '#docs-docos-commentsbutton' },
+    { name: 'share', url: TEST_DOC, open: '#docs-titlebar-share-client-button [role="button"], [aria-label^="Share"]' },
+    { name: 'home', url: DOCS_HOME },
+  ],
   calendar: [
     { name: 'month', url: `${CAL}/month` },
     { name: 'week', url: `${CAL}/week` },

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launch, sleep } from './cdp.mjs';
 import { asExtension } from './extension.mjs';
-import { signedInSite, SWEEP_PROFILE, themeOnLoad } from './inject.mjs';
+import { signedInSite, SWEEP_PROFILE, themeOnLoad, workUrl } from './inject.mjs';
 import { themeFolders } from './audit.mjs';
 
 const args = process.argv.slice(2);
@@ -62,7 +62,7 @@ await page.scheme(meta.appearance === 'dark');
 
 async function reload() {
   const a = await metrics();
-  await page.send('Page.navigate', { url: meta.targetUrl });
+  await page.send('Page.navigate', { url: workUrl(meta) });
   await sleep(500);
   const last = await settled();
   const z = await metrics();

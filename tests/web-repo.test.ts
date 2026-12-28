@@ -495,6 +495,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
   // =================================================================== helpers
   ok('normalizeTags lowercases, dedupes, strips junk and caps the count', normalizeTags(' Warm, WARM,paper!!,  a  b ,,'+ Array.from({ length: 20 }, (_, i) => `t${i}`).join(',')).length === 8 && normalizeTags('Warm, WARM')[0] === 'warm' && normalizeTags('Warm, WARM').length === 1);
   ok('slugify handles accents, symbols and empties', slugify('Crème Brûlée!!') === 'creme-brulee' && slugify('!!!') === 'theme' && slugify('a'.repeat(100)).length === 48);
+  ok('slugify keeps a word with an apostrophe whole', slugify("Moonlit Writer's Study") === 'moonlit-writers-study');
   ok('compareVersions orders dotted versions', compareVersions('0.2.0', '0.10.0') < 0 && compareVersions('1.0', '1.0.0') === 0 && compareVersions('2.0.0', '1.9.9') > 0);
 
   // =================================================================== copyright notices

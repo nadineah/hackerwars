@@ -286,7 +286,9 @@ export function ScriptApproval({ designs, host, flash, hold }: { designs: Design
   if (!ask || hold) return null;
   const s = ask.design.script!;
   const addresses = addressesIn(s.code);
-  const where = ask.design.scope === 'page' ? `${ask.design.host}${ask.design.path ?? ''} (this page only)` : `${ask.design.host} (every page)`;
+  // (a theme from the library may be for part of a website only: its script runs there, not on every page)
+  const part = ask.design.community?.pathScope;
+  const where = ask.design.scope === 'page' ? `${ask.design.host}${ask.design.path ?? ''} (this page only)` : part && part.mode !== 'all' ? `${ask.design.host} (${part.mode === 'prefix' ? 'pages under' : 'only'} ${part.paths.join(', ')})` : `${ask.design.host} (every page)`;
   // (a script that takes the place of one the user approved before: the dialog says what this change does)
   const changed = !!s.approved?.length && !!s.change;
   return (

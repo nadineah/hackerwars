@@ -7,6 +7,7 @@ import { roblox } from './kits/roblox.mjs';
 import { spotify } from './kits/spotify.mjs';
 import { twitch } from './kits/twitch.mjs';
 import { youtube } from './kits/youtube.mjs';
+import { docs } from './kits/docs.mjs';
 
 const hex = (rgb) => print(rgb);
 const between = (a, b, t) => hex(mix(a, b, t));
@@ -44,6 +45,8 @@ const SITES = {
 .top-nav a.navigation-link,.top-nav a.navigation-link p,.top-nav [data-a-target="browse-link"] p{color:${T.accent}!important}
 .top-nav .navigation-link__active-indicator{background:${T.accent}!important}`, checked: "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes" },
   roblox: { name: 'Roblox', url: 'https://www.roblox.com/charts', kit: (x, T) => roblox(x, T, 1), checked: "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes" },
+  // (signed in: the test document and Docs' home page; the public address is Docs' home page)
+  docs: { name: 'Google Docs', url: 'https://docs.google.com/document/u/0/', kit: (x, T) => docs(x, T, 1), checked: "Checked signed in on a document (its menus, the toolbar's lists, comments and the Share dialog) and on the Docs home page" },
   spotify: { name: 'Spotify', url: 'https://open.spotify.com/', kit: (x, T) => spotify(x, T, 1), checked: "Checked signed out on the Spotify web player's home, search and an album page" },
 };
 

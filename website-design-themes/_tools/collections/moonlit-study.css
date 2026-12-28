@@ -1,0 +1,273 @@
+/* Moonlit Writer's Study: Google Docs documents. Written by hand (2026-12-28) from the owner's own design made in the
+   extension: every fix of its 42 chat rounds is kept. moonlit-study.mjs puts each rule under the document page only and
+   makes each declaration !important; @scene@ and the other @names@ are its pictures. */
+
+/* ---------- the palette, and Docs' own colour tokens (its newer parts follow them) ---------- */
+body{
+  --ww-popup-bg:#241c3a;--ww-popup-text:#efe7d8;--ww-popup-border:#564575;
+  --m-night:#191329;--m-menu:#241c3a;--m-glass:rgba(30,22,52,.78);--m-line:rgba(196,183,214,.22);
+  --m-ink:#efe7d8;--m-soft:#c9bcde;--m-gold:#f2c166;--m-cream:#f6e7c4;--m-white:#fff8ea;
+  --m-plum:#3d3160;--m-plum-hi:#4e3f78;--m-hover:rgba(242,193,102,.16);--m-on:rgba(242,193,102,.26);
+  --m-serif:"Palatino Linotype","Book Antiqua",Palatino,"URW Palladio L",Georgia,serif;
+  --gm3-sys-color-background:#1a142c;--gm3-sys-color-surface:#221a38;--gm3-sys-color-surface-bright:#2a2145;
+  --gm3-sys-color-surface-container-lowest:#1d1630;--gm3-sys-color-surface-container-low:#241c3a;
+  --gm3-sys-color-surface-container:#2a2145;--gm3-sys-color-surface-container-high:#31274f;
+  --gm3-sys-color-surface-container-highest:#3d3160;--gm3-sys-color-surface-variant:#3a2f57;
+  --gm3-sys-color-on-background:#efe7d8;--gm3-sys-color-on-surface:#efe7d8;--gm3-sys-color-on-surface-variant:#c9bcde;
+  --gm3-sys-color-outline:#8474a3;--gm3-sys-color-outline-variant:#564575;
+  --gm3-sys-color-primary:#f2c166;--gm3-sys-color-on-primary:#2a1c08;
+  --gm3-sys-color-primary-container:#3d3160;--gm3-sys-color-on-primary-container:#f6e7c4;
+  --gm3-sys-color-secondary:#d9b36a;--gm3-sys-color-on-secondary:#2a1c08;
+  --gm3-sys-color-secondary-container:#3d3160;--gm3-sys-color-on-secondary-container:#efe7d8;
+  --gm3-sys-color-tertiary:#a9c0f0;--gm3-sys-color-inverse-surface:#efe7d8;--gm3-sys-color-inverse-on-surface:#1a142c;
+  --gm3-checkbox-unselected-outline-color:#c9bcde;--gm3-checkbox-unselected-hover-outline-color:#fff8ea;
+  --gm3-checkbox-unselected-focus-outline-color:#f2c166;--gm3-checkbox-unselected-pressed-outline-color:#f2c166;
+  --gm3-checkbox-selected-container-color:#f2c166;--gm3-checkbox-selected-hover-container-color:#ffd580;
+  --gm3-checkbox-selected-icon-color:#191329;--gm3-checkbox-unselected-hover-state-layer-color:#f2c166;
+  --gm3-checkbox-unselected-hover-state-layer-opacity:.16;
+  background-color:#191329;color:var(--m-ink)
+}
+
+/* ---------- the room: the painted study behind everything, and its two candle flames ---------- */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#191329 @scene@ center 40%/cover no-repeat}
+#docs-editor-container,#docs-editor,#kix-appview,.kix-appview-editor-container,.kix-appview-editor{background:transparent}
+/* (the flames are found from the painting's own size, 1536 by 1024, as it is laid over the window) */
+body::after,#docs-editor-container::before{
+  --s:max(100vw/1536,100vh/1024);content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;
+  width:calc(150*var(--s));height:calc(150*var(--s));margin:calc(-75*var(--s)) 0 0 calc(-75*var(--s));
+  top:calc((100vh - 1024*var(--s))*.4 + .551*1024*var(--s));opacity:.5!soft;
+  background:radial-gradient(circle,rgba(255,236,176,.55) 0%,rgba(255,190,84,.28) 24%,rgba(242,132,36,.10) 50%,transparent 72%)
+}
+body::after{left:calc((100vw - 1536*var(--s))*.5 + .0716*1536*var(--s))}
+#docs-editor-container::before{left:calc((100vw - 1536*var(--s))*.5 + .9245*1536*var(--s))}
+@keyframes ww-flame-l{0%,100%{opacity:.48;transform:scale(.97)}14%{opacity:.72;transform:scale(1.05)}28%{opacity:.30;transform:scale(.93)}42%{opacity:.65;transform:scale(1.03)}57%{opacity:.38;transform:scale(.95)}73%{opacity:.70;transform:scale(1.04)}86%{opacity:.34;transform:scale(.94)}}
+@keyframes ww-flame-r{0%,100%{opacity:.56;transform:scale(1.01)}18%{opacity:.30;transform:scale(.92)}35%{opacity:.72;transform:scale(1.06)}51%{opacity:.40;transform:scale(.95)}68%{opacity:.70;transform:scale(1.05)}83%{opacity:.34;transform:scale(.94)}}
+@media (prefers-reduced-motion:no-preference){
+  body::after{animation:ww-flame-l 2.2s ease-in-out infinite}
+  #docs-editor-container::before{animation:ww-flame-r 2.7s ease-in-out infinite}
+}
+
+/* (the extension marks a dark design as dark for the browser; a frame of Google's own, like the Share dialog, is made
+   for a light page and would get a solid white ground: frames stay light) */
+iframe{color-scheme:light}
+.docs-meet-in-editors-menu{background:#fff}
+
+/* ---------- the page: parchment (what is written keeps its own colours) ---------- */
+div.kix-page-paginated{background:radial-gradient(ellipse at 50% 40%,#f6ecd7 0%,#efe0c1 62%,#e0c99e 100%);border-radius:14px;border:1px solid rgba(154,118,70,.55);outline:none;box-shadow:0 14px 48px rgba(8,4,20,.65),0 0 0 1px rgba(242,193,102,.25),inset 0 0 42px rgba(138,98,48,.24)}
+div.kix-page-paginated canvas{mix-blend-mode:multiply;border-radius:14px}
+
+/* ---------- the header: clear, so the window shows through ---------- */
+#docs-chrome{background:linear-gradient(180deg,rgba(13,9,26,.58) 0%,rgba(13,9,26,.30) 64%,rgba(13,9,26,0) 100%);color:var(--m-ink);border-bottom:none;backdrop-filter:none}
+#docs-header-container,#docs-header,#docs-titlebar-container,#docs-menubars,#docs-bars,.docs-titlebar-buttons,#docs-branding-container{background:transparent}
+#docs-header .docs-titlebar-buttons{height:58px}
+/* Docs' mark, top left: a golden quill */
+#docs-branding-logo-link{background:@quill@ center/34px 34px no-repeat}
+#docs-branding-logo-link>div{opacity:0}
+/* the title (Docs sizes the field by a hidden copy: the copy is shown, the field's own letters only while typing) */
+input.docs-title-input{color:transparent;font-family:var(--m-serif);letter-spacing:.02em}
+input.docs-title-input:hover{background:rgba(255,255,255,.08);border-color:var(--m-line)}
+input.docs-title-input:focus{background:rgba(18,13,32,.6);color:var(--m-ink)}
+span#docs-title-input-label-inner{color:var(--m-white);font-family:var(--m-serif);letter-spacing:.02em;text-shadow:0 1px 6px rgba(8,4,20,.8)}
+#docs-folder,#docs-save-indicator-badge,#docs-revisions-appbarbutton,#docs-docos-commentsbutton,#docs-meet-in-editors-entrypointbutton{color:var(--m-ink)}
+#docs-chrome .docs-icon-img,#docs-chrome .docs-icon-img-container{filter:brightness(0) invert(.92) sepia(.15)}
+/* the menu bar */
+#docs-menubar .menu-button,#docs-menubar .goog-control{color:var(--m-ink);border-radius:6px;font-family:var(--m-serif);font-size:15px;text-shadow:0 1px 5px rgba(8,4,20,.85)}
+#docs-menubar .menu-button:hover,#docs-menubar .goog-control-hover,#docs-menubar .goog-control-open{background:var(--m-hover);color:var(--m-white)}
+/* the round buttons at the top right (history, comments, meet) */
+#docs-revisions-appbarbutton:hover,#docs-revisions-appbarbutton.jfk-button-hover,#docs-revisions-appbarbutton:focus,#docs-revisions-appbarbutton:active,#docs-docos-commentsbutton:hover,#docs-docos-commentsbutton.jfk-button-hover,#docs-docos-commentsbutton:focus,#docs-docos-commentsbutton:active,#docs-meet-in-editors-entrypointbutton:hover,#docs-meet-in-editors-entrypointbutton.goog-flat-menu-button-hover,#docs-meet-in-editors-entrypointbutton.goog-flat-menu-button-open,#docs-meet-in-editors-entrypointbutton:focus,#docs-meet-in-editors-entrypointbutton:active,.docs-material .docs-appbar-circle-button.jfk-button:hover,.docs-material .docs-appbar-circle-button.jfk-button.jfk-button-hover,.docs-material .docs-appbar-circle-button.jfk-button:focus,.docs-material .docs-appbar-circle-button.jfk-button:active{background:var(--m-hover);border-color:rgba(242,193,102,.28);box-shadow:none;color:var(--m-white)}
+div.docs-titlebar-button.goog-flat-menu-button{background:transparent;color:var(--m-cream);border:1px solid transparent}
+div.goog-flat-menu-button-dropdown{border-top-color:var(--m-cream)}
+/* Share: one plum pill with a gold edge */
+#docs-titlebar-share-client-button{display:inline-flex;border-radius:9999px;overflow:hidden;background:var(--m-plum);border:1px solid rgba(242,193,102,.55);box-shadow:0 2px 10px rgba(0,0,0,.3)}
+div.goog-inline-block.jfk-button.jfk-button-action{background:var(--m-plum);color:var(--m-cream);border:1px solid rgba(242,193,102,.45);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+div.goog-inline-block.jfk-button.jfk-button-action:hover{background:var(--m-plum-hi);color:var(--m-white)}
+#docs-titlebar-share-client-button div.goog-inline-block.jfk-button.jfk-button-action,#docs-titlebar-share-client-button div#scb-quick-actions-menu-button{border:none;border-radius:0;box-shadow:none;margin:0;font-family:var(--m-serif);letter-spacing:.03em}
+#docs-titlebar-share-client-button div#scb-quick-actions-menu-button{border-left:1px solid rgba(242,193,102,.25)}
+span.scb-icon{background-color:var(--m-cream)}
+/* not part of this study: Gemini and the Upgrade button */
+#docs-gemini-menu,#docs-sidekick-button-container,.appsElementsSidekickEntryPointRoot,.kixWizBarkickWrapper,.appsElementsSidekickBarkickBarkick,button[data-idom-class*="appsElementsWorkspaceButtonActionPepGlobalButton"],button.appsElementsWorkspaceButtonActionPepGlobalButton,.appsElementsWorkspaceButtonActionRecommendationButtonActionContainer,#workspace-onegoogle-pep-container{display:none}
+
+/* ---------- the toolbar: a pill of dark glass ---------- */
+#docs-toolbar-wrapper{background:var(--m-glass);border:1px solid rgba(242,193,102,.30);border-radius:20px;margin:0 12px 6px 12px;box-shadow:0 4px 18px rgba(10,6,22,.4)}
+#docs-toolbar-wrapper .goog-toolbar-button,#docs-toolbar-wrapper .goog-toolbar-menu-button,#docs-toolbar-wrapper .goog-toolbar-combo-button,#docs-toolbar-wrapper .goog-toolbar-select,#docs-toolbar-mode-switcher,#docs-transform-toolbar-menu-button,#zoomSelect,#headingStyleSelect,#docs-font-family,#fontSizeSelect,#fontSizeDecrement,#fontSizeIncrement,#undoButton,#redoButton,#printButton,#spellGrammarCheckButton,#formatPainterButton,#moreButton,#viewModeButton{background:transparent;color:var(--m-ink)}
+#docs-toolbar-wrapper .goog-toolbar-button:hover,#docs-toolbar-wrapper .goog-toolbar-menu-button:hover,#docs-toolbar-wrapper .goog-toolbar-combo-button:hover{background:var(--m-hover);border-radius:6px}
+#docs-toolbar-wrapper .goog-toolbar-button-checked,#docs-toolbar-wrapper .goog-toolbar-toggle-button-checked,#docs-toolbar-wrapper .goog-toolbar-menu-button-open,.docs-toolbar-more-bubble .goog-toolbar-button-checked{background:var(--m-on);border-radius:6px}
+#docs-toolbar-wrapper input.goog-toolbar-combo-button-input{background:rgba(18,13,32,.45);color:var(--m-ink);border-color:var(--m-line)}
+#docs-toolbar-wrapper .goog-toolbar-separator{border-color:var(--m-line)}
+#docs-toolbar-mode-switcher{color:var(--m-gold)}
+#docs-toolbar-wrapper input.docs-omnibox-input:not(:focus){background:transparent;border-color:transparent;box-shadow:none;color:var(--m-ink)}
+#docs-toolbar-wrapper input.docs-omnibox-input:not(:focus):hover{background:var(--m-hover);border-radius:6px}
+#docs-toolbar-wrapper .docs-omnibox-autocomplete:focus-within input.docs-omnibox-input,#docs-toolbar-wrapper input.docs-omnibox-input:focus{background:rgba(18,13,32,.85);border-color:var(--m-line);color:var(--m-ink)}
+button.assisted-actions-omnibox-button{background:transparent;border:none;color:var(--m-ink)}
+.docs-toolbar-more-bubble,.docs-toolbar-more-bubble .goog-toolbar{background:var(--m-menu);border-color:var(--ww-popup-border)}
+
+/* ---------- the button that opens Docs' side panel (bottom right): an old leather workbook ---------- */
+.docs-companion-app-switcher-container{position:fixed;top:64px;right:0;bottom:0;height:auto;background:transparent;border:none}
+.companion-collapser-button-container,div.app-switcher-button.companion-collapser-button{background:transparent;border:none;color:var(--m-gold)}
+/* (Docs shows half of it at the window's edge: drawn out a little further, so the book reads as one) */
+.companion-collapser-button-container{transform:translateX(-12px)}
+.companion-collapser-button .app-switcher-button-icon-background{background:@book@ center/100% 100% no-repeat;border-radius:8px 0 0 8px;box-shadow:-3px 5px 12px rgba(8,4,20,.6)}
+.companion-collapser-button .app-switcher-button-icon{color:var(--m-gold)}
+.companion-collapser-button:hover .app-switcher-button-icon-background{filter:brightness(1.18)}
+
+/* ---------- the rulers: fine marks on the night, no bands ---------- */
+#kix-vertical-ruler,#kix-horizontal-ruler,.kix-ruler-background,.kix-ruler-inner,div.docs-ruler-background-inner,div.docs-ruler-background{background:transparent;color:var(--m-soft);border-color:rgba(196,183,214,.18)}
+#kix-horizontal-ruler,.docs-horizontal-ruler{border-bottom:none}
+#kix-vertical-ruler,.docs-vertical-ruler{border-right:none}
+#kix-vertical-ruler::before{display:none}
+
+/* ---------- menus ---------- */
+.goog-menu,.goog-menuitem{background:var(--m-menu);color:var(--m-ink);border-color:var(--ww-popup-border)}
+.goog-menu{border-radius:10px;box-shadow:0 12px 34px rgba(8,4,20,.6),0 0 0 1px rgba(242,193,102,.18)}
+.goog-menuitem-highlight,.goog-menuitem:hover{background:rgba(242,193,102,.20);color:var(--m-white)}
+.goog-menuitem-content,.goog-menuitem-label{color:inherit}
+.goog-menu .goog-menuitem-content{font-family:var(--m-serif);font-size:14.5px;letter-spacing:.01em}
+.goog-menuitem-accel,.docs-fonts-section-header{color:var(--m-soft)}
+.goog-menuseparator{border-color:rgba(196,183,214,.2)}
+.goog-menuitem-disabled,.goog-menuitem-disabled .goog-menuitem-label,.goog-menuitem-disabled .goog-menuitem-content,.goog-menuitem-disabled .goog-menuitem-accel{color:#8f84a6}
+.goog-menu .docs-icon-img,.goog-menu .docs-icon-img-container,.goog-menuitem .docs-icon-img,.goog-menuitem .docs-icon-img-container,.goog-menuitem .goog-menuitem-icon{filter:brightness(0) invert(.92) sepia(.15)}
+.goog-menuitem-disabled .docs-icon-img,.goog-menuitem-disabled .docs-icon-img-container,.goog-menuitem-disabled .goog-menuitem-icon{opacity:.45}
+/* ticks in menus: light, also under the pointer */
+.goog-menuitem .goog-menuitem-checkbox,.goog-menuitem-highlight .goog-menuitem-checkbox,.goog-menuitem:hover .goog-menuitem-checkbox,.goog-menuitem .goog-checkbox,.goog-menuitem-highlight .goog-checkbox,.goog-menuitem:hover .goog-checkbox{filter:brightness(0) invert(.92) sepia(.15);opacity:1}
+.goog-menuitem .goog-menuitem-checkbox::before,.goog-menuitem-highlight .goog-menuitem-checkbox::before,.goog-menuitem:hover .goog-menuitem-checkbox::before{border-color:var(--m-ink);opacity:1}
+.docs-gm .docs-material.goog-menu .goog-menuitem.goog-option-selected .goog-menuitem-checkbox,.docs-gm .docs-material.goog-menu .goog-menuitem.goog-option-selected:hover .goog-menuitem-checkbox,.docs-gm .docs-material.goog-menu .goog-menuitem.goog-option-selected.goog-menuitem-highlight .goog-menuitem-checkbox,.docs-gm .docs-material.goog-menu .goog-menuitem.goog-option-selected.goog-menuitem-active .goog-menuitem-checkbox,.goog-menuitem.goog-option-selected .goog-menuitem-checkbox,.goog-menuitem.goog-option-selected:hover .goog-menuitem-checkbox,.goog-menuitem.goog-option-selected.goog-menuitem-highlight .goog-menuitem-checkbox{filter:none;background-color:var(--m-ink);opacity:1}
+.docs-gm .docs-material.goog-menu .goog-menuitem-disabled.goog-option-selected .goog-menuitem-checkbox,.goog-menuitem-disabled.goog-option-selected .goog-menuitem-checkbox{filter:none;background-color:var(--m-ink);opacity:.45}
+/* (the Styles list draws its tick another way: no filled box there) */
+.goog-menuitem.goog-submenu.goog-option-selected .goog-menuitem-checkbox,.goog-menuitem.goog-submenu.goog-option-selected:hover .goog-menuitem-checkbox,.goog-menuitem.goog-submenu.goog-option-selected.goog-menuitem-highlight .goog-menuitem-checkbox{background-color:transparent;filter:brightness(0) invert(.92) sepia(.15)}
+/* tick boxes in dialogs */
+.javascriptMaterialdesignGm3WizCheckbox-checkbox__background{border-color:var(--m-soft)}
+.javascriptMaterialdesignGm3WizCheckbox-checkbox__native-control:hover~.javascriptMaterialdesignGm3WizCheckbox-checkbox__background,.javascriptMaterialdesignGm3WizCheckbox-checkbox:hover .javascriptMaterialdesignGm3WizCheckbox-checkbox__background{border-color:var(--m-white)}
+.javascriptMaterialdesignGm3WizCheckbox-checkbox__native-control:focus-visible~.javascriptMaterialdesignGm3WizCheckbox-checkbox__background,.javascriptMaterialdesignGm3WizCheckbox-checkbox__native-control:active~.javascriptMaterialdesignGm3WizCheckbox-checkbox__background{border-color:var(--m-gold)}
+
+/* ---------- tabs and outline (left): dark glass, so the desk shows through ---------- */
+.navigation-widget,.navigation-widget-unified-styling,.kix-outlines-widget-header-contents{background:rgba(24,18,42,.72)}
+.kix-outlines-widget-header-contents{background:transparent}
+.kix-outlines-widget-header-shadow{background:rgba(196,183,214,.2)}
+.chapter-item-label-and-buttons-container-selected{background:rgba(242,193,102,.2)}
+.navigation-item.location-indicator-highlight .navigation-item-content{color:var(--m-gold)}
+/* comments: links that can be read */
+.docos-streampane-zero-state a,.docos-streampane a{color:var(--m-gold)}
+
+/* ---------- tooltips and scrollbars ---------- */
+.jfk-tooltip,.jfk-tooltip-contentId,.javascriptMaterialdesignGm3WizTooltipPlain-tooltip__surface{background:var(--m-ink);color:#1a142c;border-color:var(--m-ink)}
+::-webkit-scrollbar-thumb{background:rgba(196,183,214,.38);border-radius:8px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- fireflies (made by the theme's script; they wake while you type) ---------- */
+.ww-firefly-layer{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden;opacity:.55;transition:opacity 6s ease-out}
+.ww-firefly-layer.is-typing{opacity:1;transition:opacity .6s ease-in}
+.ww-firefly{position:absolute;width:8px;height:8px;border-radius:50%;pointer-events:none;opacity:.85!soft;will-change:transform,opacity;background:radial-gradient(circle,rgba(255,248,200,1) 0%,rgba(242,193,102,.72) 36%,rgba(242,172,70,.22) 64%,transparent 78%)}
+.ww-firefly.is-green{background:radial-gradient(circle,rgba(240,255,205,1) 0%,rgba(190,232,130,.68) 36%,rgba(160,215,110,.20) 64%,transparent 78%)}
+.ww-firefly.is-large{width:12px;height:12px}
+@keyframes ww-ff-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes ww-ff-bob-alt{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}
+@keyframes ww-ff-glow{0%,100%{opacity:.42}38%{opacity:.96}64%{opacity:.52}82%{opacity:.88}}
+@media (prefers-reduced-motion:no-preference){
+  .ww-firefly-layer .ww-firefly{animation:ww-ff-bob 5.5s ease-in-out infinite,ww-ff-glow 3.7s ease-in-out infinite;animation-play-state:paused}
+  .ww-firefly-layer .ww-firefly:nth-child(even){animation-name:ww-ff-bob-alt,ww-ff-glow;animation-duration:6.8s,4.9s}
+  .ww-firefly-layer .ww-firefly:nth-child(3n){animation-duration:7.4s,3.1s;animation-delay:-1.4s,-2.3s}
+  .ww-firefly-layer .ww-firefly:nth-child(5n){animation-duration:6.1s,5.3s;animation-delay:-3.2s,-.7s}
+  .ww-firefly-layer.is-typing .ww-firefly,.ww-firefly-layer.is-slowing .ww-firefly{animation-play-state:running}
+}
+
+/* ---------- Docs' own word count: read by the word goal, not shown ---------- */
+.kix-documentmetrics-widget,.kix-documentmetrics-widget-button{opacity:0;pointer-events:none;position:fixed;left:-9999px;top:-9999px}
+
+/* ---------- the word goal (made by the theme's script). Sizes are in em: its corner grip scales all of it ---------- */
+.ww-goal{position:fixed;left:20px;bottom:28px;z-index:600;width:18em;font:500 13px/1.25 var(--m-serif);font-size:calc(13px*var(--ww-k,1));color:var(--m-ink);user-select:none;touch-action:none;cursor:grab;box-sizing:border-box}
+.ww-goal.is-dragging{cursor:grabbing}
+.ww-goal *{box-sizing:border-box}
+.ww-goal-pill{position:relative;display:flex;align-items:center;gap:.6em;padding:.7em .7em .7em 1em;border:2px solid rgba(242,193,102,.65);border-radius:1.25em;box-shadow:0 4px 16px rgba(8,4,20,.45);transition:border-color .5s,box-shadow .5s}
+/* (see-through over the dark desk; over the parchment page its light words could not be read: dark glass there) */
+.ww-goal.is-over .ww-goal-pill{background:rgba(26,20,44,.88)}
+.ww-goal-info{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.42em}
+.ww-goal-top{display:flex;align-items:baseline;justify-content:space-between;gap:.6em;white-space:nowrap}
+.ww-goal-count{font-size:1.2em;font-weight:700;color:var(--m-white);font-variant-numeric:tabular-nums lining-nums;text-shadow:0 1px 4px rgba(8,4,20,.9)}
+.ww-goal-of{font-size:.88em;color:var(--m-soft);text-shadow:0 1px 4px rgba(8,4,20,.9);overflow:hidden;text-overflow:ellipsis}
+.ww-goal-track{position:relative;height:.48em;border-radius:99px;background:rgba(196,183,214,.2);overflow:hidden}
+.ww-goal-fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:99px;background:linear-gradient(90deg,#a9c0f0 0%,#f2c166 100%);transition:width .3s ease-out}
+/* (quarter marks on the bar) */
+.ww-goal-track::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(25% - 1px),rgba(25,19,41,.75) calc(25% - 1px),rgba(25,19,41,.75) 25%,transparent 25%,transparent calc(50% - 1px),rgba(25,19,41,.75) calc(50% - 1px),rgba(25,19,41,.75) 50%,transparent 50%,transparent calc(75% - 1px),rgba(25,19,41,.75) calc(75% - 1px),rgba(25,19,41,.75) 75%,transparent 75%)}
+.ww-goal button{appearance:none;margin:0;font:inherit;font-size:.86em;line-height:1.2;cursor:pointer;color:var(--m-cream);background:var(--m-plum);border:1px solid rgba(242,193,102,.45);border-radius:.8em;padding:.45em .8em;transition:background .15s,transform .15s}
+.ww-goal button:hover{background:var(--m-plum-hi);color:var(--m-white)}
+.ww-goal button:active{transform:scale(.95)}
+/* the little arrow that opens the settings */
+.ww-goal button.ww-goal-more{position:relative;width:2em;height:2em;padding:0;border-radius:50%;flex:none}
+.ww-goal-more::before{content:"";position:absolute;left:50%;top:50%;width:.5em;height:.5em;margin:-.38em 0 0 -.25em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .25s;pointer-events:none}
+.ww-goal.is-open .ww-goal-more::before{transform:translateY(.25em) rotate(225deg)}
+.ww-goal-grip{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;cursor:nwse-resize;touch-action:none}
+/* the settings */
+/* (what opens above the count: the finish, then the settings; near the top of the window both go below it) */
+.ww-goal-up{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;pointer-events:none}
+.ww-goal.is-low .ww-goal-up{bottom:auto;top:100%;flex-direction:column-reverse}
+.ww-goal-panel{display:none;margin:.7em 0;pointer-events:auto;padding:1em 1.1em 1.1em;border-radius:1.1em;background:rgba(36,28,58,.97);border:1px solid rgba(242,193,102,.5);box-shadow:0 12px 34px rgba(8,4,20,.65),inset 0 0 0 1px rgba(255,255,255,.03);cursor:default}
+.ww-goal.is-open .ww-goal-panel{display:block}
+.ww-goal-row{display:flex;align-items:center;justify-content:space-between;gap:.8em}
+.ww-goal-row+.ww-goal-row,.ww-goal-note+.ww-goal-row{margin-top:.95em;padding-top:.95em;border-top:1px solid rgba(196,183,214,.16)}
+.ww-goal-label{font-weight:700;color:var(--m-white);letter-spacing:.01em}
+.ww-goal-note{margin:.35em 0 0;font-size:.88em;line-height:1.35;color:var(--m-soft)}
+.ww-goal-step{display:flex;align-items:center;gap:.45em}
+.ww-goal-step b{min-width:3.2em;text-align:center;font-weight:700;color:var(--m-gold);font-variant-numeric:tabular-nums lining-nums}
+.ww-goal .ww-goal-step button{width:1.9em;height:1.9em;padding:0;border-radius:50%;font-size:1em;line-height:1}
+/* the switch */
+.ww-goal button.ww-goal-switch{position:relative;flex:none;width:2.9em;height:1.6em;padding:0;border-radius:99px;background:rgba(18,13,32,.7);border-color:rgba(196,183,214,.4)}
+.ww-goal-switch::before{content:"";position:absolute;left:.2em;top:50%;width:1.1em;height:1.1em;margin-top:-.55em;border-radius:50%;background:var(--m-soft);transition:transform .2s,background .2s;pointer-events:none}
+.ww-goal button.ww-goal-switch[aria-checked="true"]{background:rgba(242,193,102,.3);border-color:rgba(242,193,102,.8)}
+.ww-goal-switch[aria-checked="true"]::before{transform:translateX(1.3em);background:var(--m-gold)}
+/* the three finishes */
+.ww-goal-finishes{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;margin-top:.7em}
+.ww-goal button.ww-goal-finish{display:flex;flex-direction:column;align-items:center;gap:.35em;padding:.6em .2em .5em;font-size:.9em;background:rgba(18,13,32,.55);border-color:rgba(196,183,214,.28)}
+.ww-goal button.ww-goal-finish[aria-checked="true"]{background:rgba(242,193,102,.2);border-color:var(--m-gold);color:var(--m-white)}
+.ww-goal-finish svg{width:2em;height:2em;pointer-events:none}
+/* the finish itself: a bottle or a moon above the count */
+.ww-goal-prize{display:none;position:relative;justify-content:center;margin:.5em 0;pointer-events:none}
+.ww-goal.is-done .ww-goal-prize{display:flex}
+.ww-goal-prize svg{position:relative;width:8em;height:10.2em;overflow:visible}
+.ww-goal-halo{position:absolute;left:50%;top:58%;width:22em;height:22em;margin:-11em 0 0 -11em;border-radius:50%;background:radial-gradient(circle,rgba(255,232,160,.85) 0%,rgba(250,200,104,.55) 26%,rgba(242,170,70,.2) 50%,transparent 70%);opacity:.8!soft}
+.ww-goal[data-finish="moon"] .ww-goal-halo{top:50%;background:radial-gradient(circle,rgba(236,240,255,.85) 0%,rgba(186,204,246,.5) 28%,rgba(150,172,236,.18) 52%,transparent 70%)}
+.ww-goal.is-done .ww-goal-prize svg{filter:drop-shadow(0 0 .5em rgba(255,214,130,.55))}
+.ww-goal.is-done[data-finish="moon"] .ww-goal-prize svg{filter:drop-shadow(0 0 .6em rgba(200,214,255,.6))}
+.ww-goal.is-done .ww-goal-pill{border-color:var(--m-gold);box-shadow:0 0 22px rgba(242,193,102,.5),0 6px 22px rgba(8,4,20,.65)}
+.ww-goal.is-done .ww-goal-count{color:var(--m-gold)}
+.ww-goal.is-done .ww-goal-fill{background:linear-gradient(90deg,#f2c166 0%,#fff3c4 50%,#f2c166 100%)}
+.ww-goal.is-done[data-finish="potion"] .ww-goal-track,.ww-goal.is-done[data-finish="moon"] .ww-goal-track{display:none}
+.ww-moon-shade{transform:translateX(66px)!soft}
+.ww-potion-bubble,.ww-potion-murk{opacity:0!soft}
+.ww-moon-star{opacity:.9!soft}
+/* sparks: the glitter on the way, and the fireworks */
+.ww-goal-fx{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.ww-goal-fx i,.ww-burst i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;opacity:0!soft;background:radial-gradient(circle,#fffbe0 0%,var(--c,#f2c166) 42%,transparent 74%)}
+/* (every third spark of the glitter is a little star) */
+.ww-goal-fx i:nth-child(3n){left:-7px;top:-7px;width:14px;height:14px;border-radius:0;background:var(--c,#f2c166);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+.ww-burst i{box-shadow:0 0 9px 2px var(--c,#f2c166)}
+.ww-burst::after{content:"";position:absolute;left:-45px;top:-45px;width:90px;height:90px;border-radius:50%;pointer-events:none;opacity:0!soft;background:radial-gradient(circle,#fff 0%,var(--c,#f2c166) 28%,transparent 70%)}
+.ww-goal-sky{position:fixed;inset:0;z-index:599;pointer-events:none;overflow:hidden}
+.ww-burst{position:absolute;width:0;height:0}
+.ww-burst b{position:absolute;left:-2px;top:0;width:4px;height:16px;border-radius:2px;opacity:0!soft;background:linear-gradient(#fff3cf,rgba(242,193,102,0))}
+@keyframes ww-glitter{0%{opacity:0;transform:translate(0,0) scale(.3) rotate(0deg)}16%{opacity:1;transform:translate(calc(var(--dx)*.45),calc(var(--dy)*.45)) scale(1.25) rotate(40deg)}70%{opacity:.95}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.55) rotate(120deg)}}
+@keyframes ww-flash{0%{opacity:.95;transform:scale(.15)}100%{opacity:0;transform:scale(1.7)}}
+@keyframes ww-rocket{0%{opacity:1;transform:translateY(var(--h))}85%{opacity:1}100%{opacity:0;transform:translateY(0)}}
+@keyframes ww-burst{0%{opacity:1;transform:rotate(var(--a)) translateY(0) scale(1.1)}65%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(var(--r)) scale(.55)}}
+@keyframes ww-prize-in{0%{opacity:0;transform:translateY(2.4em) scale(.2)}60%{opacity:1;transform:translateY(-.3em) scale(1.08)}100%{opacity:1;transform:none}}
+@keyframes ww-brew{0%,34%{opacity:1;fill:#0b0713}58%{opacity:.92;fill:#3b2466}82%{opacity:.5;fill:#6d3f1c}100%{opacity:0;fill:#6d3f1c}}
+@keyframes ww-bubble{0%{opacity:0;transform:translateY(0)}20%{opacity:.8}100%{opacity:0;transform:translateY(-26px)}}
+@keyframes ww-halo-in{0%,50%{opacity:0;transform:scale(.4)}100%{opacity:.8;transform:none}}
+@keyframes ww-halo{0%,100%{opacity:.6;transform:scale(.94)}50%{opacity:.95;transform:scale(1.06)}}
+@keyframes ww-wax{0%,15%{transform:translateX(15px)}100%{transform:translateX(66px)}}
+@keyframes ww-twinkle{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes ww-cheer{0%,100%{transform:none}30%{transform:scale(1.05)}60%{transform:scale(.98)}}
+@media (prefers-reduced-motion:no-preference){
+  .ww-goal-fx i{animation:ww-glitter 1.9s cubic-bezier(.15,.7,.3,1) var(--d,0s) both}
+  .ww-burst::after{animation:ww-flash .6s ease-out calc(var(--d,0s) + .7s) both}
+  .ww-burst b{animation:ww-rocket .7s ease-out var(--d,0s) both}
+  .ww-burst i{animation:ww-burst 1.6s cubic-bezier(.12,.7,.3,1) calc(var(--d,0s) + .7s) both}
+  .ww-goal.is-cheer .ww-goal-pill{animation:ww-cheer .7s ease-in-out 2}
+  .ww-goal.is-finishing .ww-goal-prize svg{animation:ww-prize-in .9s cubic-bezier(.2,.8,.3,1) both}
+  .ww-goal.is-finishing .ww-potion-murk{animation:ww-brew 3.6s ease-in-out .5s both}
+  .ww-goal.is-finishing .ww-potion-bubble{animation:ww-bubble 1.2s ease-in var(--d,0s) 3}
+  .ww-goal.is-finishing .ww-goal-halo{animation:ww-halo-in 4s ease-out both}
+  .ww-goal.is-finishing .ww-moon-shade{animation:ww-wax 3.2s ease-in-out .5s both}
+  .ww-goal.is-done:not(.is-finishing) .ww-goal-halo{animation:ww-halo 4.5s ease-in-out infinite}
+  .ww-goal.is-finishing .ww-moon-star{animation:ww-twinkle 1.3s ease-in-out var(--d,0s) 4}
+}
+.ww-moon-shade,.ww-moon-star,.ww-potion-bubble{transform-box:fill-box;transform-origin:center}

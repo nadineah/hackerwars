@@ -1324,8 +1324,10 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .settings-page .set-card .think-cell .hint { width: 4.6em; margin: 0; font-size: 13px; line-height: 1; text-transform: capitalize; }
 
 /* Library: quick actions under an active design (the rest stays behind the row's menu) */
-.drow-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.quick-btn { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; line-height: 1.2; background: transparent; border: 1px solid var(--line); color: var(--ink); }
+/* (a line of their own, as wide as the row: each button keeps its words on one line, and the buttons wrap) */
+.drow:has(> .drow-quick) { flex-wrap: wrap; row-gap: 8px; }
+.drow-quick { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex: none; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; line-height: 1.2; background: transparent; border: 1px solid var(--line); color: var(--ink); }
 /* (a border that stands out from the row behind it, in every look) */
 .quick-btn { border-color: color-mix(in srgb, var(--muted) 75%, transparent); }
 .quick-btn:hover:not(:disabled) { border-color: var(--plum); color: var(--plum); }

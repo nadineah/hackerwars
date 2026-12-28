@@ -1,5 +1,6 @@
 // A theme put on every page load from the very start, as the extension does (and as review.mjs's injector does): for
 // Page.addScriptToEvaluateOnNewDocument. The extension's player marks go on first, then the theme as the last style sheet.
+import fs from 'node:fs';
 import path from 'node:path';
 import { PLAYER_MARKER } from './extension.mjs';
 
@@ -20,8 +21,17 @@ export const themeOnLoad = (css) => `(() => {
   new MutationObserver(() => put()).observe(document.documentElement || document, { childList: true });
 })()`;
 
-/** Sites that show nothing useful signed out (Google Calendar, Pinterest). */
-export const signedInSite = (site) => /pinterest|calendar/i.test(site);
+/** Sites that show nothing useful signed out (Google Calendar, Google Docs, Pinterest). */
+export const signedInSite = (site) => /pinterest|calendar|docs/i.test(site);
+
+/**
+ * The document the checks open on Google Docs: a test document in the sweep profile's account, its address kept out of
+ * git (bench-out/flows/doc.txt). A theme's public address stays Docs' own home page.
+ */
+const DOC_FILE = path.join(import.meta.dirname, '../../bench-out/flows/doc.txt');
+export const TEST_DOC = fs.existsSync(DOC_FILE) ? fs.readFileSync(DOC_FILE, 'utf8').trim() : '';
+/** Where a theme is tried: its own address, or for Docs the test document. */
+export const workUrl = (meta) => (/docs/i.test(meta.site ?? '') && TEST_DOC ? TEST_DOC : meta.targetUrl ?? meta.url);
 
 /**
  * The hidden checks' own signed-in profile: the owner signed in to it once in a plain Chrome window, so it is a browser of

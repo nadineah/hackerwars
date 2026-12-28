@@ -15,8 +15,12 @@ export interface ThemeScript {
   siteCode?: boolean;
 }
 
-/** What a shared script may be at most: far more than the effects people ask for need (tonight's were 800 to 3,500), and little enough to read. */
-export const MAX_SHARED_SCRIPT_CHARS = 20_000;
+/**
+ * What a shared script may be at most: far more than the effects people ask for need (they are 800 to 3,500), and
+ * little enough to read. 50,000 since 2026-12-28 (the owner; it was 20,000): a widget with settings and its own
+ * drawings filled 20,000 only with its comments cut, and comments are what a reviewer reads.
+ */
+export const MAX_SHARED_SCRIPT_CHARS = 50_000;
 
 export interface ScriptFinding {
   code: string;

@@ -4033,5 +4033,85 @@
     "compatNotes": "Checked signed out on English Wikipedia's Main Page, articles with infoboxes, tables and maths, a talk page, a page's history, search results and the editor, with the menus open, in Wikipedia's light mode. Nothing is moved or hidden; the stars behind the page twinkle, and keep still when your device asks for reduced motion.",
     "targetUrl": "https://en.wikipedia.org/wiki/The_Starry_Night",
     "previewAlt": "Wikipedia"
+  },
+  {
+    "file": "moonlit-writers-study-docs.css",
+    "title": "Moonlit Writer's Study",
+    "collection": "Moonlit Writer's Study",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "docs.google.com",
+    "pathScope": {
+      "mode": "prefix",
+      "paths": [
+        "/document"
+      ]
+    },
+    "description": "Google Docs as a writer's study at night: a painted desk with two flickering candles, old books and potions under a wide window with the moon, and a page of parchment. Fireflies wake while you type and settle when you stop to think. A word goal counts your words, with a little glitter on the way and a finish you choose: a potion that turns to gold, fireworks, or a full moon.",
+    "tags": [
+      "moonlit-study",
+      "ultra",
+      "night",
+      "magic",
+      "candles",
+      "writing",
+      "cosy",
+      "fantasy"
+    ],
+    "appearance": "dark",
+    "license": "cc0",
+    "compatNotes": "For documents in Google Docs (not the list of documents, Sheets or Slides). Checked signed in on a document: its menus, the toolbar's lists, comments, the outline, dialogs and the Share dialog. What you type keeps its own colours and fonts. The word goal reads Google Docs' own word count; if Docs is not counting, the goal offers to switch \"Display word count while typing\" on for you.",
+    "targetUrl": "https://docs.google.com/document/u/0/",
+    "previewAlt": "Google Docs",
+    "pictures": [
+      {
+        "file": "moonlit-study-scene.png",
+        "hash": "1a5ec1df3ba645f5a7cd44eabe534d0e706ed9d39b0d06bad5114c51e893ae9c"
+      }
+    ],
+    "script": {
+      "file": "moonlit-writers-study-docs.js",
+      "about": "Shows fireflies that wake while you type, and a word goal you can move: it reads Google Docs' own word count (while Docs is not counting, a \"Turn on\" button on the goal ticks Docs' \"Display word count while typing\" for you, once; if you switch on \"Keep Docs counting\" in the goal's settings, it does that each time a document opens), remembers your goal and where each document's count starts in this browser, and plays the finish you chose when the goal is reached."
+    }
+  },
+  {
+    "file": "google-docs-pink.css",
+    "title": "Google Docs Pink",
+    "collection": "Google Docs Pink",
+    "intensity": "Ultra",
+    "official": true,
+    "hostname": "docs.google.com",
+    "pathScope": {
+      "mode": "prefix",
+      "paths": [
+        "/document"
+      ]
+    },
+    "description": "Google Docs in pink, sweet and soft: a painted pink sky with fluffy clouds, cherry blossom, hearts, strawberries and a satin bow round a clean white page. A word goal with five little hearts counts your words. Switch on \"Pinker as you write\" and the page starts pale and turns pinker with every word, all pink when you reach your goal.",
+    "tags": [
+      "docs-pink",
+      "ultra",
+      "pink",
+      "cute",
+      "kawaii",
+      "hearts",
+      "soft",
+      "writing"
+    ],
+    "appearance": "light",
+    "license": "cc0",
+    "compatNotes": "For documents in Google Docs (not the list of documents, Sheets or Slides). Checked signed in on a document: its menus, the toolbar's lists, comments, the outline, dialogs and the Share dialog. What you type keeps its own colours and fonts. The word goal reads Google Docs' own word count; if Docs is not counting, the goal offers to switch \"Display word count while typing\" on for you.",
+    "targetUrl": "https://docs.google.com/document/u/0/",
+    "previewAlt": "Google Docs",
+    "pictures": [
+      {
+        "file": "docs-pink-scene.png",
+        "hash": "1908821863df8612878f0ea9e94cf0d117d29d9b7a933145fa563d85b73bd476"
+      }
+    ],
+    "script": {
+      "file": "google-docs-pink.js",
+      "about": "Shows a word goal with five hearts that you can move: it reads Google Docs' own word count (while Docs is not counting, a \"Turn on\" button on the goal ticks Docs' \"Display word count while typing\" for you, once; if you switch on \"Keep Docs counting\" in the goal's settings, it does that each time a document opens), remembers your goal and where each document's count starts in this browser, and, with \"Pinker as you write\" on, makes the page pinker as the count grows."
+    }
   }
 ]

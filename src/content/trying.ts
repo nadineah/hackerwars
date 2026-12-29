@@ -32,9 +32,10 @@ export function startTrying(t: Trying, changed: () => void): void {
   now = t;
   at = address();
   const stop = () => {
-    // (ended by the person, or its minute is over: a script let run for the preview stops with it. Not when the page
-    // is merely left for another of the site: the yes holds for the preview's whole minute)
-    if (t.until && t.design.script?.code) void chrome.runtime.sendMessage({ type: 'ww:try:scriptStop' }).catch(() => undefined);
+    // (ended by the person, or its minute is over: the background forgets the preview, so it does not come back on
+    // the site's next page, and a script let run for it stops. Not when the page is merely left for another of the
+    // site: the preview, and the yes to its script, hold for its whole minute)
+    if (t.until) void chrome.runtime.sendMessage({ type: 'ww:try:end' }).catch(() => undefined);
     endTrying();
     changed();
   };

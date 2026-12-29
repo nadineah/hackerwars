@@ -116,10 +116,10 @@ function watchPreviews(): void {
     if (info.status === 'complete') void showPreview(tabId);
   });
   chrome.tabs.onRemoved.addListener(endPreview);
-  // The preview's bar on the page (content/trying.ts): run the theme's script for this preview, stop it, or show it.
+  // The preview's bar on the page (content/trying.ts): run the theme's script for this preview, show it, or end the preview.
   chrome.runtime.onMessage.addListener((msg: { type?: string }, sender, sendResponse) => {
     const tabId = sender.tab?.id;
-    if (sender.id !== chrome.runtime.id || tabId === undefined || !['ww:try:script', 'ww:try:scriptStop', 'ww:try:scriptRead'].includes(msg?.type ?? '')) return;
+    if (sender.id !== chrome.runtime.id || tabId === undefined || !['ww:try:script', 'ww:try:end', 'ww:try:scriptRead'].includes(msg?.type ?? '')) return;
     const p = previews.get(tabId);
     if (!p) return void sendResponse('no');
     const d = p.preview.design;
@@ -127,9 +127,9 @@ function watchPreviews(): void {
       void chrome.tabs.create({ url: `data:text/plain;charset=utf-8,${encodeURIComponent(d.script?.code ?? '')}` });
       return void sendResponse(true);
     }
-    if (msg.type === 'ww:try:scriptStop') {
-      if (p.effects) void stopOn(tabId, d.id).catch(() => undefined);
-      p.effects = false;
+    // (the person closed the preview, or its minute ran out on the page: it is over on this tab, its script too)
+    if (msg.type === 'ww:try:end') {
+      endPreview(tabId);
       return void sendResponse(true);
     }
     p.effects = true;

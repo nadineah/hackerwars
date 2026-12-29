@@ -74,6 +74,8 @@ export default function ApplyCollection(p: Props) {
     setAsking(true); // (the panel stays as it is while the extension asks: its dialog is in front. Owner, 2026-12-29)
     const started = Date.now();
     stop();
+    // (after stopping the old poll, which marks "not asking": Codex review 2026-12-29)
+    setAsking(true);
     poll.current = setInterval(async () => {
       if (Date.now() - started > 6 * 60_000) {
         stop();

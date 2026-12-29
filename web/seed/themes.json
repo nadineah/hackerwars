@@ -4067,6 +4067,10 @@
       {
         "file": "moonlit-study-scene.png",
         "hash": "1a5ec1df3ba645f5a7cd44eabe534d0e706ed9d39b0d06bad5114c51e893ae9c"
+      },
+      {
+        "file": "moonlit-study-leather.png",
+        "hash": "4cacfd8405ba9139229ebcf84e8038935b1791203b4956d7fff1ac1a44478228"
       }
     ],
     "script": {

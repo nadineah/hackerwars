@@ -60,9 +60,7 @@ div.kix-page-paginated canvas{mix-blend-mode:multiply;border-radius:14px}
 #docs-chrome{background:linear-gradient(180deg,rgba(13,9,26,.58) 0%,rgba(13,9,26,.30) 64%,rgba(13,9,26,0) 100%);color:var(--m-ink);border-bottom:none;backdrop-filter:none}
 #docs-header-container,#docs-header,#docs-titlebar-container,#docs-menubars,#docs-bars,.docs-titlebar-buttons,#docs-branding-container{background:transparent}
 #docs-header .docs-titlebar-buttons{height:58px}
-/* Docs' mark, top left: a golden quill */
-#docs-branding-logo-link{background:@quill@ center/34px 34px no-repeat}
-#docs-branding-logo-link>div{opacity:0}
+/* (Docs' own mark stays at the top left: the owner, 2026-12-29; it had been a golden quill) */
 /* the title (Docs sizes the field by a hidden copy: the copy is shown, the field's own letters only while typing) */
 input.docs-title-input{color:transparent;font-family:var(--m-serif);letter-spacing:.02em}
 input.docs-title-input:hover{background:rgba(255,255,255,.08);border-color:var(--m-line)}
@@ -105,8 +103,18 @@ button.assisted-actions-omnibox-button{background:transparent;border:none;color:
 .docs-companion-app-switcher-container{position:fixed;top:64px;right:0;bottom:0;height:auto;background:transparent;border:none}
 .companion-collapser-button-container,div.app-switcher-button.companion-collapser-button{background:transparent;border:none;color:var(--m-gold)}
 /* (Docs shows half of it at the window's edge: drawn out a little further, so the book reads as one) */
-.companion-collapser-button-container{transform:translateX(-12px)}
-.companion-collapser-button .app-switcher-button-icon-background{background:@book@ center/100% 100% no-repeat;border-radius:8px 0 0 8px;box-shadow:-3px 5px 12px rgba(8,4,20,.6)}
+/* (clear of the page's scroll bar, which showed behind it: the owner, 2026-12-29) */
+.companion-collapser-button-container{transform:translateX(-22px)}
+/* the side panel's handle and the outline's button: a worn leather notebook cover, painted to go with the scene */
+.companion-collapser-button .app-switcher-button-icon-background{background:@leather@ center/cover no-repeat;border-radius:8px;border:1px solid rgba(232,189,98,.5);box-shadow:-3px 5px 12px rgba(8,4,20,.6)}
+button[class*="MiniChapterSwitcherSurfaceSwitcher"]{background:@leather@ center/cover no-repeat;border:1px solid rgba(232,189,98,.5);box-shadow:0 4px 12px rgba(8,4,20,.6);color:#f6e3b4}
+button[class*="MiniChapterSwitcherSurfaceSwitcher"] svg,button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="Label"]{color:#f6e3b4;fill:currentColor}
+button[class*="MiniChapterSwitcherSurfaceSwitcher"]:hover{filter:brightness(1.18)}
+/* (Docs lays a pale disc under the icon when the button is wide, with the count beside it: dark here, the icon and the count in old gold) */
+button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="IconContainer"],button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="IconContainer"]>*,button[class*="MiniChapterSwitcherSurfaceSwitcher"] .docs-icon{background-color:transparent}
+button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="IconContainer"]{background-color:rgba(24,12,6,.5);border-radius:50%}
+button[class*="MiniChapterSwitcherSurfaceSwitcher"] .docs-icon-masked-image{background-color:#f2c166}
+button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="ChapterCount"],button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="ChapterTitle"]{color:#f6e3b4}
 .companion-collapser-button .app-switcher-button-icon{color:var(--m-gold)}
 .companion-collapser-button:hover .app-switcher-button-icon-background{filter:brightness(1.18)}
 
@@ -125,6 +133,11 @@ button.assisted-actions-omnibox-button{background:transparent;border:none;color:
 .goog-menuitem-accel,.docs-fonts-section-header{color:var(--m-soft)}
 .goog-menuseparator{border-color:rgba(196,183,214,.2)}
 .goog-menuitem-disabled,.goog-menuitem-disabled .goog-menuitem-label,.goog-menuitem-disabled .goog-menuitem-content,.goog-menuitem-disabled .goog-menuitem-accel{color:#8f84a6}
+/* the ruler's indent markers (Docs' blue picture icons): old gold, as the theme's own marks are (the owner, 2026-12-29) */
+.docs-ruler-indent-first-line .docs-icon-img,.docs-ruler-indent-start .docs-icon-img,.docs-ruler-indent-end .docs-icon-img,[class*="docs-ruler-tabstop"] .docs-icon-img{filter:brightness(0) invert(.8) sepia(.85) saturate(1.6) hue-rotate(-12deg)}
+/* Docs' picture icons are dark, made for light surfaces: on the dark ones this theme makes they are turned light.
+   The little bar beside selected text and the back arrow of the tabs panel had been missed (the owner, 2026-12-29) */
+.inlineFabBubbleContainer .docs-icon-img,.inlineFabBubbleContainer .docs-icon-img-container,.navigation-widget-hat .docs-icon-img,.navigation-widget-hat .docs-icon-img-container,.navigation-widget-hat-close .goog-flat-button-inner-box,.navigation-widget-hide-control-container .docs-icon{filter:brightness(0) invert(.92) sepia(.15)}
 .goog-menu .docs-icon-img,.goog-menu .docs-icon-img-container,.goog-menuitem .docs-icon-img,.goog-menuitem .docs-icon-img-container,.goog-menuitem .goog-menuitem-icon{filter:brightness(0) invert(.92) sepia(.15)}
 .goog-menuitem-disabled .docs-icon-img,.goog-menuitem-disabled .docs-icon-img-container,.goog-menuitem-disabled .goog-menuitem-icon{opacity:.45}
 /* ticks in menus: light, also under the pointer */
@@ -193,8 +206,9 @@ button.assisted-actions-omnibox-button{background:transparent;border:none;color:
 .ww-goal button:active{transform:scale(.95)}
 /* the little arrow that opens the settings */
 .ww-goal button.ww-goal-more{position:relative;width:2em;height:2em;padding:0;border-radius:50%;flex:none}
-.ww-goal-more::before{content:"";position:absolute;left:50%;top:50%;width:.5em;height:.5em;margin:-.38em 0 0 -.25em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .25s;pointer-events:none}
-.ww-goal.is-open .ww-goal-more::before{transform:translateY(.25em) rotate(225deg)}
+/* (the arrow, drawn as two sides of a small square: the square is centred, then moved by a sixth of itself so that the two sides that show sit in the middle of the round button. It sat high and left: the owner, 2026-12-29) */
+.ww-goal-more::before{content:"";position:absolute;left:50%;top:50%;box-sizing:border-box;width:.56em;height:.56em;margin:-.28em 0 0 -.28em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-.1em) rotate(45deg);transition:transform .25s;pointer-events:none}
+.ww-goal.is-open .ww-goal-more::before{transform:translateY(.1em) rotate(225deg)}
 .ww-goal-grip{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;cursor:nwse-resize;touch-action:none}
 /* the settings */
 /* (what opens above the count: the finish, then the settings; near the top of the window both go below it) */
@@ -207,7 +221,10 @@ button.assisted-actions-omnibox-button{background:transparent;border:none;color:
 .ww-goal-label{font-weight:700;color:var(--m-white);letter-spacing:.01em}
 .ww-goal-note{margin:.35em 0 0;font-size:.88em;line-height:1.35;color:var(--m-soft)}
 .ww-goal-step{display:flex;align-items:center;gap:.45em}
-.ww-goal-step b{min-width:3.2em;text-align:center;font-weight:700;color:var(--m-gold);font-variant-numeric:tabular-nums lining-nums}
+.ww-goal-step input{width:4.6em;padding:.2em .3em;border:1px solid rgba(196,183,214,.35);border-radius:.5em;background:rgba(10,6,22,.55);font:inherit;text-align:center;font-weight:700;color:var(--m-gold);font-variant-numeric:tabular-nums lining-nums;outline:none}
+.ww-goal-step input:focus{border-color:var(--m-gold)}
+.ww-goal-whole{margin-top:.35em;font-size:.82em;color:var(--m-soft);text-shadow:0 1px 4px rgba(8,4,20,.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ww-goal-whole:empty{display:none}
 .ww-goal .ww-goal-step button{width:1.9em;height:1.9em;padding:0;border-radius:50%;font-size:1em;line-height:1}
 /* the switch */
 .ww-goal button.ww-goal-switch{position:relative;flex:none;width:2.9em;height:1.6em;padding:0;border-radius:99px;background:rgba(18,13,32,.7);border-color:rgba(196,183,214,.4)}
@@ -221,7 +238,13 @@ button.assisted-actions-omnibox-button{background:transparent;border:none;color:
 .ww-goal-finish svg{width:2em;height:2em;pointer-events:none}
 /* the finish itself: a bottle or a moon above the count */
 .ww-goal-prize{display:none;position:relative;justify-content:center;margin:.5em 0;pointer-events:none}
-.ww-goal.is-done .ww-goal-prize{display:flex}
+.ww-goal.is-done .ww-goal-prize,.ww-goal.has-prize .ww-goal-prize{display:flex}
+/* on the way to the goal the potion fills and the moon waxes with the words (--p, 0 to 1: the script sets it); the glow comes at the goal */
+.ww-goal:not(.is-done) .ww-goal-halo{display:none}
+.ww-goal:not(.is-done) .ww-goal-prize svg{width:5.6em;height:7.2em}
+.ww-potion-level{transform:translateY(calc((1 - var(--p,1)) * 38px))!soft;transition:transform .8s ease}
+.ww-goal:not(.is-done) .ww-potion-murk{opacity:.9!soft;fill:#3b2466}
+.ww-goal:not(.is-done) .ww-moon-shade{transform:translateX(calc(var(--p,1) * 58px))!soft;transition:transform .8s ease}
 .ww-goal-prize svg{position:relative;width:8em;height:10.2em;overflow:visible}
 .ww-goal-halo{position:absolute;left:50%;top:58%;width:22em;height:22em;margin:-11em 0 0 -11em;border-radius:50%;background:radial-gradient(circle,rgba(255,232,160,.85) 0%,rgba(250,200,104,.55) 26%,rgba(242,170,70,.2) 50%,transparent 70%);opacity:.8!soft}
 .ww-goal[data-finish="moon"] .ww-goal-halo{top:50%;background:radial-gradient(circle,rgba(236,240,255,.85) 0%,rgba(186,204,246,.5) 28%,rgba(150,172,236,.18) 52%,transparent 70%)}
@@ -268,6 +291,13 @@ button.assisted-actions-omnibox-button{background:transparent;border:none;color:
   .ww-goal.is-finishing .ww-goal-halo{animation:ww-halo-in 4s ease-out both}
   .ww-goal.is-finishing .ww-moon-shade{animation:ww-wax 3.2s ease-in-out .5s both}
   .ww-goal.is-done:not(.is-finishing) .ww-goal-halo{animation:ww-halo 4.5s ease-in-out infinite}
+  /* a finish shown from the settings: the same, in about three seconds */
+  .ww-goal.is-quick.is-finishing .ww-goal-prize svg{animation-duration:.5s}
+  .ww-goal.is-quick.is-finishing .ww-potion-murk{animation-duration:1.9s;animation-delay:.25s}
+  .ww-goal.is-quick.is-finishing .ww-potion-bubble{animation-duration:.7s}
+  .ww-goal.is-quick.is-finishing .ww-goal-halo{animation-duration:2.4s}
+  .ww-goal.is-quick.is-finishing .ww-moon-shade{animation-duration:1.8s;animation-delay:.25s}
+  .ww-goal.is-quick.is-finishing .ww-moon-star{animation-duration:.8s;animation-iteration-count:3}
   .ww-goal.is-finishing .ww-moon-star{animation:ww-twinkle 1.3s ease-in-out var(--d,0s) 4}
 }
 .ww-moon-shade,.ww-moon-star,.ww-potion-bubble{transform-box:fill-box;transform-origin:center}

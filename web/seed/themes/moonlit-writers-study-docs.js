@@ -22,7 +22,7 @@
 
   var KEY = 'ww_moonlit_study_v1';
   function stored() {
-    var s = { goal: 2000, sparkle: true, finish: 'potion', keep: true, k: 1, docs: {} };
+    var s = { goal: 2000, sparkle: true, finish: 'potion', keep: true, whole: true, k: 1, docs: {} };
     try {
       var got = JSON.parse(localStorage.getItem(KEY) || '{}');
       for (var n in s) if (typeof got[n] === typeof s[n]) s[n] = got[n];
@@ -34,7 +34,7 @@
   function save() {
     var all = stored(), ids;
     mine.t = Date.now();
-    all.goal = S.goal; all.sparkle = S.sparkle; all.finish = S.finish; all.keep = S.keep; all.k = S.k; all.at = S.at;
+    all.goal = S.goal; all.sparkle = S.sparkle; all.finish = S.finish; all.keep = S.keep; all.whole = S.whole; all.k = S.k; all.at = S.at;
     all.docs[here] = mine;
     ids = Object.keys(all.docs).sort(function (a, b) { return (all.docs[b].t || 0) - (all.docs[a].t || 0); });
     ids.slice(40).forEach(function (id) { delete all.docs[id]; });
@@ -88,6 +88,7 @@
   var info = el('div', 'ww-goal-info', '', pill), top = el('div', 'ww-goal-top', '', info);
   var countEl = el('span', 'ww-goal-count', '', top), ofEl = el('span', 'ww-goal-of', '', top);
   var fill = el('div', 'ww-goal-fill', '', el('div', 'ww-goal-track', '', info));
+  var wholeEl = el('div', 'ww-goal-whole', '', info);
   var resetBtn = button('ww-goal-reset', '', '', pill);
   var moreBtn = button('ww-goal-more', '', 'Word goal settings', pill);
   var fx = el('div', 'ww-goal-fx', '', pill), grip = el('div', 'ww-goal-grip', '', pill);
@@ -100,16 +101,20 @@
   };
   var STAR = 'l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z', LIQUID = ' d="M9 47q6.75-5 13.5 0t13.5 0 13.5 0 13.5 0V84H9z"/>';
   var PRIZE = {
-    potion: '<svg viewBox="0 0 72 92"><defs><clipPath id="ww-pc"><circle cx="36" cy="54.8" r="25"/></clipPath><radialGradient id="ww-pg" cx=".4" cy=".3" r=".85"><stop offset="0" stop-color="#fff7d2"/><stop offset=".5" stop-color="#f5c563"/><stop offset="1" stop-color="#c8862a"/></radialGradient></defs><rect x="29" y="3" width="14" height="11" rx="2.5" fill="#a9794a" stroke="#6e4a2a"/><g clip-path="url(#ww-pc)"><path fill="url(#ww-pg)"' + LIQUID + '<path class="ww-potion-murk" fill="#0b0713"' + LIQUID + '<circle class="ww-potion-bubble" cx="27" cy="70" r="2.4" fill="#fff6d8"/><circle class="ww-potion-bubble" cx="38" cy="74" r="1.8" fill="#fff6d8" style="--d:.5s"/><circle class="ww-potion-bubble" cx="46" cy="68" r="2.1" fill="#fff6d8" style="--d:.9s"/></g><path d="M30 14v14.5a27 27 0 1 0 12 0V14" fill="rgba(214,204,238,.13)" stroke="#d8cdee" stroke-width="2" stroke-linejoin="round"/><path d="M19 50a18 18 0 0 1 8-10" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    potion: '<svg viewBox="0 0 72 92"><defs><clipPath id="ww-pc"><circle cx="36" cy="54.8" r="25"/></clipPath><radialGradient id="ww-pg" cx=".4" cy=".3" r=".85"><stop offset="0" stop-color="#fff7d2"/><stop offset=".5" stop-color="#f5c563"/><stop offset="1" stop-color="#c8862a"/></radialGradient></defs><rect x="29" y="3" width="14" height="11" rx="2.5" fill="#a9794a" stroke="#6e4a2a"/><g clip-path="url(#ww-pc)"><g class="ww-potion-level"><path fill="url(#ww-pg)"' + LIQUID + '<path class="ww-potion-murk" fill="#0b0713"' + LIQUID + '</g><circle class="ww-potion-bubble" cx="27" cy="70" r="2.4" fill="#fff6d8"/><circle class="ww-potion-bubble" cx="38" cy="74" r="1.8" fill="#fff6d8" style="--d:.5s"/><circle class="ww-potion-bubble" cx="46" cy="68" r="2.1" fill="#fff6d8" style="--d:.9s"/></g><path d="M30 14v14.5a27 27 0 1 0 12 0V14" fill="rgba(214,204,238,.13)" stroke="#d8cdee" stroke-width="2" stroke-linejoin="round"/><path d="M19 50a18 18 0 0 1 8-10" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.2" stroke-linecap="round"/></svg>',
     moon: '<svg viewBox="0 0 72 92"><defs><clipPath id="ww-mc"><circle cx="36" cy="46" r="26"/></clipPath><radialGradient id="ww-mg" cx=".38" cy=".34" r=".8"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c3cbef"/></radialGradient></defs><circle cx="36" cy="46" r="26" fill="url(#ww-mg)"/><g fill="#aab3de" opacity=".55"><circle cx="27" cy="38" r="4.5"/><circle cx="44" cy="54" r="6"/></g><g clip-path="url(#ww-mc)"><circle class="ww-moon-shade" cx="36" cy="46" r="27" fill="#150f26" fill-opacity=".94"/></g><g fill="#fff3cf"><path class="ww-moon-star" d="M3 8' + STAR + '"/><path class="ww-moon-star" d="M66 16' + STAR + '" style="--d:.7s"/><path class="ww-moon-star" d="M66 72' + STAR + '" style="--d:1.3s"/></g></svg>',
     fireworks: ''
   };
-  var GOALS = [100, 250, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500, 10000, 20000, 50000];
+  var MOST = 1000000;
   var FINISHES = [['potion', 'Potion'], ['fireworks', 'Fireworks'], ['moon', 'Full moon']];
 
   var row = el('div', 'ww-goal-row', '', panel);
   el('span', 'ww-goal-label', 'Word goal', row);
-  var step = el('div', 'ww-goal-step', '', row), less = button('', '\u2212', 'A smaller goal', step), goalEl = el('b', '', '', step), more = button('', '+', 'A bigger goal', step);
+  var step = el('div', 'ww-goal-step', '', row), less = button('', '\u2212', '100 words fewer', step), goalEl = el('input', '', '', step), more = button('', '+', '100 words more', step);
+  goalEl.type = 'text';
+  goalEl.inputMode = 'numeric';
+  goalEl.setAttribute('aria-label', 'Word goal: type a number');
+  goalEl.title = 'Type your word goal';
   row = el('div', 'ww-goal-row', '', panel);
   el('span', 'ww-goal-label', 'Sparkles on the way', row);
   var sparkleBtn = button('ww-goal-switch', '', 'Sparkles on the way', row);
@@ -132,13 +137,19 @@
   el('span', 'ww-goal-label', 'Keep Docs counting', row);
   var keepBtn = button('ww-goal-switch', '', 'Keep Docs counting', row);
   keepBtn.setAttribute('role', 'switch');
-  el('p', 'ww-goal-note', 'Docs stops counting when a page is reloaded. Switch this on and the goal turns its count on again each time, by itself.', panel);
+  el('p', 'ww-goal-note', 'Turns Docs\u2019 word count back on whenever a document opens.', panel);
+  row = el('div', 'ww-goal-row', '', panel);
+  el('span', 'ww-goal-label', 'Show current word count', row);
+  var wholeBtn = button('ww-goal-switch', '', 'Show current word count', row);
+  wholeBtn.setAttribute('role', 'switch');
+  el('p', 'ww-goal-note', 'A row with all the words in this document.', panel);
 
   var total = null, count = 0, showing = '', noteTimer = 0, playTimer = 0, playing = false, quietUntil = 0;
   function nice(n) { return n.toLocaleString(); }
   function settings() {
-    goalEl.textContent = nice(S.goal);
+    if (doc.activeElement !== goalEl) goalEl.value = nice(S.goal);
     sparkleBtn.setAttribute('aria-checked', String(S.sparkle));
+    wholeBtn.setAttribute('aria-checked', String(S.whole));
     keepBtn.setAttribute('aria-checked', String(S.keep));
     finishBtns.forEach(function (b, i) { b.setAttribute('aria-checked', String(FINISHES[i][0] === S.finish)); });
   }
@@ -154,6 +165,9 @@
     resetBtn.setAttribute('aria-label', resetBtn.title);
     fill.style.setProperty('width', (total === null ? 0 : Math.min(100, (100 * count) / S.goal)) + '%', 'important');
     dress();
+    w.classList.toggle('has-prize', total !== null && !!PRIZE[S.finish]);
+    w.style.setProperty('--p', String(total === null ? 0 : Math.min(1, count / S.goal)));
+    wholeEl.textContent = S.whole && total !== null ? nice(total) + (total === 1 ? ' word' : ' words') + ' in all' : '';
     if (!playing) w.classList.toggle('is-done', done);
     w.classList.toggle('is-low', w.getBoundingClientRect().top < 500 * S.k);
   }
@@ -175,28 +189,30 @@
     later(function () { fx.textContent = ''; w.classList.remove('is-cheer'); }, 2100);
     wake();
   }
-  function fireworks() {
+  function fireworks(quick) {
     var sky = el('div', 'ww-goal-sky', '', body), colours = ['#f2c166', '#a9c0f0', '#c7e88c', '#e3b5ff', '#ffd9a0'], i, j, b, y;
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < (quick ? 5 : 8); i++) {
       b = el('div', 'ww-burst', '', sky);
       y = 14 + Math.random() * 38;
-      b.style.cssText = 'left:' + ((i % 2 ? 80 : 4) + Math.random() * 16) + '%;top:' + y + '%;--d:' + (i * 0.4).toFixed(2) + 's;--h:' + Math.round(innerHeight * (1 - y / 100)) + 'px;--c:' + colours[i % 5];
+      b.style.cssText = 'left:' + ((i % 2 ? 80 : 4) + Math.random() * 16) + '%;top:' + y + '%;--d:' + (i * (quick ? 0.25 : 0.4)).toFixed(2) + 's;--h:' + Math.round(innerHeight * (1 - y / 100)) + 'px;--c:' + colours[i % 5];
       el('b', '', '', b);
       for (j = 0; j < 22; j++) el('i', '', '', b).style.cssText = '--a:' + (j * 16.4 + Math.random() * 10) + 'deg;--r:-' + Math.round((j % 2 ? 48 : 98) + Math.random() * 50) + 'px';
     }
-    later(function () { sky.remove(); }, 5600);
+    later(function () { sky.remove(); }, quick ? 3100 : 5600);
   }
   function play(preview) {
     clearTimeout(playTimer);
     playing = true;
     dress();
-    w.classList.remove('is-finishing');
+    w.classList.remove('is-finishing', 'is-quick');
     void w.offsetWidth;
+    // (a finish chosen in the settings is shown in about three seconds; at the goal it plays at its full length)
+    if (preview) w.classList.add('is-quick');
     w.classList.add('is-done', 'is-finishing');
     glitter(16);
-    if (S.finish === 'fireworks') fireworks(); else later(function () { if (playing) glitter(18); }, 3500);
+    if (S.finish === 'fireworks') fireworks(preview); else later(function () { if (playing) glitter(18); }, preview ? 1800 : 3500);
     if (!preview) say('Goal reached');
-    playTimer = later(function () { playing = false; w.classList.remove('is-finishing'); render(); }, 5400);
+    playTimer = later(function () { playing = false; w.classList.remove('is-finishing', 'is-quick'); render(); }, preview ? 3000 : 5400);
   }
 
   // ---- Google Docs' own word count ----
@@ -294,7 +310,7 @@
   }
 
   // ---- moving and sizing it ----
-  w.addEventListener('mousedown', function (e) { e.preventDefault(); }, on); // the writing keeps the keyboard
+  w.addEventListener('mousedown', function (e) { if (e.target !== goalEl) e.preventDefault(); }, on); // the writing keeps the keyboard (the goal's number takes it while it is typed)
   resetBtn.addEventListener('click', function () {
     sync();
     if (total === null) { w.classList.add('is-open'); return switchOn(); }
@@ -312,18 +328,25 @@
     moreBtn.setAttribute('aria-expanded', String(w.classList.toggle('is-open')));
     render();
   }, on);
-  function newGoal(by) {
-    var i = 0;
-    while (i < GOALS.length - 1 && GOALS[i] < S.goal) i++;
-    if (by < 0 && GOALS[i] > S.goal) i++;
-    S.goal = GOALS[Math.max(0, Math.min(GOALS.length - 1, i + by))];
+  // (by 100 with - and +, to the hundred; or the number typed)
+  function setGoal(n) {
+    if (!(n >= 1)) return settings();
+    S.goal = Math.min(MOST, Math.round(n));
     mine.peak = quarter();
     save();
     settings();
     render();
   }
-  less.addEventListener('click', function () { newGoal(-1); }, on);
-  more.addEventListener('click', function () { newGoal(1); }, on);
+  less.addEventListener('click', function () { setGoal(Math.max(100, Math.ceil(S.goal / 100) * 100 - 100)); }, on);
+  more.addEventListener('click', function () { setGoal(Math.floor(S.goal / 100) * 100 + 100); }, on);
+  function typed() { setGoal(parseInt(goalEl.value.replace(/\D/g, ''), 10)); }
+  goalEl.addEventListener('focus', function () { goalEl.select(); }, on);
+  goalEl.addEventListener('blur', function () { typed(); settings(); }, on);
+  goalEl.addEventListener('keydown', function (e) {
+    e.stopPropagation();
+    if (e.key === 'Enter' || e.key === 'Escape') { if (e.key === 'Escape') goalEl.value = nice(S.goal); goalEl.blur(); refocus(); }
+  }, on);
+  wholeBtn.addEventListener('click', function () { S.whole = !S.whole; save(); settings(); render(); }, on);
   sparkleBtn.addEventListener('click', function () { S.sparkle = !S.sparkle; save(); settings(); if (S.sparkle) glitter(15); }, on);
   keepBtn.addEventListener('click', function () { S.keep = !S.keep; save(); settings(); }, on);
 

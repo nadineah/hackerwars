@@ -16,6 +16,14 @@ let fails = 0;
 const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 const goal = () => run(`(() => { const w = document.querySelector('.ww-goal'); if (!w) return ''; const r = w.getBoundingClientRect(); return JSON.stringify({ count: w.querySelector('.ww-goal-count').textContent, of: w.querySelector('.ww-goal-of').textContent, fill: w.querySelector('.ww-goal-fill').style.width, cls: w.className.replace('ww-goal', '').trim(), finish: w.dataset.finish, k: w.style.getPropertyValue('--ww-k'), box: [r.left, r.top, r.width, r.height].map(Math.round), sparks: w.querySelectorAll('.ww-goal-fx i').length, prize: !!w.querySelector('.ww-goal-prize svg'), docs: (document.getElementById('kix-documentmetrics-widget-content')?.textContent || '').trim(), kept: localStorage.getItem('ww_moonlit_study_v1') }); })()`).then((s) => (s ? JSON.parse(s) : null));
 const num = (s) => Number(String(s).replace(/\D/g, ''));
+/** Types a goal into the widget's settings (they must be open) and presses Enter. */
+const typeGoal = async (n) => {
+  await t.click('.ww-goal-step input');
+  await sleep(250);
+  await t.keys(String(n));
+  await t.key('Enter');
+  await sleep(400);
+};
 const docsCount = (g) => num((g.docs.match(/\d[\d,. ]*/g) || ['0']).pop());
 const near = async (name, pad = 150, scale = 1.5) => {
   const g = await goal();
@@ -45,9 +53,11 @@ try {
     check('the little arrow opens the settings', /is-open/.test(g.cls) && (await run(`getComputedStyle(document.querySelector('.ww-goal-panel')).display`)) === 'block');
     await near('02-settings', 260);
     console.log('settings say:', await run(`document.querySelector('.ww-goal-panel').innerText.replace(/\\n+/g, ' | ')`));
+    await typeGoal(2000);
+    check('a goal can be typed into the settings', num((await goal()).of) === 2000, (await goal()).of);
     await t.click('.ww-goal-step button:first-child');
     await sleep(300);
-    check('a smaller goal with the minus button', num((await goal()).of) === 1500, (await goal()).of);
+    check('100 words fewer with the minus button', num((await goal()).of) === 1900, (await goal()).of);
     await t.click('.ww-goal-step button:last-child');
     await sleep(300);
     check('and back with the plus button', num((await goal()).of) === 2000);
@@ -115,7 +125,7 @@ try {
     // a goal the test can type: 100 words, counted from zero
     await t.click('.ww-goal-more');
     await sleep(400);
-    for (let i = 0; i < 6; i++) { await t.click('.ww-goal-step button:first-child'); await sleep(200); }
+    await typeGoal(100);
     await t.click('.ww-goal-more');
     await sleep(300);
     await t.click('.ww-goal-reset');

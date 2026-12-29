@@ -175,12 +175,7 @@ export default function ApplyPanel(p: Props) {
       {phase.t === 'applied' && (
         <div className="stack">
           <div className="alert ok"><strong>Applied.</strong> The extension confirmed version {phase.version} is installed and on for {p.siteName}.</div>
-          {phase.activeOnOpenTab ? (
-            <p className="small muted">It is already active on a {p.siteName} tab you have open.</p>
-          ) : (
-            <a className="btn secondary" href={`https://${p.hostname}/`} target="_blank" rel="noopener noreferrer">Open {p.siteName} to see it</a>
-          )}
-          <p className="small muted">Undo any time: open the Web Whimsy panel on {p.siteName}, and press “Turn off”.</p>
+          {/* (nothing more is said after "Applied": the owner, 2026-12-29, "way too verbose") */}
         </div>
       )}
 

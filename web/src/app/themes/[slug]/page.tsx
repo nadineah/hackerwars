@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import ApplyPanel from '@/components/ApplyPanel';
 import PreviewGallery from '@/components/PreviewGallery';
+import ThemeTint from '@/components/ThemeTint';
 import ReportForm, { ReportSignedOut } from '@/components/ReportForm';
 import GoneThemeReport from '@/components/GoneThemeReport';
 import { findGone } from '@/lib/repo/gone';
@@ -90,8 +91,10 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
         </div>
       </div>
 
+      {(after ?? theme.previews[0]) && <ThemeTint src={`/media/${(after ?? theme.previews[0]).mediaId}`} />}
       <div className="two-col">
         <div className="stack">
+          {/* (the picture large, with "Apply this theme" beside it and in view: the owner, 2026-12-29) */}
           <PreviewGallery
             title={theme.title}
             shots={[
@@ -103,32 +106,8 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
 
           {theme.description && <section><h2>About this theme</h2><p style={{ whiteSpace: 'pre-wrap' }}>{theme.description}</p></section>}
 
-          {theme.current.script?.code && (
-            <section className="card-surface stack" aria-labelledby="theme-js">
-              <h2 id="theme-js" style={{ margin: 0 }}>Interactive effects (JavaScript)</h2>
-              <p style={{ margin: 0 }}>{theme.current.script.about || 'This theme includes a script.'}</p>
-              <p className="muted small" style={{ margin: 0 }}>
-                The look installs without the script. The extension shows you the script and runs it only if you approve it, and you can turn it
-                off at any time. A script can read what is on {theme.siteName}&rsquo;s pages and change them; a shared script may not contact any
-                other website. An administrator read and approved this exact script: that is a check, not a guarantee that it is safe.
-              </p>
-              <details className="small">
-                <summary>Read the script ({theme.current.script.code.split('\n').length} lines)</summary>
-                <div style={{ margin: '8px 0 0', maxHeight: 420, overflow: 'auto', padding: 12, borderRadius: 10, border: '1px solid var(--line, #e4dccf)' }}>
-                  {scriptSections(theme.current.script.code, theme.current.script.about).map((s) => (
-                    <div key={`${s.name}-${s.from}`}>
-                      <p style={{ margin: '0 0 2px' }}><strong>Script &ldquo;{s.name}&rdquo;</strong>{s.about ? `: ${s.about}` : ''}</p>
-                      <pre style={{ margin: '0 0 10px', fontSize: 12.5, lineHeight: 1.5 }}>{s.lines.map((l, i) => `${String(s.from + i).padStart(4)}  ${l}`).join('\n')}</pre>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            </section>
-          )}
-
-          {/* (no promise here about what a theme can never do: pages for signing in or paying are kept out by their
-              addresses, which cannot be guaranteed for every website; owner, 2026-12-27) */}
-          {theme.current.script?.code && <p className="muted small">This theme has a script as well as a look. The script runs only if you approve it.</p>}
+          {/* (a theme's script is told of by the badge above and in Details; it is shown, every line, when one applies or
+              previews the theme: the extension's own dialog. Less text here: the owner, 2026-12-28) */}
 
           {/* (under the pictures, not squeezed in at the side: the owner, 2026-12-28. The side keeps "Apply this theme" alone) */}
           <div className="under-cards">
@@ -140,7 +119,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
               {theme.current.script?.code && (
                 <>
                   <dt>JavaScript</dt>
-                  <dd>Yes, shown on this page. <span className="muted small">It runs only if you approve it.</span></dd>
+                  <dd>Yes. <span className="muted small">You are shown it when you apply the theme, and it runs only if you approve it.</span></dd>
                 </>
               )}
               <dt>Look</dt><dd>{theme.appearance === 'mixed' ? 'Light & dark' : theme.appearance === 'dark' ? 'Dark' : 'Light'}</dd>
@@ -173,7 +152,7 @@ export default async function ThemePage({ params, searchParams }: { params: Prom
           {user ? <ReportForm themeId={theme.id} pictures={theme.previews.map((p, n) => ({ id: p.mediaId, label: p.role === 'before' ? 'The “Before” picture' : p.role === 'after' ? 'The “After” picture' : `Picture ${n + 1}` }))} /> : <ReportSignedOut slug={theme.slug} safety={(await contact(db())).safety} />}
         </div>
 
-        <aside className="stack">
+        <aside className="stack stay">
           <ApplyPanel
             themeId={theme.id}
             versionId={theme.current.id}

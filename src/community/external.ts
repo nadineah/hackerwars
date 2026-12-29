@@ -370,11 +370,19 @@ async function reviewPreview(msg: Record<string, unknown>, origin: string, deps:
   return { ok: true, previewing: true };
 }
 
+/**
+ * A request that is still waiting to be answered gives way to a new one (the owner, 2026-12-29): it is answered "no",
+ * as its Cancel button does, which closes its dialog or its window.
+ */
+async function dropWaiting(deps: Deps): Promise<void> {
+  for (const [id, r] of Object.entries(await load(deps))) if (r.state === 'awaiting-confirmation') await decide(id, false, deps).catch(() => undefined);
+}
+
 async function install(msg: Record<string, unknown>, origin: string, deps: Deps, tabId?: number): Promise<ExtResponse> {
   const bad = badIds(msg);
   if (bad) return bad;
+  await dropWaiting(deps);
   const reqs = await load(deps);
-  if (Object.values(reqs).some((r) => r.state === 'awaiting-confirmation')) return err('busy', 'Another theme is waiting for your confirmation.');
 
   const v = await lookUp(msg, origin, deps);
   if (!v.ok) return v;
@@ -448,7 +456,7 @@ async function lookUpCollection(origin: string, collectionId: string, deps: Deps
 /** A collection is asked for: one confirmation shows all of its themes. Nothing is downloaded or stored before the answer. */
 async function installCollection(msg: Record<string, unknown>, origin: string, deps: Deps, tabId?: number): Promise<ExtResponse> {
   if (typeof msg.collectionId !== 'string' || !UUID.test(msg.collectionId)) return err('bad-request', 'Bad collection id.');
-  if (Object.values(await load(deps)).some((r) => r.state === 'awaiting-confirmation')) return err('busy', 'Another theme is waiting for your confirmation.');
+  await dropWaiting(deps);
   const c = await lookUpCollection(origin, msg.collectionId, deps);
   if (!c.ok) return c;
 

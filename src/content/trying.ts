@@ -8,6 +8,10 @@ export interface Trying {
   design: Design;
   /** Where it can be downloaded. */
   page: string;
+  /** When it ends by itself (a preview from the website: a minute, on every page of the site its tab goes to). */
+  until?: number;
+  /** Its script runs too: the person said so on this bar, for this preview. */
+  effects?: boolean;
 }
 /** How long after someone clicked or typed a change of address is their going to another page (not the site tidying up its own). */
 const GOING_MS = 5000;
@@ -17,6 +21,7 @@ let at = '';
 /** One that was ended stays ended on this page. */
 let ended = '';
 let bar: HTMLElement | null = null;
+let clock: ReturnType<typeof setInterval> | undefined;
 const address = (): string => location.pathname + location.search;
 
 export const tried = (): Design | null => now?.design ?? null;
@@ -26,15 +31,30 @@ export function startTrying(t: Trying, changed: () => void): void {
   endTrying();
   now = t;
   at = address();
-  showBar(t, () => {
+  const stop = () => {
+    // (ended by the person, or its minute is over: a script let run for the preview stops with it. Not when the page
+    // is merely left for another of the site: the yes holds for the preview's whole minute)
+    if (t.until && t.design.script?.code) void chrome.runtime.sendMessage({ type: 'ww:try:scriptStop' }).catch(() => undefined);
     endTrying();
     changed();
-  });
+  };
+  showBar(t, stop);
+  // (its minute over: the bar fades, then the look goes)
+  if (t.until) {
+    clock = setInterval(() => {
+      if (Date.now() < t.until!) return;
+      clearInterval(clock);
+      fade?.();
+      setTimeout(stop, 700);
+    }, 500);
+  }
   changed();
 }
 
 /** Takes it away; true if there was one. */
 export function endTrying(): boolean {
+  clearInterval(clock);
+  fade = null;
   bar?.remove();
   bar = null;
   const was = now !== null;
@@ -45,7 +65,8 @@ export function endTrying(): boolean {
 
 /** The address may have changed: true if that ended it. */
 export function leftTrying(lastAction: number): boolean {
-  if (!now || address() === at) return false;
+  // (one that has its minute stays through the site's pages)
+  if (!now || now.until || address() === at) return false;
   at = address();
   return Date.now() - lastAction < GOING_MS && endTrying();
 }
@@ -60,7 +81,19 @@ button { width: 34px; height: 34px; padding: 0; background: transparent; color: 
 a:hover { background: #c9b8f8; }
 button:hover { background: rgba(255,255,255,.14); }
 a:focus-visible, button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+button.fx { width: auto; height: auto; padding: 7px 14px; border: 1px solid rgba(255,255,255,.45); font-size: 14px; font-weight: 600; }
+.ask { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); width: min(470px, calc(100vw - 32px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: #1b1530; color: #fff; font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; box-shadow: 0 12px 40px rgba(0,0,0,.45); pointer-events: auto; }
+.ask[hidden] { display: none; }
+.ask p { margin: 0; }
+.ask .warn { font-size: 13px; opacity: .8; }
+.ask .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.ask button { width: auto; height: auto; padding: 8px 14px; font-size: 14px; border: 1px solid rgba(255,255,255,.35); }
+.ask button.go { background: #b9a4f5; color: #1b1530; font-weight: 600; border-color: transparent; }
+.ask button:disabled { opacity: .6; }
 @media (max-width: 620px) { .bar small { display: none; } }`;
+
+/** Fades the bar out (a preview whose minute is over). */
+let fade: (() => void) | null = null;
 
 function showBar(t: Trying, stop: () => void): void {
   // (named as the rest of what Web Whimsy puts on a page, which themes and readability leave alone)
@@ -75,7 +108,22 @@ function showBar(t: Trying, stop: () => void): void {
   box.setAttribute('role', 'status');
   const words = document.createElement('span');
   const hint = document.createElement('small');
-  hint.textContent = ' · gone when you reload or leave this page';
+  // (a theme with a script: its effects run in the preview once the person says so, here)
+  let effectsOn = !!t.effects;
+  if (t.until) {
+    // (a preview with its minute: how long is left, counted down)
+    const left = () => {
+      const s = Math.max(0, Math.ceil((t.until! - Date.now()) / 1000));
+      // (a theme with a script: a preview shows its look only, since a script never runs before the person approves it.
+      // Said on the bar, so its missing effects are no surprise: the owner, 2026-12-29)
+      const effects = !t.design.script?.code ? '' : effectsOn ? ' · effects on' : ' · look only';
+      hint.textContent = `${effects} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+    };
+    left();
+    const tick = setInterval(() => (bar ? left() : clearInterval(tick)), 1000);
+    box.style.transition = 'opacity .6s ease';
+    fade = () => void (box.style.opacity = '0');
+  } else hint.textContent = ' · gone when you reload or leave this page';
   words.append(`Previewing ${t.design.name}`, hint);
   const get = document.createElement('a');
   get.href = t.page;
@@ -88,7 +136,47 @@ function showBar(t: Trying, stop: () => void): void {
   x.title = 'Stop previewing';
   x.setAttribute('aria-label', x.title);
   x.addEventListener('click', stop);
-  box.append(words, get, x);
+  let fx: HTMLButtonElement | null = null;
+  const script = t.design.script;
+  if (t.until && script?.code && !effectsOn) {
+    const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text: string, cls?: string) => {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    };
+    const ask = make('div', '', 'ask');
+    ask.hidden = true;
+    const says = make('p', '');
+    says.append(make('b', 'What its creator says: '), script.about || 'nothing was said.');
+    const warn = make('p', 'A script can read and change this page. Web Whimsy’s reviewers approved this exact script: a check, not a guarantee that it is safe.', 'warn');
+    const run = make('button', 'Run for this preview', 'go');
+    const read = make('button', 'Read the script');
+    const no = make('button', 'No thanks');
+    for (const b of [run, read, no]) b.type = 'button';
+    const row = make('div', '', 'row');
+    row.append(run, read, no);
+    ask.append(make('b', 'Try this theme’s interactive effects too?'), says, warn, row);
+    fx = make('button', 'Try its effects', 'fx');
+    fx.type = 'button';
+    fx.addEventListener('click', () => (ask.hidden = !ask.hidden));
+    no.addEventListener('click', () => (ask.hidden = true));
+    read.addEventListener('click', () => void chrome.runtime.sendMessage({ type: 'ww:try:scriptRead' }).catch(() => undefined));
+    run.addEventListener('click', async () => {
+      run.disabled = true;
+      const r: unknown = await chrome.runtime.sendMessage({ type: 'ww:try:script' }).catch(() => 'no');
+      if (r === 'on') {
+        effectsOn = true;
+        ask.remove();
+        fx?.remove();
+        return;
+      }
+      warn.textContent = r === 'unreadable' ? 'The script could not be read, so nothing of it started.' : 'Chrome does not let scripts run yet: turn on “Allow User Scripts” for Web Whimsy on Chrome’s extensions page, then press Run again.';
+      run.disabled = false;
+    });
+    root.append(ask);
+  }
+  box.append(words, ...(fx ? [fx] : []), get, x);
   root.append(style, box);
   document.documentElement.append(bar);
 }

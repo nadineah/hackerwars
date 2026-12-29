@@ -98,7 +98,7 @@ export async function stopOn(tabId: number, designId: string): Promise<void> {
  * the design changed meanwhile. 'unreadable': the text is not JavaScript that can be read (a syntax error anywhere in
  * it), so nothing of it started.
  */
-export async function tryOn(tabId: number, d: Design): Promise<'on' | 'unreadable' | 'no'> {
+export async function tryOn(tabId: number, d: Design, preview = false): Promise<'on' | 'unreadable' | 'no'> {
   const us = api();
   if (!d.script?.code || !us?.execute || !(await scriptsAvailable())) return 'no';
   const tab = await chrome.tabs.get(tabId).catch(() => null);
@@ -126,14 +126,17 @@ export async function tryOn(tabId: number, d: Design): Promise<'on' | 'unreadabl
   trials.set(d.id, { tabId, hash });
   await keepTrials();
   // (set aside, switched off or taken away while it was being started: that change found no trial to stop yet)
-  const now = (await getDesignsForHost(d.host)).find((x) => x.id === d.id);
+  // (`preview`: a theme being previewed from the website is no stored design; the person said yes to its script on
+  // the preview's bar, for that preview only: community/index.ts)
+  const now = preview ? d : (await getDesignsForHost(d.host)).find((x) => x.id === d.id);
   const text = now?.enabled && now.script?.code && !now.script.off ? await scriptHash(now.script.code, now.script.siteCode) : '';
   if (text !== hash) {
     await stopOn(tabId, d.id);
     return 'no';
   }
   // (said on the page too: something is running there that the user has not read yet)
-  void chrome.tabs.sendMessage(tabId, { type: 'ww:script:trial' }).catch(() => undefined);
+  // (not for a preview: its own bar says "effects on", and this note lay over that bar. Owner, 2026-12-29)
+  if (!preview) void chrome.tabs.sendMessage(tabId, { type: 'ww:script:trial' }).catch(() => undefined);
   return 'on';
 }
 

@@ -8,7 +8,8 @@ import { ramp } from '../palette.mjs';
 import { finish } from './_hand.mjs';
 
 const here = import.meta.dirname;
-const read = (f) => fs.readFileSync(path.join(here, f), 'utf8');
+// (with Unix line ends whatever the checkout gave: the built script and style sheet are the same text on every machine)
+const read = (f) => fs.readFileSync(path.join(here, f), 'utf8').replace(/\r\n/g, '\n');
 /** The document page only: Docs' list of documents (same address start, same body classes but these) stays Google's. */
 export const DOCUMENT = 'body:not([class*="docs-homescreen"])';
 
@@ -41,7 +42,7 @@ const docsStudy = {
   tags: ['night', 'magic', 'candles', 'writing', 'cosy', 'fantasy'],
   compatNotes: 'For documents in Google Docs (not the list of documents, Sheets or Slides). Checked signed in on a document: its menus, the toolbar\'s lists, comments, the outline, dialogs and the Share dialog. What you type keeps its own colours and fonts. The word goal reads Google Docs\' own word count; if Docs is not counting, the goal offers to switch "Display word count while typing" on for you.',
   css: (x) => finish(read('moonlit-study.css').replaceAll('@scene@', x.pic('scene')).replaceAll('@book@', x.svg('book', BOOK)).replaceAll('@quill@', x.svg('quill', QUILL)), DOCUMENT),
-  script: { code: read('moonlit-study.js').trim(), about: 'Shows fireflies that wake while you type, and a word goal you can move: it reads Google Docs\' own word count (while Docs is not counting, a "Turn on" button on the goal ticks Docs\' "Display word count while typing" for you, once; if you switch on "Keep Docs counting" in the goal\'s settings, it does that each time a document opens), remembers your goal and where each document\'s count starts in this browser, and plays the finish you chose when the goal is reached.' },
+  script: { code: read('moonlit-study.js').trim(), about: 'Fireflies wake while you type, and a word goal follows Google Docs’ word count. Its “Turn on” button switches on Docs’ word count for you.' },
 };
 
 export default {

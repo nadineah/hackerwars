@@ -187,14 +187,10 @@ a.badge:hover { border-color: var(--accent); }
 /* (collections among themes in one list: every card starts at the same height, a collection's with the sheets that
    peek out behind its picture. The owner, 2026-12-28) */
 .grid.mixed { gap: 26px 20px; }
-/* the magnifying glass on a theme's picture (a collection's page: components/ZoomButton.tsx) */
-.theme-card .thumb-zoom { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 999px; background: rgba(24, 16, 34, .8); color: #fff; cursor: zoom-in; }
-.theme-card .thumb-zoom:hover { background: rgba(24, 16, 34, .95); }
-.theme-card .thumb-zoom:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* the end of a list that grows as one scrolls (components/MoreOnScroll.tsx) */
 .more-on-scroll { display: flex; justify-content: center; min-height: 44px; margin-top: 28px; }
 /* a theme's page: its details and its collection, under the pictures */
-.under-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: start; }
+.under-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 /* the large view: no frame; the picture floats on a dark backdrop, as large as the window allows, arrows beside it */
 .lightbox { width: calc(100vw - 24px); max-width: none; height: calc(100vh - 24px); max-height: none; margin: auto; padding: 0; border: 0; background: transparent; color: #fff; box-shadow: none; overflow: visible; }
 .lightbox::backdrop { background: rgba(16, 11, 24, .88); }
@@ -527,3 +523,62 @@ dd, dd code { overflow-wrap: anywhere; }
 .btn.icon { min-width: 36px; padding-left: 0; padding-right: 0; }
 @media (max-width: 560px) { .pick-row { flex-wrap: wrap; } .pick-words { flex-basis: calc(100% - 90px); } }
 @media (prefers-reduced-motion: reduce) { .pile-back, .pile-top { transition: none; } }
+
+/* ---- a little life (the owner, 2026-12-29: "something a little more exciting and fun") ---- */
+/* a faint ribbon of light that crosses a button now and then, slowly (Preview, Apply): one plain colour, hardly there */
+.btn.shine { position: relative; overflow: hidden; isolation: isolate; }
+.btn.shine::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .2) 50%, transparent 70%); transform: translateX(-130%); animation: shine 6s ease-in-out infinite; }
+.btn.secondary.shine::after { background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--accent) 9%, transparent) 50%, transparent 70%); }
+.btn.shine:disabled::after { animation: none; }
+@keyframes shine { 0%, 45% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
+/* the Like heart: pink, or the theme's own colour on a theme's page (components/ThemeTint.tsx) */
+.save-btn .save-heart { color: var(--theme-tint-strong, #e2558f); }
+.save-btn[aria-pressed='true'] .save-heart { color: color-mix(in srgb, var(--theme-tint-strong, #ff9ec4) 45%, #fff); }
+/* Report: room under its button, and its card opens and closes smoothly (where the browser can) */
+.report[open] > summary { margin-bottom: 14px; }
+.report { interpolate-size: allow-keywords; }
+.report::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size .3s ease, opacity .3s ease, content-visibility .3s allow-discrete; }
+.report[open]::details-content { block-size: auto; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .btn.shine::after { animation: none; opacity: 0; } .report::details-content { transition: none; } }
+/* a theme page's pictures, large, one at a time (components/PreviewGallery.tsx) */
+.hero-shots { display: grid; gap: 12px; }
+.hero-frame { position: relative; isolation: isolate; }
+.hero-shot { position: relative; z-index: 1; display: block; width: 100%; aspect-ratio: 16 / 10; max-height: 62vh; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface-2); box-shadow: 0 12px 36px var(--shadow); cursor: zoom-in; }
+.hero-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; transition: opacity .45s ease; }
+.hero-shot img.on { opacity: 1; }
+.hero-shot:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.hero-label { position: absolute; z-index: 2; left: 14px; top: 14px; padding: 4px 13px; border-radius: 999px; background: rgba(24, 16, 34, .8); color: #fff; font-size: .76rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.hero-arrow { position: absolute; z-index: 2; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; padding: 0 0 4px; border: 0; border-radius: 999px; background: rgba(24, 16, 34, .7); color: #fff; font-size: 28px; line-height: 1; cursor: pointer; }
+.hero-arrow:hover { background: rgba(24, 16, 34, .92); }
+.hero-arrow.prev { left: 12px; }
+.hero-arrow.next { right: 12px; }
+.hero-thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
+.hero-thumbs button { position: relative; width: 116px; aspect-ratio: 16 / 10; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; background: var(--surface-2); opacity: .72; cursor: pointer; transition: opacity .15s ease; }
+.hero-thumbs button:hover { opacity: 1; }
+.hero-thumbs button.on { border-color: var(--theme-tint-strong, var(--accent)); opacity: 1; }
+.hero-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.hero-thumbs span { position: absolute; left: 6px; bottom: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(24, 16, 34, .75); color: #fff; font-size: .64rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { .hero-shot img { transition: none; } }
+/* a picture that is still on its way: a soft shimmer where it will be */
+.theme-card .thumb, .pile-top, .hero-shot { background: linear-gradient(100deg, var(--surface-2) 38%, color-mix(in srgb, var(--surface-2) 55%, var(--surface)) 50%, var(--surface-2) 62%) 0 0 / 220% 100%; animation: shimmer 1.5s linear infinite; }
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .theme-card .thumb, .pile-top, .hero-shot { animation: none; } }
+/* a theme's page: "Apply this theme" stays in view beside the picture and the words */
+@media (min-width: 901px) { .two-col > aside.stay { position: sticky; top: 84px; } }
+/* a soft white ring that spreads from a button when it is pressed, following its shape (components/Burst.tsx) */
+.burst-host { position: relative; display: block; }
+.burst-host > .btn { position: relative; z-index: 1; width: 100%; }
+/* the large picture pops in once as the page opens, then rests (the owner liked that part, 2026-12-29) */
+.hero-shot { animation: hero-pop .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes hero-pop { 0% { transform: scale(.94); opacity: .6; } 55% { transform: scale(1.02); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .hero-shot { animation: none; } }
+/* a collection's themes as a plain list under its large picture: a small picture, the name, the website */
+.collection-list { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 10px; }
+.collection-list a { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 14px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); text-decoration: none; color: inherit; transition: box-shadow .15s ease, transform .15s ease; }
+.collection-list a:hover { box-shadow: 0 6px 18px var(--shadow); transform: translateY(-1px); }
+.collection-list img, .collection-list .noimg { grid-row: 1 / span 2; width: 112px; aspect-ratio: 16 / 10; border-radius: 8px; object-fit: cover; object-position: top; background: var(--surface-2); display: block; }
+.collection-list .name { align-self: end; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.collection-list .where { align-self: start; color: var(--muted); font-size: .88rem; }
+.burst-host.on > .btn { animation: press-ring .55s ease-out; }
+@keyframes press-ring { from { box-shadow: 0 0 0 0 rgba(255, 255, 255, .85), 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); } to { box-shadow: 0 0 0 10px rgba(255, 255, 255, 0), 0 0 0 16px transparent; } }
+@media (prefers-reduced-motion: reduce) { .burst-host.on > .btn { animation: none; } }

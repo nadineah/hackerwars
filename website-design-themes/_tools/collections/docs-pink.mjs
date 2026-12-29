@@ -10,7 +10,8 @@ import { finish } from './_hand.mjs';
 import { DOCUMENT } from './moonlit-study.mjs';
 
 const here = import.meta.dirname;
-const read = (f) => fs.readFileSync(path.join(here, f), 'utf8');
+// (with Unix line ends whatever the checkout gave: the built script and style sheet are the same text on every machine)
+const read = (f) => fs.readFileSync(path.join(here, f), 'utf8').replace(/\r\n/g, '\n');
 /** Blush for the room, berry for the words, rose for what can be pressed. */
 const C = { page: '#ffe6ef', ink: '#5a2a3f', accent: '#cc2f6b', link: '#b82a62' };
 
@@ -37,7 +38,7 @@ const docsPink = {
   tags: ['pink', 'cute', 'kawaii', 'hearts', 'soft', 'writing'],
   compatNotes: 'For documents in Google Docs (not the list of documents, Sheets or Slides). Checked signed in on a document: its menus, the toolbar\'s lists, comments, the outline, dialogs and the Share dialog. What you type keeps its own colours and fonts. The word goal reads Google Docs\' own word count; if Docs is not counting, the goal offers to switch "Display word count while typing" on for you.',
   css: (x) => finish(docs(x, tokens(C, false)) + read('docs-pink.css').replaceAll('@scene@', x.pic('scene')).replaceAll('@heart@', x.svg('heart', MARK)).replaceAll('@heart-full@', x.svg('heart-full', FULL)).replaceAll('@heart-empty@', x.svg('heart-empty', EMPTY)), DOCUMENT),
-  script: { code: read('docs-pink.js').trim(), about: 'Shows a word goal with five hearts that you can move: it reads Google Docs\' own word count (while Docs is not counting, a "Turn on" button on the goal ticks Docs\' "Display word count while typing" for you, once; if you switch on "Keep Docs counting" in the goal\'s settings, it does that each time a document opens), remembers your goal and where each document\'s count starts in this browser, and, with "Pinker as you write" on, makes the page pinker as the count grows.' },
+  script: { code: read('docs-pink.js').trim(), about: 'A word goal with five hearts follows Google Docs’ word count, and the page can turn pinker as you write. Its “Turn on” button switches on Docs’ word count for you.' },
 };
 
 export default {

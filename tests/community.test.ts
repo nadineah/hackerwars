@@ -223,7 +223,12 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   ok('the confirmation names the theme, creator, exact website, pages and origin', !!sum && sum.title === 'Paper Trail' && sum.hostname === 'en.wikipedia.org' && sum.siteName === 'Wikipedia' && sum.scope === '/wiki and below' && sum.origin === ORIGIN && sum.creator === 'Web Whimsy Studio' && !sum.update, sum);
   const st1: any = await call({ type: 'whimsyweb:status', protocol: P, requestId: a.requestId });
   ok('status is "awaiting-confirmation", never "applied", before the user says yes', st1.ok && st1.state === 'awaiting-confirmation' && st1.activeOnOpenTab === undefined, st1);
-  ok('a second install while one is waiting is refused as busy', ((await install()) as any).code === 'busy');
+  // (2026-12-29: a new request takes the waiting one's place: the first is answered "no", the new one waits)
+  const firstId = a.requestId;
+  const second: any = await install();
+  const stFirst: any = await call({ type: 'whimsyweb:status', protocol: P, requestId: firstId });
+  ok('a second install while one is waiting takes its place: the first is declined, the new one waits', second.ok && second.requestId !== firstId && stFirst.state === 'declined' && ((await call({ type: 'whimsyweb:status', protocol: P, requestId: second.requestId })) as any).state === 'awaiting-confirmation', { second, stFirst });
+  a.requestId = second.requestId;
   ok('another origin cannot read this request status', ((await handleExternal({ type: 'whimsyweb:status', protocol: P, requestId: a.requestId }, { origin: 'https://other.example' }, { ...deps, allowedOrigins: () => [ORIGIN, 'https://other.example'] })) as any).code === 'not-found');
   ok('bad request ids are refused', ((await call({ type: 'whimsyweb:status', protocol: P, requestId: 5 })) as any).code === 'bad-request' && ((await call({ type: 'whimsyweb:status', protocol: P, requestId: 'nope' })) as any).code === 'not-found');
 
@@ -289,7 +294,8 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   ok('a request from a page is confirmed over that page, with a key of its own', p1.ok && pr.tabId === 42 && pr.windowId === undefined && typeof pr.key === 'string' && pr.key.length > 0, pr);
   ok('only the confirmation with that key is answered (a page that frames it itself has none)', (await keyMatches(p1.requestId, pr.key!, deps)) && !(await keyMatches(p1.requestId, '', deps)) && !(await keyMatches(p1.requestId, 'guess', deps)) && !(await keyMatches('nope', pr.key!, deps)));
   const sub: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, { ...WEB, tab: { id: 43 }, frameId: 3 });
-  ok('a frame inside the page does not get it over itself', sub.code === 'busy');
+  // (2026-12-29: it takes the waiting request's place, as any new request does, and is not shown over the page: a frame has no page of its own to show it over)
+  ok('a frame inside the page does not get it over itself', sub.ok && sessionReqs[sub.requestId].tabId === undefined && sessionReqs[p1.requestId].state === 'declined', sessionReqs[sub.requestId]);
   await confirmGone(p1.requestId, deps);
   ok('closing it over the page (or the page moving on) counts as declining', sessionReqs[p1.requestId].state === 'declined' && (await getAllDesigns()).length === 0);
   const p2: any = await call({ type: 'whimsyweb:install', protocol: P, themeId: TID }, inPage);
@@ -497,7 +503,10 @@ async function collections(): Promise<void> {
   let c = await ask();
   ok('a collection is read from the asking website in one request and waits for ONE confirmation', c.ok && fetched.join() === `${ORIGIN}/api/v1/collections/${CID}` && opened.length === 1 && sessionReqs[c.requestId].state === 'awaiting-confirmation', { c, fetched });
   ok('nothing is stored, counted or downloaded before the answer', (await getAllDesigns()).length === 0 && taken.length === 0 && downloaded.length === 0);
-  ok('...and while it waits, another request is "busy"', (await ask()).code === 'busy' && ((await install()) as any).code === 'busy');
+  // (2026-12-29: a new request takes the waiting one's place: the first is answered "no")
+  const c2 = await ask();
+  ok('...and while it waits, a new request takes its place', c2.ok && sessionReqs[c.requestId].state === 'declined' && sessionReqs[c2.requestId].state === 'awaiting-confirmation', { c2 });
+  c = c2;
   const shown: any = await summary(c.requestId, deps);
   ok('the confirmation lists every theme, with its website', shown.kind === 'collection' && shown.title === 'Moonlit Nights' && shown.creator === '@luna' && shown.items.map((i: any) => `${i.title}|${i.siteName}|${i.state}`).join(';') === 'Moonlit YouTube|YouTube|new;Moonlit Twitch|Twitch|new;Moonlit Spotify|Spotify|new', shown);
   const two = await decide(c.requestId, true, deps, [yt.themeId, sp.themeId]);
@@ -518,7 +527,7 @@ async function collections(): Promise<void> {
   ok('...and only the missing one is installed and counted', st.themes.map((t: any) => t.state).join() === 'had,applied,had' && taken.join() === tw.themeId && (await hosts()) === 'open.spotify.com, www.twitch.tv, www.youtube.com', { st, taken });
   c = await ask();
   st = await stateOf(c.requestId);
-  ok('with all of it installed and on there is nothing to confirm', c.ok && opened.length === 2 && st.state === 'applied' && st.themes.every((t: any) => t.state === 'had'), st);
+  ok('with all of it installed and on there is nothing to confirm', c.ok && opened.length === 3 && st.state === 'applied' && st.themes.every((t: any) => t.state === 'had'), st);
 
   // a theme of it updated by itself stays in the collection; one installed by itself before is marked when the collection is applied
   respond = (url) => (url.includes('/api/v1/collections/') ? { body: served } : url.includes('/api/v1/themes/') ? { body: { ...yt, version: 2, versionId: id(201) } } : { body: { css: CSS } });

@@ -566,7 +566,7 @@ chrome.runtime.onMessage.addListener((msg: ContentMessage, sender, sendResponse)
     case 'ww:try':
       if (msg.design.host !== host || !appliesOn(msg.design, host, location.pathname)) return void sendResponse(false);
       lendArt(msg.art);
-      startTrying({ design: msg.design, page: msg.page }, queueSync);
+      startTrying({ design: msg.design, page: msg.page, ...(typeof msg.until === 'number' ? { until: msg.until } : {}), ...(msg.effects ? { effects: true } : {}) }, queueSync);
       sendResponse(true);
       return;
     case 'ww:setOriginal':

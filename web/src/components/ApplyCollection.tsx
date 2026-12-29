@@ -32,9 +32,15 @@ const FRIENDLY: Record<string, string> = {
 export default function ApplyCollection(p: Props) {
   const [phase, setPhase] = useState<Phase>({ t: 'detecting' });
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sending = useRef(false);
+  /** The panel as it stood ready: what it goes back to when the extension's dialog is closed without applying. */
+  const lastReady = useRef<Phase | null>(null);
+  /** The extension is asking (its dialog is open): Apply is not pressed twice. */
+  const [asking, setAsking] = useState(false);
   const stop = () => {
     if (poll.current) clearInterval(poll.current);
     poll.current = null;
+    setAsking(false);
   };
 
   const check = useCallback(async (asked = false) => {
@@ -45,8 +51,12 @@ export default function ApplyCollection(p: Props) {
     if (!d.found) return setPhase({ t: 'missing', detection: d });
     if (!d.ping.capabilities.includes('install-collection')) return setPhase({ t: 'old' });
     const mine = new Map((await fetchInstalled(d.extensionId)).map((t) => [t.themeId, t]));
-    setPhase({ t: 'ready', extensionId: d.extensionId, have: p.themes.filter((t) => mine.get(t.id)?.enabled && mine.get(t.id)!.version >= (t.version ?? 0)).length });
-  }, [p.extensionIds, p.themes]);
+    const ready: Phase = { t: 'ready', extensionId: d.extensionId, have: p.themes.filter((t) => mine.get(t.id)?.enabled && mine.get(t.id)!.version >= (t.version ?? 0)).length };
+    lastReady.current = ready;
+    setPhase(ready);
+    // (by what the lists hold, not by the lists themselves: the page hands over new ones each time it is drawn again)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.extensionIds.join(','), p.themes.map((t) => `${t.id}@${t.version}`).join(',')]);
 
   useEffect(() => {
     void check();
@@ -54,10 +64,14 @@ export default function ApplyCollection(p: Props) {
   }, [check]);
 
   async function apply(extensionId: string) {
+    // (pressed twice in a hurry: one request, not a second that the extension turns away as "another is waiting")
+    if (sending.current) return;
+    sending.current = true;
+    setTimeout(() => (sending.current = false), 1500);
     const r = await sendToExtension(extensionId, { type: 'whimsyweb:install-collection', protocol: PROTOCOL, collectionId: p.collectionId }, 30_000);
     if (!r.ok || !('requestId' in r)) return setPhase({ t: 'failed', message: (!r.ok && (FRIENDLY[r.code] ?? r.message)) || 'The extension did not accept the request.' });
     const requestId = r.requestId;
-    setPhase({ t: 'sent' });
+    setAsking(true); // (the panel stays as it is while the extension asks: its dialog is in front. Owner, 2026-12-29)
     const started = Date.now();
     stop();
     poll.current = setInterval(async () => {
@@ -68,7 +82,8 @@ export default function ApplyCollection(p: Props) {
       const s = await sendToExtension(extensionId, { type: 'whimsyweb:status', protocol: PROTOCOL, requestId }, 3000);
       if (!s.ok || !('state' in s) || s.state === 'awaiting-confirmation') return; // (still deciding, or a passing hiccup)
       stop();
-      if (s.state === 'declined') return setPhase({ t: 'declined' });
+      // (cancelled in the extension's dialog: the panel is as it was before)
+      if (s.state === 'declined') return lastReady.current ? setPhase(lastReady.current) : void check();
       if (s.themes?.length) return setPhase({ t: 'done', results: s.themes });
       setPhase({ t: 'failed', message: s.message || 'The extension could not apply the collection.' });
     }, 1000);
@@ -79,7 +94,7 @@ export default function ApplyCollection(p: Props) {
     <div className="apply-box" aria-live="polite">
       <h2 style={{ fontSize: '1.1rem' }}>Apply the whole collection</h2>
       <p className="small muted">
-        Applies all {n} themes at once through the Web Whimsy extension. You can leave out any you don’t want.
+        All {n} themes in one go. You choose which to apply.
       </p>
 
       {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension…</p>}
@@ -102,7 +117,7 @@ export default function ApplyCollection(p: Props) {
       {phase.t === 'ready' && (
         <div className="stack">
           {phase.have > 0 && <div className="alert ok">{phase.have === n ? `All ${n} are installed and on.` : `${phase.have} of ${n} are already installed and on.`}</div>}
-          <button className="btn" type="button" onClick={() => void apply(phase.extensionId)}>
+          <button className="btn shine" type="button" disabled={asking} onClick={() => void apply(phase.extensionId)}>
             {phase.have === n ? 'Apply again' : phase.have > 0 ? 'Apply the rest' : `Apply all ${n} themes`}
           </button>
         </div>

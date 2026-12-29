@@ -353,7 +353,7 @@ export interface PageContext {
 
 export type ContentMessage =
   /** Try out a theme from the library, with its pictures (by token): until the page is left. Answers whether it is on. */
-  | { type: 'ww:try'; design: Design; art: Record<string, string>; page: string }
+  | { type: 'ww:try'; design: Design; art: Record<string, string>; page: string; /** When the preview ends (ms since 1970): it stays with its tab until then. */ until?: number; /** Its script runs too: the person said so for this preview. */ effects?: boolean }
   | { type: 'ww:extract' }
   /** A design's script is to stop on this page (the design was switched off, changed, or its script was). */
   | { type: 'ww:script:stop'; designId: string }

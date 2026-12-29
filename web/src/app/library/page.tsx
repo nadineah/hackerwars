@@ -12,6 +12,9 @@ import { StackIcon } from '@/components/CollectionCard';
 import { reviewStateFor } from '@/lib/review/pipeline';
 import { db, extensionIds } from '@/lib/server';
 import { requireUserOrRedirect } from '@/lib/session';
+import CollectionCard from '@/components/CollectionCard';
+import { listPublicCollections } from '@/lib/repo/collections';
+import { toggleCollectionLikeAction } from '@/app/actions';
 
 export const metadata: Metadata = { title: 'My themes' };
 export const dynamic = 'force-dynamic';
@@ -40,6 +43,11 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const user = await requireUserOrRedirect('/library');
   const sp = await searchParams;
   const saved = await listSaved(db(), user.id);
+  // (a collection all of whose themes are liked is shown as the collection; a single liked theme of one, by itself)
+  const savedIds = new Set(saved.map((t) => t.id));
+  const likedCollections = saved.length ? (await listPublicCollections(db())).filter((c) => c.themes.length > 0 && c.themes.every((t) => savedIds.has(t.id))) : [];
+  const inLiked = new Set(likedCollections.flatMap((c) => c.themes.map((t) => t.id)));
+  const likedAlone = saved.filter((t) => !inLiked.has(t.id));
   const own = await listOwnThemes(db(), user.id);
   const collections = await listOwnCollections(db(), user.id);
   // what is waiting for review: said as such, not as a draft
@@ -91,7 +99,17 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           </div>
         ) : (
           <ul className="grid" style={{ listStyle: 'none', padding: 0 }}>
-            {saved.map((t) => (
+            {likedCollections.map((c) => (
+              <li key={c.id} className="stack" style={{ gap: 8 }}>
+                <CollectionCard collection={c} />
+                <div className="row">
+                  <form action={toggleCollectionLikeAction.bind(null, c.id, c.slug, false)}>
+                    <button className="btn secondary small" type="submit">Unlike</button>
+                  </form>
+                </div>
+              </li>
+            ))}
+            {likedAlone.map((t) => (
               <li key={t.id} className="stack" style={{ gap: 8 }}>
                 {t.status === 'published' ? <ThemeCard theme={t} /> : <div className="empty"><p>This theme isn’t available right now.</p></div>}
                 <div className="row">

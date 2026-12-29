@@ -16,10 +16,26 @@ button:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
 .error { color: #b3261e; margin: 0; }
 /* shown over the website's page: a card of its own */
 .in-page, .in-page body { background: transparent; }
-.in-page main { background: var(--bg); border-radius: 16px; min-height: 100vh; max-width: none; }
+/* (its middle scrolls, inside the rounded corners, with a slim bar; the heading and the buttons stay in view) */
+/* (the card is as tall as what it holds, in the middle of its frame; the frame itself shows nothing) */
+.in-page, .in-page body { height: 100%; overflow: hidden; }
+.in-page body { display: flex; align-items: center; }
+.in-page main { background: var(--bg); border-radius: 16px; width: 100%; max-height: 100vh; overflow: hidden; max-width: none; box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
+.in-page .mid { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-right: 4px; }
+.mid { display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; align-items: flex-start; gap: 12px; }
+.head h1 { flex: 1 1 auto; min-width: 0; }
+button.close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0 0 3px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 24px; line-height: 1; }
+button.close:hover { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+/* (in its own window the window's own close button does it) */
+html:not(.in-page) button.close { display: none; }
 .hint { color: var(--muted); font-size: 13px; margin: 0; }
-button.link { border: 0; padding: 0; color: var(--muted); text-decoration: underline; align-self: flex-start; font-size: 13px; }
-button:disabled { opacity: .55; cursor: default; }
+button.link { border: 0; padding: 0; color: var(--muted); text-decoration: underline; align-self: flex-start; justify-self: start; font-size: 13px; }
+/* A switched-off button is greyed by its colours and stays fully opaque: the check that turns Apply on (confirm.ts,
+   onlyWhenSeen) asks the browser whether the button is visible, and a browser calls nothing visible that is drawn
+   see-through. At opacity .55 Apply never turned on over a page (2026-12-17 to 2026-12-29). tests/confirm-css.test.ts */
+button:disabled { cursor: default; color: var(--muted); }
+button.primary:disabled { background: color-mix(in srgb, var(--accent) 42%, var(--bg)); border-color: transparent; color: var(--on-accent); }
 .in-page main { padding: 18px 20px; gap: 10px; }
 .in-page dl { gap: 4px 12px; }
 
@@ -27,8 +43,10 @@ button:disabled { opacity: .55; cursor: default; }
 /* (one column that may shrink: the long lines of the script scroll inside their own box, they do not widen the note) */
 .script-note { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border: 1px solid #d9b36a; border-radius: 10px; background: #fff8ea; color: #3b2f1a; }
 .script-note p { margin: 0; }
-.script-note details { margin-top: 2px; min-width: 0; }
-.script-code { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid #e6d7b8; border-radius: 8px; padding: 8px; }
+/* one theme's script: what it does, then the warning on its light yellow ground (.script-note), then the way to read it */
+.script-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.script-box p { margin: 0; }
+.script-box .script-note { font-size: 13px; }
 
 
 /* a collection: its themes in a list that scrolls by itself, so the heading and the buttons stay in view */
@@ -50,4 +68,4 @@ button:disabled { opacity: .55; cursor: default; }
 .themes details p { margin: 6px 0 0; }
 .many .note, .many .script-note { font-size: 13px; padding: 8px 12px; }
 
-.many button.primary[data-none='1'] { opacity: .55; }
+.many button.primary[data-none='1'] { background: color-mix(in srgb, var(--accent) 42%, var(--bg)); border-color: transparent; }

@@ -7,6 +7,7 @@ import type { ExportedDraft } from '../../theme-core/src';
 
 import { accountState, downloadCss, downloadReview, finishSignIn, signOutAs, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
+import { stopOn, tryOn } from '../background/scripts';
 export { SITE_URL };
 
 const REQ_KEY = 'wwCommunityReqs';
@@ -69,21 +70,91 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   },
 });
 
-/** A page may go on to another one while it loads (from / to /home): it is shown where it ends up. */
-const PREVIEW_MS = 30_000;
+/**
+ * A preview stays with its tab for a minute, on every page of the website the tab goes to in that time (a theme may
+ * not show on the page it opens on: Google Docs' themes are for a document, and Docs opens on its list of them).
+ * Kept in memory, and the worker is kept awake for that minute; a tab that is closed, or goes to another website,
+ * ends it.
+ */
+const PREVIEW_MS = 60_000;
+type Preview = Omit<Parameters<Deps['openPreview']>[0], 'url'>;
+const previews = new Map<number, { preview: Preview; host: string; until: number; /** Its script runs too: the person said so on the preview's bar. */ effects?: boolean }>();
+let previewWatch = false;
+const endPreview = (tabId: number): void => {
+  const p = previews.get(tabId);
+  if (p?.effects) void stopOn(tabId, p.preview.design.id).catch(() => undefined);
+  previews.delete(tabId);
+};
+/** Shows it on the tab's page, trying for a few seconds while the page loads. */
+async function showPreview(tabId: number): Promise<void> {
+  for (let tries = 0; tries < 40; tries++) {
+    const p = previews.get(tabId);
+    if (!p || Date.now() >= p.until) return endPreview(tabId);
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) return endPreview(tabId);
+    const on = await chrome.tabs.sendMessage(tabId, { type: 'ww:try', ...p.preview, until: p.until, effects: !!p.effects }).catch(() => false);
+    if (tab.status === 'complete' && on === true) {
+      // (its script too, on each page of the minute, once the person said so)
+      if (p.effects) {
+        await stopOn(tabId, p.preview.design.id).catch(() => undefined);
+        await tryOn(tabId, p.preview.design, true).catch(() => undefined);
+      }
+      return;
+    }
+    await new Promise((next) => setTimeout(next, 250));
+  }
+}
+function watchPreviews(): void {
+  if (previewWatch) return;
+  previewWatch = true;
+  chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+    const p = previews.get(tabId);
+    if (!p) return;
+    let host = '';
+    try { host = new URL(tab.url ?? '').hostname; } catch { /* (no address yet) */ }
+    if (Date.now() >= p.until || (host && host !== p.host)) return endPreview(tabId);
+    if (info.status === 'complete') void showPreview(tabId);
+  });
+  chrome.tabs.onRemoved.addListener(endPreview);
+  // The preview's bar on the page (content/trying.ts): run the theme's script for this preview, stop it, or show it.
+  chrome.runtime.onMessage.addListener((msg: { type?: string }, sender, sendResponse) => {
+    const tabId = sender.tab?.id;
+    if (sender.id !== chrome.runtime.id || tabId === undefined || !['ww:try:script', 'ww:try:scriptStop', 'ww:try:scriptRead'].includes(msg?.type ?? '')) return;
+    const p = previews.get(tabId);
+    if (!p) return void sendResponse('no');
+    const d = p.preview.design;
+    if (msg.type === 'ww:try:scriptRead') {
+      void chrome.tabs.create({ url: `data:text/plain;charset=utf-8,${encodeURIComponent(d.script?.code ?? '')}` });
+      return void sendResponse(true);
+    }
+    if (msg.type === 'ww:try:scriptStop') {
+      if (p.effects) void stopOn(tabId, d.id).catch(() => undefined);
+      p.effects = false;
+      return void sendResponse(true);
+    }
+    p.effects = true;
+    void tryOn(tabId, d, true).then(
+      (r) => {
+        if (r !== 'on') p.effects = false;
+        sendResponse(r);
+      },
+      () => {
+        p.effects = false;
+        sendResponse('no');
+      },
+    );
+    return true;
+  });
+}
 async function openPreview({ url, ...preview }: Parameters<Deps['openPreview']>[0]): Promise<void> {
   const { id } = await chrome.tabs.create({ url });
   if (id === undefined) throw new Error('no tab');
-  void (async () => {
-    const until = Date.now() + PREVIEW_MS;
-    for (let done = false; !done && Date.now() < until; ) {
-      const tab = await chrome.tabs.get(id); // (closed: it ends here)
-      const loaded = tab.status === 'complete';
-      const on = await chrome.tabs.sendMessage(id, { type: 'ww:try', ...preview }).catch(() => false);
-      done = loaded && on === true;
-      if (!done) await new Promise((next) => setTimeout(next, 200));
-    }
-  })().catch(() => undefined);
+  watchPreviews();
+  previews.set(id, { preview, host: new URL(url).hostname, until: Date.now() + PREVIEW_MS });
+  // (awake for the minute: asleep, the worker would forget the preview before the person opens another page)
+  const awake = setInterval(() => void chrome.runtime.getPlatformInfo(), 20_000);
+  setTimeout(() => { clearInterval(awake); endPreview(id); }, PREVIEW_MS + 2000);
+  void showPreview(id).catch(() => undefined);
 }
 
 type ConfirmMessage =
@@ -177,7 +248,7 @@ function showConfirm(src: string, requestId: string): void {
   const style = document.createElement('style');
   style.textContent =
     '.back{position:fixed;inset:0;background:rgba(12,14,18,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}' +
-    'iframe{display:block;width:min(480px,100%);height:min(720px,100%);border:0;border-radius:16px;background:transparent;box-shadow:0 24px 70px rgba(0,0,0,.4)}';
+    'iframe{display:block;width:min(680px,100%);height:min(720px,100%);border:0;border-radius:16px;background:transparent}';
   const back = document.createElement('div');
   back.className = 'back';
   const frame = document.createElement('iframe');

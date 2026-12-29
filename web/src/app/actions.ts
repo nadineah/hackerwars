@@ -32,6 +32,7 @@ import { requireSharing } from '@/lib/safety/ready';
 import { note } from '@/lib/stats';
 import { requireUserOrThrow } from '@/lib/session';
 import { AppError, SEXUAL_CONTENT, VIOLENT_CONTENT, validateReportDetail } from '@/lib/validation';
+import { getPublicCollectionById } from '@/lib/repo/collections';
 
 // ------------------------------------------------------------------------------------------ saving
 
@@ -43,6 +44,25 @@ export async function toggleSaveAction(themeId: string, slug: string, save: bool
   else await themes.unsaveTheme(db(), user.id, themeId);
   revalidatePath(`/themes/${slug}`);
   revalidatePath('/library');
+}
+
+/**
+ * Liking a collection likes each of its themes (and unliking it unlikes them): a collection is liked when all its
+ * themes are, so nothing more is stored, and its place in Explore follows its themes' likes.
+ */
+export async function toggleCollectionLikeAction(collectionId: string, slug: string, like: boolean): Promise<void> {
+  const user = await requireUserOrThrow();
+  await enforceRateLimit(db(), `save:user:${user.id}`, POLICY.save.limit, POLICY.save.windowMs);
+  const c = await getPublicCollectionById(db(), collectionId);
+  if (!c) return;
+  for (const t of c.themes) {
+    if (like) await themes.saveTheme(db(), user.id, t.id);
+    else await themes.unsaveTheme(db(), user.id, t.id);
+    revalidatePath(`/themes/${t.slug}`);
+  }
+  revalidatePath(`/collections/${slug}`);
+  revalidatePath('/library');
+  revalidatePath('/explore');
 }
 
 // ------------------------------------------------------------------------------------------ reporting

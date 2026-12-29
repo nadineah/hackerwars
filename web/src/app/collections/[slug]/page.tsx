@@ -2,9 +2,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import ApplyCollection from '@/components/ApplyCollection';
+import SaveButton from '@/components/SaveButton';
+import { toggleCollectionLikeAction } from '@/app/actions';
+import { isSavedBy } from '@/lib/repo/themes';
+import ThemeTint from '@/components/ThemeTint';
 import { CollectionVisibility, DeleteCollection, ReportCollection } from '@/components/CollectionActions';
 import { StackIcon } from '@/components/CollectionCard';
-import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
+import PreviewGallery from '@/components/PreviewGallery';
 import { getCollectionFor, getPublicCollection, sitesOf, SHOWN_FROM, type CollectionCard, type CollectionView } from '@/lib/repo/collections';
 import { db, extensionIds, siteUrl } from '@/lib/server';
 import { currentUser } from '@/lib/session';
@@ -37,7 +41,10 @@ export default async function CollectionPage({ params, searchParams }: { params:
   if (!c) notFound();
   const isOwner = !!own && own.ownerId === user?.id;
   const sites = sitesOf(c.themes);
+  // (the large picture and the small ones under it: one for each theme, named by its website)
+  const shots = c.themes.flatMap((t) => (t.previewMediaId ? [{ src: `/media/${t.previewMediaId}`, alt: `Preview of the ${t.title} theme on ${t.siteName}`, label: t.siteName }] : []));
   const n = c.themes.length;
+  const liked = !!user && n > 0 && (await Promise.all(c.themes.map((t) => isSavedBy(db(), user.id, t.id)))).every(Boolean);
 
   return (
     <>
@@ -62,6 +69,12 @@ export default async function CollectionPage({ params, searchParams }: { params:
           </p>
           {sites.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{sites.map((s) => <span key={s} className="badge">{s}</span>)}</div>}
         </div>
+        {/* (liked when every theme in it is: pressing the heart likes or unlikes them all) */}
+        {n > 0 && shown && (
+          <div className="row">
+            {user ? <SaveButton saved={liked} toggleWith={toggleCollectionLikeAction.bind(null, c.id, c.slug)} /> : <Link className="btn secondary small" href={`/sign-in?next=${encodeURIComponent(`/collections/${c.slug}`)}`}>Sign in to like</Link>}
+          </div>
+        )}
         {isOwner && own && (
           <div className="row">
             <Link className="btn secondary small" href={`/collections/${c.slug}/edit`}>Edit</Link>
@@ -73,10 +86,26 @@ export default async function CollectionPage({ params, searchParams }: { params:
       </div>
 
       {c.description && <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 18px' }}>{c.description}</p>}
+      {/* (the page takes the colour of the collection's first picture, as a theme's page does) */}
+      {shots[0] && <ThemeTint src={shots[0].src} />}
       <div className="two-col collection">
         <div className="stack">
+          {/* (one large picture, the small ones of its other themes under it; then its themes as a plain list. Full
+              cards for each, with tags and maker repeated, were a lot to look at: the owner, 2026-12-29) */}
+          {shots.length > 0 && <PreviewGallery title={c.title} shots={shots} />}
           {n > 0 ? (
-            <div className="grid">{c.themes.map((t, i) => <ThemeCard key={t.id} theme={t} first={i < FIRST_ROW} zoom />)}</div>
+            <ul className="collection-list">
+              {c.themes.map((t) => (
+                <li key={t.id}>
+                  <Link href={`/themes/${t.slug}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {t.previewMediaId ? <img src={`/media/${t.previewMediaId}`} alt="" loading="lazy" /> : <span className="noimg" />}
+                    <span className="name">{t.title}</span>
+                    <span className="where">{t.siteName} · {t.appearance === 'mixed' ? 'Light & dark' : t.appearance === 'dark' ? 'Dark' : 'Light'}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="empty"><p>No published themes in it yet.</p></div>
           )}
@@ -85,10 +114,11 @@ export default async function CollectionPage({ params, searchParams }: { params:
               {own.all.length - n} more {own.all.length - n === 1 ? 'theme is' : 'themes are'} in it but not public now, so not shown: {own.all.filter((t) => !c.themes.some((x) => x.id === t.id)).map((t) => t.title).join(', ')}.
             </p>
           )}
-        </div>
-        <aside className="stack">
-          {n > 0 && <ApplyCollection collectionId={c.id} themes={c.themes.map((t) => ({ id: t.id, title: t.title, siteName: t.siteName, version: t.version }))} extensionIds={extensionIds()} />}
+          {/* (Report at the foot of the page, under the themes: the owner, 2026-12-29) */}
           {shown && (user ? !isOwner && <ReportCollection id={c.id} /> : <Link className="btn danger small" href={`/sign-in?next=${encodeURIComponent(`/collections/${c.slug}`)}`}>Sign in to report</Link>)}
+        </div>
+        <aside className="stack stay">
+          {n > 0 && <ApplyCollection collectionId={c.id} themes={c.themes.map((t) => ({ id: t.id, title: t.title, siteName: t.siteName, version: t.version }))} extensionIds={extensionIds()} />}
         </aside>
       </div>
     </>

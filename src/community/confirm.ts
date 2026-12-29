@@ -53,9 +53,27 @@ interface Guard {
  * moment after it became so. The browser reports changes a little late, so a click is also looked at again just after:
  * if the dialog was covered at all shortly before the click, it does not count.
  */
+/** The heading with a close button beside it (the same as Cancel), in a row of their own: nothing lies over the heading. */
+function headed(h: HTMLElement, cancel: HTMLButtonElement): HTMLElement {
+  const shut = el('button', '×', 'close');
+  shut.type = 'button';
+  shut.title = 'Close';
+  shut.setAttribute('aria-label', 'Close');
+  shut.onclick = () => cancel.click();
+  const head = el('div', undefined, 'head');
+  head.append(h, shut);
+  return head;
+}
+
 const STEADY_MS = 700;
-function onlyWhenSeen(watched: HTMLElement[], button: HTMLButtonElement, hint: HTMLElement): Guard {
+function onlyWhenSeen(watched: HTMLElement[], button: HTMLButtonElement, hint: HTMLElement, stuck?: () => void): Guard {
   const hidden = new Set<Element>(watched); // (nothing counts as seen until the browser says so)
+  // Wholly in view, yet the browser does not confirm that nothing lies over it: after a moment of that, `stuck` (when
+  // one is given) is called once. Not used now: what kept Apply off on 2026-12-29 was the switched-off button's own
+  // see-through look (confirm.css), and moving to a separate window by itself confused.
+  const inView = new Set<Element>();
+  let stuckTimer: ReturnType<typeof setTimeout> | undefined;
+  let saidStuck = false;
   let lastHidden = performance.now();
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -76,9 +94,19 @@ function onlyWhenSeen(watched: HTMLElement[], button: HTMLButtonElement, hint: H
         for (const e of entries as (IntersectionObserverEntry & { isVisible?: boolean })[]) {
           // wholly on screen (not scrolled partly out of view) and with nothing over it: a browser that cannot tell (no
           // isVisible) never turns Apply on here, and the separate window is offered instead
+          if (e.intersectionRatio >= 0.99) inView.add(e.target);
+          else inView.delete(e.target);
           if (typeof e.isVisible !== 'boolean') unsure();
           else if (e.intersectionRatio >= 0.99 && e.isVisible) hidden.delete(e.target);
           else hidden.add(e.target);
+        }
+        clearTimeout(stuckTimer);
+        if (stuck && !saidStuck && hidden.size > 0 && inView.size === watched.length) {
+          stuckTimer = setTimeout(() => {
+            if (saidStuck || hidden.size === 0 || inView.size !== watched.length) return;
+            saidStuck = true;
+            stuck();
+          }, 1500);
         }
         if (hidden.size) lastHidden = performance.now();
         set();
@@ -154,7 +182,7 @@ function collection(s: ConfirmCollection) {
   // (said, not asked with a tick: the approval that counts is the panel's, beside the script. Owner, 2026-12-28)
   const scripted = s.items.some((i) => i.script && i.state !== 'had');
   const js = el('p', 'Some of these themes include JavaScript. Applying installs their look only: each script stays off until you approve it in the Web Whimsy panel.', 'script-note');
-  const note = el('p', `Each theme changes its own website only. A design you use there now is switched off and comes back if you remove the theme. From ${s.origin}.${s.dropped ? ` ${s.dropped} of its themes cannot be used by this version of the extension and ${s.dropped === 1 ? 'is' : 'are'} left out.` : ''}`, 'hint');
+  const note = el('p', `Each theme changes its own website only.${s.dropped ? ` ${s.dropped} of its themes cannot be used by this version of the extension and ${s.dropped === 1 ? 'is' : 'are'} left out.` : ''}`, 'hint');
   const err = el('p', '', 'error');
   const buttons = el('div', undefined, 'row');
   const yes = el('button', 'Apply', 'primary');
@@ -181,7 +209,7 @@ function collection(s: ConfirmCollection) {
   };
   for (const box of boxes.values()) box.addEventListener('change', () => (count(), settle()));
 
-  const parts: HTMLElement[] = [h, intro, list, limit, twice, ...(scripted ? [js] : []), note, err, buttons];
+  const parts: HTMLElement[] = [headed(h, no), intro, list, limit, twice, ...(scripted ? [js] : []), note, err, buttons];
   let guard: Guard = { hold: (on) => void (yes.disabled = on), clickCounts: async () => true };
   let held = false;
   // (nothing ticked: Apply is off whatever else holds)
@@ -189,7 +217,7 @@ function collection(s: ConfirmCollection) {
     if (!held && !inPage) yes.disabled = !picked().length;
   };
   if (inPage) {
-    const hint = el('p', 'Apply turns on once this box is fully in view, with nothing over it.', 'hint');
+    const hint = el('p', 'Apply turns on when this whole box is in view.', 'hint');
     const out = el('button', 'Confirm in a separate window instead', 'link');
     out.onclick = async () => {
       out.disabled = true;
@@ -243,53 +271,69 @@ async function main() {
   if ('kind' in s) return collection(s);
 
   const h = el('h1', s.update ? 'Update this theme?' : s.reenable ? 'Turn this theme back on?' : 'Apply this theme?');
-  const site = el('p', `This will change how ${s.siteName} (${s.hostname}) looks in this browser.`, 'site');
+  // (a website whose name is its address is named once)
+  const site = el('p', `This will change how ${s.siteName === s.hostname ? s.hostname : `${s.siteName} (${s.hostname})`} looks in this browser.`, 'site');
   const dl = el('dl');
   const row = (k: string, v: string) => dl.append(el('dt', k), el('dd', v));
+  // (only what a person decides by: the owner, 2026-12-28. The website is in the sentence above; the licence is the
+  // same for every theme; the address the request came from is always our own)
   row('Theme', `${s.title} · v${s.version}`);
   row('Creator', s.creator);
-  row('Website', s.hostname);
   row('Pages', s.scope);
-  row('License', s.license);
   row('Size', `${(s.cssBytes / 1000).toFixed(1)} KB of CSS`);
-  row('From', s.origin);
   if (s.update) row('Replaces', `Your installed version ${s.update.from}`);
   // (said of this theme, not of all themes: a theme can have a script since 2026-12-26, and this one says so below when it has)
   const what = s.script
-    ? 'Applying it installs the look. Its script stays switched off until you approve it in the Web Whimsy panel, where you are shown it again: it never runs before that.'
-    : 'This theme is a style sheet with no script: it changes how the website looks.';
-  const note = el('p', `${what} Any design you currently use on this website is switched off and comes back if you remove the theme. You can turn it off any time from the Web Whimsy panel.`, 'note');
+    ? 'The script doesn’t run until you approve it in the extension.'
+    : '';
+  // (that a design of the person's own is switched off is said when it happens, in the answer after applying)
+  const note = el('p', what, 'note');
   // A theme with JavaScript says so here and shows every line of it: applying installs the look, and the script
   // stays off until the person approves it in the panel (where it is shown again). Its text is put in as text, never
   // as markup. (No tick is asked for: it granted nothing. Owner, 2026-12-28)
-  const js = el('div', undefined, 'script-note');
+  const js = el('div', undefined, 'script-box');
   if (s.script) {
     const lines = s.script.code.split('\n');
     js.append(el('strong', 'This theme includes JavaScript (Interactive Effects).'));
-    js.append(el('p', `What its maker says it does: ${s.script.about || 'nothing was said.'}`));
+    const says = el('p');
+    says.append(el('strong', 'What its creator says: '), s.script.about || 'nothing was said.');
+    js.append(says);
     if (s.script.siteCode) js.append(el('p', 'It asks to run inside the website’s own code, where it can use everything the site itself can.'));
-    js.append(el('p', 'A script can read what is on this website’s pages and change them. Web Whimsy’s reviewers read and approved this exact script; that is a check, not a guarantee that it is safe.'));
-    const d = el('details');
-    d.append(el('summary', `Read the script (${lines.length} line${lines.length === 1 ? '' : 's'})`), el('pre', lines.map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n'), 'script-code'));
-    js.append(d);
+    // (the warning, on its own light yellow ground, apart from what the script does)
+    js.append(el('p', 'A script can read what is on this website’s pages and change them. Web Whimsy’s reviewers read and approved this exact script; that is a check, not a guarantee that it is safe.', 'script-note'));
+    // (the whole script in a tab of its own, as plain text: in this narrow box nobody could read it. Owner, 2026-12-28)
+    const code = s.script.code;
+    const read = el('button', `Read the script (${lines.length} line${lines.length === 1 ? '' : 's'}) in a new tab`, 'link');
+    read.type = 'button';
+    read.addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
+      void chrome.tabs.create({ url }).catch(() => window.open(url, '_blank', 'noopener'));
+    });
+    js.append(read);
   }
   const err = el('p', '', 'error');
   const buttons = el('div', undefined, 'row');
   const yes = el('button', s.update ? 'Update theme' : 'Apply theme', 'primary');
   const no = el('button', 'Cancel');
   buttons.append(yes, no);
-  const parts: HTMLElement[] = [h, site, dl, ...(s.script ? [js] : []), note, err, buttons];
+  // The middle scrolls by itself: the heading, the website and the buttons stay in view however long it is. (Apply
+  // stayed off for good when the dialog was taller than its frame: every part had to be in view at once. Owner,
+  // 2026-12-29: "nothing should be over it".)
+  const mid = el('div', undefined, 'mid');
+  mid.append(dl, ...(s.script ? [js, note] : []));
+  const parts: HTMLElement[] = [headed(h, no), site, mid, err, buttons];
   let guard: Guard = { hold: (on) => void (yes.disabled = on), clickCounts: async () => true };
   if (inPage) {
-    const hint = el('p', 'Apply turns on once this box is fully in view, with nothing over it.', 'hint');
+    const hint = el('p', 'Apply turns on when this whole box is in view.', 'hint');
     const out = el('button', 'Confirm in a separate window instead', 'link');
     out.onclick = async () => {
       out.disabled = true;
       if (!(await send<boolean>({ type: 'ww:community:popout' }))) out.disabled = false;
     };
     parts.splice(parts.indexOf(buttons) + 1, 0, hint, out);
-    // (what it says, each part wholly in view, and the button)
-    guard = onlyWhenSeen([h, site, dl, note, yes], yes, hint);
+    // (what it is and for which website, and the button, each wholly in view with nothing over it; the details
+    // between them scroll)
+    guard = onlyWhenSeen([h, site, yes], yes, hint);
   }
   app.replaceChildren(...parts);
   no.focus();

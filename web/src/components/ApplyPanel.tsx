@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Burst from './Burst';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PROTOCOL, versionAtLeast, type ErrorCode, type InstalledTheme } from '../../../theme-core/src';
 import { detectExtension, lookAgain, fetchInstalled, sendToExtension, type Detection } from '@/lib/extension-client';
@@ -43,10 +44,16 @@ export default function ApplyPanel(p: Props) {
   const [installed, setInstalled] = useState<InstalledTheme | null>(null);
   const [preview, setPreview] = useState<{ busy?: boolean; open?: boolean; problem?: string }>({});
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sending = useRef(false);
+  /** The panel as it stood ready: what it goes back to when the extension's dialog is closed without applying. */
+  const lastReady = useRef<Phase | null>(null);
 
+  /** The extension is asking (its dialog is open): Apply is not pressed twice. */
+  const [asking, setAsking] = useState(false);
   const stopPolling = () => {
     if (poll.current) clearInterval(poll.current);
     poll.current = null;
+    setAsking(false);
   };
 
   const check = useCallback(async (asked = false) => {
@@ -59,8 +66,13 @@ export default function ApplyPanel(p: Props) {
     if (need && !versionAtLeast(d.ping.extensionVersion, need)) return setPhase({ t: 'too-old', have: d.ping.extensionVersion, need });
     const mine = (await fetchInstalled(d.extensionId)).find((t) => t.themeId === p.themeId) ?? null;
     setInstalled(mine);
-    setPhase({ t: 'ready', extensionId: d.extensionId, canPreview: d.ping.capabilities.includes('preview-theme') });
-  }, [p.extensionIds, p.minExtensionVersion, p.themeId]);
+    const ready: Phase = { t: 'ready', extensionId: d.extensionId, canPreview: d.ping.capabilities.includes('preview-theme') };
+    lastReady.current = ready;
+    setPhase(ready);
+    // (the list of ids by what it holds: the page hands over a new list each time it is drawn again, after a like for
+    // one, and the panel must not look for the extension all over again. Owner, 2026-12-29)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.extensionIds.join(','), p.minExtensionVersion, p.themeId]);
 
   useEffect(() => {
     void check();
@@ -74,13 +86,17 @@ export default function ApplyPanel(p: Props) {
   }
 
   async function apply(extensionId: string) {
+    // (pressed twice in a hurry: one request, not a second that the extension turns away as "another is waiting")
+    if (sending.current) return;
+    sending.current = true;
+    setTimeout(() => (sending.current = false), 1500);
     const r = await sendToExtension(extensionId, { type: 'whimsyweb:install', protocol: PROTOCOL, themeId: p.themeId, versionId: p.versionId }, 20_000);
     if (!r.ok || !('requestId' in r)) {
       const code = !r.ok ? r.code : 'failed';
       return setPhase({ t: 'failed', code, message: (!r.ok && FRIENDLY[code]) || (!r.ok ? r.message : 'The extension did not accept the request.') });
     }
     const requestId = r.requestId;
-    setPhase({ t: 'sent', extensionId, requestId });
+    setAsking(true); // (the panel stays as it is while the extension asks: its dialog is in front. Owner, 2026-12-29)
     const started = Date.now();
     stopPolling();
     poll.current = setInterval(async () => {
@@ -96,7 +112,8 @@ export default function ApplyPanel(p: Props) {
         setInstalled({ themeId: p.themeId, versionId: p.versionId, version: s.version ?? p.version, hostname: p.hostname, enabled: true, title: p.slug });
         return setPhase({ t: 'applied', message: s.message, activeOnOpenTab: s.activeOnOpenTab, version: s.version ?? p.version });
       }
-      if (s.state === 'declined') return setPhase({ t: 'declined' });
+      // (cancelled in the extension's dialog: the panel is as it was before, ready to preview or apply)
+      if (s.state === 'declined') return lastReady.current ? setPhase(lastReady.current) : void check();
       setPhase({ t: 'failed', code: s.code, message: (s.code && FRIENDLY[s.code]) || s.message || 'The extension could not apply the theme.' });
     }, 1000);
   }
@@ -132,15 +149,18 @@ export default function ApplyPanel(p: Props) {
           )}
           {updateAvailable && <div className="alert info">You have version {installed!.version}. Version {p.version} is available.</div>}
           {phase.canPreview && (
-            <button className="btn secondary" type="button" disabled={preview.busy} onClick={() => void tryOut(phase.extensionId)}>
-              {preview.busy ? 'Opening…' : `Preview on ${p.siteName}`}
-            </button>
+              <Burst>
+              <button className="btn secondary shine" type="button" disabled={preview.busy} onClick={() => void tryOut(phase.extensionId)}>
+                {preview.busy ? 'Opening…' : `Preview on ${p.siteName}`}
+              </button>
+              </Burst>
           )}
-          {preview.open && <p className="small muted">It’s open in a new tab. It goes away when you reload or leave that page.</p>}
           {preview.problem && <div className="alert error" role="alert">{preview.problem}</div>}
-          <button className="btn" type="button" onClick={() => void apply(phase.extensionId)}>
-            {updateAvailable ? `Update to version ${p.version}` : installed ? 'Apply again' : 'Apply theme'}
-          </button>
+            <Burst>
+            <button className="btn shine" type="button" disabled={asking} onClick={() => void apply(phase.extensionId)}>
+              {updateAvailable ? `Update to version ${p.version}` : installed ? 'Apply again' : 'Apply theme'}
+            </button>
+            </Burst>
         </div>
       )}
 

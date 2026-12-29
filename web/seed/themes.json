@@ -4071,7 +4071,7 @@
     ],
     "script": {
       "file": "moonlit-writers-study-docs.js",
-      "about": "Shows fireflies that wake while you type, and a word goal you can move: it reads Google Docs' own word count (while Docs is not counting, a \"Turn on\" button on the goal ticks Docs' \"Display word count while typing\" for you, once; if you switch on \"Keep Docs counting\" in the goal's settings, it does that each time a document opens), remembers your goal and where each document's count starts in this browser, and plays the finish you chose when the goal is reached."
+      "about": "Fireflies wake while you type, and a word goal follows Google Docs’ word count. Its “Turn on” button switches on Docs’ word count for you."
     }
   },
   {
@@ -4111,7 +4111,7 @@
     ],
     "script": {
       "file": "google-docs-pink.js",
-      "about": "Shows a word goal with five hearts that you can move: it reads Google Docs' own word count (while Docs is not counting, a \"Turn on\" button on the goal ticks Docs' \"Display word count while typing\" for you, once; if you switch on \"Keep Docs counting\" in the goal's settings, it does that each time a document opens), remembers your goal and where each document's count starts in this browser, and, with \"Pinker as you write\" on, makes the page pinker as the count grows."
+      "about": "A word goal with five hearts follows Google Docs’ word count, and the page can turn pinker as you write. Its “Turn on” button switches on Docs’ word count for you."
     }
   }
 ]

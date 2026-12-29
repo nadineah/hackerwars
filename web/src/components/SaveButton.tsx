@@ -4,7 +4,7 @@ import { useOptimistic, useState, useTransition } from 'react';
 import { toggleSaveAction } from '@/app/actions';
 
 /** Like, with a heart: it fills and pops (a few sparkles) at once, while the save is stored. */
-export default function SaveButton({ themeId, slug, saved }: { themeId: string; slug: string; saved: boolean }) {
+export default function SaveButton({ themeId = '', slug = '', saved, toggleWith }: { themeId?: string; slug?: string; saved: boolean; /** Another thing to like (a collection): given whether it is now liked. */ toggleWith?: (next: boolean) => Promise<void> }) {
   const [on, setOn] = useOptimistic(saved);
   const [, start] = useTransition();
   const [burst, setBurst] = useState(0); // a new value replays the pop
@@ -15,7 +15,7 @@ export default function SaveButton({ themeId, slug, saved }: { themeId: string; 
     start(async () => {
       setOn(next);
       // if it could not be stored (too many saves in a row, signed out), the heart simply goes back to how it was
-      await toggleSaveAction(themeId, slug, next).catch(() => undefined);
+      await (toggleWith ? toggleWith(next) : toggleSaveAction(themeId, slug, next)).catch(() => undefined);
     });
   };
 

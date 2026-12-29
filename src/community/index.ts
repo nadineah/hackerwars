@@ -8,6 +8,7 @@ import type { ExportedDraft } from '../../theme-core/src';
 import { accountState, downloadCss, downloadReview, finishSignIn, signOutAs, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
 import { stopOn, tryOn } from '../background/scripts';
+import { scriptPageHtml } from '../shared/scriptPage';
 export { SITE_URL };
 
 const REQ_KEY = 'wwCommunityReqs';
@@ -124,7 +125,7 @@ function watchPreviews(): void {
     if (!p) return void sendResponse('no');
     const d = p.preview.design;
     if (msg.type === 'ww:try:scriptRead') {
-      void chrome.tabs.create({ url: `data:text/plain;charset=utf-8,${encodeURIComponent(d.script?.code ?? '')}` });
+      void chrome.tabs.create({ url: `data:text/html;charset=utf-8,${encodeURIComponent(scriptPageHtml({ code: d.script?.code ?? '', title: d.name, about: d.script?.about, reviewed: true }))}` });
       return void sendResponse(true);
     }
     // (the person closed the preview, or its minute ran out on the page: it is over on this tab, its script too)

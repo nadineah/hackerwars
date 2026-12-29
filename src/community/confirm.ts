@@ -1,5 +1,6 @@
 import './confirm.css';
 import type { ConfirmCollection, ConfirmSummary } from './external';
+import { scriptPageHtml } from '../shared/scriptPage';
 
 /**
  * The install confirmation. It is an extension-owned page, so a website cannot fake or auto-click it. Everything shown
@@ -301,12 +302,13 @@ async function main() {
     if (s.script.siteCode) js.append(el('p', 'It asks to run inside the website’s own code, where it can use everything the site itself can.'));
     // (the warning, on its own light yellow ground, apart from what the script does)
     js.append(el('p', 'A script can read what is on this website’s pages and change them. Web Whimsy’s reviewers read and approved this exact script; that is a check, not a guarantee that it is safe.', 'script-note'));
-    // (the whole script in a tab of its own, as plain text: in this narrow box nobody could read it. Owner, 2026-12-28)
+    // (the whole script in a tab of its own, on Web Whimsy's page for reading one: in this narrow box nobody could
+    // read it. Owner, 2026-12-28)
     const code = s.script.code;
     const read = el('button', `Read the script (${lines.length} line${lines.length === 1 ? '' : 's'}) in a new tab`, 'link');
     read.type = 'button';
     read.addEventListener('click', () => {
-      const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
+      const url = URL.createObjectURL(new Blob([scriptPageHtml({ code, title: s.title, about: s.script?.about, reviewed: true })], { type: 'text/html;charset=utf-8' }));
       void chrome.tabs.create({ url }).catch(() => window.open(url, '_blank', 'noopener'));
     });
     js.append(read);

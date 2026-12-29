@@ -42,7 +42,7 @@ const docsStudy = {
   tags: ['night', 'magic', 'candles', 'writing', 'cosy', 'fantasy'],
   compatNotes: 'For documents in Google Docs (not the list of documents, Sheets or Slides). Checked signed in on a document: its menus, the toolbar\'s lists, comments, the outline, dialogs and the Share dialog. What you type keeps its own colours and fonts. The word goal reads Google Docs\' own word count; if Docs is not counting, the goal offers to switch "Display word count while typing" on for you.',
   css: (x) => finish(read('moonlit-study.css').replaceAll('@scene@', x.pic('scene')).replaceAll('@book@', x.svg('book', BOOK)).replaceAll('@quill@', x.svg('quill', QUILL)), DOCUMENT),
-  script: { code: read('moonlit-study.js').trim(), about: 'Fireflies wake while you type, and a word goal follows Google Docs’ word count. Its “Turn on” button switches on Docs’ word count for you.' },
+  script: { code: read('moonlit-study.js').trim(), about: 'Fireflies wake while you type, and a word goal follows Google Docs’ word count. It keeps Docs’ word count switched on for you; you can turn that off in the goal’s settings.' },
 };
 
 export default {

@@ -38,7 +38,7 @@ const docsPink = {
   tags: ['pink', 'cute', 'kawaii', 'hearts', 'soft', 'writing'],
   compatNotes: 'For documents in Google Docs (not the list of documents, Sheets or Slides). Checked signed in on a document: its menus, the toolbar\'s lists, comments, the outline, dialogs and the Share dialog. What you type keeps its own colours and fonts. The word goal reads Google Docs\' own word count; if Docs is not counting, the goal offers to switch "Display word count while typing" on for you.',
   css: (x) => finish(docs(x, tokens(C, false)) + read('docs-pink.css').replaceAll('@scene@', x.pic('scene')).replaceAll('@heart@', x.svg('heart', MARK)).replaceAll('@heart-full@', x.svg('heart-full', FULL)).replaceAll('@heart-empty@', x.svg('heart-empty', EMPTY)), DOCUMENT),
-  script: { code: read('docs-pink.js').trim(), about: 'A word goal with five hearts follows Google Docs’ word count, and the page can turn pinker as you write. Its “Turn on” button switches on Docs’ word count for you.' },
+  script: { code: read('docs-pink.js').trim(), about: 'A word goal with five hearts follows Google Docs’ word count, and the page can turn pinker as you write. It keeps Docs’ word count switched on for you; you can turn that off in the goal’s settings.' },
 };
 
 export default {

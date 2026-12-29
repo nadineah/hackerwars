@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Design } from '../shared/types';
 import { addressesIn, scriptHash } from '../shared/script';
 import { mutate } from './mutate';
+import { scriptPageHtml, type ScriptPage } from '../shared/scriptPage';
 
 // ---- what is remembered on this device (the panel works without storage: everything then stays at its default)
 const read = <T,>(key: string, or: T): T => {
@@ -253,8 +254,8 @@ async function waiting(designs: Design[], host: string | undefined): Promise<{ d
   return null;
 }
 
-/** Opens the whole script in a tab of its own, as plain text. */
-export const openScript = (code: string): void => void chrome.tabs.create({ url: URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' })) });
+/** Opens the whole script in a tab of its own, on Web Whimsy's page for reading one (shared/scriptPage.ts). */
+export const openScript = (code: string, about: Omit<ScriptPage, 'code'> = {}): void => void chrome.tabs.create({ url: URL.createObjectURL(new Blob([scriptPageHtml({ code, ...about })], { type: 'text/html;charset=utf-8' })) });
 
 /**
  * The approval dialog: shown whenever a theme that is on here has a script whose exact text was not approved yet (a
@@ -302,7 +303,7 @@ export function ScriptApproval({ designs, host, flash, hold }: { designs: Design
         <p className="js-risk">
           Runs on {where}
           {s.siteCode ? ', inside the site’s own code (it can use everything the website itself can)' : ''}.{addresses.length ? ` Web addresses in it: ${addresses.join(', ')}.` : ''} {RISKS_SHORT}{' '}
-          <button className="link" onClick={() => openScript(s.code)}>Read the script</button>
+          <button className="link" onClick={() => openScript(s.code, { title: ask.design.name, about: s.about, reviewed: !!ask.design.community })}>Read the script</button>
         </p>
         {/* (Chrome's own switch first: a script approved while it is off would not run, and nothing would say why.
             The panel asks Chrome every two seconds, so the button changes by itself when the person comes back) */}
@@ -357,6 +358,9 @@ export function ScriptOffButton({ design, flash = () => undefined, className }: 
     </button>
   );
 }
+
+/** Turns one theme's script off (its look stays) or on again: the Library row's menu. */
+export const setScriptOff = (design: Design, off: boolean): Promise<unknown> => mutate(design.host, { action: 'scriptOff', id: design.id, off });
 
 /** Settings: JavaScript. */
 export function ScriptSettings() {

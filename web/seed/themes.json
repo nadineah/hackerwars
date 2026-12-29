@@ -4071,7 +4071,7 @@
     ],
     "script": {
       "file": "moonlit-writers-study-docs.js",
-      "about": "Fireflies wake while you type, and a word goal follows Google Docs’ word count. Its “Turn on” button switches on Docs’ word count for you."
+      "about": "Fireflies wake while you type, and a word goal follows Google Docs’ word count. It keeps Docs’ word count switched on for you; you can turn that off in the goal’s settings."
     }
   },
   {
@@ -4111,7 +4111,7 @@
     ],
     "script": {
       "file": "google-docs-pink.js",
-      "about": "A word goal with five hearts follows Google Docs’ word count, and the page can turn pinker as you write. Its “Turn on” button switches on Docs’ word count for you."
+      "about": "A word goal with five hearts follows Google Docs’ word count, and the page can turn pinker as you write. It keeps Docs’ word count switched on for you; you can turn that off in the goal’s settings."
     }
   }
 ]

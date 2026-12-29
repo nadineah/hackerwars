@@ -1379,8 +1379,9 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .js-card ol { padding-left: 20px; }
 .js-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .js-actions button.primary { flex: none; }
-.js-dialog-back { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(20, 16, 28, 0.45); }
-.js-dialog { width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--cream); color: var(--ink); font-size: 14px; }
+/* (the panel behind is dimmed well, and the dialog has a lighter ground, a coloured edge and a shadow: in the dark looks it hardly stood out. Owner, 2026-12-29) */
+.js-dialog-back { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(10, 8, 14, 0.66); }
+.js-dialog { width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 16px; border-radius: 16px; border: 1.5px solid color-mix(in srgb, var(--plum) 55%, var(--line)); background: color-mix(in srgb, var(--card) 88%, var(--ink)); color: var(--ink); font-size: 14px; box-shadow: 0 18px 54px rgba(0, 0, 0, 0.55); }
 .js-dialog h2 { margin: 0 0 2px; font-size: 16px; }
 .js-dialog p { margin: 8px 0 0; }
 .js-dialog .js-theme { margin: 0; color: var(--muted); }

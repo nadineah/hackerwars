@@ -22,7 +22,7 @@
 
   var KEY = 'ww_moonlit_study_v1';
   function stored() {
-    var s = { goal: 2000, sparkle: true, finish: 'potion', keep: false, k: 1, docs: {} };
+    var s = { goal: 2000, sparkle: true, finish: 'potion', keep: true, k: 1, docs: {} };
     try {
       var got = JSON.parse(localStorage.getItem(KEY) || '{}');
       for (var n in s) if (typeof got[n] === typeof s[n]) s[n] = got[n];

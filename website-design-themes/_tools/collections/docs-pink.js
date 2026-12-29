@@ -26,7 +26,7 @@
   // ---- what is kept: the settings, and for each document where its count starts and what was celebrated ----
   var KEY = 'ww_docs_pink_v1';
   function stored() {
-    var s = { goal: 500, pinker: true, keep: false, k: 1, docs: {} };
+    var s = { goal: 500, pinker: true, keep: true, k: 1, docs: {} };
     try {
       var got = JSON.parse(localStorage.getItem(KEY) || '{}');
       for (var n in s) if (typeof got[n] === typeof s[n]) s[n] = got[n];

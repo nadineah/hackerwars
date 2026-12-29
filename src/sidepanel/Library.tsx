@@ -4,7 +4,7 @@ import type { Conversation, Design } from '../shared/types';
 import { ArrowRightIcon, CalendarIcon, SearchIcon, TrashIcon } from './Icons';
 import { RowMenu, type MenuItem } from './Menu';
 import { ChatIcon, CheckIcon } from './Icons';
-import { openScript, ScriptOffButton } from './Scripts';
+import { openScript, ScriptOffButton, setScriptOff } from './Scripts';
 
 // ------------------------------------------------------------------------------------------ small helpers
 
@@ -177,7 +177,9 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   if (!d.community) keep.push({ label: 'Make a copy', onSelect: () => act.duplicate(d), disabled: ctx.busy });
   if (sameSite && ctx.fits(d) && d.enabled) keep.push({ label: d.thumb ? 'Refresh preview' : 'Create preview', onSelect: () => act.refreshPreview(d) });
   // (the owner, 2026-12-28: "I just want view script as a submenu option if there is a script")
-  if (d.script?.code) keep.push({ label: 'View script', title: 'Opens this theme’s JavaScript in a tab of its own.', onSelect: () => openScript(d.script!.code) });
+  if (d.script?.code) keep.push({ label: 'View script', title: 'Opens this theme’s JavaScript in a tab of its own.', onSelect: () => openScript(d.script!.code, { title: d.name, about: d.script!.about, reviewed: !!d.community }) });
+  // (its script off, the look stays, and on again: here in the menu, not only in Advanced mode's Permissions. Owner, 2026-12-29)
+  if (d.script?.code) keep.push(d.script.off ? { label: 'Turn on JavaScript', title: 'This theme’s script is off; its look is on.', onSelect: () => void setScriptOff(d, false).catch(() => undefined) } : { label: 'Turn off JavaScript', title: 'Stops this theme’s script. Its look stays.', onSelect: () => void setScriptOff(d, true).catch(() => undefined) });
   if (convo) away.push({ label: 'Clear chat', title: 'Empties this theme’s chat. The theme stays exactly as it is, but you can no longer go back to its earlier versions.', onSelect: () => act.clearChat(d), disabled: ctx.busy });
   if (act.canUndoClear(d)) away.push({ label: 'Undo clear chat', onSelect: () => act.undoClearChat(d), disabled: ctx.busy });
   if (d.community) away.push({ label: 'Report theme…', onSelect: () => act.reportTheme(d) });

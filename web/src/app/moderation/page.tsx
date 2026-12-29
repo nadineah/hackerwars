@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { decideGoneAction, escalateReportAction, moderatorUnpublishAction, resolveReportAction } from '@/app/actions';
 import { listGoneReports } from '@/lib/repo/gone';
-import { listCollectionReports } from '@/lib/repo/collections';
+import { listCollectionReports, listHiddenCollections } from '@/lib/repo/collections';
 import { moderateCollectionAction } from '@/app/collections/actions';
 import { suspendAction } from './themes/actions';
 import { HIDES_PER_DAY, listModerationLog, listReports } from '@/lib/repo/moderation';
@@ -33,6 +33,8 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const goneReports = await listGoneReports(db(), user.id);
   // collections whose name or description someone reported (repo/collections.ts)
   const collectionReports = await listCollectionReports(db(), user.id);
+  // collections a moderator made private: allowed again from here (a collection's own page has no moderator's card)
+  const hiddenCollections = await listHiddenCollections(db(), user.id);
   const log = await listModerationLog(db(), user.id, 50);
   const now = Date.now();
   const tasks = await listTasks(db(), user.id, now);
@@ -71,6 +73,23 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
       </section>
       <TasksSection tasks={tasks.open} now={now} />
       <CopyrightSection cases={cases} />
+      {hiddenCollections.length > 0 && (
+        <section className="stack" aria-labelledby="collections-hidden">
+          <h2 id="collections-hidden">Collections made private by a moderator</h2>
+          <p className="muted small">Only its maker sees each of these. Allowing one again tells its maker, who can then make it public.</p>
+          <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+            {hiddenCollections.map((c) => (
+              <li key={c.id} className="card-surface spread">
+                <span><strong><Link href={`/collections/${c.slug}`}>{c.title}</Link></strong> <span className="muted small">· by @{c.owner}</span></span>
+                <form action={moderateCollectionAction}>
+                  <input type="hidden" name="collectionId" value={c.id} />
+                  <button className="btn secondary small" name="action" value="show">Allow it again</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {collectionReports.length > 0 && (
         <section className="stack" aria-labelledby="collection-reports">
           <h2 id="collection-reports">Reports of collections</h2>

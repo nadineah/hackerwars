@@ -303,6 +303,14 @@ export async function listCollectionReports(db: Db, moderatorId: string): Promis
   });
 }
 
+/** The collections a moderator made private, the latest change first: where one is allowed again (the Moderation page). */
+export async function listHiddenCollections(db: Db, moderatorId: string): Promise<{ id: string; title: string; slug: string; owner: string; updatedAt: number }[]> {
+  await requireModerator(db, moderatorId);
+  const hidden = (await db.find('collections', ['hiddenBy', '==', 'moderation'])).sort((a, b) => b.updatedAt - a.updatedAt);
+  const people = await db.many('people', hidden.map((c) => c.ownerId));
+  return hidden.map((c) => ({ id: c.id, title: c.title, slug: c.slug, owner: people.get(c.ownerId)?.username ?? '', updatedAt: c.updatedAt }));
+}
+
 /**
  * A moderator makes a collection private (its maker is told, and cannot make it public again), or lets it be shown
  * again. Its themes are not touched: each is its own matter. The reports of it that were waiting are answered with it.

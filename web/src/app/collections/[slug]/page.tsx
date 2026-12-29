@@ -5,7 +5,6 @@ import ApplyCollection from '@/components/ApplyCollection';
 import { CollectionVisibility, DeleteCollection, ReportCollection } from '@/components/CollectionActions';
 import { StackIcon } from '@/components/CollectionCard';
 import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
-import { moderateCollectionAction } from '../actions';
 import { getCollectionFor, getPublicCollection, sitesOf, SHOWN_FROM, type CollectionCard, type CollectionView } from '@/lib/repo/collections';
 import { db, extensionIds, siteUrl } from '@/lib/server';
 import { currentUser } from '@/lib/session';
@@ -90,19 +89,6 @@ export default async function CollectionPage({ params, searchParams }: { params:
         <aside className="stack">
           {n > 0 && <ApplyCollection collectionId={c.id} themes={c.themes.map((t) => ({ id: t.id, title: t.title, siteName: t.siteName, version: t.version }))} extensionIds={extensionIds()} />}
           {shown && (user ? !isOwner && <ReportCollection id={c.id} /> : <Link className="btn danger small" href={`/sign-in?next=${encodeURIComponent(`/collections/${c.slug}`)}`}>Sign in to report</Link>)}
-          {user?.role === 'moderator' && own && (
-            <form action={moderateCollectionAction} className="card-surface stack">
-              <h3 style={{ margin: 0 }}>Moderator</h3>
-              <input type="hidden" name="collectionId" value={c.id} />
-              <input name="reason" maxLength={300} placeholder="Why (kept in the history)" aria-label="Why" />
-              {own.byModerator ? (
-                <button className="btn secondary small" name="action" value="show">Allow it again</button>
-              ) : (
-                <button className="btn danger small" name="action" value="hide">Make it private</button>
-              )}
-              <p className="hint">Only the collection: its themes are not touched.</p>
-            </form>
-          )}
         </aside>
       </div>
     </>

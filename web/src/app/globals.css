@@ -403,8 +403,9 @@ fieldset.card-surface > legend + * { clear: both; margin-top: 0; }
 progress { width: 100%; height: 10px; accent-color: var(--plum); }
 
 /* ---- a row of chips that scrolls rather than fill the page */
-.chips.scroll { margin-bottom: 22px; }
-.chips.scroll .badge { padding: 6px 14px; font-size: .86rem; text-decoration: none; }
+/* (one row: what does not fit is not shown; on a narrow window the row scrolls sideways, below) */
+.chips.scroll { margin-bottom: 22px; padding: 2px; max-height: 38px; overflow: hidden; }
+.chips.scroll .badge { display: inline-flex; align-items: center; box-sizing: border-box; height: 34px; padding: 0 14px; font-size: .86rem; text-decoration: none; }
 .chips.scroll .badge:hover { border-color: var(--plum); }
 
 /* ---- phones: the logo on top, the pages as tabs below it */

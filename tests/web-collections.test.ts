@@ -117,11 +117,14 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   ok('the moderators see it, with the collection’s words', waiting.length === 1 && waiting[0].title === 'Moonlit Everywhere' && waiting[0].detail.startsWith('Its name is rude'), waiting);
   await throwsStatus('only a moderator can make someone’s collection private', 403, () => col.moderateCollection(db, bob.id, made.id, 'hide'));
   await col.moderateCollection(db, mod.id, made.id, 'hide', 'rude name');
+  ok('the Moderation page lists it among those a moderator made private (2026-12-28: where it is allowed again), for moderators only', (await col.listHiddenCollections(db, mod.id)).map((c) => c.id).join() === made.id);
+  await throwsStatus('...and nobody else is given that list', 403, () => col.listHiddenCollections(db, bob.id));
   const hidden = await col.getCollectionFor(db, alice, 'moonlit-nights');
   ok('made private by a moderator: gone for everyone else, the report answered, its maker told', hidden.byModerator && !hidden.listed && (await col.listPublicCollections(db)).length === 0 && (await col.listCollectionReports(db, mod.id)).length === 0 && (await db.find('notices', ['userId', '==', alice.id])).some((n) => n.title.includes('made private')));
   await throwsStatus('its maker cannot make it public again', 403, () => col.setCollectionStatus(db, alice.id, made.id, 'public'));
   ok('its themes are untouched', (await themes.listPublishedThemes(db)).items.some((t) => t.id === yt));
   await col.moderateCollection(db, mod.id, made.id, 'show');
+  ok('allowed again, it is off that list', (await col.listHiddenCollections(db, mod.id)).length === 0);
   await col.setCollectionStatus(db, alice.id, made.id, 'public');
   ok('allowed again by a moderator, its maker can show it', (await col.listPublicCollections(db)).length === 1);
   await col.reportCollection(db, bob.id, made.id, 'I do not like the colours at all.');

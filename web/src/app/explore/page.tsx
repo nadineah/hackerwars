@@ -3,11 +3,11 @@ import type { Metadata } from 'next';
 import Filters from '@/components/Filters';
 import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
 import CollectionCard from '@/components/CollectionCard';
-import { listExplore } from '@/lib/repo/collections';
+import { listExplore, listPublicCollections } from '@/lib/repo/collections';
 import MoreOnScroll from '@/components/MoreOnScroll';
 import { galleryFacets } from '@/lib/repo/themes';
 import { db } from '@/lib/server';
-import { kindOf } from '@/lib/tags';
+import { INTENSITY_TAGS, kindOf } from '@/lib/tags';
 import { normalizeHostname, siteName } from '../../../../theme-core/src';
 
 export const metadata: Metadata = { title: 'Explore themes' };
@@ -32,6 +32,13 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
   // the websites there are themes for (and the one asked for)
   const sites = [...facets.hostnames, ...(hostname && !facets.hostnames.some((s) => s.hostname === hostname) ? [{ hostname, name: siteName(hostname) }] : [])].sort((a, b) => a.name.localeCompare(b.name));
   const filtered = !!(sp.q || hostname || sp.tag || kind);
+  // The tags suggested under the search box: one row of the most used (the one picked first). Left out: how strongly a
+  // theme restyles, and a collection's own name (its card is in the list). The owner, 2026-12-28.
+  const dull = new Set([...INTENSITY_TAGS, ...(await listPublicCollections(db())).map((c) => c.slug)]);
+  const chips = facets.tags
+    .filter((t) => t.tag === sp.tag || (!dull.has(t.tag) && (t.count > 1 || facets.tags.length < 8)))
+    .sort((a, b) => Number(b.tag === sp.tag) - Number(a.tag === sp.tag))
+    .slice(0, 14);
   // Collections and the themes in none of them, in one list with one ranking; a collection stands for its themes,
   // searched for or not. The list grows as the person scrolls (MoreOnScroll, no Next button: the owner, 2026-12-28):
   // `page` in the address is how many parts of it are shown.
@@ -47,9 +54,9 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
       <h1>Explore themes</h1>
       <Filters q={sp.q ?? ''} site={hostname ?? ''} kind={kind ?? ''} sort={sort} tag={sp.tag} sites={sites} />
 
-      {facets.tags.length > 0 && (
+      {chips.length > 0 && (
         <div className="chips scroll" aria-label="Popular tags">
-          {facets.tags.filter((t) => t.count > 1 || t.tag === sp.tag || facets.tags.length < 8).slice(0, 14).map((t) => (
+          {chips.map((t) => (
             <Link key={t.tag} href={href(sp, { tag: sp.tag === t.tag ? undefined : t.tag, page: undefined })} className="badge" aria-current={sp.tag === t.tag ? 'true' : undefined} style={sp.tag === t.tag ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : undefined}>
               {t.tag}
             </Link>

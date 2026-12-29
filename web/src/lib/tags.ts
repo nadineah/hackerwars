@@ -9,6 +9,9 @@ export const KINDS = [
 
 export const kindOf = (value: string | undefined) => KINDS.find((k) => k.tag === value);
 
+/** How strongly a Studio theme restyles: tags its themes carry, but not something to suggest browsing by (Explore's chips). */
+export const INTENSITY_TAGS: readonly string[] = ['subtle', 'themed', 'bold', 'ultra'];
+
 /** Ready-made tags, grouped for the share form. All are valid tags as they are (lowercase, under 24 characters). */
 export const SUGGESTED_TAGS: { group: string; tags: string[] }[] = [
   { group: 'Style', tags: ['cozy', 'cute', 'minimal', 'pastel', 'bold', 'calm', 'watercolour', 'kawaii', 'cottagecore', 'y2k', 'retro', 'dark-mode'] },

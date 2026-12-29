@@ -365,8 +365,8 @@ function judge(el: Element, cache: Map<Element, Surface>, refresh: boolean, indi
 /** Icons: graphics need 3:1 against what is behind them (WCAG 1.4.11). */
 const ICON_TARGET = 3;
 const SHAPES = 'path,circle,rect,ellipse,polygon,polyline,line,text';
-/** `im`: an icon cut out of a flat colour by a mask; its paint is its background colour. */
-type IconPaint = { shape: Element; which: 'if' | 'is' | 'ib' | 'im' };
+/** `im`: an icon cut out of a flat colour by a mask; its paint is its background colour. `ip`: an icon that is a picture; a filter repaints it. */
+type IconPaint = { shape: Element; which: 'if' | 'is' | 'ib' | 'im' | 'ip' };
 type IconVerdict = { kind: 'skip' | 'ok' | 'unknown' | 'hidden' } | { kind: 'fail'; ratio: number; fg: Rgba; bg: Rgba; fix: Fix; paints: IconPaint[] };
 
 /** The small SVG icons in a root (not illustrations: those are big or have many parts or pictures in them). */
@@ -399,14 +399,146 @@ function maskOf(cs: CSSStyleDeclaration): boolean {
  * it, drawn as a mask over its background colour (Google Docs draws many of its icons so). Their colour can be read,
  * unlike that of an icon that is a picture.
  */
-function collectMaskIcons(root: Element, out: Set<Element>, limit: number): void {
+function collectMaskIcons(root: Element, out: Set<Element>, pictures: Set<Element>, limit: number): void {
   let looked = 0;
   for (const el of [root, ...root.querySelectorAll('*')]) {
-    if (out.size >= limit || looked >= 6000) break;
+    if (out.size + pictures.size >= limit || looked >= 6000) break;
     if (el.firstElementChild || el.namespaceURI === 'http://www.w3.org/2000/svg' || (el.textContent ?? '').trim()) continue;
     looked++;
-    if (maskOf(getComputedStyle(el))) out.add(el);
+    const cs = getComputedStyle(el);
+    if (maskOf(cs)) out.add(el);
+    else if (pictureUrl(el, cs)) pictures.add(el);
   }
+}
+
+// ---- icons that are pictures (an image sheet, an <img>): their colour is in the picture's own pixels
+
+const urlIn = (v: string): string => (/^url\("?([^")]+)"?\)$/.exec((v || '').trim())?.[1] ?? '');
+/** The picture an element shows by itself: an <img>, a `content` picture, or one picture as its background. */
+function pictureUrl(el: Element, cs: CSSStyleDeclaration): string {
+  if (el.tagName === 'IMG') return (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src || '';
+  return urlIn(cs.content) || urlIn(cs.backgroundImage);
+}
+
+type Picture = { ctx: CanvasRenderingContext2D; w: number; h: number } | null;
+const pictureCache = new Map<string, Promise<Picture>>();
+/**
+ * A picture's own pixels, read once (null: it could not be loaded for reading, or is too large to hold). Only a
+ * picture its server lets other pages read comes back: one that does not is left unjudged.
+ */
+function pictureOf(url: string): Promise<Picture> {
+  let got = pictureCache.get(url);
+  if (!got) {
+    got = new Promise<Picture>((done) => {
+      if (pictureCache.size > 40 || !/^(https?:|data:image\/)/.test(url)) return done(null);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const give = () => {
+        try {
+          const w = img.naturalWidth, h = img.naturalHeight;
+          if (!w || !h || w * h > 16_000_000) return done(null);
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return done(null);
+          ctx.drawImage(img, 0, 0);
+          ctx.getImageData(0, 0, 1, 1); // (throws when the picture may not be read)
+          done({ ctx, w, h });
+        } catch {
+          done(null);
+        }
+      };
+      img.onload = give;
+      img.onerror = () => done(null);
+      img.src = url;
+      setTimeout(() => done(null), 4000);
+    });
+    pictureCache.set(url, got);
+  }
+  return got;
+}
+
+/** The small box a picture icon shows in: itself, or what clips it (an image sheet is far larger than its box). */
+function iconBox(el: Element): Element | null {
+  const r = el.getBoundingClientRect();
+  if (r.width >= 6 && r.height >= 6 && r.width <= 48 && r.height <= 48) return el;
+  const p = el.parentElement;
+  if (!p) return null;
+  const pr = p.getBoundingClientRect();
+  if (pr.width < 6 || pr.height < 6 || pr.width > 48 || pr.height > 48) return null;
+  const o = getComputedStyle(p).overflow;
+  return /hidden|clip/.test(o) ? p : null;
+}
+
+/**
+ * Is this picture icon readable on what is behind it? Judged when the part of the picture that shows is one colour
+ * (a glyph of an image sheet; a photo or a logo of several colours is left as it is), and nobody put a filter on it
+ * already (a theme that did so chose its look on purpose). The fix is a filter that repaints the glyph in a grey
+ * that stands out.
+ */
+async function judgePictureIcon(el: Element, cache: Map<Element, Surface>): Promise<IconVerdict> {
+  if (el.closest(OVERLAYS) || isProtectedMedia(el) || el.closest(`[${HAND_COLOUR_ATTR}]`)) return { kind: 'skip' };
+  const box = iconBox(el);
+  if (!box) return { kind: 'skip' };
+  // read without our fix (taken off and put straight back: nothing is painted in between)
+  const mark = el.getAttribute(ATTR);
+  if (mark !== null) el.removeAttribute(ATTR);
+  let url = '';
+  let own = 1;
+  try {
+    const cs = getComputedStyle(el);
+    if (!isVisible(el, cs)) return { kind: 'hidden' };
+    url = pictureUrl(el, cs);
+    own = Number(cs.opacity || 1);
+    // (a filter on it or around it, up to its box: someone painted it on purpose)
+    for (let n: Element | null = el; n; n = n === box ? null : n.parentElement) if (getComputedStyle(n).filter !== 'none') return { kind: 'skip' };
+  } finally {
+    if (mark !== null) el.setAttribute(ATTR, mark);
+  }
+  if (!url) return { kind: 'skip' };
+  const pic = await pictureOf(url);
+  if (!pic || !el.isConnected) return { kind: 'skip' };
+  const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+  if (!r.width || !r.height) return { kind: 'skip' };
+  // the part of the picture that shows in the box, in the picture's own pixels
+  const kx = pic.w / r.width, ky = pic.h / r.height;
+  const x = Math.max(0, Math.round((Math.max(r.left, b.left) - r.left) * kx)), y = Math.max(0, Math.round((Math.max(r.top, b.top) - r.top) * ky));
+  const w = Math.min(pic.w - x, Math.round((Math.min(r.right, b.right) - Math.max(r.left, b.left)) * kx)), h = Math.min(pic.h - y, Math.round((Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top)) * ky));
+  if (w < 4 || h < 4 || w * h > 40_000) return { kind: 'skip' };
+  let data: Uint8ClampedArray;
+  try {
+    data = pic.ctx.getImageData(x, y, w, h).data;
+  } catch {
+    return { kind: 'skip' };
+  }
+  let n = 0, R = 0, G = 0, B = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 110) continue;
+    n++;
+    R += data[i];
+    G += data[i + 1];
+    B += data[i + 2];
+  }
+  if (n < Math.max(6, (w * h) / 60)) return { kind: 'skip' }; // (hardly anything drawn there)
+  const colour: Rgba = { r: R / n, g: G / n, b: B / n, a: 1 };
+  // one colour only: how far its drawn pixels stray from their mean
+  let off = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 110) off += Math.abs(data[i] - colour.r) + Math.abs(data[i + 1] - colour.g) + Math.abs(data[i + 2] - colour.b);
+  if (off / n > 60) return { kind: 'skip' };
+  const { bg, opacity: around } = backdrop(box === el ? (el.parentElement ?? el) : box, cache);
+  const opacity = around * own;
+  if (opacity === 0) return { kind: 'skip' };
+  if (!bg) return { kind: 'unknown' };
+  const rendered = over({ ...colour, a: opacity }, bg);
+  const measured = ratio(rendered, bg);
+  if (measured >= ICON_TARGET) return { kind: 'ok' };
+  // (the repainting aims higher than the pass mark: thin strokes in a grey at exactly 3:1 still read dim)
+  const fix = fixForPair(colour, bg, 4.5, opacity);
+  if (!fix) return { kind: 'ok' };
+  // (a filter can only repaint it in a grey: the grey as light as the colour that would do)
+  const grey = Math.round(0.2126 * fix.color.r + 0.7152 * fix.color.g + 0.0722 * fix.color.b);
+  return { kind: 'fail', ratio: measured, fg: rendered, bg, fix: { ...fix, color: { r: grey, g: grey, b: grey, a: 1 } }, paints: [{ shape: el, which: 'ip' }] };
 }
 
 /** Is this masked icon readable on what is behind it? Judged as a drawn icon is: its one colour against its ground. */
@@ -550,9 +682,11 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
   }
   /** Icons cut out of a flat colour by a mask (judged like the drawn ones, their background colour being their paint). */
   const maskIcons = new Set<Element>();
+  /** Icons that are pictures (judged by the picture's own pixels; the fix is a filter). */
+  const pictureIcons = new Set<Element>();
   for (const root of roots) {
     if (!root.isConnected || root.closest(OVERLAYS)) continue;
-    collectMaskIcons(root, maskIcons, 600);
+    collectMaskIcons(root, maskIcons, pictureIcons, 900);
   }
   /** Every drawn part of the icons judged here (their fixes are reconsidered with them). */
   const iconParts = new Set<Element>();
@@ -641,6 +775,25 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
       await tick();
       if (!canRun()) return report;
     }
+  }
+  for (const el of pictureIcons) {
+    const v = await judgePictureIcon(el, cache);
+    if (!canRun()) return report;
+    iconParts.add(el);
+    if (v.kind === 'hidden') {
+      const prev = appliedFixes.get(el);
+      if (opts.apply && prev) fixes.set(el, prev);
+      continue;
+    }
+    if (v.kind === 'skip') continue;
+    report.checked++;
+    if (v.kind === 'unknown') report.unknown++;
+    if (v.kind !== 'fail') continue;
+    report.failing++;
+    if (report.failures.length < (opts.maxFailures ?? 60)) {
+      report.failures.push({ selector: selectorOf(el), text: '(picture icon)', ratio: Math.round(v.ratio * 100) / 100, color: toHex(v.fg), background: toHex(v.bg), suggested: toHex(v.fix.color), reached: v.fix.reached });
+    }
+    if (opts.apply && v.fix.reached) fixes.set(el, `ip-${toHex(v.fix.color).slice(1)}`);
   }
   if (opts.apply) {
     for (const [el, excluded] of individual) if (el.isConnected) setIndividualContrast(el, excluded);
@@ -774,7 +927,7 @@ function syncPalette(): void {
     const colour = '#' + marker.slice(kind.length + 1);
     const pseudo = kind === 'p' ? '::placeholder' : '';
     // an icon's drawn part: its fill, its outline, or both
-    const paint = kind === 'if' ? `fill:${colour}!important` : kind === 'is' ? `stroke:${colour}!important` : kind === 'ib' ? `fill:${colour}!important;stroke:${colour}!important` : kind === 'im' ? `background-color:${colour}!important` : `color:${colour}!important;-webkit-text-fill-color:${colour}!important`;
+    const paint = kind === 'if' ? `fill:${colour}!important` : kind === 'is' ? `stroke:${colour}!important` : kind === 'ib' ? `fill:${colour}!important;stroke:${colour}!important` : kind === 'im' ? `background-color:${colour}!important` : kind === 'ip' ? `filter:brightness(0) invert(${(parseInt(colour.slice(1, 3), 16) / 255).toFixed(3)})!important` : `color:${colour}!important;-webkit-text-fill-color:${colour}!important`;
     sheet.insertRule(`${selector}${pseudo}{${paint}}`, sheet.cssRules.length);
     installedRules.add(marker);
   }

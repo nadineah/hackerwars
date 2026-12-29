@@ -365,7 +365,8 @@ function judge(el: Element, cache: Map<Element, Surface>, refresh: boolean, indi
 /** Icons: graphics need 3:1 against what is behind them (WCAG 1.4.11). */
 const ICON_TARGET = 3;
 const SHAPES = 'path,circle,rect,ellipse,polygon,polyline,line,text';
-type IconPaint = { shape: Element; which: 'if' | 'is' | 'ib' };
+/** `im`: an icon cut out of a flat colour by a mask; its paint is its background colour. */
+type IconPaint = { shape: Element; which: 'if' | 'is' | 'ib' | 'im' };
 type IconVerdict = { kind: 'skip' | 'ok' | 'unknown' | 'hidden' } | { kind: 'fail'; ratio: number; fg: Rgba; bg: Rgba; fix: Fix; paints: IconPaint[] };
 
 /** The small SVG icons in a root (not illustrations: those are big or have many parts or pictures in them). */
@@ -385,6 +386,61 @@ function collectIcons(root: Element, out: Set<Element>, limit: number): void {
     if (svg.parentElement?.closest('svg')) continue; // an svg inside an svg: part of the outer one
     out.add(svg);
   }
+}
+
+/** Whether an element is drawn as a mask over its background colour (an icon cut out of a flat colour). */
+function maskOf(cs: CSSStyleDeclaration): boolean {
+  const m = cs.getPropertyValue('mask-image') || cs.getPropertyValue('-webkit-mask-image');
+  return !!m && m !== 'none';
+}
+
+/**
+ * The small icons in a root that are a shape cut out of a flat colour: an element with no text and nothing inside
+ * it, drawn as a mask over its background colour (Google Docs draws many of its icons so). Their colour can be read,
+ * unlike that of an icon that is a picture.
+ */
+function collectMaskIcons(root: Element, out: Set<Element>, limit: number): void {
+  let looked = 0;
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    if (out.size >= limit || looked >= 6000) break;
+    if (el.firstElementChild || el.namespaceURI === 'http://www.w3.org/2000/svg' || (el.textContent ?? '').trim()) continue;
+    looked++;
+    if (maskOf(getComputedStyle(el))) out.add(el);
+  }
+}
+
+/** Is this masked icon readable on what is behind it? Judged as a drawn icon is: its one colour against its ground. */
+function judgeMaskIcon(el: Element, cache: Map<Element, Surface>): IconVerdict {
+  if (el.closest(OVERLAYS) || isProtectedMedia(el) || el.closest(`[${HAND_COLOUR_ATTR}]`)) return { kind: 'skip' };
+  const parent = el.parentElement;
+  if (!parent) return { kind: 'skip' };
+  // read without our fix (taken off and put straight back: nothing is painted in between)
+  const mark = el.getAttribute(ATTR);
+  if (mark !== null) el.removeAttribute(ATTR);
+  let colour: Rgba | null = null;
+  let own = 1;
+  try {
+    const cs = getComputedStyle(el);
+    if (!maskOf(cs)) return { kind: 'skip' };
+    if (!isVisible(el, cs)) return { kind: 'hidden' };
+    // (the mask's own box: an image sheet behind a mask is far larger than what shows, so the size is not asked for)
+    if (cs.backgroundImage && cs.backgroundImage !== 'none') return { kind: 'skip' }; // a picture or gradient under the mask
+    colour = colorOf(cs.backgroundColor);
+    own = Number(cs.opacity || 1);
+  } finally {
+    if (mark !== null) el.setAttribute(ATTR, mark);
+  }
+  if (!colour || colour.a === 0) return { kind: 'skip' };
+  // (what is behind it is its parent's ground: its own background is the icon itself)
+  const { bg, opacity: around } = backdrop(parent, cache);
+  const opacity = around * own;
+  if (opacity === 0) return { kind: 'skip' };
+  if (!bg) return { kind: 'unknown' };
+  const rendered = over({ ...colour, a: colour.a * opacity }, bg);
+  const measured = ratio(rendered, bg);
+  if (measured >= ICON_TARGET) return { kind: 'ok' };
+  const fix = fixForPair(colour, bg, ICON_TARGET, opacity);
+  return fix ? { kind: 'fail', ratio: measured, fg: rendered, bg, fix, paints: [{ shape: el, which: 'im' }] } : { kind: 'ok' };
 }
 
 /**
@@ -492,6 +548,12 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
     if (!root.isConnected || root.closest(OVERLAYS)) continue;
     collectIcons(root, icons, 1500);
   }
+  /** Icons cut out of a flat colour by a mask (judged like the drawn ones, their background colour being their paint). */
+  const maskIcons = new Set<Element>();
+  for (const root of roots) {
+    if (!root.isConnected || root.closest(OVERLAYS)) continue;
+    collectMaskIcons(root, maskIcons, 600);
+  }
   /** Every drawn part of the icons judged here (their fixes are reconsidered with them). */
   const iconParts = new Set<Element>();
   const parents = [...nodes];
@@ -553,6 +615,28 @@ async function inspectContrast(opts: ScanOptions, version: number): Promise<Cont
       report.failures.push({ selector: selectorOf(svg), text: '(icon)', ratio: Math.round(v.ratio * 100) / 100, color: toHex(v.fg), background: toHex(v.bg), suggested: toHex(v.fix.color), reached: v.fix.reached });
     }
     if (opts.apply && v.fix.reached) for (const p of v.paints) fixes.set(p.shape, `${p.which}-${toHex(v.fix.color).slice(1)}`);
+    if (++n % CHUNK === 0) {
+      await tick();
+      if (!canRun()) return report;
+    }
+  }
+  for (const el of maskIcons) {
+    const v = judgeMaskIcon(el, cache);
+    iconParts.add(el);
+    if (v.kind === 'hidden') {
+      const prev = appliedFixes.get(el);
+      if (opts.apply && prev) fixes.set(el, prev);
+      continue;
+    }
+    if (v.kind === 'skip') continue;
+    report.checked++;
+    if (v.kind === 'unknown') report.unknown++;
+    if (v.kind !== 'fail') continue;
+    report.failing++;
+    if (report.failures.length < (opts.maxFailures ?? 60)) {
+      report.failures.push({ selector: selectorOf(el), text: '(icon)', ratio: Math.round(v.ratio * 100) / 100, color: toHex(v.fg), background: toHex(v.bg), suggested: toHex(v.fix.color), reached: v.fix.reached });
+    }
+    if (opts.apply && v.fix.reached) fixes.set(el, `im-${toHex(v.fix.color).slice(1)}`);
     if (++n % CHUNK === 0) {
       await tick();
       if (!canRun()) return report;
@@ -690,7 +774,7 @@ function syncPalette(): void {
     const colour = '#' + marker.slice(kind.length + 1);
     const pseudo = kind === 'p' ? '::placeholder' : '';
     // an icon's drawn part: its fill, its outline, or both
-    const paint = kind === 'if' ? `fill:${colour}!important` : kind === 'is' ? `stroke:${colour}!important` : kind === 'ib' ? `fill:${colour}!important;stroke:${colour}!important` : `color:${colour}!important;-webkit-text-fill-color:${colour}!important`;
+    const paint = kind === 'if' ? `fill:${colour}!important` : kind === 'is' ? `stroke:${colour}!important` : kind === 'ib' ? `fill:${colour}!important;stroke:${colour}!important` : kind === 'im' ? `background-color:${colour}!important` : `color:${colour}!important;-webkit-text-fill-color:${colour}!important`;
     sheet.insertRule(`${selector}${pseudo}{${paint}}`, sheet.cssRules.length);
     installedRules.add(marker);
   }

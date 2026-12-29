@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { funName, funUsername } from '../fun-names';
 import { inParts, newId, type Db, type Reads, type Tx } from '../db';
 import { removeFiles } from '../files';
 import type { Account, Person } from '../tables';
@@ -46,8 +47,13 @@ export const isSuspended = async (db: Reads, userId: string): Promise<boolean> =
 export const isHidden = async (db: Reads, userId: string): Promise<boolean> => hides(await db.get('accounts', userId));
 export const hides = (a: Account | null | undefined): boolean => a?.frozen === true || a?.noSharing === true;
 
-/** A private-by-default handle. It is NOT derived from the email address. */
+/** A handle to start with ("velvet-otter-42"). It is NOT derived from the email address. */
 async function randomUsername(t: Tx): Promise<string> {
+  for (let i = 0; i < 20; i++) {
+    const candidate = funUsername([...crypto.getRandomValues(new Uint32Array(3))] as [number, number, number]);
+    if (!(await t.get('names', candidate))) return candidate;
+  }
+  // (twenty taken in a row: a plain one that cannot be)
   for (let i = 0; i < 20; i++) {
     const candidate = `creator-${crypto.randomUUID().replace(/-/g, '').slice(0, 6)}`;
     if (!(await t.get('names', candidate))) return candidate;
@@ -63,8 +69,8 @@ export async function createUser(db: Db, input: { id?: string; email: string; na
   await db.tx(async (t) => {
     if (await t.get('people', id)) return;
     const username = await randomUsername(t);
-    // Public display name: the provider's name if any, otherwise a neutral placeholder (never the email).
-    const displayName = (input.name ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40) || 'New creator';
+    // Their name (shown to them only): the provider's if any, otherwise the handle's two words (never the email).
+    const displayName = (input.name ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40) || funName(username) || 'New creator';
     t.set('people', { id, email, username, displayName, bio: '', avatarId: null, official: false, createdAt: Date.now() });
     t.set('names', { id: username, to: id });
   });

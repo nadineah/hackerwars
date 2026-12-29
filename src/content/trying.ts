@@ -87,6 +87,12 @@ button.fx { width: auto; height: auto; padding: 7px 14px; border: 1px solid rgba
 .ask[hidden] { display: none; }
 .ask p { margin: 0; }
 .ask .warn { font-size: 13px; opacity: .8; }
+.ask .need { font-size: 13.5px; font-weight: 600; color: #ff9a9a; }
+.ask .need[hidden] { display: none; }
+.ask .need button { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.ask .need.wiggle { animation: ww-wiggle .5s ease; }
+@keyframes ww-wiggle { 0%, 100% { transform: none; } 15% { transform: translateX(-7px); } 30% { transform: translateX(6px); } 45% { transform: translateX(-5px); } 60% { transform: translateX(4px); } 80% { transform: translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) { .ask .need.wiggle { animation: none; outline: 2px solid #ff9a9a; outline-offset: 4px; border-radius: 6px; } }
 .ask .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .ask button { width: auto; height: auto; padding: 8px 14px; font-size: 14px; border: 1px solid rgba(255,255,255,.35); }
 .ask button.go { background: #b9a4f5; color: #1b1530; font-weight: 600; border-color: transparent; }
@@ -151,16 +157,31 @@ function showBar(t: Trying, stop: () => void): void {
     const says = make('p', '');
     says.append(make('b', 'What its creator says: '), script.about || 'nothing was said.');
     const warn = make('p', 'A script can read and change this page. Web Whimsy’s reviewers approved this exact script: a check, not a guarantee that it is safe.', 'warn');
+    // Chrome's own switch is off: said in red as soon as the box opens (and again when the person comes back from
+    // Chrome's page), with a way there; pressing Run without it shakes this line
+    const need = make('p', '', 'need');
+    need.hidden = true;
+    const toSwitch = make('button', 'Allow User Scripts');
+    toSwitch.type = 'button';
+    toSwitch.addEventListener('click', () => void chrome.runtime.sendMessage({ type: 'ww:try:switch' }).catch(() => undefined));
+    need.append('Chrome does not let scripts run yet. Turn on ', toSwitch, ' for Web Whimsy, then press Run.');
+    const look = () => void chrome.runtime.sendMessage({ type: 'ww:try:allowed' }).then((ok: unknown) => (need.hidden = ok === true), () => undefined);
+    const lookAgain = () => (bar && !ask.hidden ? look() : undefined);
+    window.addEventListener('focus', lookAgain);
+    document.addEventListener('visibilitychange', lookAgain);
     const run = make('button', 'Run for this preview', 'go');
     const read = make('button', 'Read the script');
     const no = make('button', 'No thanks');
     for (const b of [run, read, no]) b.type = 'button';
     const row = make('div', '', 'row');
     row.append(run, read, no);
-    ask.append(make('b', 'Try this theme’s interactive effects too?'), says, warn, row);
+    ask.append(make('b', 'Try this theme’s interactive effects too?'), says, warn, need, row);
     fx = make('button', 'Try its effects', 'fx');
     fx.type = 'button';
-    fx.addEventListener('click', () => (ask.hidden = !ask.hidden));
+    fx.addEventListener('click', () => {
+      ask.hidden = !ask.hidden;
+      if (!ask.hidden) look();
+    });
     no.addEventListener('click', () => (ask.hidden = true));
     read.addEventListener('click', () => void chrome.runtime.sendMessage({ type: 'ww:try:scriptRead' }).catch(() => undefined));
     run.addEventListener('click', async () => {
@@ -172,7 +193,13 @@ function showBar(t: Trying, stop: () => void): void {
         fx?.remove();
         return;
       }
-      warn.textContent = r === 'unreadable' ? 'The script could not be read, so nothing of it started.' : 'Chrome does not let scripts run yet: turn on “Allow User Scripts” for Web Whimsy on Chrome’s extensions page, then press Run again.';
+      if (r === 'unreadable') warn.textContent = 'The script could not be read, so nothing of it started.';
+      else {
+        need.hidden = false;
+        need.classList.remove('wiggle');
+        void need.offsetWidth; // (so that the shake plays each time)
+        need.classList.add('wiggle');
+      }
       run.disabled = false;
     });
     root.append(ask);

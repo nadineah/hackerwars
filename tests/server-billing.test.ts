@@ -259,6 +259,85 @@ function memory() {
   await refund('p1', 250, 0, false);
   await refund('p2', 750, 250, true);
   ok('money sent back a part at a time is counted as it goes', s.seen.slice(was).join() === 'income -2500000,income -5000000' && left() === had, s.seen.slice(was));
+  // a top-up refunded after some of it was used: what is left of it goes, and nothing is owed for the rest
+  {
+    const r = memory();
+    const tell = (id: string, type: string, object: object) => onStripeEvent(r.store, { id, type, data: { object: { customer: 'cus_1', ...object } } } as StripeEvent, 'price_plan', NOW);
+    await tell('u1', 'checkout.session.completed', session);
+    const acct = () => r.accounts.get('u1')!;
+    acct().topup -= 3_000_000; // (300 of its 400 credits are used)
+    await tell('u2', 'charge.refunded', { refunded: true, metadata: { topup: '5' } });
+    ok('a top-up refunded after 300 of its 400 credits were used leaves none of it, and nothing owed', acct().topup === 0, acct().topup);
+    acct().topup = -20_000; // (a last request cost a little more than was left)
+    await tell('u3', 'charge.refunded', { refunded: true, metadata: { topup: '10' } });
+    ok('...and a balance already a little below zero is neither made worse nor forgiven', acct().topup === -20_000, acct().topup);
+    await tell('u4', 'checkout.session.completed', { ...session, metadata: { topup: '10' } });
+    await tell('u5', 'checkout.session.completed', session);
+    await tell('u6', 'charge.refunded', { refunded: true, metadata: { topup: '5' } });
+    ok('...with credits to spare, exactly the refunded top-up’s credits go', acct().topup === -20_000 + PLAN.topup['10'], acct().topup);
+  }
+  // the plan's own payment refunded in full: what is left of the month it paid for goes; credits bought on top stay
+  {
+    const r = memory();
+    const tell = (id: string, type: string, object: object, created?: number) => onStripeEvent(r.store, { id, type, created, data: { object: { customer: 'cus_1', ...object } } } as StripeEvent, 'price_plan', NOW);
+    const has = () => balance(r.accounts.get('u1') ?? freshAccount(), NOW);
+    await tell('m1', 'invoice.paid', invoice(MONTH, { status_transitions: { paid_at: NOW / 1000 } }));
+    await tell('m2', 'checkout.session.completed', session);
+    r.accounts.get('u1')!.monthly.left -= 1_000_000; // (100 credits of the month are used)
+    await tell('m3', 'charge.refunded', { amount: 699, amount_refunded: 300, refunded: false, created: NOW / 1000 });
+    ok('part of the plan’s payment sent back takes no credits', has() === PLAN.monthly - 1_000_000 + PLAN.topup['5']);
+    await tell('m4', 'charge.refunded', { amount: 699, amount_refunded: 699, refunded: true, created: (MONTH - 400 * 86_400_000) / 1000 });
+    ok('an old month’s payment refunded late leaves the month now running alone', has() === PLAN.monthly - 1_000_000 + PLAN.topup['5']);
+    await tell('m5', 'charge.refunded', { amount: 699, amount_refunded: 699, refunded: true, created: NOW / 1000 });
+    const after = r.accounts.get('u1')!;
+    ok('the running month’s payment refunded in full takes what is left of its credits (never below zero) and ends the paid month; top-up credits stay', has() === PLAN.topup['5'] && after.monthly.left === 0 && !(NOW < after.monthly.until), after.monthly);
+    await tell('m6', 'customer.subscription.deleted', {});
+    const told = await summary({ ...ai, store: r.store }, 'u1');
+    ok('...and cancelled at once as well, the account is a free one with no month still to run', told.plan === 'free' && told.renews === null, told);
+    await tell('m7', 'invoice.paid', invoice(MONTH + 31 * 86_400_000));
+    ok('...subscribing again starts a full month', has() === PLAN.monthly + PLAN.topup['5']);
+    await tell('m8', 'charge.refunded', { amount: 699, amount_refunded: 699, refunded: true, created: NOW / 1000 });
+    ok('a month whose payment time Stripe did not say keeps its credits on a refund (nothing is guessed)', has() === PLAN.monthly + PLAN.topup['5']);
+  }
+  // top-ups are found by Stripe's payment id: a refund told of before the payment, and what is owed
+  {
+    const r = memory();
+    const tell = (id: string, type: string, object: object) => onStripeEvent(r.store, { id, type, data: { object: { customer: 'cus_1', ...object } } } as StripeEvent, 'price_plan', NOW);
+    const acct = () => r.accounts.get('u1')!;
+    await tell('v0', 'checkout.session.completed', { ...session, payment_intent: 'pi_0' });
+    await tell('v1', 'charge.refunded', { refunded: true, metadata: { topup: '5' }, payment_intent: 'pi_1' });
+    ok('a top-up refund told of before its payment takes nothing from other credits', acct().topup === PLAN.topup['5'], acct());
+    await tell('v2', 'checkout.session.completed', { ...session, payment_intent: 'pi_1' });
+    ok('...and that payment gives no credits when Stripe tells of it afterwards', acct().topup === PLAN.topup['5'], acct());
+    await tell('v3', 'charge.refunded', { refunded: true, metadata: { topup: '5' }, payment_intent: 'pi_0' });
+    ok('a counted top-up refunded: its credits go', acct().topup === 0, acct());
+    // a refund of the plan's payment told of first, with something owed
+    acct().topup = -30_000;
+    await tell('v4', 'charge.refunded', { amount: 699, amount_refunded: 699, refunded: true, created: NOW / 1000 });
+    await tell('v5', 'invoice.paid', invoice(MONTH, { status_transitions: { paid_at: NOW / 1000 } }));
+    ok('a month refunded before Stripe told of its payment gives nothing, and what was owed is still owed', acct().topup === -30_000 && acct().monthly.left === 0 && acct().plan === 'plus', acct());
+  }
+  // which payment a refund is of is told by when the payment was made (Stripe says when an invoice was paid)
+  {
+    const r = memory();
+    const tell = (id: string, type: string, object: object) => onStripeEvent(r.store, { id, type, data: { object: { customer: 'cus_1', ...object } } } as StripeEvent, 'price_plan', NOW);
+    const has = () => balance(r.accounts.get('u1') ?? freshAccount(), NOW);
+    const paid = (at: number) => ({ status_transitions: { paid_at: at / 1000 } });
+    const DAY = 86_400_000;
+    // the month before was paid late, four days before this month's payment
+    await tell('x1', 'invoice.paid', invoice(NOW - 2 * DAY, paid(NOW - 6 * DAY)));
+    await tell('x2', 'invoice.paid', invoice(MONTH, paid(NOW - 2 * DAY)));
+    await tell('x3', 'charge.refunded', { amount: 699, amount_refunded: 699, refunded: true, created: (NOW - 6 * DAY) / 1000 });
+    ok('the month before’s payment (made days earlier, even late) refunded: the month now running keeps its credits', has() === PLAN.monthly, r.accounts.get('u1')!.monthly);
+    await tell('x4', 'charge.refunded', { amount: 699, amount_refunded: 699, refunded: true, created: (NOW - 2 * DAY - 3000) / 1000 });
+    ok('this month’s own payment refunded: its credits go', has() === 0, r.accounts.get('u1')!.monthly);
+    // Stripe tells of a refund before the payment it is of
+    await tell('x5', 'charge.refunded', { amount: 699, amount_refunded: 699, refunded: true, created: (NOW - 1000) / 1000 });
+    await tell('x6', 'invoice.paid', invoice(MONTH + 31 * DAY, paid(NOW)));
+    ok('a refund told of before its payment: the payment gives no month afterwards', has() === 0, r.accounts.get('u1')!.monthly);
+    await tell('x7', 'invoice.paid', invoice(MONTH + 62 * DAY, paid(NOW + 31 * DAY)));
+    ok('...and the next payment gives a month as usual', balance(r.accounts.get('u1')!, NOW + 31 * DAY + 1000) === PLAN.monthly, r.accounts.get('u1')!.monthly);
+  }
   // cancelled or paused in Stripe's portal (customer.subscription.updated)
   const subEvent = (id: string, created: number, more: object) => onStripeEvent(s.store, { id, type: 'customer.subscription.updated', created, data: { object: { customer: 'cus_1', status: 'active', items: { data: [{ price: { id: 'price_plan' }, current_period_end: MONTH / 1000 }] }, cancel_at_period_end: false, cancel_at: null, pause_collection: null, ...more } } } as StripeEvent, 'price_plan');
   const said = async () => summary({ ...ai, store: s.store }, 'u1');

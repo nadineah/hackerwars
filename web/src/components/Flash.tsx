@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
  * A short "done" message: closed with its ×, or by itself after a minute. The query that brought it (`param`) is taken
  * out of the address at once, so a reload does not show it again.
  */
-export default function Flash({ children, param, tone = 'ok', ms = 60_000 }: { children: React.ReactNode; param?: string; tone?: 'ok' | 'info'; ms?: number }) {
+export default function Flash({ children, param, tone = 'ok', ms = 60_000, pop = false }: { children: React.ReactNode; param?: string; tone?: 'ok' | 'info'; ms?: number; /** Comes in with a little bounce and a tick (good news someone paid for). */ pop?: boolean }) {
   const [open, setOpen] = useState(true);
 
   useEffect(() => {
@@ -23,7 +23,8 @@ export default function Flash({ children, param, tone = 'ok', ms = 60_000 }: { c
 
   if (!open) return null;
   return (
-    <div className={`alert ${tone} flash`} role="status">
+    <div className={`alert ${tone} flash${pop ? ' pop' : ''}`} role="status">
+      {pop && <span className="flash-tick" aria-hidden="true">✓</span>}
       <span>{children}</span>
       <button type="button" className="notice-x" aria-label="Close" onClick={() => setOpen(false)}>
         ×

@@ -475,6 +475,39 @@ export function App() {
   const [sharingName, setSharingName] = useState<string | null>(null);
   const [favicons, setFavicons] = useState<Record<string, string>>({});
   const [libQuery, setLibQuery] = useState('');
+  /** When each installed website theme was installed, as last seen: one that is new (or newly updated) is shown in the Library. */
+  const installsSeen = useRef<Map<string, number> | null>(null);
+  const [justInstalled, setJustInstalled] = useState<string | null>(null);
+  useEffect(() => {
+    const now = new Map(allDesigns.filter((d) => d.community).map((d) => [d.id, d.community!.installedAt]));
+    const before = installsSeen.current;
+    installsSeen.current = now;
+    // (the first look: only what was installed in the last half minute, with the panel opened just after;
+    // later: whatever came or changed since the look before)
+    const fresh = [...now].filter(([id, at]) => (before ? before.get(id) !== at && Date.now() - at < 120_000 : allDesigns.length > 0 && Date.now() - at < 30_000));
+    if (!fresh.length) return;
+    setEditMode(false);
+    setLibQuery('');
+    setView('library');
+    setJustInstalled(fresh.sort((a, b) => b[1] - a[1])[0][0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allDesigns]);
+  useEffect(() => {
+    if (!justInstalled || view !== 'library') return;
+    const frame = requestAnimationFrame(() => {
+      const row = document.querySelector(`[data-design="${justInstalled}"]`);
+      row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row?.classList.add('just-in');
+    });
+    const done = setTimeout(() => {
+      document.querySelector(`[data-design="${justInstalled}"]`)?.classList.remove('just-in');
+      setJustInstalled(null);
+    }, 3200);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(done);
+    };
+  }, [justInstalled, view]);
   const [histQuery, setHistQuery] = useState('');
   const faviconTried = useRef(new Set<string>());
   const [input, setInput] = useState('');
@@ -684,6 +717,13 @@ export function App() {
   const autoFile = currentDesign ?? (tab && host ? themesOn(allDesigns, host, tab.path)[0] : undefined);
   const file = autoFile ?? (host ? allDesigns.find((d) => d.id === offFile[host]) : undefined) ?? null;
   const fileOn = !!file && onHere(file);
+  /**
+   * A theme installed from the website is this page's theme and no chat is open (it has none: its CSS is its
+   * maker's). The Chat view is about it then: it can be turned off and on there, and a request is made of a copy.
+   */
+  const installedHere = !current && file?.community ? file : null;
+  /** A request made there, held while the copy is made: it is sent in the copy's chat as soon as that has opened. */
+  const tweak = useRef<{ at: number; text: string; images: Attachment[] } | null>(null);
   /** A new design nothing has happened to yet: its chat shows the suggestions to start from, not its opening note. */
   const blankNew = !!current && !!currentDesign && !current.messages.some((m) => m.role === 'user') && isAutoName(currentDesign.name) && !currentDesign.css.trim() && !currentDesign.ops?.length && !currentDesign.edits?.length;
   /** Changed by hand in Edit Mode, nothing asked in its chat yet: the chat invites you to carry on with AI. */
@@ -1236,23 +1276,48 @@ export function App() {
   // one chat runs one job at a time anyway, and other chats must stay free to send (up to MAX_JOBS at once).
   const sendLocks = useRef(new Set<string>());
   /** Sends the message box, or a ready-made message (what is in the box then stays there). */
-  const send = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }) => {
+  const send = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }, images?: Attachment[]) => {
+    if (!adapt && installedHere) {
+      const text = ready ?? input.trim();
+      const held = ready ? [] : attachments;
+      if (busy || !canSend || (!text && !held.length)) return;
+      tweak.current = { at: Date.now(), text, images: held };
+      setInput('');
+      setAttachments([]);
+      // (not made, or its chat did not open: the request is put back where it was typed)
+      if (!(await copyHere(installedHere))) {
+        tweak.current = null;
+        if (!ready) (setInput(text), setAttachments(held));
+      }
+      return;
+    }
     const key = adapt ? `t:${tab?.id ?? 0}` : viewKey;
     if (sendLocks.current.has(key) || navBusy) return;
     sendLocks.current.add(key);
     try {
-      await sendOnce(ready, adapt);
+      await sendOnce(ready, adapt, images);
     } finally {
       sendLocks.current.delete(key);
     }
   };
 
+  // A request made of an installed website theme: its copy is made and the copy's chat has opened: the request is
+  // sent there. (Only for a copy made in the last half minute: a chat opened later by hand is sent nothing.)
+  useEffect(() => {
+    const t = tweak.current;
+    if (!t || !current || !currentDesign || currentDesign.community || busy || !canSend) return;
+    tweak.current = null;
+    // (too late, or another chat than the copy's: nothing is sent, and the request is put back in the box)
+    if (Date.now() - t.at > 30_000 || currentDesign.createdAt < t.at - 2000) return void (setInput(t.text), setAttachments(t.images));
+    void send(t.text, undefined, t.images);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id, currentDesign?.id, busy, canSend]);
   /** `adapt`: "Adapt to this page", always a new chat on the tab that is open (whatever chat is showing). */
-  const sendOnce = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }) => {
+  const sendOnce = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }, images?: Attachment[]) => {
     if (adapt ? !tab || !host || unreachable || checking || jobsRef.current.some((j) => j.key === `t:${tab.id}`) : !tab || !canSend || busy) return;
     if (!tab) return;
     const text = ready ?? input.trim();
-    const sentImages = ready ? [] : attachments;
+    const sentImages = images ?? (ready ? [] : attachments);
     if (!text && !sentImages.length) return;
     if (jobsRef.current.length >= MAX_JOBS) {
       setError(`${MAX_JOBS} themes are already being made. Send this when one of them is done.`);
@@ -1680,20 +1745,6 @@ export function App() {
           )}
         </p>
       )}
-      {signedOut && (
-        <section className="welcome" aria-labelledby="welcome-title">
-          <h2 id="welcome-title">Welcome to Web Whimsy</h2>
-          <p>Describe a look and it restyles the website you’re on. Your first {FREE_CREDITS} credits are free.</p>
-          <div className="welcome-actions">
-            <button className="primary" onClick={() => void chrome.runtime.sendMessage({ type: 'ww:account:signIn' }).catch(() => undefined)}>
-              Sign in or create an account
-            </button>
-            <button className="link" onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/explore` })}>
-              Browse ready-made themes
-            </button>
-          </div>
-        </section>
-      )}
       <div className="thread" ref={threadRef} data-conv={currentId ?? ''}>
         {(!current || blankNew || handStarted) && !pending && (
           <div className="intro">
@@ -1704,20 +1755,26 @@ export function App() {
                   <br />
                   <span className="hint">Your changes from Edit Mode are kept. Tell me what else to change.</span>
                 </>
+              ) : installedHere ? (
+                <>
+                  Tweak <strong>{installedHere.name}</strong>
+                  <br />
+                  <span className="hint">This theme from the Web Whimsy library is {fileOn ? 'on' : 'off'} here. Tell me what to change, and I’ll make your own copy of it to work on.</span>
+                </>
               ) : host ? (
                 <>
                   What should <strong>{host}</strong> feel like?
                 </>
               ) : (
                 <>
-                  Open a website (http/https) and I’ll help you reimagine it.
+                  Open a website and I’ll help you reimagine it.
                   {/* Chrome hides the address of its own pages from extensions, so this shows for any page that is not a normal website. */}
                   <br />
                   <span className="hint">(Google does not allow extensions to make changes to this page)</span>
                 </>
               )}
             </p>
-            {host && (
+            {host && !installedHere && (
               <div className="ideas">
                 {ideas.map((i) => (
                   <button key={i} className="chip" onClick={() => setInput(i)}>
@@ -1893,10 +1950,12 @@ export function App() {
             ) : (
               <button
                 className="ghost"
-                disabled={!currentDesign || busy || !host || (!designOnHere && current?.host !== host)}
-                onClick={() => currentDesign && void (designOnHere ? turnThemeOff(currentDesign) : turnThemeOn(currentDesign))}
+                disabled={installedHere ? busy || !host : !currentDesign || busy || !host || (!designOnHere && current?.host !== host)}
+                onClick={() => (installedHere ? void toggleFile() : currentDesign && void (designOnHere ? turnThemeOff(currentDesign) : turnThemeOn(currentDesign)))}
                 title={
-                  !currentDesign
+                  installedHere
+                    ? `Turn ${installedHere.name} ${fileOn ? 'off' : 'on'} here`
+                    : !currentDesign
                     ? 'This chat has no theme yet'
                     : designOnHere
                       ? scopeOf(currentDesign) === 'page'
@@ -1906,7 +1965,7 @@ export function App() {
                 }
               >
                 <EyeIcon size={19} />
-                {designOnHere || !currentDesign ? 'Turn off' : 'Turn on'}
+                {installedHere ? (fileOn ? 'Turn off' : 'Turn on') : designOnHere || !currentDesign ? 'Turn off' : 'Turn on'}
               </button>
             )}
             <button
@@ -2062,8 +2121,8 @@ export function App() {
   // ---- saved designs -------------------------------------------------------
 
   /** Applies a saved design somewhere new with NO AI call, then opens a chat about it. */
-  const copyTo = async (d: Design, scope: DesignScope) => {
-    if (!tab || !host || busy) return;
+  const copyTo = async (d: Design, scope: DesignScope): Promise<boolean> => {
+    if (!tab || !host || busy) return false;
     setError(null);
     try {
       const res = await mutate(host, {
@@ -2077,15 +2136,17 @@ export function App() {
       // if you are still looking at the site it belongs to.
       if (res.conversationId && hostRef.current === host && tabIdRef.current === tab.id) {
         await refreshConvos();
-        if (hostRef.current !== host || tabIdRef.current !== tab.id) return; // switched while reloading the list
+        if (hostRef.current !== host || tabIdRef.current !== tab.id) return false; // switched while reloading the list
         pinTab(tab.id, res.conversationId, tab);
         setView('chat');
         await chrome.tabs.sendMessage(tab.id, { type: 'ww:setOriginal', original: false }).catch(() => undefined);
         window.setTimeout(refreshApplied, 400);
+        return true;
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+    return false;
   };
 
   const copyHere = (d: Design) => copyTo(d, scopeOf(d));
@@ -2369,7 +2430,7 @@ export function App() {
       <section className="set-card" aria-labelledby="set-appearance">
         <div className="set-head">
           <h2 id="set-appearance">Appearance</h2>
-          <p className="set-sub">Changes the look of this panel only, not the websites you redesign. Applies as soon as you pick one.</p>
+          <p className="set-sub">Changes the look of this panel.</p>
         </div>
         <div className="theme-tiles" role="radiogroup" aria-label="Theme">
           {THEME_OPTIONS.map((t) => (
@@ -2395,7 +2456,7 @@ export function App() {
               </span>
             )}
           </h2>
-          <p className="set-sub">More thinking can give better results and takes longer. It is paid for like writing, so High can use several times as many credits. Which models design and draw is chosen beside each chat box.</p>
+          <p className="set-sub">More thinking can give better results and takes longer.</p>
         </summary>
         {locked && <Upgrade what="Choosing how hard they think" account={account} flash={flash} />}
         {locked && <p className="set-sub">Without a plan, both think at Low at every intensity.</p>}
@@ -2416,7 +2477,7 @@ export function App() {
           <div className="editor-effort">
             <span className="think-head">Editor AI effort</span>
             <Stepper label="Editor AI effort" value={locked ? 'low' : settings.editor.effort} options={THINKING} disabled={locked} onChange={(t) => void chooseEditorAi({ effort: t })} />
-            <span className="hint">How hard the AI in Edit Mode thinks about a change. It is one setting of its own: it does not follow the intensity levels above.</span>
+            <span className="hint">How hard the AI thinks in Edit Mode.</span>
           </div>
         </div>
       </details>
@@ -2512,7 +2573,7 @@ export function App() {
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-previews">Theme previews</h2>
-          <p className="set-sub">The small pictures in your Library. Applies as soon as you change it.</p>
+          <p className="set-sub">The small pictures in your Library.</p>
         </summary>
         <label className="check-row">
           <input type="checkbox" checked={settings.previews} onChange={(e) => void setPreviews(e.target.checked)} />
@@ -2551,7 +2612,7 @@ export function App() {
         <div className="set-head">
           <h2 id="set-contact">Help and contact</h2>
         </div>
-        <p className="hint">Found a bug, or something the AI keeps getting wrong? Tell us in a short form.</p>
+        <p className="hint">Found a bug, or something the AI keeps getting wrong?</p>
         <p>
           <button onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/feedback?v=${encodeURIComponent(chrome.runtime.getManifest().version)}` })}>Report a bug or send feedback</button>
         </p>

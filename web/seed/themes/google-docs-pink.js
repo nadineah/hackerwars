@@ -135,8 +135,30 @@
     return isNaN(n) ? null : n;
   }
   function quarter() { return count >= S.goal ? 4 : Math.floor((4 * count) / S.goal); }
+  // While text is selected, Docs' count shows the selection's words ("22 words"), not the document's: the count
+  // read before is kept until the selection is dropped. Docs' own signs of a selection: the frame that takes the
+  // typing holds it, and the little bar beside selected text is showing.
+  function selecting() {
+    var frame = doc.querySelector('iframe.docs-texteventtarget-iframe'), bar = doc.querySelector('.inlineFabBubbleContainer'), inner;
+    try { inner = frame.contentDocument; if (inner && ((inner.body.textContent || '').length || String(inner.getSelection()).length)) return true; } catch (e) {}
+    return !!bar && bar.getBoundingClientRect().width > 0;
+  }
+  var dropTimer = 0;
   function sync() {
-    var n = reading(), q;
+    var n = reading();
+    if (n === total) return;
+    // (fewer words than before may be a selection being counted: looked at again in a moment, and taken only when
+    // nothing is selected then. Words deleted are taken a third of a second late, which nobody sees)
+    if (n !== null && total !== null && n < total) {
+      clearTimeout(dropTimer);
+      dropTimer = later(function () { dropTimer = 0; if (!selecting()) take(reading()); }, 350);
+      return;
+    }
+    if (n !== null && total !== null && selecting()) return;
+    take(n);
+  }
+  function take(n) {
+    var q;
     if (n === total) return;
     if (total === null) quietUntil = Date.now() + 2500; // the first readings set where things stand: nothing is celebrated
     total = n;

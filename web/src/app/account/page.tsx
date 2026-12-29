@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { funFace } from '@/lib/fun-names';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import DeleteAccount from '@/components/DeleteAccount';
@@ -58,7 +59,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       </div>
       {changed === 'changed' && <Flash param="email">Your email address is changed. Sign in with {user.email} from now on.</Flash>}
       {signout === 'failed' && <div className="alert error" role="alert">We couldn’t sign you out just now. Please try again in a moment.</div>}
-      {paid && <Flash param="paid">Thank you! It can take a few seconds to show here and in the extension.</Flash>}
+      {paid && <Flash param="paid" pop>{paid === 'topup' ? 'Purchase successful!' : 'Successfully subscribed!'} It can take a few minutes to show here and in the extension.</Flash>}
       {/* (as wide as Explore and My themes, one card after another: the account itself first, then what is public of it) */}
       <div className="account-cols">
         <div className="stack">
@@ -85,7 +86,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
                 // eslint-disable-next-line @next/next/no-img-element
                 <img className="avatar" src={`/media/${profile.avatarId}`} alt="Your avatar" width={64} height={64} />
               ) : (
-                <span className="avatar" aria-hidden="true" />
+                <span className="avatar fun" aria-hidden="true" style={{ background: funFace(profile.username).background }}>{funFace(profile.username).face}</span>
               )}
               <p className="muted small">
                 Public page: <Link href={`/creators/${profile.username}`}>/creators/{profile.username}</Link>

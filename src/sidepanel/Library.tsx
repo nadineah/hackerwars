@@ -187,7 +187,7 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   const items: MenuItem[] = groups.filter((g) => g.length).flatMap((g, i) => g.map((item, j) => (i > 0 && j === 0 ? { ...item, separator: true } : item)));
 
   return (
-    <li className={`drow${on ? ' on' : ''}`}>
+    <li className={`drow${on ? ' on' : ''}`} data-design={d.id}>
       <Thumb design={d} fallbackSrc={ctx.fallbackSrc} />
       <div className="drow-text">
         <span className="drow-name" title={d.name}>{convo && ctx.working?.has(convo.id) && <span className="mini-spin" aria-label="working" />}{d.name}</span>
@@ -210,11 +210,16 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
         <RowMenu label={`More for ${d.name}`} items={items} />
       </div>
       {/* quick actions: a line of their own under the row (beside the picture they had no room for their words) */}
-      {((on && (convo || canAdapt)) || d.script?.off) && (
+      {((on && (convo || canAdapt || !sameSite)) || d.script?.off) && (
         <div className="drow-quick">
           {on && convo && (
             <button type="button" className="quick-btn" onClick={() => act.openChat(convo)}>
               <ChatIcon size={13} /> Open chat
+            </button>
+          )}
+          {on && !sameSite && (
+            <button type="button" className="quick-btn" title={`Opens ${d.host}, where this theme is on.`} onClick={() => act.openSite(d.host)}>
+              <ArrowRightIcon size={13} /> Open site
             </button>
           )}
           {on && canAdapt && (

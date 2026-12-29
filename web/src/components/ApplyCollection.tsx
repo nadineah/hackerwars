@@ -99,7 +99,7 @@ export default function ApplyCollection(p: Props) {
         All {n} themes in one go. You choose which to apply.
       </p>
 
-      {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension…</p>}
+      {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension<span className="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>}
 
       {phase.t === 'missing' && (
         <div className="stack">

@@ -1,6 +1,6 @@
 'use client';
-import { createUserWithEmailAndPassword, GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { useState } from 'react';
+import { createUserWithEmailAndPassword, GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup, type User } from 'firebase/auth';
+import { useEffect, useState } from 'react';
 import { browserAuth, finishSignIn, whyClosed } from '@/lib/firebase-client';
 import { sendConfirmationAction, sendPasswordResetAction } from '@/app/actions';
 import PasswordInput from './PasswordInput';
@@ -37,6 +37,37 @@ export default function SignInCard({ next }: { next: string }) {
   const [busy, setBusy] = useState(false);
   // a password account whose email is not confirmed yet: they can ask for the link again
   const [unconfirmed, setUnconfirmed] = useState<User | null>(null);
+  // whose confirmation this page is waiting for: it looks every few seconds, and signs them in when it has happened
+  const [waiting, setWaiting] = useState<User | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    let over = false;
+    const until = Date.now() + 20 * 60_000;
+    const look = async () => {
+      if (over || document.visibilityState !== 'visible') return;
+      if (Date.now() > until) return void setWaiting(null);
+      try {
+        await waiting.reload();
+        if (over || !waiting.emailVerified) return;
+        over = true;
+        setWaiting(null);
+        setUnconfirmed(null);
+        setError('');
+        setInfo('Your email is confirmed. Signing you in…');
+        setBusy(true);
+        await waiting.getIdToken(true); // (a new token, which says the email is confirmed)
+        await finishSignIn(waiting, next);
+      } catch (e) {
+        if (over) failed(e); // (a look that failed is only tried again; a sign-in that failed is said)
+      }
+    };
+    const timer = setInterval(() => void look(), 3000);
+    return () => {
+      over = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, next]);
 
   const start = () => {
     setBusy(true);
@@ -86,8 +117,8 @@ export default function SignInCard({ next }: { next: string }) {
         if (password.length < MIN_PASSWORD) return (setError(WORDS['auth/weak-password']), setBusy(false));
         const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await confirmEmail(user);
-        await signOut(auth);
-        setInfo(`Almost done: we sent a link to ${email.trim()}. Open it to confirm your email, then sign in here.`);
+        setWaiting(user);
+        setInfo(`Almost done: we sent a link to ${email.trim()}. Open it to confirm your email. This page signs you in when you have.`);
         setMode('sign-in');
         setPassword('');
         return setBusy(false);
@@ -95,6 +126,7 @@ export default function SignInCard({ next }: { next: string }) {
       const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
       if (!user.emailVerified) {
         setUnconfirmed(user);
+        setWaiting(user);
         setError('Confirm your email first: open the link we sent you when you made the account.');
         return setBusy(false);
       }
@@ -135,7 +167,7 @@ export default function SignInCard({ next }: { next: string }) {
           <div className="field">
             <label htmlFor="password">Password</label>
             <PasswordInput id="password" value={password} onChange={setPassword} newPassword={mode === 'create'} minLength={mode === 'create' ? MIN_PASSWORD : 1} />
-            {mode === 'create' && <p className="hint" style={{ margin: 0 }}>At least {MIN_PASSWORD} characters. A long phrase is easiest to remember.</p>}
+            {mode === 'create' && <p className="hint" style={{ margin: 0 }}>At least {MIN_PASSWORD} characters.</p>}
           </div>
         )}
         <button className="btn block" type="submit" disabled={busy}>

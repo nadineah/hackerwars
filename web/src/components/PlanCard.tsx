@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import LocalTime from './LocalTime';
 import { planWords } from '../../../server/src/core/planwords';
@@ -53,7 +54,7 @@ export default function PlanCard() {
     setBusy('');
   };
   const button = (what: string, label: string, main = false) => (
-    <button key={what} className={main ? 'btn' : 'btn secondary'} type="button" disabled={!!busy} onClick={() => void go(what)}>
+    <button key={what} className={main ? (what === 'subscribe' ? 'btn shine' : 'btn') : 'btn secondary'} type="button" disabled={!!busy} onClick={() => void go(what)}>
       {busy === what ? 'Opening…' : label}
     </button>
   );
@@ -78,16 +79,17 @@ export default function PlanCard() {
           )}
           {plan.paying === false && plan.plan !== 'plus' && (
             <p className="hint">
-              {(plan.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with, at the Subtle and Themed levels. ' : ''}
-              {typeof plan.themesLeft === 'number' ? `${plan.themesLeft} of 2 free decorative themes left; accessibility themes are always free.` : ''}
+              {(plan.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with! ' : ''}
+              {typeof plan.themesLeft === 'number' ? `You ${(plan.intro ?? 0) > 0 ? 'also ' : ''}have ${plan.themesLeft === 0 ? 'no' : plan.themesLeft} decorative theme ${plan.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are always free.` : ''}
             </p>
           )}
           <p className="hint">
             {monthly && <>{creditsUsed(plan.usedEver)} used in all.{' '}</>}
-            {planLine ? `${planLine}${plan.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}` : 'A plan is $6.99 a month: 500 credits each month, the Bold and Ultra levels, and unlimited themes.'}
+            {planLine ? `${planLine}${plan.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}` : 'Subscribe for $6.99 a month. You get 500 credits each month and unlimited themes.'}
           </p>
           <div className="row">
             {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $6.99 a month', true)}
+            <Link className="btn secondary" href="/install">Get the extension</Link>
           </div>
         </>
       )}

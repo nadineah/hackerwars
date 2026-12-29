@@ -1,4 +1,4 @@
-import { THEME_OPTIONS, normalizeTheme, type ThemeId } from '../shared/types';
+import { DEFAULT_THEME, THEME_OPTIONS, normalizeTheme, type ThemeId } from '../shared/types';
 
 const KEY = 'ww-theme';
 
@@ -13,7 +13,7 @@ export function cachedTheme(): ThemeId {
     const v = localStorage.getItem(KEY);
     return normalizeTheme(v);
   } catch {
-    return 'light';
+    return DEFAULT_THEME;
   }
 }
 

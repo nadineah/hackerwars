@@ -132,7 +132,7 @@ export default function NotificationCenter({ items, unseen, restricted }: { item
       <div id="notifications-body" className="stack" hidden={closed}>
       {shown.length === 0 ? (
         <p className="muted small" style={{ margin: 0 }}>
-          Nothing here. When one of your themes is approved, turned down or needs changes, you will see it here.
+          Nothing here.
         </p>
       ) : (
         <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0, gap: 8 }}>

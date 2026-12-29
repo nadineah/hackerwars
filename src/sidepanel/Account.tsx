@@ -20,10 +20,20 @@ export function useAccount(): AccountState | null {
     chrome.runtime.onMessage.addListener(onMsg);
     window.addEventListener('focus', refresh);
     window.addEventListener(REFRESH, refresh);
+    let later: ReturnType<typeof setTimeout>[] = [];
+    const onTab = (_id: number, info: { status?: string }, tab: { url?: string }) => {
+      if (info.status !== 'complete' || !tab.url?.startsWith(`${SITE_URL}/account`)) return;
+      later.forEach(clearTimeout);
+      refresh();
+      later = [3000, 8000, 20_000, 45_000, 90_000].map((ms) => setTimeout(refresh, ms));
+    };
+    chrome.tabs?.onUpdated?.addListener(onTab);
     return () => {
       chrome.runtime.onMessage.removeListener(onMsg);
       window.removeEventListener('focus', refresh);
       window.removeEventListener(REFRESH, refresh);
+      chrome.tabs?.onUpdated?.removeListener(onTab);
+      later.forEach(clearTimeout);
     };
   }, [refresh]);
   return account;
@@ -124,9 +134,9 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
               {account.paused && <p className="account-paused" role="status">{freeLimitWords(account.paused.kind, account.paused.resets)}</p>}
               {!hasFull(account) && account.plan !== 'plus' && (
                 <p className="hint">
-                  {(account.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with, at Subtle and Themed. ' : ''}
-                  {typeof account.themesLeft === 'number' ? `${account.themesLeft} of 2 free decorative themes left; accessibility themes are always free. ` : ''}
-                  A plan adds credits every month, Bold and Ultra, the thinking settings and unlimited themes.
+                  {(account.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with! ' : ''}
+                  {typeof account.themesLeft === 'number' ? `You ${(account.intro ?? 0) > 0 ? 'also ' : ''}have ${account.themesLeft === 0 ? 'no' : account.themesLeft} decorative theme ${account.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are always free. ` : ''}
+                  Subscribe for $6.99 a month. You get 500 credits each month and unlimited themes.
                 </p>
               )}
               {(monthly || planLine) && (
@@ -138,10 +148,13 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
               )}
             </>
           )}
+          {/* (what is bought, in a row of its own; the rest under it) */}
           <div className="account-actions">
             {account.plan === 'free' && <button className="primary" onClick={() => void billing('subscribe')}>Subscribe</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add 400 credits, $5</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add 850 credits, $10</button>}
+          </div>
+          <div className="account-actions">
             {account.plan === 'plus' && <button onClick={() => void billing('manage')}>Manage or cancel plan</button>}
             {/* (profile, email address, notifications and leaving are on the website) */}
             <button onClick={() => void chrome.tabs.create({ url: `${SITE_URL}/account` })}>View account</button>

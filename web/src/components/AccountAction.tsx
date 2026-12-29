@@ -62,7 +62,7 @@ export default function AccountAction({ mode, code, next }: { mode: 'resetPasswo
               <div className="field">
                 <label htmlFor="new-password">New password</label>
                 <PasswordInput id="new-password" value={password} onChange={setPassword} newPassword minLength={MIN_PASSWORD} />
-                <p className="hint" style={{ margin: 0 }}>At least {MIN_PASSWORD} characters. A long phrase is easiest to remember.</p>
+                <p className="hint" style={{ margin: 0 }}>At least {MIN_PASSWORD} characters.</p>
               </div>
             )}
             <button className="btn block" type="submit" disabled={busy || (reset && !email)}>

@@ -127,7 +127,7 @@ export default function ApplyPanel(p: Props) {
       <h2 style={{ fontSize: '1.1rem' }}>Apply this theme</h2>
       <p className="small muted">Applies to <strong>{p.siteName}</strong> only, through the Web Whimsy extension.</p>
 
-      {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension…</p>}
+      {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension<span className="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>}
 
       {phase.t === 'missing' && (
         <div className="stack">

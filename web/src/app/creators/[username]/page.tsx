@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { funFace } from '@/lib/fun-names';
 import type { Metadata } from 'next';
 import ThemeCard, { FIRST_ROW } from '@/components/ThemeCard';
 import { getProfileByUsername } from '@/lib/repo/accounts';
@@ -30,7 +31,7 @@ export default async function Creator({ params }: { params: Promise<Params> }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img className="avatar" src={`/media/${profile.avatarId}`} alt="" width={88} height={88} />
         ) : (
-          <div className="avatar" aria-hidden="true">{profile.username.slice(0, 1).toUpperCase()}</div>
+          <div className="avatar fun" aria-hidden="true" style={{ background: funFace(profile.username).background }}>{funFace(profile.username).face}</div>
         )}
         <div>
           <h1 style={{ margin: 0 }}>

@@ -76,8 +76,9 @@ try {
       let mid = null;
       for (const [ms, tag] of [[500, 'a'], [1300, 'b'], [1500, 'c'], [1500, 'd']]) {
         await sleep(ms);
-        if (name === 'fireworks') await t.shot(`03-${name}-${tag}`); else await near(`03-${name}-${tag}`, 330);
+        // (the sample first: a whole-window picture takes long enough for a three-second preview to be over)
         if (tag === 'b') mid = { g: await goal(), sparks: await run(`document.querySelectorAll('.ww-burst i').length`), seen: await run(`[...document.querySelectorAll('.ww-burst i, .ww-goal-fx i')].filter((i) => Number(getComputedStyle(i).opacity) > 0.2).length`) };
+        if (name === 'fireworks') await t.shot(`03-${name}-${tag}`); else await near(`03-${name}-${tag}`, 330);
       }
       g = mid.g;
       console.log(`  ${name}: sparks that can be seen at that moment: ${mid.seen}`);

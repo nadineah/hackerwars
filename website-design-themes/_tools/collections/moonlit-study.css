@@ -29,13 +29,14 @@ body{
 }
 
 /* ---------- the room: the painted study behind everything, and its two candle flames ---------- */
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#191329 @scene@ center 40%/cover no-repeat}
+body::before{content:"";position:fixed;inset:0 0 auto 0;height:calc(100vh/.885);z-index:-1;pointer-events:none;background:#191329 @scene@ center 40%/cover no-repeat}
 #docs-editor-container,#docs-editor,#kix-appview,.kix-appview-editor-container,.kix-appview-editor{background:transparent}
-/* (the flames are found from the painting's own size, 1536 by 1024, as it is laid over the window) */
+/* (the flames are found from the painting's own size, 1536 by 1024, as it is laid over the window: over a box
+   as wide as the window and 1/.885 of its height, see above; 906.24 = 1024 x .885) */
 body::after,#docs-editor-container::before{
-  --s:max(100vw/1536,100vh/1024);content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;
+  --s:max(100vw/1536,100vh/906.24);content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;
   width:calc(150*var(--s));height:calc(150*var(--s));margin:calc(-75*var(--s)) 0 0 calc(-75*var(--s));
-  top:calc((100vh - 1024*var(--s))*.4 + .551*1024*var(--s));opacity:.5!soft;
+  top:calc((100vh/.885 - 1024*var(--s))*.4 + .551*1024*var(--s));opacity:.5!soft;
   background:radial-gradient(circle,rgba(255,236,176,.55) 0%,rgba(255,190,84,.28) 24%,rgba(242,132,36,.10) 50%,transparent 72%)
 }
 body::after{left:calc((100vw - 1536*var(--s))*.5 + .0716*1536*var(--s))}
@@ -211,9 +212,12 @@ button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="ChapterCount"],butt
 .ww-goal.is-open .ww-goal-more::before{transform:translateY(.1em) rotate(225deg)}
 .ww-goal-grip{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;cursor:nwse-resize;touch-action:none}
 /* the settings */
-/* (what opens above the count: the finish, then the settings; near the top of the window both go below it) */
+/* (what opens above the count: the finish, then the settings. Near the top of the window the settings open below
+   it instead (the script moves them into -down); the finish never goes below: with no room above it stands beside) */
 .ww-goal-up{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;pointer-events:none}
-.ww-goal.is-low .ww-goal-up{bottom:auto;top:100%;flex-direction:column-reverse}
+.ww-goal-down{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;pointer-events:none}
+.ww-goal.is-tight .ww-goal-up{left:100%;right:auto;bottom:auto;top:-.5em;width:9em}
+.ww-goal.is-tight.is-edge .ww-goal-up{left:auto;right:100%}
 .ww-goal-panel{display:none;margin:.7em 0;pointer-events:auto;padding:1em 1.1em 1.1em;border-radius:1.1em;background:rgba(36,28,58,.97);border:1px solid rgba(242,193,102,.5);box-shadow:0 12px 34px rgba(8,4,20,.65),inset 0 0 0 1px rgba(255,255,255,.03);cursor:default}
 .ww-goal.is-open .ww-goal-panel{display:block}
 .ww-goal-row{display:flex;align-items:center;justify-content:space-between;gap:.8em}

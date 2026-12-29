@@ -1,4 +1,4 @@
-import { addTopup, endPlan, planChanged, startMonth, takeBackTopup, type Account } from './account';
+import { addTopup, endPlan, planChanged, startMonth, takeBackMonth, takeBackTopup, type Account } from './account';
 import { isTopupSize } from './money';
 import { dayOf, quietly, type Happening } from './stats';
 import type { Store } from './store';
@@ -41,13 +41,15 @@ export async function onStripeEvent(store: Store, event: StripeEvent, planPrice:
       const line = lines.find((l) => idOf(l.price) === planPrice || idOf(l.pricing?.price_details?.price) === planPrice);
       const until = Number(line?.period?.end) * 1000;
       if (!line || !(until > 0) || !(Number(o.amount_paid) > 0)) return 'not ours';
-      return once((a) => startMonth(a, until), o.amount_paid, async () => ((await store.first(uid, 'paid', now)) ? 'subscribed' : 'renewed'));
+      // (when it was paid: a refund is matched to its payment by that)
+      const paidAt = Number(o.status_transitions?.paid_at) * 1000;
+      return once((a) => startMonth(a, until, paidAt > 0 ? paidAt : undefined), o.amount_paid, async () => ((await store.first(uid, 'paid', now)) ? 'subscribed' : 'renewed'));
     }
     // a top-up was paid for (a bank transfer says so later, with the second one)
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       if (o.mode !== 'payment' || o.payment_status !== 'paid' || !isTopupSize(size)) return 'not ours';
-      return once((a) => addTopup(a, size), o.amount_total, () => 'topups');
+      return once((a) => addTopup(a, size, idOf(o.payment_intent) || undefined), o.amount_total, () => 'topups');
     case 'customer.subscription.deleted':
       return once(endPlan, 0, () => 'cancelled');
     // cancelled (to stop at the month's end, or at a set time), paused, or either undone
@@ -62,10 +64,16 @@ export async function onStripeEvent(store: Store, event: StripeEvent, planPrice:
       const unpaid = o.status === 'past_due' || o.status === 'unpaid';
       return once((a) => planChanged(a, { ends, paused, unpaid }, Number(event.created ?? 0) * 1000));
     }
-    // money went back: a top-up's AI goes with it. A dispute stops the account until someone has looked at it
+    // money went back in full: what it bought goes with it (a top-up's credits; for the plan's payment, what is left
+    // of the month it paid for). A dispute stops the account until someone has looked at it
     case 'charge.refunded':
       // (a part at a time: Stripe says how much has gone back in all, and how much had before)
-      return once((a) => void (o.refunded === true && isTopupSize(size) && takeBackTopup(a, size)), Number(event.data.previous_attributes?.amount_refunded ?? 0) - Number(o.amount_refunded ?? 0));
+      return once((a) => {
+        if (o.refunded !== true) return;
+        if (isTopupSize(size)) takeBackTopup(a, size, idOf(o.payment_intent) || undefined);
+        // (a payment that is not a top-up is the plan's: nothing else is sold)
+        else if (size === undefined) takeBackMonth(a, Number(o.created) * 1000, now);
+      }, Number(event.data.previous_attributes?.amount_refunded ?? 0) - Number(o.amount_refunded ?? 0));
     case 'charge.dispute.created':
       return once((a) => void (a.frozen = true));
     default:

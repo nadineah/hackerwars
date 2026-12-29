@@ -60,7 +60,7 @@ async function png(w = 800, h = 500, color = '#ffffff') {
 
   // =================================================================== accounts + privacy
   const ap = (await accounts.getProfile(db, alice.id))!;
-  ok('new profiles get a private placeholder handle, not the email name', /^creator-[0-9a-f]{6}$/.test(ap.username) && !ap.username.includes('alice'), ap.username);
+  ok('new profiles get a cheerful made-up handle, not the email name', /^[a-z]+-[a-z]+-\d{2}$/.test(ap.username) && ap.username.length <= 24 && !ap.username.includes('alice'), ap.username);
   ok('profile objects carry no email', !('email' in ap) && !JSON.stringify(ap).includes('example.com'));
   ok('signing in again makes no second account', (await accounts.createUser(db, { id: alice.id, email: 'alice@example.com', name: 'Other' })).id === alice.id && (await accounts.getProfile(db, alice.id))!.username === ap.username);
   await throwsStatus('invalid email is rejected', 400, () => accounts.createUser(db, { email: 'not-an-email' }));

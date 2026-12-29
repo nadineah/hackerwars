@@ -7,7 +7,7 @@ import type { ExportedDraft } from '../../theme-core/src';
 
 import { accountState, downloadCss, downloadReview, finishSignIn, signOutAs, mayTakeTheme } from '../background/account';
 import { SITE_URL } from '../shared/site';
-import { stopOn, tryOn } from '../background/scripts';
+import { scriptsAvailable, stopOn, tryOn } from '../background/scripts';
 import { scriptPageHtml } from '../shared/scriptPage';
 export { SITE_URL };
 
@@ -120,7 +120,16 @@ function watchPreviews(): void {
   // The preview's bar on the page (content/trying.ts): run the theme's script for this preview, show it, or end the preview.
   chrome.runtime.onMessage.addListener((msg: { type?: string }, sender, sendResponse) => {
     const tabId = sender.tab?.id;
-    if (sender.id !== chrome.runtime.id || tabId === undefined || !['ww:try:script', 'ww:try:end', 'ww:try:scriptRead'].includes(msg?.type ?? '')) return;
+    if (sender.id !== chrome.runtime.id || tabId === undefined || !['ww:try:script', 'ww:try:end', 'ww:try:scriptRead', 'ww:try:allowed', 'ww:try:switch'].includes(msg?.type ?? '')) return;
+    // (does Chrome let scripts run yet? The box says so before Run is pressed, with a way to the switch)
+    if (msg.type === 'ww:try:allowed') {
+      void scriptsAvailable().then(sendResponse, () => sendResponse(false));
+      return true;
+    }
+    if (msg.type === 'ww:try:switch') {
+      void chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+      return void sendResponse(true);
+    }
     const p = previews.get(tabId);
     if (!p) return void sendResponse('no');
     const d = p.preview.design;

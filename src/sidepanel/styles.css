@@ -275,6 +275,10 @@ button, input, textarea, select { font-family: inherit; }
 /* a design row */
 .drow { position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 8px 9px 10px; border-radius: 14px; }
 .drow.on { background: var(--row-active); }
+/* a theme that was just installed from the website: its row glows for a moment */
+.drow.just-in { animation: just-in 3s ease-out 1; }
+@keyframes just-in { 0%, 55% { box-shadow: 0 0 0 2px var(--plum), 0 0 22px color-mix(in srgb, var(--plum) 45%, transparent); } 100% { box-shadow: 0 0 0 2px transparent, 0 0 22px transparent; } }
+@media (prefers-reduced-motion: reduce) { .drow.just-in { animation: none; outline: 2px solid var(--plum); } }
 .drow.on::before { content: ''; position: absolute; left: 0; top: 14%; bottom: 14%; width: 3px; border-radius: 3px; background: var(--plum); }
 .thumb-box { width: clamp(84px, 24%, 122px); aspect-ratio: 16 / 9; flex: none; border-radius: 9px; overflow: hidden; box-shadow: 0 1px 4px var(--shadow); background: var(--card); }
 .thumb-box img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -410,12 +414,6 @@ body { overflow-x: hidden; }
 .composer button.new-chat:hover:not(:disabled) { background: var(--row-active); border-color: var(--plum); }
 
 /* the empty chat (before the first message), in the same type and card style as the Library */
-/* a newcomer's welcome, at the top of the chat screen until they sign in */
-.welcome { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
-.welcome h2 { margin: 0; font-size: 18px; line-height: 1.25; text-transform: none; letter-spacing: 0; color: var(--ink); }
-.welcome p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink); }
-.welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 4px; }
-.welcome-actions .primary { white-space: nowrap; }
 .intro { padding: 8px 2px 4px; text-align: left; color: var(--ink); }
 .intro > p { margin: 0 0 12px; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .intro > p strong { font-weight: 700; color: var(--plum); }
@@ -784,6 +782,7 @@ textarea { scrollbar-gutter: auto; }
 .contact-list a { color: var(--plum); text-decoration: none; }
 .contact-list a:hover, .contact-list a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.account-actions + .account-actions { margin-top: 8px; }
 /* the account's buttons smaller than Settings' others; the paid ones side by side when they fit, each on a row of its
    own when not (a price is never cut off) */
 .settings-page .set-card .account-actions button { height: 34px; padding: 0 12px; font-size: 13.5px; }
@@ -1317,6 +1316,9 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .advanced[open] > summary { color: inherit; }
 .think-group { display: grid; gap: 6px; margin-top: 12px; }
 .think-grid { display: grid; grid-template-columns: 4.5em 1fr; gap: 6px 12px; align-items: center; }
+/* (in Settings a stepper is as wide as its row: the value in the middle, − and + at the ends) */
+.advanced .stepper { display: flex; width: 100%; justify-self: stretch; }
+.advanced .stepper .stepper-value { flex: 1; }
 .think-head { font-size: 14px; font-weight: 700; color: var(--ink); }
 .think-level { font-size: 13px; font-weight: 600; }
 .think-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }

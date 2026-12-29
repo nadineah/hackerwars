@@ -11,7 +11,17 @@ export interface Account {
   /** Suspended by an admin: they may not share, and what they shared is hidden. Their plan and AI go on. */
   noSharing: boolean;
   /** What is left of this month's AI, until when. */
-  monthly: { left: Micro; until: number };
+  /** `paidAt`: when the payment for this month was made (Stripe's time), to tell which payment a refund is of. */
+  monthly: { left: Micro; until: number; paidAt?: number };
+  /**
+   * Plan payments refunded in full for which no month was running (Stripe may tell of a refund before the payment
+   * itself): when each was made, the last few. A month such a payment starts is taken back at once.
+   */
+  refundedFirst?: number[];
+  /** Top-up payments whose credits were given (Stripe's payment ids, the last twenty): a refund takes back only these. */
+  paidTopups?: string[];
+  /** Top-up payments refunded before Stripe told of the payment itself (the last few): they give no credits afterwards. */
+  refundedTopups?: string[];
   /** Bought on top; may go a little below zero (the last request cost more than was left), made up by the next payment. */
   topup: Micro;
   /** AI used since the month began, and ever. */
@@ -150,15 +160,22 @@ export function settle(a: Account, id: string, cost: Micro, now: number): false 
 }
 
 /** A month was paid for: its AI, less anything owed. */
-export function startMonth(a: Account, until: number): void {
+export function startMonth(a: Account, until: number, paidAt?: number): void {
   // an old payment reported late never shortens or refills a newer month
   if (until <= a.monthly.until) return;
+  // (its payment went back already, and Stripe told of that first: the plan is on, but this month gives nothing)
+  if (paidAt && a.refundedFirst?.some((charged) => samePayment(charged, paidAt))) {
+    a.refundedFirst = a.refundedFirst.filter((charged) => !samePayment(charged, paidAt));
+    a.plan = 'plus';
+    a.monthly = { left: 0, until: paidAt };
+    return;
+  }
   const owed = Math.min(0, a.topup);
   // a renewal starts the count afresh; the first month of a plan keeps what was used before it, on the free credits
   // (that was this month too, and what is left of them is still in what they have)
   if (a.plan === 'plus' || a.monthly.until > 0) a.used.month = 0;
   a.plan = 'plus';
-  a.monthly = { left: PLAN.monthly + owed, until };
+  a.monthly = { left: PLAN.monthly + owed, until, ...(paidAt ? { paidAt } : {}) };
   a.topup -= owed;
 }
 
@@ -173,8 +190,44 @@ export function adminMonth(a: Account, amount: Micro, now: number): void {
   a.monthly = { left: amount, until: Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) };
 }
 
-export const addTopup =(a: Account, size: TopupSize): void => void (a.topup += PLAN.topup[size]);
-export const takeBackTopup = (a: Account, size: TopupSize): void => void (a.topup -= PLAN.topup[size]);
+/** A top-up was paid for (`payment`: Stripe's id of the payment, by which a refund finds it). */
+export function addTopup(a: Account, size: TopupSize, payment?: string): void {
+  // (refunded already, and Stripe told of that first: it gives nothing)
+  if (payment && a.refundedTopups?.includes(payment)) return void (a.refundedTopups = a.refundedTopups.filter((p) => p !== payment));
+  a.topup += PLAN.topup[size];
+  if (payment) a.paidTopups = [...(a.paidTopups ?? []), payment].slice(-20);
+}
+/**
+ * A top-up's payment went back in full: its credits go with it, as far as there are any (the owner, 2026-12-29:
+ * "not below zero"). What of them was used stays used. (A balance already a little below zero, from a last request
+ * that cost more than was left, is left as it is: the refund neither adds to what is owed nor forgives it.)
+ */
+export function takeBackTopup(a: Account, size: TopupSize, payment?: string): void {
+  // (a payment Stripe has not told of yet: there is nothing of it to take; it is remembered, and gives nothing later)
+  if (payment && !a.paidTopups?.includes(payment)) return void (a.refundedTopups = [...(a.refundedTopups ?? []), payment].slice(-5));
+  if (payment) a.paidTopups = a.paidTopups!.filter((p) => p !== payment);
+  a.topup = Math.min(a.topup, Math.max(0, a.topup - PLAN.topup[size]));
+}
+/**
+ * The plan's payment for the month now running went back in full (the owner, 2026-12-29: "a refund should remove the
+ * 500"): what is left of that month's credits goes with it, and the paid month is over. What was already used stays
+ * used: nothing goes below zero, and credits bought on top or given free are not touched. `paidAt`: when that payment
+ * was made. A payment for an earlier month, refunded late, leaves the month now running alone.
+ */
+export function takeBackMonth(a: Account, paidAt: number, now: number): void {
+  if (!(paidAt > 0)) return;
+  // (a month whose payment time is not known, from before it was kept, is never taken: none such is a customer's)
+  if (now < a.monthly.until && a.monthly.paidAt !== undefined && samePayment(paidAt, a.monthly.paidAt)) return void (a.monthly = { left: 0, until: now });
+  // no month of that payment is running: should Stripe tell of the payment after its refund, it gives none
+  // (a refund of an older month's payment is kept here too, and matches nothing later)
+  a.refundedFirst = [...(a.refundedFirst ?? []), paidAt].slice(-5);
+}
+/**
+ * Is this charge (when it was made) the payment a month was started by (when its invoice was paid)? The two are
+ * seconds apart; a charge up to a day before is taken as it (a payment that took a while to go through), never one
+ * made after: the month before's payment, even paid late, is days away.
+ */
+const samePayment = (charged: number, paid: number): boolean => charged <= paid + 3_600_000 && charged >= paid - 86_400_000;
 /**
  * An account from before the free tier: which of the themes it has are accessibility themes was never written down,
  * and they would all count as decorative. `isOpen` says it for each (the caller looks them up), once.

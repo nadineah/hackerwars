@@ -74,7 +74,7 @@ function useScriptsAllowed(): boolean | null {
   return allowed;
 }
 
-const RISKS = 'A script is JavaScript that runs on this website for you. It can read what is on the page, change the page and use the network, as the website itself can. While Web Whimsy works on your request it may try the script on that page; it is kept only when you approve it. Web Whimsy cannot guarantee that a script is safe.';
+const RISKS = 'A script is code that runs on this website for you. It can read and change what is on the page and use the network in the same ways the site can. Web Whimsy may try the script on the page while working on your request. Scripts will only be kept when you approve them. Web Whimsy cannot guarantee that a script is safe.';
 
 /** The same, in a line, for the approval dialog (owner, 2026-12-26: the dialog "has to be much more concise"). */
 const RISKS_SHORT = 'A script can read and change this page and use the network. Web Whimsy cannot guarantee that it is safe.';
@@ -365,19 +365,20 @@ export const setScriptOff = (design: Design, off: boolean): Promise<unknown> => 
 /** Settings: JavaScript. */
 export function ScriptSettings() {
   const allowed = useScriptsAllowed();
+  // (open to begin with; it folds like the other cards)
+  const [open, setOpen] = useState(true);
   return (
-    <section className="set-card" aria-labelledby="set-javascript">
-      <div className="set-head">
+    <details className="set-card set-fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="set-head">
         <h2 id="set-javascript">JavaScript (Interactive Effects)</h2>
-      </div>
+      </summary>
       <p className="hint">{RISKS}</p>
       <p className="hint">
-        {allowed === null ? 'Checking Chrome…' : allowed ? 'Chrome lets Web Whimsy run scripts (Allow User Scripts is on). Turn it off there to stop every script at once.' : 'Chrome does not let Web Whimsy run scripts: Allow User Scripts is off. Themes keep their look; their scripts do not run.'}
+        {allowed === null ? 'Checking Chrome…' : allowed ? 'Allow User Scripts is on. Turn it off in Chrome’s settings to stop every script at once.' : 'To use scripts turn Allow User Scripts on:'}
       </p>
       <p>
         <button onClick={openChromeSwitch}>Open Chrome&rsquo;s settings</button>
       </p>
-      <p className="hint">To stop one theme’s script and keep its look: open the theme’s chat in Advanced mode, then Permissions, then “Turn off this theme’s script”.</p>
-    </section>
+    </details>
   );
 }

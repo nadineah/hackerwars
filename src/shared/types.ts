@@ -114,8 +114,10 @@ export const THEME_OPTIONS: { id: ThemeId; label: string; swatch: [string, strin
   { id: 'afterhours', label: 'After Hours', swatch: ['#2b211c', '#f0ae4b', '#362a23'] },
 ];
 
-/** Saved themes from older versions: the old cream "default" and the old blue "light" both become the new Light. */
-export const normalizeTheme = (v: unknown): ThemeId => (v === 'dark' ? 'dark' : v === 'afterhours' ? 'afterhours' : 'light');
+/** The look the panel has until someone picks one (the owner, 2026-12-29). */
+export const DEFAULT_THEME: ThemeId = 'afterhours';
+/** Nothing saved: the default. Saved themes from older versions: the old cream "default" and the old blue "light" both become the new Light. */
+export const normalizeTheme = (v: unknown): ThemeId => (v === undefined || v === null || v === '' ? DEFAULT_THEME : v === 'dark' ? 'dark' : v === 'afterhours' ? 'afterhours' : 'light');
 
 export type Provider = 'anthropic' | 'openai';
 

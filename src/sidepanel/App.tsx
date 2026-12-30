@@ -95,6 +95,7 @@ type MutateAction =
   | { action: 'activate'; id: string | null; enabled?: boolean }
   | { action: 'setScope'; id: string; scope: DesignScope; path: string }
   | { action: 'copyDesign'; sourceHost: string; sourceId: string; scope: DesignScope; path: string; asCopy?: boolean }
+  | { action: 'chatFor'; id: string }
   | { action: 'clearChat'; id: string }
   | { action: 'undoClearChat'; id: string }
   /** Deletes a design and its chat. */
@@ -718,12 +719,13 @@ export function App() {
   const file = autoFile ?? (host ? allDesigns.find((d) => d.id === offFile[host]) : undefined) ?? null;
   const fileOn = !!file && onHere(file);
   /**
-   * A theme installed from the website is this page's theme and no chat is open (it has none: its CSS is its
-   * maker's). The Chat view is about it then: it can be turned off and on there, and a request is made of a copy.
+   * A theme installed from the website is this page's theme and no chat is open (it has none until something is asked
+   * of it). The Chat view is about it then: it can be turned off and on there, and a request changes the theme itself
+   * (the owner, 2026-12-29: once installed it belongs to the person who installed it), in a chat made for it.
    */
   const installedHere = !current && file?.community ? file : null;
-  /** A request made there, held while the copy is made: it is sent in the copy's chat as soon as that has opened. */
-  const tweak = useRef<{ at: number; text: string; images: Attachment[] } | null>(null);
+  /** A request made there, held while its chat is made: it is sent in that chat as soon as it has opened. */
+  const tweak = useRef<{ at: number; design: string; text: string; images: Attachment[] } | null>(null);
   /** A new design nothing has happened to yet: its chat shows the suggestions to start from, not its opening note. */
   const blankNew = !!current && !!currentDesign && !current.messages.some((m) => m.role === 'user') && isAutoName(currentDesign.name) && !currentDesign.css.trim() && !currentDesign.ops?.length && !currentDesign.edits?.length;
   /** Changed by hand in Edit Mode, nothing asked in its chat yet: the chat invites you to carry on with AI. */
@@ -1281,11 +1283,11 @@ export function App() {
       const text = ready ?? input.trim();
       const held = ready ? [] : attachments;
       if (busy || !canSend || (!text && !held.length)) return;
-      tweak.current = { at: Date.now(), text, images: held };
+      tweak.current = { at: Date.now(), design: installedHere.id, text, images: held };
       setInput('');
       setAttachments([]);
-      // (not made, or its chat did not open: the request is put back where it was typed)
-      if (!(await copyHere(installedHere))) {
+      // (its chat did not open: the request is put back where it was typed)
+      if (!(await chatFor(installedHere))) {
         tweak.current = null;
         if (!ready) (setInput(text), setAttachments(held));
       }
@@ -1301,14 +1303,14 @@ export function App() {
     }
   };
 
-  // A request made of an installed website theme: its copy is made and the copy's chat has opened: the request is
-  // sent there. (Only for a copy made in the last half minute: a chat opened later by hand is sent nothing.)
+  // A request made of an installed website theme: the theme's chat has opened, and the request is sent there. (Only
+  // within half a minute of asking: a chat opened later by hand is sent nothing.)
   useEffect(() => {
     const t = tweak.current;
-    if (!t || !current || !currentDesign || currentDesign.community || busy || !canSend) return;
+    if (!t || !current || !currentDesign || busy || !canSend) return;
     tweak.current = null;
-    // (too late, or another chat than the copy's: nothing is sent, and the request is put back in the box)
-    if (Date.now() - t.at > 30_000 || currentDesign.createdAt < t.at - 2000) return void (setInput(t.text), setAttachments(t.images));
+    // (too late, or another theme's chat: nothing is sent, and the request is put back in the box)
+    if (Date.now() - t.at > 30_000 || currentDesign.id !== t.design) return void (setInput(t.text), setAttachments(t.images));
     void send(t.text, undefined, t.images);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, currentDesign?.id, busy, canSend]);
@@ -1759,7 +1761,7 @@ export function App() {
                 <>
                   Tweak <strong>{installedHere.name}</strong>
                   <br />
-                  <span className="hint">This theme from the Web Whimsy library is {fileOn ? 'on' : 'off'} here. Tell me what to change, and I’ll make your own copy of it to work on.</span>
+                  <span className="hint">This theme from the Web Whimsy library is {fileOn ? 'on' : 'off'} here. Tell me what to change.</span>
                 </>
               ) : host ? (
                 <>
@@ -2151,6 +2153,28 @@ export function App() {
 
   const copyHere = (d: Design) => copyTo(d, scopeOf(d));
 
+  /** The chat of a design that has none yet (an installed theme), made and shown on this tab. */
+  const chatFor = async (d: Design): Promise<boolean> => {
+    if (!tab || !host || d.host !== host) return false;
+    setError(null);
+    try {
+      const res = await mutate(host, { action: 'chatFor', id: d.id });
+      if (!res.conversationId) return false;
+      await refreshConvos();
+      if (hostRef.current !== host || tabIdRef.current !== tab.id) return false; // switched meanwhile
+      pinTab(tab.id, res.conversationId, tab);
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    return false;
+  };
+  /** Library → Customize with AI (an installed theme nothing was asked of yet): switched on, its chat shown. */
+  const customize = async (d: Design) => {
+    await run(d.host, { action: 'activate', id: d.id, enabled: true });
+    if (await chatFor(d)) setView('chat');
+  };
+
   /**
    * "Adapt to this site" (a theme from another site: the new design is this whole site's) or "Adapt to this page" (one
    * of this site, made for another page: the new design is this page's). The AI makes it, in a chat of its own.
@@ -2190,6 +2214,7 @@ export function App() {
         }),
       refreshPreview: (d) => void refreshPreview(d),
       copyHere: (d) => void copyHere(d),
+      customize: (d) => void customize(d),
       adapt: (d) => adaptHere(d),
       duplicate: (d) => void duplicate(d),
       clearChat: (d) => void clearChatOf(d),

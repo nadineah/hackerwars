@@ -12,9 +12,9 @@ const mem: Record<string, any> = {};
 };
 
 import { DRAFT_TTL_MS, REQUEST_TTL_MS, confirmGone, createDraft, decide, handleExternal, keyMatches, originsFromMatches, popOut, summary, windowClosed, type Deps, type Draft, type Req } from '../src/community/external';
-import { getAllDesigns, getCommunityDesigns, getDesignsForHost, installCommunityDesign, joinCollection, removeDesign, upsertDesign } from '../src/shared/storage';
+import { getAllConversations, putConversation, getAllDesigns, getCommunityDesigns, getDesignsForHost, installCommunityDesign, joinCollection, removeDesign, upsertDesign } from '../src/shared/storage';
 import { appliesOn, appliesTo } from '../src/shared/scope';
-import type { Design } from '../src/shared/types';
+import { changedSinceInstall, type Design } from '../src/shared/types';
 import { INTEGRATION_PROTOCOL_VERSION as P, THEME_FORMAT_VERSION, validateCommunityCss, versionHash, type PathScope, type ThemeVersionPayload } from '../theme-core/src';
 
 let fails = 0;
@@ -256,11 +256,30 @@ const own = (over: Partial<Design> = {}): Design => ({ id: 'own1', host: 'en.wik
   // update
   const v2 = await payload({ versionId: VID2, version: 2, css: 'body { background: #fff; }' });
   respond = () => ({ body: v2 });
+  // the person changed their installed theme with the AI: an update says that it replaces those changes too
+  await upsertDesign({ ...(await mine()).find((d) => d.community)!, aiTouched: true });
+  const upChanged: any = await install({ versionId: VID2 });
+  ok('an update of a theme the person has changed says that their changes are replaced', (await summary(upChanged.requestId, deps))?.changed === true);
+  await decide(upChanged.requestId, false, deps);
+  await upsertDesign({ ...(await mine()).find((d) => d.community)!, aiTouched: undefined });
+  ok('so does one whose script they changed by hand, or that they edited in Edit Mode; one left as it came does not', changedSinceInstall({ community: { ...(await mine()).find((d) => d.community)!.community!, scriptChanged: true } }) && changedSinceInstall({ ...(await mine()).find((d) => d.community)!, edits: [{}] as any }) && !changedSinceInstall((await mine()).find((d) => d.community)!) && !changedSinceInstall({ aiTouched: true }));
+  // changed only after the update was asked for (its confirmation said nothing of changes): a yes applies nothing
+  const upLate: any = await install({ versionId: VID2 });
+  await upsertDesign({ ...(await mine()).find((d) => d.community)!, aiTouched: true });
+  const lateAnswer = await decide(upLate.requestId, true, deps);
+  ok('a theme changed while its update was being decided is not replaced unsaid', lateAnswer.ok === false && /You changed/.test(lateAnswer.message ?? '') && (await mine()).find((d) => d.community)!.community!.version === 1 && sessionReqs[upLate.requestId].state === 'failed', lateAnswer);
+  await upsertDesign({ ...(await mine()).find((d) => d.community)!, aiTouched: undefined });
   const up: any = await install({ versionId: VID2 });
   const sum2 = await summary(up.requestId, deps);
   ok('a newer version asks to UPDATE and says which version it replaces', !!sum2 && sum2.update?.from === 1 && sum2.version === 2, sum2);
   ok('until confirmed, the installed version is unchanged (no silent update)', (await mine()).find((d) => d.community)!.community!.version === 1);
+  ok('...and nothing is said of changes when the person made none', !!sum2 && sum2.changed === false);
+  // (the installed one has a chat, as after something was asked of it)
+  await putConversation({ id: 'chat-of-v1', host: 'en.wikipedia.org', title: 'Paper Trail', createdAt: 1, updatedAt: 1, designId: community!.id, messages: [] } as any);
+  await chrome.storage.local.set({ [`chatUndo:${community!.id}`]: { at: Date.now(), chats: [{ id: 'cleared' }] } });
   await decide(up.requestId, true, deps);
+  ok('the chat of the version before goes with it (none of its versions can be brought back as the new one)', !(await getAllConversations()).some((c) => c.designId === community!.id));
+  ok('...and so does a cleared chat’s backup', !(await chrome.storage.local.get(`chatUndo:${community!.id}`))[`chatUndo:${community!.id}`]);
   const after = (await mine()).filter((d) => d.community);
   ok('updating replaces the same design in place, keeps what it displaced, and creates no duplicate', after.length === 1 && after[0].id === community!.id && after[0].community!.version === 2 && after[0].css === v2.css && after[0].community!.displacedIds.join() === 'own1', after);
 
@@ -528,6 +547,14 @@ async function collections(): Promise<void> {
   c = await ask();
   st = await stateOf(c.requestId);
   ok('with all of it installed and on there is nothing to confirm', c.ok && opened.length === 3 && st.state === 'applied' && st.themes.every((t: any) => t.state === 'had'), st);
+  // one of them changed by the person and switched off: applying the collection again would replace it, and says so
+  const spNow = (await getDesignsForHost('open.spotify.com')).find((d) => d.community)!;
+  await upsertDesign({ ...spNow, enabled: false, aiTouched: true });
+  c = await ask();
+  const warned: any = await summary(c.requestId, deps);
+  ok('a collection says which of its themes would replace changes the person made', warned.items.map((i: any) => `${i.state}:${i.changed}`).join() === 'had:false,had:false,off:true', warned.items);
+  await decide(c.requestId, false, deps);
+  await upsertDesign(spNow);
 
   // a theme of it updated by itself stays in the collection; one installed by itself before is marked when the collection is applied
   respond = (url) => (url.includes('/api/v1/collections/') ? { body: served } : url.includes('/api/v1/themes/') ? { body: { ...yt, version: 2, versionId: id(201) } } : { body: { css: CSS } });

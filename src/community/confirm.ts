@@ -167,6 +167,7 @@ function collection(s: ConfirmCollection) {
     words.append(el('strong', item.title), el('span', `${item.siteName} · ${item.scope}`, 'where'));
     const tags = el('span', undefined, 'tags');
     if (item.state !== 'new') tags.append(el('span', item.state === 'had' ? 'Installed' : item.state === 'update' ? 'Update' : 'Switched off', 'tag'));
+    if (item.changed) tags.append(el('span', 'Replaces your changes', 'tag'));
     if (item.script) tags.append(el('span', 'JavaScript', 'tag js'));
     lab.append(box, words, tags);
     li.append(lab);
@@ -282,7 +283,8 @@ async function main() {
   row('Creator', s.creator);
   row('Pages', s.scope);
   row('Size', `${(s.cssBytes / 1000).toFixed(1)} KB of CSS`);
-  if (s.update) row('Replaces', `Your installed version ${s.update.from}`);
+  if (s.update) row('Replaces', `Your installed version ${s.update.from}${s.changed ? ', and the changes you made to it' : ''}`);
+  else if (s.changed) row('Replaces', 'The changes you made to this theme');
   // (said of this theme, not of all themes: a theme can have a script since 2026-12-26, and this one says so below when it has)
   const what = s.script
     ? 'The script doesn’t run until you approve it in the extension.'

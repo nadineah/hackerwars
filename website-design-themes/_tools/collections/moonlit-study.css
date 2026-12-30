@@ -117,7 +117,9 @@ button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="IconContainer"]{bac
 button[class*="MiniChapterSwitcherSurfaceSwitcher"] .docs-icon-masked-image{background-color:#f2c166}
 button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="ChapterCount"],button[class*="MiniChapterSwitcherSurfaceSwitcher"] [class*="ChapterTitle"]{color:#f6e3b4}
 .companion-collapser-button .app-switcher-button-icon{color:var(--m-gold)}
-.companion-collapser-button:hover .app-switcher-button-icon-background{filter:brightness(1.18)}
+/* (Docs draws a thick ring round it under the mouse: the owner, 2026-12-29, "i want it to just stay thin") */
+.companion-collapser-button .app-switcher-button-icon-background,.companion-collapser-button:hover .app-switcher-button-icon-background,.companion-collapser-button.app-switcher-button-focused .app-switcher-button-icon-background{outline:none}
+.companion-collapser-button:hover .app-switcher-button-icon-background,.companion-collapser-button.app-switcher-button-focused .app-switcher-button-icon-background{filter:brightness(1.18);border-color:var(--m-gold)}
 
 /* ---------- the rulers: fine marks on the night, no bands ---------- */
 #kix-vertical-ruler,#kix-horizontal-ruler,.kix-ruler-background,.kix-ruler-inner,div.docs-ruler-background-inner,div.docs-ruler-background{background:transparent;color:var(--m-soft);border-color:rgba(196,183,214,.18)}

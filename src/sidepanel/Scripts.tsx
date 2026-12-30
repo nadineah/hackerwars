@@ -8,7 +8,7 @@
  *   theme's row offers "Turn on JavaScript" for a script that is off.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Design } from '../shared/types';
+import { scriptAsListed, type Design } from '../shared/types';
 import { addressesIn, scriptHash } from '../shared/script';
 import { mutate } from './mutate';
 import { scriptPageHtml, type ScriptPage } from '../shared/scriptPage';
@@ -303,7 +303,7 @@ export function ScriptApproval({ designs, host, flash, hold }: { designs: Design
         <p className="js-risk">
           Runs on {where}
           {s.siteCode ? ', inside the site’s own code (it can use everything the website itself can)' : ''}.{addresses.length ? ` Web addresses in it: ${addresses.join(', ')}.` : ''} {RISKS_SHORT}{' '}
-          <button className="link" onClick={() => openScript(s.code, { title: ask.design.name, about: s.about, reviewed: !!ask.design.community })}>Read the script</button>
+          <button className="link" onClick={() => openScript(s.code, { title: ask.design.name, about: s.about, reviewed: scriptAsListed(ask.design) })}>Read the script</button>
         </p>
         {/* (Chrome's own switch first: a script approved while it is off would not run, and nothing would say why.
             The panel asks Chrome every two seconds, so the button changes by itself when the person comes back) */}

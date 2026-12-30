@@ -120,7 +120,11 @@ enqueue(async () => {
   await retireAllSitesDesigns();
   await dropLearnedColours();
 }).catch(() => undefined);
-const community = initCommunity(enqueue);
+// (an installed theme replaced by an update has no chat any more: not taken as known to have one; its pictures go)
+const community = initCommunity(enqueue, (designId) => {
+  chatChecked.delete(designId);
+  void gcArt().catch(() => undefined);
+});
 initAccount();
 
 /**
@@ -541,7 +545,8 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       const script = said ? withSaid(d.script, said) : undefined;
       if (said && !scriptTaken(script, said)) throw new Error(`The script was not saved: ${TOO_LONG}. Make it shorter, or take away a script that is no longer needed.`);
       const same = (script?.code ?? '') === (d.script?.code ?? '') && !!script?.siteCode === !!d.script?.siteCode;
-      if (!same || (script && script.about !== d.script?.about)) await patchDesign(msg.host, d.id, { script });
+      // (an installed theme remembers that its script is no longer the listed one: types.ts changedSinceInstall)
+      if (!same || (script && script.about !== d.script?.about)) await patchDesign(msg.host, d.id, { script, ...(!same && d.community ? { community: { ...d.community, scriptChanged: true } } : {}) });
       if (!same) {
         await ensureChatFor(msg.host, d.id);
         const convo = await chatOf(d.id);
@@ -567,6 +572,13 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
       // No design applies on this page yet: the edits get one of their own (it does not switch any other design off)
       const made = await makeHandTheme(msg.host, msg.create.scope, String(msg.create.path || '/'), edits, false, 'edited');
       return { designId: made.design.id, version: made.design.updatedAt, name: made.design.name };
+    }
+    case 'chatFor': {
+      chatChecked.delete(msg.id); // (asked for now: looked for, whatever was known of it)
+      await ensureChatFor(msg.host, msg.id);
+      const chat = (await getAllConversations()).filter((c) => c.designId === msg.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (!chat) throw new Error('That theme no longer exists.');
+      return { conversationId: chat.id };
     }
     case 'clearChat': {
       // the design's chat starts over from its current version (older versions can no longer be gone back to)

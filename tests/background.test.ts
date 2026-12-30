@@ -433,6 +433,18 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
       ok('…and none for a script taken away where there is no theme', !(await mut({ action: 'setScript', create: { scope: 'page', path: '/q' }, script: null })).designId);
       await mut({ action: 'delete', id: fresh.designId });
       await mut({ action: 'delete', id: made.designId });
+      // a theme installed from the library is the person's to change: it gets a chat of its own when asked for one, and
+      // remembers a script changed by hand (an update then says that it replaces their changes)
+      const lib = { id: 'lib1', host: 'b.com', scope: 'site', name: 'From the library', prompt: '', css: 'body{color:red}', ops: [], enabled: false, createdAt: 1, updatedAt: 1, script: { code: 'console.log("listed")', about: 'Logs.' }, community: { themeId: 't1', versionId: 'v1', version: 1, slug: 'lib', hash: 'h', creator: 'c', pathScope: { mode: 'all' }, displacedIds: [], origin: 'https://webwhimsy.com', installedAt: 1 } };
+      mem['site:b.com'] = [...((mem['site:b.com'] as any[]) ?? []), lib];
+      const libDesign = () => sites().find((d: any) => d.id === 'lib1');
+      const chatA = await mut({ action: 'chatFor', id: 'lib1' });
+      const chatB = await mut({ action: 'chatFor', id: 'lib1' });
+      const libChats = () => convos().filter((c: any) => c.designId === 'lib1');
+      ok('an installed theme gets a chat of its own when one is asked for (once), starting from the theme as it came', !!chatA.conversationId && chatB.conversationId === chatA.conversationId && libChats().length === 1 && libChats()[0].messages[0].snapshot.css === 'body{color:red}' && libDesign()?.css === 'body{color:red}' && !libDesign()?.community.scriptChanged, libChats());
+      await mut({ action: 'setScript', id: 'lib1', script: { code: 'console.log("mine")', about: 'Logs.' } });
+      ok('its script changed by hand is remembered on it', libDesign()?.community.scriptChanged === true && libDesign()?.community.themeId === 't1', libDesign()?.community);
+      await mut({ action: 'delete', id: 'lib1' });
 
       // hand edits made while Claude is working: saved as their own version before the reply, so undo keeps them
       (globalThis as any).__antQueue = [['submit_design', { name: 'Garden', plan: 'p', reply: 'Did slow.', css: 'body{color:#777}', checklist: [] }]];

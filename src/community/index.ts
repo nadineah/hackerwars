@@ -14,7 +14,7 @@ export { SITE_URL };
 const REQ_KEY = 'wwCommunityReqs';
 const DRAFT_KEY = 'wwCommunityDrafts';
 
-export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>): Deps => ({
+export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>, replaced: (designId: string) => void = () => undefined): Deps => ({
   allowedOrigins: () => originsFromMatches(chrome.runtime.getManifest().externally_connectable?.matches),
   extensionVersion: () => chrome.runtime.getManifest().version,
   fetch: (...a) => fetch(...a),
@@ -44,7 +44,12 @@ export const productionDeps = (enqueue: <T>(job: () => Promise<T>) => Promise<T>
   ownDesigns: async () => (await getAllDesigns()).filter((d) => !d.community),
   draftOf,
   // Storage writes go through the same serialized queue as every other design change.
-  install: (design) => enqueue(() => installCommunityDesign(design)),
+  install: (design) =>
+    enqueue(async () => {
+      const out = await installCommunityDesign(design);
+      if (out.replaced) replaced(out.replaced.id);
+      return out;
+    }),
   // (its chat goes with it, as when it is deleted in the panel)
   remove: (host, id) => enqueue(() => deleteDesignAndChat(host, id)),
   tabsOn: async (hostname) => {
@@ -175,8 +180,9 @@ type ConfirmMessage =
 const CONFIRM_TYPES = new Set(['ww:community:get', 'ww:community:decide', 'ww:community:close', 'ww:community:popout']);
 const PORT = 'ww-confirm:';
 
-export function initCommunity(enqueue: <T>(job: () => Promise<T>) => Promise<T>): Deps {
-  const deps = productionDeps(enqueue);
+/** `replaced`: told when an installed theme was replaced by another version of it (its chat is gone then). */
+export function initCommunity(enqueue: <T>(job: () => Promise<T>) => Promise<T>, replaced?: (designId: string) => void): Deps {
+  const deps = productionDeps(enqueue, replaced);
 
   // Messages from WEB PAGES (the allowed website origins listed in externally_connectable).
   chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {

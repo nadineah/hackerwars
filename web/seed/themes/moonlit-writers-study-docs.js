@@ -158,15 +158,15 @@
   }
   function render() {
     var done = total !== null && count >= S.goal;
-    countEl.textContent = total === null ? '\u2013' : nice(count);
+    countEl.textContent = total === null ? '\u2013' : (count < 0 ? '\u2212' : '') + nice(Math.abs(count));
     if (!noteTimer) ofEl.textContent = total === null ? 'word count is off' : done ? 'Goal reached' : '/ ' + nice(S.goal) + ' words';
     resetBtn.textContent = total === null ? 'Turn on' : 'Reset';
     resetBtn.title = total === null ? 'Ticks "Display word count while typing" in Docs for you, this once' : 'Count from zero again';
     resetBtn.setAttribute('aria-label', resetBtn.title);
-    fill.style.setProperty('width', (total === null ? 0 : Math.min(100, (100 * count) / S.goal)) + '%', 'important');
+    fill.style.setProperty('width', (total === null ? 0 : Math.max(0, Math.min(100, (100 * count) / S.goal))) + '%', 'important');
     dress();
     w.classList.toggle('has-prize', total !== null && !!PRIZE[S.finish]);
-    w.style.setProperty('--p', String(total === null ? 0 : Math.min(1, count / S.goal)));
+    w.style.setProperty('--p', String(total === null ? 0 : Math.max(0, Math.min(1, count / S.goal))));
     wholeEl.textContent = S.whole && total !== null ? nice(total) + (total === 1 ? ' word' : ' words') + ' in all' : '';
     if (!playing) w.classList.toggle('is-done', done);
     // near the top of the window the settings open below the count; the bottle or moon never does: it stays above,
@@ -232,7 +232,7 @@
     n = found ? parseInt(found[found.length - 1].replace(/\D/g, ''), 10) : NaN;
     return isNaN(n) ? null : n;
   }
-  function quarter() { return count >= S.goal ? 4 : Math.floor((4 * count) / S.goal); }
+  function quarter() { return count >= S.goal ? 4 : Math.max(0, Math.floor((4 * count) / S.goal)); }
   // While text is selected, Docs' count shows the selection's words ("22 words"), not the document's: the count
   // read before is kept until the selection is dropped. Docs' own signs of a selection: the frame that takes the
   // typing holds it, and the little bar beside selected text is showing.
@@ -262,7 +262,8 @@
     total = n;
     if (n === null) return render();
     counted = true;
-    count = Math.max(0, n - mine.base);
+    // (after Reset, words deleted from before it take the count below zero: shown as it is. The owner, 2026-12-29)
+    count = n - mine.base;
     q = quarter();
     if (q > mine.peak) {
       var quiet = Date.now() < quietUntil || mine.peak < 0;

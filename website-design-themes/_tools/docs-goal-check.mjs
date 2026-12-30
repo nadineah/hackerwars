@@ -171,6 +171,15 @@ try {
     await settle();
     g = await goal();
     check('typing right after Reset goes into the document and is counted', g.count === '4', `count ${g.count}, Docs "${g.docs}"`);
+    // words from before the Reset deleted: the count goes below zero and says so (the owner, 2026-12-29)
+    for (let i = 0; i < 7; i++) await t.key('Backspace', 2);
+    await settle();
+    g = await goal();
+    check('deleting more than was written since Reset shows a negative count', g.count === '\u22123' && g.fill === '0%', `count ${g.count}, fill ${g.fill}, Docs "${g.docs}"`);
+    await t.keys(' ' + words(7, 'oak'));
+    await settle();
+    g = await goal();
+    check('...and writing counts up from there', g.count === '4', `count ${g.count}, Docs "${g.docs}"`);
     await near('06-after-reset');
   }
 

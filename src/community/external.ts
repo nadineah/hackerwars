@@ -24,7 +24,7 @@ import {
   MAX_COLLECTION_THEMES,
   MAX_SHARED_SCRIPT_CHARS,
 } from '../../theme-core/src';
-import type { Design } from '../shared/types';
+import { changedSinceInstall, type Design } from '../shared/types';
 import { placePictures, readPictures, type Pictures } from './pictures';
 
 /**
@@ -41,8 +41,8 @@ export interface Req {
   /** What the theme is. Its CSS is only downloaded once the person has said yes. */
   payload: ThemeVersionSummary;
   state: InstallState;
-  /** An earlier version of the same theme that is already installed. */
-  installed?: { version: number; versionId: string; enabled: boolean };
+  /** An earlier version of the same theme that is already installed (changed: the person has changed theirs, by hand or with the AI). */
+  installed?: { version: number; versionId: string; enabled: boolean; changed?: boolean };
   windowId?: number;
   /** The tab whose page shows the confirmation (instead of a window of its own). */
   tabId?: number;
@@ -71,7 +71,7 @@ export interface Many {
   left: number | null;
   items: {
     payload: ThemeVersionSummary;
-    installed?: { version: number; versionId: string; enabled: boolean };
+    installed?: Req['installed'];
     /** This very version is installed and on: nothing to do. */
     had: boolean;
     result?: CollectionThemeResult;
@@ -302,6 +302,9 @@ function badIds(msg: Record<string, unknown>): ExtError | null {
   return null;
 }
 
+/** What a request remembers of the person's installed one (changed: they have changed it, by hand or with the AI). */
+const installedOf = (d: Design): NonNullable<Req['installed']> => ({ version: d.community!.version, versionId: d.community!.versionId, enabled: d.enabled, ...(changedSinceInstall(d) ? { changed: true } : {}) });
+
 const designFor = (p: ThemeVersionSummary, css: string, origin: string, deps: Deps, collection?: { id: string; title: string; slug: string }): Design => {
   const now = deps.now();
   return {
@@ -390,7 +393,7 @@ async function install(msg: Record<string, unknown>, origin: string, deps: Deps,
 
   const mine = (await deps.communityDesigns()).find((d) => d.community?.themeId === payload.themeId && d.community.origin === origin);
   const requestId = deps.randomId();
-  const base: Req = { requestId, origin, payload, state: 'awaiting-confirmation', createdAt: deps.now(), ...(mine ? { installed: { version: mine.community!.version, versionId: mine.community!.versionId, enabled: mine.enabled } } : {}) };
+  const base: Req = { requestId, origin, payload, state: 'awaiting-confirmation', createdAt: deps.now(), ...(mine ? { installed: installedOf(mine) } : {}) };
 
   // The exact same version is already installed and switched on: nothing to confirm, and nothing to claim falsely.
   // (The same fingerprint too: a version whose script was withdrawn since is handed out without it, and replaces the copy.)
@@ -464,7 +467,7 @@ async function installCollection(msg: Record<string, unknown>, origin: string, d
   const items: Many['items'] = c.themes.map((payload) => {
     const d = mine.find((x) => x.community!.themeId === payload.themeId);
     const had = !!d?.enabled && d.community!.versionId === payload.versionId && d.community!.hash === payload.hash;
-    return { payload, had, ...(d ? { installed: { version: d.community!.version, versionId: d.community!.versionId, enabled: d.enabled } } : {}) };
+    return { payload, had, ...(d ? { installed: installedOf(d) } : {}) };
   });
   const requestId = deps.randomId();
   const left = (await deps.themesLeft?.().catch(() => null)) ?? null;
@@ -595,6 +598,8 @@ export interface ConfirmSummary {
   script: { code: string; about: string; siteCode: boolean } | null;
   update: { from: number } | null;
   reenable: boolean;
+  /** The person changed their installed one: what is applied now takes its place, their changes included. */
+  changed: boolean;
   willReplace: string[];
 }
 
@@ -617,6 +622,8 @@ export interface ConfirmCollection {
     version: number;
     /** new: not installed. update: an earlier version is. off: this version is, switched off. had: this version is, and on. */
     state: 'new' | 'update' | 'off' | 'had';
+    /** Applying it replaces changes the person made to their installed one. */
+    changed: boolean;
     script: ConfirmSummary['script'];
   }[];
 }
@@ -643,6 +650,7 @@ export async function summary(requestId: string, deps: Deps): Promise<ConfirmSum
         scope: describePathScope(p.pathScope),
         version: p.version,
         state: had ? 'had' : !installed ? 'new' : installed.versionId === p.versionId ? 'off' : 'update',
+        changed: !had && !!installed?.changed,
         script: scriptOf(p),
       })),
     };
@@ -661,6 +669,7 @@ export async function summary(requestId: string, deps: Deps): Promise<ConfirmSum
     script: scriptOf(p),
     update: r.installed && r.installed.version !== p.version ? { from: r.installed.version } : null,
     reenable: !!r.installed && r.installed.versionId === p.versionId && !r.installed.enabled,
+    changed: !!r.installed?.changed,
     willReplace: [],
   };
 }
@@ -735,6 +744,13 @@ async function installOne(p: ThemeVersionSummary, origin: string, deps: Deps, fr
   }
 }
 
+/** A theme this answer would replace that the person has changed since it was asked, when the confirmation did not say so. */
+async function changedSince(r: Req, picked: string[], deps: Deps): Promise<ThemeVersionSummary | undefined> {
+  const asked = r.many ? r.many.items.filter((i) => !i.had && picked.includes(i.payload.themeId)) : [{ payload: r.payload, installed: r.installed }];
+  const mine = (await deps.communityDesigns()).filter((d) => d.community?.origin === r.origin && changedSinceInstall(d));
+  return asked.find((i) => !i.installed?.changed && mine.some((d) => d.community!.themeId === i.payload.themeId))?.payload;
+}
+
 async function answer(requestId: string, approve: boolean, deps: Deps, picked: string[]): Promise<{ ok: boolean; message?: string }> {
   const reqs = await load(deps);
   const r = reqs[requestId];
@@ -744,6 +760,16 @@ async function answer(requestId: string, approve: boolean, deps: Deps, picked: s
     reqs[requestId] = { ...r, state: 'declined', code: 'declined', message: 'You declined the request.' };
     await deps.saveRequests(reqs);
     return { ok: true };
+  }
+  // A theme this would replace was changed by the person after it was asked (the confirmation did not say that their
+  // changes are replaced): nothing is applied. Asked again, the confirmation says so.
+  const late = await changedSince(r, picked, deps);
+  if (late) {
+    const message = `You changed “${late.title}” while you were deciding, so nothing was applied. Apply it again to replace your changes.`;
+    const results = r.many ? { many: { ...r.many, items: r.many.items.map((i) => ({ ...i, result: i.had ? resultOf(i.payload, 'had') : i.payload.themeId === late.themeId ? resultOf(i.payload, 'failed', { message, code: 'unavailable' as const }) : resultOf(i.payload, 'skipped') })) } } : {};
+    reqs[requestId] = { ...r, ...results, state: 'failed', code: 'unavailable', message };
+    await deps.saveRequests(reqs);
+    return { ok: false, message };
   }
   if (r.many) {
     reqs[requestId] = await answerMany(r, r.many, picked, deps);

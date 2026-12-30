@@ -287,7 +287,8 @@ function restoreDisplaced(list: Design[], ids: string[]): Design[] {
 /**
  * Installs (or updates in place) a community theme as the enabled site-wide design of its host. Whatever was
  * enabled in that slot is switched off, and its ids are remembered so Remove can restore it. Updating keeps the
- * list of things it originally displaced. One atomic write.
+ * list of things it originally displaced, and starts the theme fresh: what the person changed in theirs, and its
+ * chat, are replaced (the confirmation says so: community/external.ts). One atomic write of the designs.
  */
 export async function installCommunityDesign(design: Design): Promise<{ displacedIds: string[]; replaced: Design | null }> {
   const now = Date.now();
@@ -301,6 +302,12 @@ export async function installCommunityDesign(design: Design): Promise<{ displace
   const next = list.filter((d) => d.id !== prior?.id).map((d) => (d.enabled && slotOf(d) === slotOf(saved) ? { ...d, enabled: false, updatedAt: now } : d));
   next.push(saved);
   await writeSite(design.host, next);
+  // (the one it takes the place of may have a chat: versions of that one, changes of the person's among them. It goes
+  // with it, so that nothing of the one before can be brought back as the theme now installed)
+  if (prior) {
+    for (const c of (await getAllConversations()).filter((x) => x.designId === prior.id)) await deleteConversation(c.id);
+    await chrome.storage.local.remove(CHAT_UNDO + prior.id); // (a cleared chat's backup too: Undo would bring it back)
+  }
   return { displacedIds, replaced: prior };
 }
 

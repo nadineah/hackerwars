@@ -43,7 +43,7 @@ ok('all on when each website has one of its themes on', allOn.on === allOn.sites
 const noop = () => undefined;
 const ctx: LibCtx = {
   host: 'www.youtube.com', fits: () => false, busy: false, favicons: {}, convoByDesign: new Map(), fallbackSrc: 'fallback.webp',
-  act: { activate: noop, copyHere: noop, adapt: noop, duplicate: noop, clearChat: noop, undoClearChat: noop, canUndoClear: () => false, share: noop, rename: noop, remove: noop, openChat: noop, openSite: noop, refreshPreview: noop, reportTheme: noop, viewTheme: noop, switchAll: noop, removeAll: noop, viewCollection: noop },
+  act: { activate: noop, copyHere: noop, customize: noop, adapt: noop, duplicate: noop, clearChat: noop, undoClearChat: noop, canUndoClear: () => false, share: noop, rename: noop, remove: noop, openChat: noop, openSite: noop, refreshPreview: noop, reportTheme: noop, viewTheme: noop, switchAll: noop, removeAll: noop, viewCollection: noop },
 };
 const render = (designs: Design[], query = '') => renderToStaticMarkup(<LibraryView designs={designs} ctx={ctx} query={query} setQuery={noop} onExplore={noop} />);
 const html = render(all);

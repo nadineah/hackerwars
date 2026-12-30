@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { scopeLabel, scopeOf } from '../shared/scope';
-import type { Conversation, Design } from '../shared/types';
+import { scriptAsListed, type Conversation, type Design } from '../shared/types';
 import { ArrowRightIcon, CalendarIcon, SearchIcon, TrashIcon } from './Icons';
 import { RowMenu, type MenuItem } from './Menu';
 import { ChatIcon, CheckIcon } from './Icons';
@@ -93,6 +93,8 @@ export function Search({ value, onChange, label }: { value: string; onChange: (v
 export interface RowActions {
   activate: (d: Design, enabled: boolean) => void;
   copyHere: (d: Design) => void;
+  /** An installed theme: switched on, and its chat opened (made when it has none), to change the theme itself. */
+  customize: (d: Design) => void;
   /** "Adapt to this site" (or page): the AI gives where the person is this design's look (a new design, in its own chat). */
   adapt: (d: Design) => void;
   /** A copy next to the original ("Name 2"), switched on, with its own chat. */
@@ -170,14 +172,15 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   // (a plain copy only within one site, where its style sheet fits. From another site there is "Adapt to this site":
   // a style sheet written for another site names that site's parts and does next to nothing here. The owner, 2026-12-28.)
   if (sameSite && !d.community && !ctx.fits(d)) reuse.push({ label: 'Use on this page', onSelect: () => act.copyHere(d), disabled: ctx.busy });
-  // Someone else's theme: you can make your own editable copy (no AI call yet; a chat opens), or see it on the website.
-  if (d.community) reuse.push({ label: sameSite ? 'Customize with AI' : 'Customize with AI (open the site first)', onSelect: () => act.copyHere(d), disabled: ctx.busy || !sameSite });
+  // An installed theme is the person's to change (the owner, 2026-12-29): its own chat opens, no copy is made. (One
+  // with a chat already has "Open chat" above.)
+  if (d.community && !convo) reuse.push({ label: sameSite ? 'Customize with AI' : 'Customize with AI (open the site first)', onSelect: () => act.customize(d), disabled: ctx.busy || !sameSite });
   keep.push(d.community ? { label: 'View on Web Whimsy', onSelect: () => act.viewTheme(d) } : { label: 'Share…', onSelect: () => act.share(d) });
   keep.push({ label: 'Rename', onSelect: () => act.rename(d) });
-  if (!d.community) keep.push({ label: 'Make a copy', onSelect: () => act.duplicate(d), disabled: ctx.busy });
+  keep.push({ label: 'Make a copy', onSelect: () => act.duplicate(d), disabled: ctx.busy });
   if (sameSite && ctx.fits(d) && d.enabled) keep.push({ label: d.thumb ? 'Refresh preview' : 'Create preview', onSelect: () => act.refreshPreview(d) });
   // (the owner, 2026-12-28: "I just want view script as a submenu option if there is a script")
-  if (d.script?.code) keep.push({ label: 'View script', title: 'Opens this theme’s JavaScript in a tab of its own.', onSelect: () => openScript(d.script!.code, { title: d.name, about: d.script!.about, reviewed: !!d.community }) });
+  if (d.script?.code) keep.push({ label: 'View script', title: 'Opens this theme’s JavaScript in a tab of its own.', onSelect: () => openScript(d.script!.code, { title: d.name, about: d.script!.about, reviewed: scriptAsListed(d) }) });
   // (its script off, the look stays, and on again: here in the menu, not only in Advanced mode's Permissions. Owner, 2026-12-29)
   if (d.script?.code) keep.push(d.script.off ? { label: 'Turn on JavaScript', title: 'This theme’s script is off; its look is on.', onSelect: () => void setScriptOff(d, false).catch(() => undefined) } : { label: 'Turn off JavaScript', title: 'Stops this theme’s script. Its look stays.', onSelect: () => void setScriptOff(d, true).catch(() => undefined) });
   if (convo) away.push({ label: 'Clear chat', title: 'Empties this theme’s chat. The theme stays exactly as it is, but you can no longer go back to its earlier versions.', onSelect: () => act.clearChat(d), disabled: ctx.busy });

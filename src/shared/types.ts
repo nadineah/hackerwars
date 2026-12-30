@@ -37,7 +37,10 @@ export interface CollectionTag {
   title: string;
   slug: string;
 }
-/** Set on designs installed from the community website. Their CSS is the creator's, never edited by the model. */
+/**
+ * Set on designs installed from the community website. Once installed a theme is the person's: they may change it by
+ * hand or with the AI (Design.aiTouched), and an update from the website replaces it, their changes included.
+ */
 export interface CommunityMeta {
   themeId: string;
   versionId: string;
@@ -57,7 +60,13 @@ export interface CommunityMeta {
    * (Several: a maker may put one theme in more than one collection, and both may be applied.)
    */
   collections?: CollectionTag[];
+  /** Its script was changed or taken away by hand (Edit Mode) since it came in. */
+  scriptChanged?: boolean;
 }
+/** Has the person changed their installed theme since it came in: with the AI, by hand in Edit Mode, or its script? */
+export const changedSinceInstall = (d: Pick<Design, 'community' | 'aiTouched' | 'edits'>): boolean => !!d.community && (!!d.aiTouched || !!d.edits?.length || !!d.community.scriptChanged);
+/** Is an installed theme's script still the one that was listed (the one the reviewers read)? Not once the AI has changed the theme, or the person the script. */
+export const scriptAsListed = (d: Pick<Design, 'community' | 'aiTouched'>): boolean => !!d.community && !d.aiTouched && !d.community.scriptChanged;
 
 export interface Design {
   /** Its Intensity (1-4, see INTENSITY_LEVELS), when known. */
@@ -476,6 +485,8 @@ export type MutateMessage = { type: 'ww:mutate'; host: string } & (
   /** Copies a saved design onto `host` (the target) with no AI call, and starts a conversation about it. */
   /** asCopy: a copy kept next to the original on the same site, named "Name 2". */
   | { action: 'copyDesign'; sourceHost: string; sourceId: string; scope: DesignScope; path: string; asCopy?: boolean }
+  /** The design's chat (answered as conversationId), made when it has none yet: an installed theme has none until something is asked of it. */
+  | { action: 'chatFor'; id: string }
   /** The design's chat starts over (one message, from its current version); the design is not changed. */
   | { action: 'clearChat'; id: string }
   /** Brings a cleared chat back as it was (within a day, while nothing new was asked in it). */

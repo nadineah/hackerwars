@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "coquette-bows-ultra-pinterest",
-  "title": "Coquette Bows for Pinterest · Ultra",
+  "title": "Coquette Bows for Pinterest · Bold",
   "collection": "Coquette Bows",
   "collectionSlug": "coquette-bows",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Pinterest",
   "hostname": "www.pinterest.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Pinterest as the prettiest dressing room: a boudoir of bows and roses behind your pins, lace and pearls under the top bar, a satin bow tied on every pin, bows and hearts drifting down, cherries swaying, sparkles twinkling, and a little bunny peeking up to say hello.",
   "tags": [
     "coquette-bows",
-    "ultra",
+    "bold",
     "coquette",
     "bows",
     "pink",

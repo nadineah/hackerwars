@@ -688,6 +688,17 @@ export const INTENSITY_LEVELS = [
 ] as const;
 /** The level that goes as far as it can (shown apart from the others, with a warning). */
 export const ULTRA_LEVEL = 4;
+/**
+ * Whether Ultra can be asked for (owner, 2026-12-31: not in version 1). Off, the panel does not show it and no new
+ * design is made at it: one asked for at Ultra (a level kept from before, an Ultra theme given to another site) is
+ * made at Bold. Everything that makes an Ultra design is kept as it is: true brings the level back (the words that
+ * name what a plan includes then say "Bold and Ultra" again: the panel's, the website's, the server's planwords).
+ */
+export const ULTRA_OFFERED: boolean = false;
+/** The levels a person can choose. */
+export const OFFERED_LEVELS = INTENSITY_LEVELS.filter((l) => ULTRA_OFFERED || l.level !== ULTRA_LEVEL);
+/** A level as it can be asked for now: Ultra, while it is not offered, is Bold. */
+export const offeredLevel = (level: number): number => (!ULTRA_OFFERED && level === ULTRA_LEVEL ? ULTRA_LEVEL - 1 : level);
 /** A design's level when none is known (designs from before levels were kept). */
 export const DEFAULT_LEVEL = 1;
 /** The level a new design starts at in the panel, until the person picks another: Themed. */

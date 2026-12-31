@@ -111,7 +111,7 @@ h1,h2{text-shadow:0 0 18px ${hexa('#6fe0dc', 0.35)}}
 const twitchUltra = {
   site: 'twitch',
   intensity: 'ultra',
-  title: 'Mermaid Lagoon for Twitch · Ultra',
+  title: 'Mermaid Lagoon for Twitch · Bold',
   description: 'Twitch beneath the waves: a sunlit lagoon of coral, shells and pearls behind the streams, an aqua top bar edged with a wave, pearly stream cards, bubbles rising, a school of fish swimming by, and a mermaid’s tail flicking up by your channels.',
   url: 'https://www.twitch.tv/directory/category/art',
   compatNotes: 'Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The tail, fish and bubbles never take a click, and stop moving when your device asks for reduced motion.',

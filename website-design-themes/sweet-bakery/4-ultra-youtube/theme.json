@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "sweet-bakery-ultra-youtube",
-  "title": "Sweet Bakery for YouTube · Ultra",
+  "title": "Sweet Bakery for YouTube · Bold",
   "collection": "Sweet Bakery",
   "collectionSlug": "sweet-bakery",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "YouTube",
   "hostname": "www.youtube.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "YouTube as the sweetest pastry shop: shelves of cupcakes, macarons and a strawberry cake behind your videos, a candy-striped awning for a header, iced-cookie video cards, cupcakes and macarons tumbling past, a cupcake hopping in the corner and a macaron tower peeking up to say hi.",
   "tags": [
     "sweet-bakery",
-    "ultra",
+    "bold",
     "bakery",
     "cupcakes",
     "macarons",

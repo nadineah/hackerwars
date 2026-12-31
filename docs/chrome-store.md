@@ -34,7 +34,7 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 >
 > Web Whimsy changes how websites look in your browser only. Nobody else sees it, and nothing on the website itself changes.
 >
-> Every account starts with 50 free AI credits. Web Whimsy Plus is $6.99 a month: 500 AI credits each month, the Bold and Ultra levels, and unlimited themes. Without a plan you can install two decorative themes other people made; accessibility themes are always free.
+> Every account starts with 50 free AI credits. Web Whimsy Plus is $6.99 a month: 500 AI credits each month, the Bold level, and unlimited themes. Without a plan you can install two decorative themes other people made; accessibility themes are always free.
 
 > (Changed 2026-12-31 by the pre-release audit, finding C-1; owner to read before pasting. The sentence before it said AI needs a subscription and that one theme a month is free: neither is what the product does. It gives 50 free credits once, and two free decorative themes in all: `server/src/core/money.ts`.)
 

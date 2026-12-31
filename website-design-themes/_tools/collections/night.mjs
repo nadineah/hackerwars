@@ -349,7 +349,7 @@ ${KEYFRAMES}
 const spotifyUltra = {
   site: 'spotify',
   intensity: 'ultra',
-  title: 'Enchanted Night for Spotify · Ultra',
+  title: 'Enchanted Night for Spotify · Bold',
   description: 'Spotify deep in the enchanted forest: a moonlit waterfall behind panes of midnight glass, flowers glowing at the foot of your music, fireflies drifting, a butterfly crossing now and then, and an owl perched on the player.',
   url: 'https://open.spotify.com/',
   compatNotes: "Checked signed out on the Spotify web player's home, search, search results, album, artist and playlist pages, a track menu and the sign-up prompt. The owl, butterfly, fireflies and flowers never take a click, and stop moving when your device asks for reduced motion.",

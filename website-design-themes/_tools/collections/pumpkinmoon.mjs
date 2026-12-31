@@ -43,7 +43,7 @@ export default paintedCollection({
     },
     {
       site: 'spotify', intensity: 'ultra', scene: 'scene-night', layer: stars, bar: ['candle', 'kitten-sleep'], barRim: true, flameAt: [24, 0],
-      title: 'Pumpkin Moon for Spotify · Ultra',
+      title: 'Pumpkin Moon for Spotify · Bold',
       description: 'Spotify on Halloween night: a watercolour pumpkin patch under a big soft moon behind everything with stars drifting, plum panels and pumpkin orange, and up in the top bar a candle flickering beside a sleeping black kitten.',
       url: 'https://open.spotify.com/',
       compatNotes: "Checked signed out on the Spotify web player's home, search and an album page. The candle and the kitten sit in the top bar on wide windows only; nothing takes a click, and the stars and the flame stop when your device asks for reduced motion.",

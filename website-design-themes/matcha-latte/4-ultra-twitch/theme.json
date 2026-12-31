@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "matcha-latte-ultra-twitch",
-  "title": "Matcha Latte for Twitch · Ultra",
+  "title": "Matcha Latte for Twitch · Bold",
   "collection": "Matcha Latte",
   "collectionSlug": "matcha-latte",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Twitch",
   "hostname": "www.twitch.tv",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Twitch as a cosy matcha café: sage shapes, an iced matcha, a bowl and a whisk behind the streams, an oat-milk top bar, cream stream cards with soft shadows, tea leaves drifting down, and a bamboo whisk busily whisking a bowl of matcha by your channels.",
   "tags": [
     "matcha-latte",
-    "ultra",
+    "bold",
     "matcha",
     "cafe",
     "minimal",

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "pumpkin-moon-ultra-spotify",
-  "title": "Pumpkin Moon for Spotify · Ultra",
+  "title": "Pumpkin Moon for Spotify · Bold",
   "collection": "Pumpkin Moon",
   "collectionSlug": "pumpkin-moon",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Spotify",
   "hostname": "open.spotify.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Spotify on Halloween night: a watercolour pumpkin patch under a big soft moon behind everything with stars drifting, plum panels and pumpkin orange, and up in the top bar a candle flickering beside a sleeping black kitten.",
   "tags": [
     "pumpkin-moon",
-    "ultra",
+    "bold",
     "halloween",
     "holiday",
     "cat",

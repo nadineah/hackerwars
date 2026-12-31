@@ -392,7 +392,7 @@ ${[['next', 'right', 90], ['prev', 'left', 270]].map(([side, edge, deg]) => `.rb
 const twitchUltra = {
   site: 'twitch',
   intensity: 'ultra',
-  title: 'Storybook Sunrise for Twitch · Ultra',
+  title: 'Storybook Sunrise for Twitch · Bold',
   description: 'Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, clouds on the move, and hot air balloons afloat in the sky as you scroll.',
   url: 'https://www.twitch.tv/directory/category/art',
   compatNotes: "Checked signed out on Twitch's home, browse, category, channel, videos, about and search pages and the account menu, in Twitch's dark and light modes. The balloons and clouds never take a click, and stop moving when your device asks for reduced motion.",

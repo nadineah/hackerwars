@@ -82,3 +82,18 @@ address (an HMAC with a server secret, never the address): which account holds i
   records no longer match and everyone is first again.
 - Not stopped: someone with several different email addresses. The shared limits on free AI are the backstop.
 - Tests: `tests/server-claims.test.ts`; in the emulator, `server/emulator-free-test.mjs`.
+
+## Ultra is not offered in version 1 (owner, 2026-12-31)
+
+The owner: "I think cutting it is best... by hiding." Ultra is the least tried path and the dearest (six pictures, up
+to five saves).
+
+- `shared/types.ts` `ULTRA_OFFERED = false`: the panel's Intensity shows Subtle, Themed and Bold (`OFFERED_LEVELS`),
+  and so do the thinking settings. A level kept from before, or an Ultra theme being given to another site, is made at
+  Bold (`offeredLevel`, in the panel and again in the background's `within`). Everything that makes an Ultra design is
+  kept (the instructions, its five saves, its picture limits): `true` brings it back.
+- What a plan includes is said as "Bold" alone: the panel (the locked level, the Account card, `plus_only`), the
+  website (the plan card, the Terms), the server's plan sentences (`planwords.ts`), the store listing text.
+- The Studio's themes that were called "… · Ultra" are called "… · Bold", with the tag `bold`
+  (`web/scripts/rename-ultra.ts`, run once on the live library; `website-design-themes/_tools/build.mjs` `shown`).
+  Their ids, folders and CSS are unchanged; their old links still work.

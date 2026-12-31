@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "kawaii-dream-ultra-pinterest",
-  "title": "Kawaii Dream for Pinterest · Ultra",
+  "title": "Kawaii Dream for Pinterest · Bold",
   "collection": "Kawaii Dream",
   "collectionSlug": "kawaii-dream",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Pinterest",
   "hostname": "www.pinterest.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals drifting down, a paper lantern swaying by your profile, and a lucky cat, a rice ball and a dango keeping you company in the side bar.",
   "tags": [
     "kawaii-dream",
-    "ultra",
+    "bold",
     "kawaii",
     "sakura",
     "pastel",

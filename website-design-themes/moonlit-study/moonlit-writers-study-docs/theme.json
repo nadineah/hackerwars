@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Google Docs",
   "hostname": "docs.google.com",
   "pathScope": {
@@ -23,7 +23,7 @@
   "description": "Google Docs as a writer's study at night: a painted desk with two flickering candles, old books and potions under a wide window with the moon, and a page of parchment. Fireflies wake while you type and settle when you stop to think. A word goal counts your words, with a little glitter on the way and a finish you choose: a potion that turns to gold, fireworks, or a full moon.",
   "tags": [
     "moonlit-study",
-    "ultra",
+    "bold",
     "night",
     "magic",
     "candles",

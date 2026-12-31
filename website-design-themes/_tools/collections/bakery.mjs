@@ -95,7 +95,7 @@ ${KEYFRAMES}
 const youtubeUltra = {
   site: 'youtube',
   intensity: 'ultra',
-  title: 'Sweet Bakery for YouTube · Ultra',
+  title: 'Sweet Bakery for YouTube · Bold',
   description: 'YouTube as the sweetest pastry shop: shelves of cupcakes, macarons and a strawberry cake behind your videos, a candy-striped awning for a header, iced-cookie video cards, cupcakes and macarons tumbling past, a cupcake hopping in the corner and a macaron tower peeking up to say hi.',
   url: 'https://www.youtube.com/results?search_query=cupcake+decorating',
   compatNotes: 'Checked signed out on YouTube search, hashtag and watch pages, with YouTube in light and in dark mode. The treats never take a click, the corner friends step aside on watch pages, and everything stops moving when your device asks for reduced motion.',

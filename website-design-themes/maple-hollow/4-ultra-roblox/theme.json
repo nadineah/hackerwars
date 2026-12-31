@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "maple-hollow-ultra-roblox",
-  "title": "Maple Hollow for Roblox · Ultra",
+  "title": "Maple Hollow for Roblox · Bold",
   "collection": "Maple Hollow",
   "collectionSlug": "maple-hollow",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Roblox",
   "hostname": "www.roblox.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Roblox moves into an autumn woodland: a watercolour wood behind the games, leaves drifting down, oat-cream cards and maple red, a maple leaf beside the page title and above it a shelf with apples, a fox cub and toadstools.",
   "tags": [
     "maple-hollow",
-    "ultra",
+    "bold",
     "autumn",
     "watercolour",
     "fox",

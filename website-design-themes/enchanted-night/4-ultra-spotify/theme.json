@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "enchanted-night-ultra-spotify",
-  "title": "Enchanted Night for Spotify · Ultra",
+  "title": "Enchanted Night for Spotify · Bold",
   "collection": "Enchanted Night",
   "collectionSlug": "enchanted-night",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Spotify",
   "hostname": "open.spotify.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Spotify deep in the enchanted forest: a moonlit waterfall behind panes of midnight glass, flowers glowing at the foot of your music, fireflies drifting, a butterfly crossing now and then, and an owl perched on the player.",
   "tags": [
     "enchanted-night",
-    "ultra",
+    "bold",
     "night",
     "forest",
     "magical",

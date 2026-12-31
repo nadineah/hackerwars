@@ -38,6 +38,8 @@ export async function asArt(png) {
 }
 
 export const INTENSITIES = ['subtle', 'themed', 'bold', 'ultra'];
+/** The word the public sees for an intensity (owner, 2026-12-31: Ultra is not offered in version 1, so its themes are called Bold; ids, folders and what the kits build stay "ultra"). */
+export const shown = (intensity) => (intensity === 'ultra' ? 'bold' : intensity);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 export async function loadCollections() {
@@ -128,14 +130,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         collectionSlug: c.slug,
         official: true,
         creator: { username: 'whimsyweb-studio', displayName: 'Web Whimsy Studio' },
-        intensity: cap(t.intensity),
+        intensity: cap(shown(t.intensity)),
         site: b.site.name,
         hostname: b.site.hostname,
         pathScope: b.pathScope,
         appearance: t.appearance ?? ((t.palette ?? c.palette).dark ? 'dark' : 'light'),
         license: 'cc0',
         description: t.description,
-        tags: [c.slug, t.intensity, ...(t.tags ?? c.tags)].slice(0, 8),
+        tags: [...new Set([c.slug, shown(t.intensity), ...(t.tags ?? c.tags)])].slice(0, 8),
         compatNotes: t.compatNotes ?? '',
         targetUrl: t.url,
         previewAlt: t.previewAlt ?? b.site.name,

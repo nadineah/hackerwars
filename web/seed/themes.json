@@ -199,9 +199,9 @@
   },
   {
     "file": "kawaii-dream-ultra-pinterest.css",
-    "title": "Kawaii Dream for Pinterest · Ultra",
+    "title": "Kawaii Dream for Pinterest · Bold",
     "collection": "Kawaii Dream",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.pinterest.com",
     "pathScope": {
@@ -210,7 +210,7 @@
     "description": "Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals drifting down, a paper lantern swaying by your profile, and a lucky cat, a rice ball and a dango keeping you company in the side bar.",
     "tags": [
       "kawaii-dream",
-      "ultra",
+      "bold",
       "kawaii",
       "sakura",
       "pastel",
@@ -326,9 +326,9 @@
   },
   {
     "file": "enchanted-night-ultra-spotify.css",
-    "title": "Enchanted Night for Spotify · Ultra",
+    "title": "Enchanted Night for Spotify · Bold",
     "collection": "Enchanted Night",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "open.spotify.com",
     "pathScope": {
@@ -337,7 +337,7 @@
     "description": "Spotify deep in the enchanted forest: a moonlit waterfall behind panes of midnight glass, flowers glowing at the foot of your music, fireflies drifting, a butterfly crossing now and then, and an owl perched on the player.",
     "tags": [
       "enchanted-night",
-      "ultra",
+      "bold",
       "night",
       "forest",
       "magical",
@@ -447,9 +447,9 @@
   },
   {
     "file": "panda-tea-house-ultra-youtube.css",
-    "title": "Panda Tea House for YouTube · Ultra",
+    "title": "Panda Tea House for YouTube · Bold",
     "collection": "Panda Tea House",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.youtube.com",
     "pathScope": {
@@ -458,7 +458,7 @@
     "description": "YouTube moves into the bamboo grove: a tea house behind your videos, a panda asleep in the corner and another peeking in, lanterns swaying under a roof-green header, and every video a rice-paper card.",
     "tags": [
       "panda-tea-house",
-      "ultra",
+      "bold",
       "panda",
       "bamboo",
       "cozy",
@@ -563,9 +563,9 @@
   },
   {
     "file": "storybook-sunrise-ultra-twitch.css",
-    "title": "Storybook Sunrise for Twitch · Ultra",
+    "title": "Storybook Sunrise for Twitch · Bold",
     "collection": "Storybook Sunrise",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.twitch.tv",
     "pathScope": {
@@ -574,7 +574,7 @@
     "description": "Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, clouds on the move, and hot air balloons afloat in the sky as you scroll.",
     "tags": [
       "storybook-sunrise",
-      "ultra",
+      "bold",
       "storybook",
       "fairytale",
       "sunrise",
@@ -682,9 +682,9 @@
   },
   {
     "file": "coquette-bows-ultra-pinterest.css",
-    "title": "Coquette Bows for Pinterest · Ultra",
+    "title": "Coquette Bows for Pinterest · Bold",
     "collection": "Coquette Bows",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.pinterest.com",
     "pathScope": {
@@ -693,7 +693,7 @@
     "description": "Pinterest as the prettiest dressing room: a boudoir of bows and roses behind your pins, lace and pearls under the top bar, a satin bow tied on every pin, bows and hearts drifting down, cherries swaying, sparkles twinkling, and a little bunny peeking up to say hello.",
     "tags": [
       "coquette-bows",
-      "ultra",
+      "bold",
       "coquette",
       "bows",
       "pink",
@@ -802,9 +802,9 @@
   },
   {
     "file": "mermaid-lagoon-ultra-twitch.css",
-    "title": "Mermaid Lagoon for Twitch · Ultra",
+    "title": "Mermaid Lagoon for Twitch · Bold",
     "collection": "Mermaid Lagoon",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.twitch.tv",
     "pathScope": {
@@ -813,7 +813,7 @@
     "description": "Twitch beneath the waves: a sunlit lagoon of coral, shells and pearls behind the streams, an aqua top bar edged with a wave, pearly stream cards, bubbles rising, a school of fish swimming by, and a mermaid’s tail flicking up by your channels.",
     "tags": [
       "mermaid-lagoon",
-      "ultra",
+      "bold",
       "mermaid",
       "ocean",
       "pastel",
@@ -922,9 +922,9 @@
   },
   {
     "file": "strawberry-milk-ultra-youtube.css",
-    "title": "Strawberry Milk for YouTube · Ultra",
+    "title": "Strawberry Milk for YouTube · Bold",
     "collection": "Strawberry Milk",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.youtube.com",
     "pathScope": {
@@ -933,7 +933,7 @@
     "description": "YouTube at the sweetest picnic: a daisy meadow and gingham blanket behind your videos, a strawberry-milk gingham header with strawberries swaying from it, a strawberry friend hopping in the corner, a milk carton peeking up to say hi, and strawberries and daisies tumbling past.",
     "tags": [
       "strawberry-milk",
-      "ultra",
+      "bold",
       "strawberry",
       "gingham",
       "pink",
@@ -1042,9 +1042,9 @@
   },
   {
     "file": "y2k-sparkle-ultra-roblox.css",
-    "title": "Y2K Sparkle for Roblox · Ultra",
+    "title": "Y2K Sparkle for Roblox · Bold",
     "collection": "Y2K Sparkle",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.roblox.com",
     "pathScope": {
@@ -1053,7 +1053,7 @@
     "description": "Roblox as a 2000s dreamland: a cotton-candy sky of chrome hearts, butterflies and stars behind the games, a candy-gradient top bar, holographic game tiles that glow when you reach for them, glitter twinkling everywhere, butterflies fluttering by and a chrome heart bobbing in the corner.",
     "tags": [
       "y2k-sparkle",
-      "ultra",
+      "bold",
       "y2k",
       "sparkle",
       "butterflies",
@@ -1162,9 +1162,9 @@
   },
   {
     "file": "sweet-bakery-ultra-youtube.css",
-    "title": "Sweet Bakery for YouTube · Ultra",
+    "title": "Sweet Bakery for YouTube · Bold",
     "collection": "Sweet Bakery",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.youtube.com",
     "pathScope": {
@@ -1173,7 +1173,7 @@
     "description": "YouTube as the sweetest pastry shop: shelves of cupcakes, macarons and a strawberry cake behind your videos, a candy-striped awning for a header, iced-cookie video cards, cupcakes and macarons tumbling past, a cupcake hopping in the corner and a macaron tower peeking up to say hi.",
     "tags": [
       "sweet-bakery",
-      "ultra",
+      "bold",
       "bakery",
       "cupcakes",
       "macarons",
@@ -1282,9 +1282,9 @@
   },
   {
     "file": "cloud-nine-ultra-roblox.css",
-    "title": "Cloud Nine for Roblox · Ultra",
+    "title": "Cloud Nine for Roblox · Bold",
     "collection": "Cloud Nine",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.roblox.com",
     "pathScope": {
@@ -1293,7 +1293,7 @@
     "description": "Roblox high in a pastel sky: a rainbow, smiling clouds and heart balloons behind the games, a sky-gradient top bar, rainbow-rimmed game tiles, clouds drifting by, stars twinkling, heart balloons floating up and a sleepy cloud bobbing in the corner.",
     "tags": [
       "cloud-nine",
-      "ultra",
+      "bold",
       "clouds",
       "rainbow",
       "pastel",
@@ -1402,9 +1402,9 @@
   },
   {
     "file": "fairy-garden-ultra-pinterest.css",
-    "title": "Fairy Garden for Pinterest · Ultra",
+    "title": "Fairy Garden for Pinterest · Bold",
     "collection": "Fairy Garden",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.pinterest.com",
     "pathScope": {
@@ -1413,7 +1413,7 @@
     "description": "Pinterest as an enchanted garden: a meadow of flowers and toadstools behind your pins, fairy lights glowing along the top bar, a blossom tucked on every pin, petals and fairy dust drifting, butterflies fluttering by, and a little fairy hovering in the corner beside a ring of toadstools.",
     "tags": [
       "fairy-garden",
-      "ultra",
+      "bold",
       "fairycore",
       "garden",
       "mushrooms",
@@ -1522,9 +1522,9 @@
   },
   {
     "file": "matcha-latte-ultra-twitch.css",
-    "title": "Matcha Latte for Twitch · Ultra",
+    "title": "Matcha Latte for Twitch · Bold",
     "collection": "Matcha Latte",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.twitch.tv",
     "pathScope": {
@@ -1533,7 +1533,7 @@
     "description": "Twitch as a cosy matcha café: sage shapes, an iced matcha, a bowl and a whisk behind the streams, an oat-milk top bar, cream stream cards with soft shadows, tea leaves drifting down, and a bamboo whisk busily whisking a bowl of matcha by your channels.",
     "tags": [
       "matcha-latte",
-      "ultra",
+      "bold",
       "matcha",
       "cafe",
       "minimal",
@@ -2857,9 +2857,9 @@
   },
   {
     "file": "sunday-in-bloom-ultra-youtube.css",
-    "title": "Sunday in Bloom for YouTube · Ultra",
+    "title": "Sunday in Bloom for YouTube · Bold",
     "collection": "Sunday in Bloom",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.youtube.com",
     "pathScope": {
@@ -2868,7 +2868,7 @@
     "description": "YouTube moves into a cottage garden on a spring morning: a watercolour garden behind your videos, every video on cream paper, apple blossom swaying beside the logo, petals drifting down, and a little windowsill under the top bar with wildflowers, a sleeping tabby cat and a steaming cup of tea.",
     "tags": [
       "sunday-in-bloom",
-      "ultra",
+      "bold",
       "cottagecore",
       "watercolour",
       "cat",
@@ -3036,9 +3036,9 @@
   },
   {
     "file": "maple-hollow-ultra-roblox.css",
-    "title": "Maple Hollow for Roblox · Ultra",
+    "title": "Maple Hollow for Roblox · Bold",
     "collection": "Maple Hollow",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.roblox.com",
     "pathScope": {
@@ -3047,7 +3047,7 @@
     "description": "Roblox moves into an autumn woodland: a watercolour wood behind the games, leaves drifting down, oat-cream cards and maple red, a maple leaf beside the page title and above it a shelf with apples, a fox cub and toadstools.",
     "tags": [
       "maple-hollow",
-      "ultra",
+      "bold",
       "autumn",
       "watercolour",
       "fox",
@@ -3206,9 +3206,9 @@
   },
   {
     "file": "salt-and-seashells-ultra-twitch.css",
-    "title": "Salt & Seashells for Twitch · Ultra",
+    "title": "Salt & Seashells for Twitch · Bold",
     "collection": "Salt & Seashells",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.twitch.tv",
     "pathScope": {
@@ -3217,7 +3217,7 @@
     "description": "Twitch moves to the seaside: a watercolour shore with a lighthouse behind the streams, bubbles drifting, sand-cream cards and sea-teal, a seal pup at the foot of your channel list, sea grass swaying up from the bottom of the category banner and its name on a coral brush stroke.",
     "tags": [
       "salt-and-seashells",
-      "ultra",
+      "bold",
       "seaside",
       "watercolour",
       "seal",
@@ -3376,9 +3376,9 @@
   },
   {
     "file": "snowberry-lane-ultra-spotify.css",
-    "title": "Snowberry Lane for Spotify · Ultra",
+    "title": "Snowberry Lane for Spotify · Bold",
     "collection": "Snowberry Lane",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "open.spotify.com",
     "pathScope": {
@@ -3387,7 +3387,7 @@
     "description": "Spotify on a snowy night: a watercolour village under a deep blue sky behind everything with snow drifting through it, night-blue panels and berry pink, and up in the top bar a little street lantern glowing beside a sleeping white bunny.",
     "tags": [
       "snowberry-lane",
-      "ultra",
+      "bold",
       "winter",
       "watercolour",
       "night",
@@ -3535,9 +3535,9 @@
   },
   {
     "file": "hearthside-christmas-ultra-youtube.css",
-    "title": "Hearthside Christmas for YouTube · Ultra",
+    "title": "Hearthside Christmas for YouTube · Bold",
     "collection": "Hearthside Christmas",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.youtube.com",
     "pathScope": {
@@ -3546,7 +3546,7 @@
     "description": "YouTube moves into a snowy Christmas cottage: a watercolour winter morning behind your videos with snow drifting down, cream cards and holly red, holly beside the logo, the chosen filter on a pine-green brush stroke, and a shelf with a reindeer fawn, cookies and steaming cocoa above the results.",
     "tags": [
       "hearthside-christmas",
-      "ultra",
+      "bold",
       "christmas",
       "holiday",
       "reindeer",
@@ -3713,9 +3713,9 @@
   },
   {
     "file": "pumpkin-moon-ultra-spotify.css",
-    "title": "Pumpkin Moon for Spotify · Ultra",
+    "title": "Pumpkin Moon for Spotify · Bold",
     "collection": "Pumpkin Moon",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "open.spotify.com",
     "pathScope": {
@@ -3724,7 +3724,7 @@
     "description": "Spotify on Halloween night: a watercolour pumpkin patch under a big soft moon behind everything with stars drifting, plum panels and pumpkin orange, and up in the top bar a candle flickering beside a sleeping black kitten.",
     "tags": [
       "pumpkin-moon",
-      "ultra",
+      "bold",
       "halloween",
       "holiday",
       "cat",
@@ -3880,9 +3880,9 @@
   },
   {
     "file": "sweetheart-post-ultra-roblox.css",
-    "title": "Sweetheart Post for Roblox · Ultra",
+    "title": "Sweetheart Post for Roblox · Bold",
     "collection": "Sweetheart Post",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "www.roblox.com",
     "pathScope": {
@@ -3891,7 +3891,7 @@
     "description": "Roblox moves into a rose garden for Valentine's Day: a watercolour garden behind the games with little hearts drifting down, milk-cream cards and strawberry red, a heart beside the page title and above it a shelf with a heart balloon, a hedgehog, chocolates and a cupcake.",
     "tags": [
       "sweetheart-post",
-      "ultra",
+      "bold",
       "valentines",
       "holiday",
       "hedgehog",
@@ -4038,7 +4038,7 @@
     "file": "moonlit-writers-study-docs.css",
     "title": "Moonlit Writer's Study",
     "collection": "Moonlit Writer's Study",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "docs.google.com",
     "pathScope": {
@@ -4050,7 +4050,7 @@
     "description": "Google Docs as a writer's study at night: a painted desk with two flickering candles, old books and potions under a wide window with the moon, and a page of parchment. Fireflies wake while you type and settle when you stop to think. A word goal counts your words, with a little glitter on the way and a finish you choose: a potion that turns to gold, fireworks, or a full moon.",
     "tags": [
       "moonlit-study",
-      "ultra",
+      "bold",
       "night",
       "magic",
       "candles",
@@ -4082,7 +4082,7 @@
     "file": "google-docs-pink.css",
     "title": "Google Docs Pink",
     "collection": "Google Docs Pink",
-    "intensity": "Ultra",
+    "intensity": "Bold",
     "official": true,
     "hostname": "docs.google.com",
     "pathScope": {
@@ -4094,7 +4094,7 @@
     "description": "Google Docs in pink, sweet and soft: a painted pink sky with fluffy clouds, cherry blossom, hearts, strawberries and a satin bow round a clean white page. A word goal with five little hearts counts your words. Switch on \"Pinker as you write\" and the page starts pale and turns pinker with every word, all pink when you reach your goal.",
     "tags": [
       "docs-pink",
-      "ultra",
+      "bold",
       "pink",
       "cute",
       "kawaii",

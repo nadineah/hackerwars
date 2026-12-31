@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "storybook-sunrise-ultra-twitch",
-  "title": "Storybook Sunrise for Twitch · Ultra",
+  "title": "Storybook Sunrise for Twitch · Bold",
   "collection": "Storybook Sunrise",
   "collectionSlug": "storybook-sunrise",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Ultra",
+  "intensity": "Bold",
   "site": "Twitch",
   "hostname": "www.twitch.tv",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Twitch bound as a storybook: a kingdom at sunrise behind the streams, a navy and gold cover-board for the top bar, every stream a gilt-framed plate, clouds on the move, and hot air balloons afloat in the sky as you scroll.",
   "tags": [
     "storybook-sunrise",
-    "ultra",
+    "bold",
     "storybook",
     "fairytale",
     "sunrise",

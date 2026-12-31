@@ -76,6 +76,7 @@ const drawsFirst = (design: any): any[] => [
   // the page needs no moment to settle in these tests
   (await import('../src/background/versions')).settle.ms = 0;
   const { saveModelSettings, saveThinking, getSettings: readSettings } = await import('../src/shared/storage');
+  const { ULTRA_OFFERED } = await import('../src/shared/types');
   /** The settings (keys and model) as if saved in the panel. */
   const useSettings = async (st: any) => {
     mem.settings = { ...st };
@@ -747,7 +748,8 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const odd = await sysFor(9 as any, false, 'i9');
   ok('a first Bold design must have a background picture behind the whole page (a header alone is not Bold), said last; Subtle is only told to draw one decoration at most', /The user chose Intensity: Bold\. A Bold design must have a background picture behind the whole page[^\n]*$/.test(boldPlain.settings) && /The user chose Intensity: Subtle\. Draw at most one decoration picture \(type="svg"\) in this first design, and use it as often as you like\. What the user names to see comes first\. That number is the usual one[^\n]*$/.test(subtleArt.settings) && /This is the first design of this conversation/.test(boldPlain.settings));
   const ultraSys = await sysFor(4, false, 'i4');
-  ok('a first Ultra design must have a background scene, buttons redrawn as SVG and its own scrollbar, and gets Ultra\'s own paragraph, never the first design\'s caution', /The user chose Intensity: Ultra\. An Ultra design must have all three: a background scene behind the whole page, the buttons redrawn as SVG, and its own scrollbar; look at a screenshot to see that each shows\./.test(ultraSys.settings) && /This is Ultra:/.test(ultraSys.settings) && !/dependable option/.test(ultraSys.settings) && ultraSys.sys === boldPlain.sys);
+  if (!ULTRA_OFFERED) ok('Ultra is not offered (version 1): a design asked for at Ultra is made at Bold, with Bold\'s words and none of Ultra\'s', /The user chose Intensity: Bold\./.test(ultraSys.settings) && !/This is Ultra:/.test(ultraSys.settings) && !/Intensity: Ultra/.test(ultraSys.settings), ultraSys.settings.slice(-400));
+  else ok('a first Ultra design must have a background scene, buttons redrawn as SVG and its own scrollbar, and gets Ultra\'s own paragraph, never the first design\'s caution', /The user chose Intensity: Ultra\. An Ultra design must have all three: a background scene behind the whole page, the buttons redrawn as SVG, and its own scrollbar; look at a screenshot to see that each shows\./.test(ultraSys.settings) && /This is Ultra:/.test(ultraSys.settings) && !/dependable option/.test(ultraSys.settings) && ultraSys.sys === boldPlain.sys);
   ok('accent pictures: creative placement, several ideas, corners warned against', /Be creative with where accent artwork goes, and choose what suits this page and this theme/.test(boldPlain.sys) && /below the header/.test(boldPlain.sys) && /SVG buttons or chips/.test(boldPlain.sys) && /beside the search bar/.test(boldPlain.sys) && /Random corner accents tend to look machine-made/.test(boldPlain.sys) && !/the surest is a band at the top/.test(boldPlain.sys));
   ok('...a banner is one of the ideas, not ruled out', /a decorative banner\/garland across the top of content/.test(boldPlain.sys));
   ok('motion with transform and opacity only, and a still backdrop as a fixed layer, never background-attachment:fixed', /An endless animation moves only transform and opacity/.test(boldPlain.sys) && /never use background-attachment:fixed/.test(boldPlain.sys));
@@ -1037,7 +1039,8 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
     (globalThis as any).__checks = undefined;
   }
   const cappedUltra = await chatRun(withFixes(5), { prompt: 'a navy theme, everything', requestId: 'cap2', level: 4 });
-  ok('at Ultra five: the fourth fix is the last saved, a fifth is not', cappedUltra.r.ok && /one more save is left/.test(told(cappedUltra, 4)) && /That was the last save for this design \(5\)/.test(told(cappedUltra, 5)) && /Not saved: a new design is saved at most 5 times/.test(told(cappedUltra, 6)) && /margin:\s*4px/.test(cappedUltra.r.design.css) && !/margin:\s*5px/.test(cappedUltra.r.design.css), [cappedUltra.r.ok, cappedUltra.r.error, told(cappedUltra, 5).slice(-300), told(cappedUltra, 6).slice(0, 300), cappedUltra.r.design?.css]);
+  if (!ULTRA_OFFERED) ok('...and saved as often as a Bold one, not five times', cappedUltra.r.ok && !/a new design is saved at most 5 times/.test(told(cappedUltra, 6)) && !/margin:\s*4px/.test(cappedUltra.r.design.css), [cappedUltra.r.ok, cappedUltra.r.error]);
+  else ok('at Ultra five: the fourth fix is the last saved, a fifth is not', cappedUltra.r.ok && /one more save is left/.test(told(cappedUltra, 4)) && /That was the last save for this design \(5\)/.test(told(cappedUltra, 5)) && /Not saved: a new design is saved at most 5 times/.test(told(cappedUltra, 6)) && /margin:\s*4px/.test(cappedUltra.r.design.css) && !/margin:\s*5px/.test(cappedUltra.r.design.css), [cappedUltra.r.ok, cappedUltra.r.error, told(cappedUltra, 5).slice(-300), told(cappedUltra, 6).slice(0, 300), cappedUltra.r.design?.css]);
   // a painted picture is painted again only with the user's yes
   await useSettings({ apiKey: 'k', openaiKey: 'o', model: 'claude-sonnet-5-5' });
   const repaint = ['paint_picture', { id: 'teapot', prompt: 'a blue teapot', replaces: 'ww-asset-art:0123456789ab' }];
@@ -1058,7 +1061,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   await useSettings({ apiKey: 'k', model: 'claude-sonnet-5-5' });
   await saveThinking({ designer: ['low', 'low', 'low', 'high'], art: ['low', 'low', 'low', 'medium'] });
   const ultra = await chatRun([['submit_design', { name: 'Deep', reply: 'R', css: 'a{color:navy}' }]], { prompt: 'a deep theme', level: 4, requestId: 'ho5' });
-  ok('...at Ultra it thinks as hard as Settings says for Ultra', ultra.r.ok && ultra.ran.length > 0 && ultra.ran.every((c: any) => c.body.output_config?.effort === 'high'), ultra.ran.map((c: any) => c.body.output_config));
+  ok(ULTRA_OFFERED ? '...at Ultra it thinks as hard as Settings says for Ultra' : '...asked for at Ultra while it is not offered, it thinks as hard as Settings says for Bold', ultra.r.ok && ultra.ran.length > 0 && ultra.ran.every((c: any) => c.body.output_config?.effort === (ULTRA_OFFERED ? 'high' : 'low')), ultra.ran.map((c: any) => c.body.output_config));
   await saveThinking({ designer: ['low', 'low', 'low', 'medium'], art: ['low', 'low', 'low', 'medium'] });
   // "Adapt to this site": a design made for another page is the brief for a new one here
   const balloon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Cellipse cx='60' cy='60' rx='50' ry='56' fill='%23b5533c'/%3E%3Cpath d='M40 110h40l-8 30H48z' fill='%238a5a2b'/%3E%3Ccircle cx='60' cy='60' r='20' fill='%23f1e3bd'/%3E%3C/svg%3E";

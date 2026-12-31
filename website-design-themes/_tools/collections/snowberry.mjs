@@ -43,7 +43,7 @@ export default paintedCollection({
     },
     {
       site: 'spotify', intensity: 'ultra', scene: 'scene-night', layer: snow, bar: ['lantern', 'bunny-sleep'], flameAt: [10, 30],
-      title: 'Snowberry Lane for Spotify · Ultra',
+      title: 'Snowberry Lane for Spotify · Bold',
       description: 'Spotify on a snowy night: a watercolour village under a deep blue sky behind everything with snow drifting through it, night-blue panels and berry pink, and up in the top bar a little street lantern glowing beside a sleeping white bunny.',
       url: 'https://open.spotify.com/',
       compatNotes: "Checked signed out on the Spotify web player's home, search and an album page. The lantern and the bunny sit in the top bar on wide windows only; nothing takes a click, and the snow and the flame stop when your device asks for reduced motion.",

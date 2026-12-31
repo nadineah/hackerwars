@@ -77,7 +77,11 @@ async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: st
     const report = validateCommunityCss(css);
     if (!report.ok) throw new Error(`${s.title}: CSS is invalid: ${report.errors.map((e) => e.message).join('; ')}`);
 
-    const existing = (await db.find('themes', ['ownerId', '==', studio.userId])).find((t) => t.title === s.title);
+    // (a theme is known by its title. Those once called "… · Ultra" are called "… · Bold" since 2026-12-31
+    // (rename-ultra.ts): in a library where that was not run yet, the theme is found under its old title and renamed
+    // here, never made a second time. No look has both a Bold and an Ultra theme for one website.)
+    const mine = await db.find('themes', ['ownerId', '==', studio.userId]);
+    const existing = mine.find((t) => t.title === s.title) ?? mine.find((t) => t.title === s.title.replace(/· Bold$/, '· Ultra'));
     // Retired (not in website-design-themes/library.json): taken offline the way an owner unpublishes, so it can be
     // republished from the dashboard; never created. Its files stay in the repo and in seed/.
     if (s.retired) {

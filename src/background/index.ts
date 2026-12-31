@@ -55,7 +55,7 @@ import type {
   PaintResponse,
   ImageAttachment,
 } from '../shared/types';
-import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, thinkingAt, DEFAULT_LEVEL, FREE_LEVELS, ULTRA_LEVEL } from '../shared/types';
+import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, offeredLevel, thinkingAt, DEFAULT_LEVEL, FREE_LEVELS, ULTRA_LEVEL } from '../shared/types';
 import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { adaptLevel, themeLook } from './adapt';
@@ -1300,7 +1300,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   // (how many pictures are made together: more for an account that pays, whose server limit is higher)
   picturesAtOnce(full);
   if (!full && fresh1 && !adaptSrc && clampLevel(msg.level) > FREE_LEVELS) return { ok: false, error: wordsFor('plus_only') };
-  const within = (l: number): number => (full ? l : Math.min(l, FREE_LEVELS));
+  // (Ultra is not offered in version 1: asked for all the same, by a level kept from before or an Ultra theme being
+  // adapted, the design is made at Bold)
+  const within = (l: number): number => (full ? offeredLevel(l) : Math.min(l, FREE_LEVELS));
   const session = !fresh1 ? undefined : { level: within(adaptSrc ? adaptLevel(adaptSrc) : clampLevel(msg.level)) };
   /** The level the design itself has (what is saved with it); `level`: the one this turn is made at. */
   const ownLevel = session?.level ?? levelOf(existing?.session) ?? levelOf(base) ?? DEFAULT_LEVEL;

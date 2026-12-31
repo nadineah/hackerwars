@@ -144,6 +144,11 @@ function topLevel(selector: string): string[] {
   return parts;
 }
 
+/** The element has a size and some of it is in the window. */
+const inWindow = (el: Element): boolean => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+};
 const hasPicture = (cs: CSSStyleDeclaration): boolean => /url\(/.test(cs.backgroundImage) || /url\(/.test(cs.content);
 const nameOf = (el: Element): string => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${[...el.classList].slice(0, 2).map((c) => `.${c}`).join('')}`;
 
@@ -152,11 +157,11 @@ const nameOf = (el: Element): string => `${el.tagName.toLowerCase()}${el.id ? `#
  * and ::before / ::after of its rules that are placed by position with a picture. Not a backdrop (most of the window,
  * or behind the page: how much of that shows is another check), nothing off screen, nothing see-through.
  */
-export function placedPictures(max = 8, behind = false): PlacedPicture[] {
+export function placedPictures(max = 8, behind = false, least: [number, number] = [20, 12], perRule = 2): PlacedPicture[] {
   const out: PlacedPicture[] = [];
   const windowArea = innerWidth * innerHeight;
   const take = (name: string, b: Box, cs: CSSStyleDeclaration, host: Element): void => {
-    if (out.length >= max || b[2] < 20 || b[3] < 12 || b[2] * b[3] > windowArea * 0.4) return;
+    if (out.length >= max || b[2] < least[0] || b[3] < least[1] || b[2] * b[3] > windowArea * 0.4) return;
     if (b[0] + b[2] <= 0 || b[1] + b[3] <= 0 || b[0] >= innerWidth || b[1] >= innerHeight) return;
     if (Number(cs.opacity || 1) < 0.15 || cs.visibility === 'hidden') return;
     // (over the page, or behind it: the two are asked for apart)
@@ -190,7 +195,9 @@ export function placedPictures(max = 8, behind = false): PlacedPicture[] {
           seen.add(key);
           let anchors: Element[] = [];
           try {
-            anchors = [...document.querySelectorAll(base)].slice(0, 2);
+            // (the first of them that are in the window: a site keeps hidden copies of its buttons, and those say
+            // nothing of the ones that show. Seen 2026-12-30: Wikipedia's two "hide" buttons, each with a hidden twin.)
+            anchors = [...document.querySelectorAll(base)].slice(0, 80).filter(inWindow).slice(0, perRule);
           } catch {
             continue;
           }
@@ -248,6 +255,91 @@ export function picturesUnseen(): string[] {
  * tried a z-index and then had the picture recoloured twice, and the user was told of pebbles that never showed.)
  */
 export function picturesCovered(max = 4): string[] {
+  return answeringTheMouse(() => picturesCoveredNow(max));
+}
+
+/**
+ * A small picture a design hung on the edge of a part (a bow on the corner of a button: a ::before or ::after placed
+ * by position, partly outside the part) whose hanging part does not show: what the part sits in cuts it off, or a
+ * neighbour lies over it. Hung on the edge is the look that is wanted (owner, 2026-12-30: "i did really like the
+ * ribbons outside the buttons… just having them in the button not as creative"), so the line says how to let it show
+ * where that can be done, and to put it inside the part where it cannot. (Seen that day: bows at top -8px, right -6px
+ * of Wikipedia's buttons, cut off on each of them, and described to the user as there.)
+ */
+export function decorationsCut(max = 3): string[] {
+  return answeringTheMouse(() => decorationsCutNow(max));
+}
+
+function decorationsCutNow(max: number): string[] {
+  const lines: string[] = [];
+  const INSIDE = 'put the picture inside the part instead: a background image at one end of its label, with padding added to make room';
+  // (one line for each kind of part: the same bow on forty buttons is one thing to put right)
+  const told = new Set<string>();
+  for (const p of placedPictures(24, false, [8, 8], 4)) {
+    if (lines.length >= max) break;
+    // (a decoration of a part: a ::before or ::after of it, small, placed by the part and not by the window)
+    if (!/::(before|after)$/.test(p.name) || p.floating || p.box[2] > 96 || p.box[3] > 96) continue;
+    const host = p.host;
+    if (!host || told.has(p.name)) continue;
+    const h = host.getBoundingClientRect();
+    if (h.width < 4 || h.height < 4) continue;
+    let outside = 0;
+    let lost = 0;
+    let cut = 0;
+    const over = new Map<Element, number>();
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        const x = p.box[0] + ((i + 0.5) * p.box[2]) / 4;
+        const y = p.box[1] + ((j + 0.5) * p.box[3]) / 4;
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+        // (only the part of it that hangs outside: inside the part it shows with the part)
+        if (x >= h.left && x <= h.right && y >= h.top && y <= h.bottom) continue;
+        outside++;
+        const there = document.elementsFromPoint(x, y);
+        const own = there.findIndex((e) => e === host || host.contains(e));
+        if (own < 0) {
+          lost++;
+          cut++;
+          continue;
+        }
+        const cover = there.slice(0, own).find((e) => e !== document.documentElement && e !== document.body && !e.matches(OURS) && !e.closest(OURS) && covers(e) >= 0.6);
+        if (!cover) continue;
+        lost++;
+        over.set(cover, (over.get(cover) ?? 0) + 1);
+      }
+    }
+    // (a third of what hangs out is enough to see: a bow with its top sliced off. Seen 2026-12-30, four points of ten.)
+    if (lost < 3 || lost / outside < 0.3) continue;
+    told.add(p.name);
+    const at = `${p.name}, ${p.box[2]}x${p.box[3]} at ${p.box[0]},${p.box[1]}`;
+    const top = [...over].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (top && cut <= lost / 2) {
+      lines.push(`Decoration cut off (${at}): ${nameOf(top)} lies over the part of it that hangs outside ${nameOf(host)}. Give ${nameOf(host)} position: relative and a z-index above it. If that was tried and it is still covered, ${INSIDE}.`);
+      continue;
+    }
+    // (what cuts it off: the first part around it that clips and does not hold the whole picture)
+    let clip: Element | null = host;
+    let scrolls = false;
+    for (; clip && clip !== document.documentElement && clip !== document.body; clip = clip.parentElement) {
+      const cs = getComputedStyle(clip);
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const r = clip.getBoundingClientRect();
+      if (p.box[0] >= r.left - 0.5 && p.box[1] >= r.top - 0.5 && p.box[0] + p.box[2] <= r.right + 0.5 && p.box[1] + p.box[3] <= r.bottom + 0.5) continue;
+      // (it scrolls: by itself, or it hides more of its own content than this picture, as a row of chips moved by arrows does)
+      scrolls = /auto|scroll/.test(`${cs.overflowX} ${cs.overflowY}`) || (clip !== host && (clip.scrollWidth - clip.clientWidth > 40 || clip.scrollHeight - clip.clientHeight > 40));
+      break;
+    }
+    if (!clip || clip === document.documentElement || clip === document.body) lines.push(`Decoration cut off (${at}): the part of it that hangs outside ${nameOf(host)} does not show there. Give ${nameOf(host)} position: relative, a z-index and overflow: visible. If that was tried and it still does not show, ${INSIDE}.`);
+    else if (scrolls) lines.push(`Decoration cut off (${at}): the part of it that hangs outside ${nameOf(host)} is cut off by ${nameOf(clip)}, which scrolls and cannot let it out. Here, ${INSIDE} (for this kind of part only: the others keep theirs on the edge).`);
+    else lines.push(`Decoration cut off (${at}): the part of it that hangs outside ${nameOf(host)} is cut off by ${clip === host ? 'the part itself' : nameOf(clip)}. Let it show: overflow: visible !important on ${nameOf(clip)}, and position: relative with a z-index on ${nameOf(host)}. If that was tried and it is still cut off, ${INSIDE}.`);
+  }
+  return lines;
+}
+
+/**
+ * Runs a look at the page with everything answering the mouse, and puts the page back as it was.
+ */
+function answeringTheMouse<T>(look: () => T): T {
   // What ignores the mouse is left out of what is found at a point, though it may well be painted over the picture
   // (an overlay, a decoration): for the look, everything on the page answers the mouse. It is taken away again before
   // the page is drawn. (A rule of the page's own with more weight than this one, or an inline one marked important,
@@ -267,7 +359,7 @@ export function picturesCovered(max = 4): string[] {
     e.style.setProperty('pointer-events', 'auto', 'important');
   }
   try {
-    return picturesCoveredNow(max);
+    return look();
   } finally {
     for (const [e, priority] of inline) e.style.setProperty('pointer-events', 'none', priority);
     probe.remove();

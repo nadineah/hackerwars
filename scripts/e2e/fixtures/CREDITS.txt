@@ -1,0 +1,3 @@
+Pictures used by guided.mjs as the "person's own" pictures (from Wikimedia Commons):
+- guided-photo.jpg: "Cozy wooden bedroom with floral bedding" by Shixart1985, CC BY 2.0. https://commons.wikimedia.org/wiki/File:Cozy_wooden_bedroom_with_floral_bedding.jpg
+- guided-pet.jpg: "Golden Retriever puppy (3813393)" by jaclou-dl (Pixabay), CC0. https://commons.wikimedia.org/wiki/File:Golden_Retriever_puppy_(3813393).jpg

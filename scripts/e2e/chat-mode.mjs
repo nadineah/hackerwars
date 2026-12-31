@@ -68,7 +68,8 @@ try {
 
   const fresh = await look();
   ok('a new user starts in Simplified mode (nothing stored yet)', fresh.stored === null && fresh.switch === 'off', fresh);
-  ok('Simplified hides Apply to, where it applies and the model menus; Allow Artwork stays, on for a new user', !fresh.scope && !fresh.place && fresh.images && fresh.artOn && !fresh.models, fresh);
+  // (since 2026-12-30: Simplified shows neither Allow Artwork nor Interactive Effects; docs/spec-guided-creation.md)
+  ok('Simplified hides Apply to, where it applies, the model menus and the two permission boxes', !fresh.scope && !fresh.place && !fresh.images && !fresh.perms && !fresh.models, fresh);
   ok('Simplified keeps version labels, Undo and Redo, and hides going back to a version', fresh.tags.length > 0 && fresh.undo && fresh.redo && fresh.restore === 0, fresh);
   await f.shot(panel, '1-simple');
 
@@ -121,8 +122,9 @@ try {
   await editRound('advanced');
   await flip();
 
-  // Allow Artwork: one setting for both modes; turned off, it stays off when the mode changes and the panel reloads
-  // (Simplified shows the box; Advanced keeps it in the Permissions menu, which is opened to read it)
+  // Allow Artwork: Advanced's choice, in its Permissions menu (opened to read it). Simplified shows no box for it, and
+  // going through Simplified leaves the choice as it was; it is kept when the panel reloads.
+  await flip();
   const ART = `[...document.querySelectorAll('.art-check')].find((l) => /^Allow Artwork/.test(l.textContent.trim()))`;
   const openPerms = async () => {
     await panel.run(`(() => { const b = document.querySelector('.perms-btn'); if (b && !document.querySelector('.perms-menu')) b.click(); })()`);
@@ -141,10 +143,12 @@ try {
   await tickArt();
   await sleep(300);
   await flip();
+  ok('Simplified shows no Allow Artwork or Interactive Effects box', !(await look()).images && !(await look()).perms);
+  await flip();
   const artOther = await art();
   await reloadPanel();
   const artReloaded = await art();
-  ok('Allow Artwork turned off stays off in the other mode and after a reload', artBefore.on && !artOther.on && !artReloaded.on, { artBefore, artOther, artReloaded });
+  ok('Allow Artwork turned off in Advanced is still off after a visit to Simplified and after a reload', artBefore.on && !artOther.on && !artReloaded.on, { artBefore, artOther, artReloaded });
   await tickArt();
   await flip();
 

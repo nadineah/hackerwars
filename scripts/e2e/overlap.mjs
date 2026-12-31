@@ -58,6 +58,22 @@ try {
   const back = await checks();
   ok('a picture behind the whole page is not reported here', !/Picture over/.test(back.text), back.text);
 
+  // a small picture hung on the corner of a part (a bow on a button): reported when its hanging part is cut off,
+  // with how to let it show, or where it cannot be let out (a part that scrolls) to put it inside; not when it shows
+  const BOW = `content:"";position:absolute;top:-10px;right:-12px;width:26px;height:18px;background-image:${PIC};background-size:contain;background-repeat:no-repeat;pointer-events:none`;
+  const cutLines = async (css) => {
+    await set(design(css));
+    return (await checks()).text.split('\n').filter((l) => /^Decoration cut off/.test(l));
+  };
+  const clipped = await cutLines(`#firstHeading{position:relative;overflow:hidden !important}\n#firstHeading::after{${BOW}}`);
+  ok('a bow hung on a corner that the part itself cuts off is reported, with how to let it show', clipped.length === 1 && /#firstHeading::after/.test(clipped[0]) && /is cut off by the part itself\. Let it show: overflow: visible !important on h1#firstHeading/.test(clipped[0]) && /put the picture inside the part instead/.test(clipped[0]), clipped.join(' | '));
+  const scrolling = await cutLines(`#firstHeading{position:relative;overflow:auto !important}\n#firstHeading::after{${BOW}}`);
+  ok('...and where what cuts it off scrolls, it is told to put the picture inside', scrolling.length === 1 && /which scrolls and cannot let it out\. Here, put the picture inside the part instead/.test(scrolling[0]), scrolling.join(' | '));
+  const shown = await cutLines(`#firstHeading{position:relative;overflow:visible !important;z-index:5}\n#firstHeading::after{${BOW}}`);
+  ok('a bow hung on a corner that shows is not reported', shown.length === 0, shown.join(' | '));
+  const inside = await cutLines(`#firstHeading{position:relative;overflow:hidden !important}\n#firstHeading::after{${BOW};top:4px;right:4px}`);
+  ok('a picture inside the part is not reported', inside.length === 0, inside.join(' | '));
+
   // words straight on a busy picture (bareText.ts): a scene behind the page whose boxes were made see-through
   const BUSY = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23061a2e'/%3E%3Ccircle cx='20' cy='25' r='16' fill='%23ffd166'/%3E%3Ccircle cx='70' cy='60' r='24' fill='%2338bdf8'/%3E%3Crect x='5' y='70' width='40' height='22' fill='%23f472b6'/%3E%3C/svg%3E")`;
   const QUIET = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='1.5' fill='%23f1e9ee'/%3E%3C/svg%3E")`;

@@ -190,14 +190,28 @@ Suggestions only (you are responsible for the overall direction, and choose what
  * (owner, 2026-12-20: a Bold YouTube design was only a header). A screenshot confirms it: a backdrop the page covered
  * was once described as done.
  */
+/**
+ * The number of drawn decorations a first design has gives way to what the user asks for (owner, 2026-12-30: "if a
+ * user specifically asks for more that needs be respected!"). Said right after each number.
+ */
+const MORE_IF_ASKED = ' That number is the usual one: when the user asks for more (a number of pictures, "lots of different…", each thing as a picture of its own), draw what they ask for.';
 const MUST_HAVE: Record<number, string> = {
   // (owner, 2026-12-23: Themed designs with only small corner accents looked plain and random; those with a painted
   // background behind the page looked much better)
   // (owner, 2026-12-28: a request for specific changes that names no picture gets none; it had been painted one)
-  2: ' A Themed design for a look or a mood has a picture behind the whole page: the setting itself (a soft scene, painted when painted pictures are allowed), seen around and between the content, with readable backings where text sits on it. Not small accents alone. If you add accent pictures, use at most one or two different ones, placed with intent; the same one may be repeated throughout the page. A request for specific changes that names no picture has none.',
-  3: ' A Bold design must have a background picture behind the whole page (a header or a band alone is not Bold); look at a screenshot to see that it shows.',
+  // (owner, 2026-12-30: a pet added as a companion was given a wash behind the whole page, and flowers and ribbons
+  // asked for by name were only in a backdrop the page covered: what is named is shown, and an addition is no look)
+  2: ' A Themed design for a look or a mood has a picture behind the whole page: the setting itself (a soft scene, painted when painted pictures are allowed), seen around and between the content, with readable backings where text sits on it. Not small accents alone. What the user names to see is shown where it shows in the first screen: it is asked for, not an optional accent. Draw at most two decoration pictures (type="svg") in this first design, besides the picture behind the page and a subject painted from the photo the user attached. One drawing can hold several named things (a garland of flowers tied with a ribbon); use each drawing as often as you like (a divider under every heading, a bullet, on every button). An accent of your own is optional, within the two.' + MORE_IF_ASKED + ' A request for particular additions or changes that asks for no new look gets only those: no picture behind the page, and the site keeps its own colours, backgrounds and fonts (submit it with no_backdrop: true).',
+  3: ' A Bold design must have a background picture behind the whole page (a header or a band alone is not Bold); look at a screenshot to see that it shows. Besides it, draw at most three decoration pictures (type="svg") in this first design, each used as often as you like; what the user names to see comes first.' + MORE_IF_ASKED,
   4: ' An Ultra design must have all three: a background scene behind the whole page, the buttons redrawn as SVG, and its own scrollbar; look at a screenshot to see that each shows.',
 };
+/**
+ * Drawn decorations are few and repeated (owner, 2026-12-30): each drawing is a request to the illustrator, 2 to 5
+ * credits, and using it again costs nothing. A Themed design that drew a garland, a sprig, bullets and a bow cost 20
+ * credits where 12 had been usual. One at Subtle (said here, to the chat's AI), two at Themed and three at Bold (said
+ * with their must-haves above); Ultra is not held to a number.
+ */
+const SUBTLE_FEW = ` Draw at most one decoration picture (type="svg") in this first design, and use it as often as you like. What the user names to see comes first.${MORE_IF_ASKED}`;
 /** The level the user chose, said last (with its must-haves in a first design). */
 const chosenLevel = (level: number, first = false) => `The user chose Intensity: ${INTENSITY_LEVELS[clampLevel(level) - 1].name}.${first ? MUST_HAVE[clampLevel(level)] ?? '' : ''}`;
 
@@ -317,7 +331,7 @@ Preserve readability, responsive layouts, and existing website functionality.
 
 Recognize when illustrations would improve the result. If the user requests an elaborate, immersive, highly decorative, or illustration-heavy design that cannot be convincingly achieved with CSS alone, explain that enabling custom illustrations would allow for a richer visual result.
 
-Suggest enabling the checkbox when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest checking "Allow Artwork" (the checkbox under Intensity) in the Web Whimsy panel.
+Suggest switching it on when appropriate. If the user asks for a more elaborate design, expresses disappointment with the visual richness, or repeatedly requests effects that require complex artwork, suggest switching on Allow Artwork: it is in Advanced mode (the switch at the bottom of the Web Whimsy panel), in the Permissions menu.
 
 Keep the suggestion brief, friendly, and specific to the user's request. Do not repeatedly suggest it when CSS can adequately achieve the desired effect.
 
@@ -326,7 +340,7 @@ Continue producing the best possible CSS design unless the user explicitly choos
 A CSS-only design can still be dramatic, creative, and visually distinctive.
 
 Example response when appropriate:
-"I've enhanced the design using CSS. For a more immersive look with custom illustrated scenery and decorations, try checking 'Allow Artwork' and asking me to take it further."
+"I've enhanced the design using CSS. For a more immersive look with custom illustrated scenery and decorations, switch on Allow Artwork (Advanced mode, then Permissions) and ask me to take it further."
 
 Important: Do not suggest enabling illustrations merely because a theme is colorful, whimsical, or ambitious. Suggest it when actual generated artwork would materially improve the result.`;
 
@@ -359,7 +373,7 @@ const BASE_TOOL = {
       remove: { type: 'array', items: { type: 'string' }, description: 'With change "edit": selectors of rules of the saved design to take OUT, each written exactly as it stands in the saved CSS. This is how a rule is undone: a rule you add cannot undo an earlier one (it can only be painted over), so to give something back to the site as it was, remove the rules you wrote for it.' },
       change: { type: 'string', enum: ['edit', 'redesign'], description: 'Follow-up turns only (when there is a <current_design>): "edit" = css and ops hold only the new rules and operations, added on top of the current design, which stays exactly as it is; "redesign" = css and ops are the complete design.' },
       layout: { type: 'boolean', description: 'Follow-up edits only: true when the user asked for this change to the layout (moving, resizing or stacking parts). A rule giving a container position, z-index, overflow, transform or the like is otherwise sent back once before it is saved.' },
-      no_picture: { type: 'boolean', description: 'First designs at Subtle or Themed only: true when the request names specific changes and no picture. The design is then not asked for a picture.' },
+      no_backdrop: { type: 'boolean', description: 'First designs at Subtle or Themed only: true when the request asks for particular additions or changes and not for a new look (a companion, decorations on the buttons, a layout change, bigger text), or says to keep the site\'s look. The design is then not asked for a picture behind the page. Pictures the request names are still made.' },
       last: { type: 'boolean', description: 'On a small change you are sure of (a fix after your design was saved, or a follow-up edit to a design the user already has): true when nothing more needs your look, so the turn ends here (unless the page checks find a fault). It saves a request and the user has the result sooner. Never on a new design or a redesign.' },
       css: { type: 'string', description: 'The CSS to inject into the page: the complete design, or for a follow-up "edit" only the new rules.' },
       script: { type: 'string', description: 'Only when REQUEST SETTINGS allow JavaScript: one of the design\'s scripts, complete (the one named in script_name; section 5). Leave out to keep the saved scripts unchanged; an empty string removes that one.' },
@@ -829,6 +843,12 @@ export async function generateDesign(input: GenerateInput): Promise<GenerateOutp
  * so the provider's cache holds: Allow Artwork, the scope, whether this is a first design or a follow-up (with what
  * that asks for), and last the intensity the user chose with what a first design at it must have.
  */
+/**
+ * Where the person switches Allow Artwork and Interactive Effects on, for the chat's AI to tell them (owner,
+ * 2026-12-30: Simplified shows neither box; both are in the Permissions menu of Advanced mode).
+ */
+const WHERE_PERMISSIONS = 'in Advanced mode (the switch at the bottom of the Web Whimsy panel), in the Permissions menu';
+
 /** Whether a script may be written this turn (section 5 of the shared instructions says how). */
 const JAVASCRIPT_SETTING = {
   on: 'JavaScript: ALLOWED for this request (section 5), when the request needs it.',
@@ -840,21 +860,24 @@ const JAVASCRIPT_SETTING = {
 const SITE_CODE_SETTING = ' The site\'s own code is allowed too: a script that must use the site\'s own JavaScript (its functions or variables, which a script does not otherwise see) may run inside it. Set script_site_code to true for such a script and say in script_about that it runs inside the site\'s own code. A script that only needs the page\'s elements does not ask for it.';
 
 /** ...and when they did not: the user is told which box a request that needs it is waiting for. */
-const NO_SITE_CODE_SETTING = " The site's own code is not allowed: a script works on the page's elements only. If the request cannot be done without the site's own JavaScript (its functions or variables), do what can be done without it and say that the rest needs 'Use site's own code' ticked, under Interactive Effects in Advanced mode.";
+const NO_SITE_CODE_SETTING = " The site's own code is not allowed: a script works on the page's elements only. If the request cannot be done without the site's own JavaScript (its functions or variables), do what can be done without it and say that the rest needs 'Use site's own code' ticked: it is under Interactive Effects, in the Permissions menu of Advanced mode.";
 
-/** The request's JavaScript setting in words (the chat's settings, and Edit Mode's <javascript>). */
-export const javascriptSetting = (setting: ScriptSetting | undefined, siteCode: boolean | undefined): string =>
-  JAVASCRIPT_SETTING[setting ?? 'off'] + (setting !== 'on' ? '' : siteCode ? SITE_CODE_SETTING : NO_SITE_CODE_SETTING);
+/**
+ * The request's JavaScript setting in words (the chat's settings, and Edit Mode's <javascript>). `chat`: the chat's
+ * AI is also told where Interactive Effects is switched on (Edit Mode has the box beside its own message box).
+ */
+export const javascriptSetting = (setting: ScriptSetting | undefined, siteCode: boolean | undefined, chat = false): string =>
+  JAVASCRIPT_SETTING[setting ?? 'off'] + (chat && (setting ?? 'off') === 'off' ? ` Tell them where to switch it on: ${WHERE_PERMISSIONS}.` : '') + (setting !== 'on' ? '' : siteCode ? SITE_CODE_SETTING : NO_SITE_CODE_SETTING);
 
 export function agentSettings(input: GenerateInput): string {
   const level = clampLevel(input.level ?? DEFAULT_LEVEL);
   return [
     'REQUEST SETTINGS',
-    `Allow Artwork: ${input.illustrations ? 'ON. Painted pictures are allowed for this request (the user ticked the box).' : 'OFF. Painted pictures are not allowed for this request: every picture is an SVG.'}`,
+    `Allow Artwork: ${input.illustrations ? 'ON. Painted pictures are allowed for this request.' : `OFF. Painted pictures are not allowed for this request: every picture is an SVG. If the user asks for a painted picture, say that Allow Artwork is switched off, and where to switch it on: ${WHERE_PERMISSIONS}.`}`,
     `Scope: ${input.scope === 'site' ? 'the whole site.' : 'only the current page.'}`,
-    javascriptSetting(input.javascript, input.siteCode),
+    javascriptSetting(input.javascript, input.siteCode, true),
     input.refinement ? LATER_PASS : level === ULTRA_LEVEL ? ULTRA_PASS : firstPass(level),
-    chosenLevel(level, !input.refinement),
+    chosenLevel(level, !input.refinement) + (!input.refinement && level === 1 ? SUBTLE_FEW : ''),
     // (what is known about this particular website, said last: siteNotes.ts)
     siteNotes(input.host),
   ]

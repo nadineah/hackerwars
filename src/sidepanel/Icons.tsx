@@ -218,3 +218,35 @@ export const InfoIcon = (p: P) => (
     <path d="M12 7.5h.01" />
   </Base>
 );
+/** A painter's palette: Match my aesthetic (guided creation). */
+export const PaletteIcon = (p: P) => (
+  <Base {...p}>
+    <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.9-.9 1.9-1.9 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.9 1.9-1.9H17a3.5 3.5 0 0 0 3.5-3.5c0-3.9-3.8-7.1-8.5-7.1Z" />
+    <circle cx="7.6" cy="12" r="1" />
+    <circle cx="9.6" cy="8" r="1" />
+    <circle cx="14" cy="7.4" r="1" />
+  </Base>
+);
+/** A page in panels: Improve my experience (guided creation). */
+export const LayoutIcon = (p: P) => (
+  <Base {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M3.5 10h17M10 10v9.5" />
+  </Base>
+);
+/** A paw print: Add my pet (guided creation). */
+export const PawIcon = (p: P) => (
+  <Base {...p}>
+    <ellipse cx="5.4" cy="11.2" rx="1.5" ry="2" />
+    <ellipse cx="9.4" cy="6.4" rx="1.6" ry="2.1" />
+    <ellipse cx="14.6" cy="6.4" rx="1.6" ry="2.1" />
+    <ellipse cx="18.6" cy="11.2" rx="1.5" ry="2" />
+    <path d="M12 12.2c-2.6 0-5 2.7-5 5 0 1.4 1 2.3 2.3 2.3 1 0 1.7-.6 2.7-.6s1.7.6 2.7.6c1.3 0 2.3-.9 2.3-2.3 0-2.3-2.4-5-5-5Z" />
+  </Base>
+);
+/** A cross: close. */
+export const CloseIcon = (p: P) => (
+  <Base {...p}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Base>
+);

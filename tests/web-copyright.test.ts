@@ -115,7 +115,7 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   await throwsStatus('a court case cannot be withdrawn into a restoration before it exists', 409, () => copyright.decide(db, mod.id, c2.id, 'restore', 'too early'));
   await copyright.submitCounter(db, maker.id, c2.id, counterIn, received);
   await copyright.acceptCounter(db, mod.id, c2.id, received + 1000);
-  await copyright.markSent(db, mod.id, (await task(c2, 'forward-counter'))!.id, '');
+  await copyright.markSent(db, mod.id, (await task(c2, 'forward-counter'))!.id, '', received + 2000);
   await copyright.courtNotice(db, mod.id, c2.id, 'claimant filed suit');
   c2 = await caseOf(t2.id);
   ok('a court notice holds the theme and asks for legal review', c2.status === 'court_hold' && (await task(c2, 'legal-review'))?.priority === 'urgent');
@@ -134,7 +134,7 @@ async function throwsStatus(name: string, status: number, fn: () => unknown) {
   await copyright.confirmTakedown(db, mod.id, c3.id, 'https://x.example');
   await copyright.submitCounter(db, maker.id, c3.id, counterIn, received);
   await copyright.acceptCounter(db, mod.id, c3.id, received + 1000);
-  await copyright.markSent(db, mod.id, (await task(c3, 'forward-counter'))!.id, '');
+  await copyright.markSent(db, mod.id, (await task(c3, 'forward-counter'))!.id, '', received + 2000);
   const held = (await db.get('themes', t3.id))!;
   await db.put('themes', { ...held, heldBy: 'incident-test' });
   const blocked = await copyright.restoreDue(db, 'https://x.example', (await caseOf(t3.id)).restoreEarliest! + 1000);

@@ -54,12 +54,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--plum); border-color: var(--plum); color: var(--on-accent); flex: 1; }
 button.ghost { border-color: transparent; background: transparent; padding: 4px 8px; }
 button.block { display: block; width: 100%; margin-top: 8px; color: var(--muted); }
-button.chip {
-  text-align: left;
-  border-radius: 10px;
-  font-size: 12px;
-  color: var(--muted);
-}
 
 .row { display: flex; gap: 8px; margin-top: 8px; }
 .site { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
@@ -67,7 +61,6 @@ button.chip {
   display: flex; justify-content: space-between; align-items: center;
   font-size: 12px; margin-bottom: 6px; color: var(--plum);
 }
-.ideas { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .hint { font-size: 12px; color: var(--muted); }
 .error { color: var(--danger); font-size: 13px; margin: 8px 0 0; }
 
@@ -418,10 +411,6 @@ body { overflow-x: hidden; }
 .intro > p { margin: 0 0 12px; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .intro > p strong { font-weight: 700; color: var(--plum); }
 .intro .hint { font-size: 13px; font-weight: 400; color: var(--muted); }
-.ideas { display: flex; flex-direction: column; gap: 8px; }
-button.chip { display: block; width: 100%; text-align: left; padding: 11px 14px; border-radius: 14px; font-size: 14px; line-height: 1.35; color: var(--ink); background: var(--card); border: 1px solid var(--line); }
-button.chip:hover:not(:disabled) { background: var(--row-active); border-color: var(--line); }
-button.chip:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 
 /* settings: same field, button and text styling as the chat page */
 .set-card label { font-size: 14px; font-weight: 600; }
@@ -1431,3 +1420,90 @@ button.link { border: none; background: none; padding: 0; color: var(--plum); te
 .perms-menu .perms-switch.on .ed-switch { background: var(--plum); }
 .perms-menu .perms-switch.on .ed-switch::after { transform: translateX(12px); }
 .perms-menu .perms-switch:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+
+/* ---- Guided creation (Guided.tsx, docs/spec-guided-creation.md) */
+/* the four cards a new theme starts from: two by two, the same height, in the panel's own card style */
+.guide-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
+button.guide-card { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; height: 100%; padding: 13px 14px 14px; text-align: left; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--ink); transition: background .15s ease, border-color .15s ease; }
+button.guide-card:hover:not(:disabled) { background: var(--row-active); border-color: var(--rose); }
+button.guide-card:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+.guide-card-icon { display: inline-flex; color: var(--plum); margin-bottom: 7px; }
+.guide-card-title { font-size: 15.5px; font-weight: 700; line-height: 1.25; }
+.guide-card-about { font-size: 13px; line-height: 1.3; color: var(--muted); }
+@media (max-width: 300px) { .guide-cards { grid-template-columns: 1fr; } }
+
+/* a card's screens, in the chat's place */
+.guide { display: flex; flex-direction: column; gap: 12px; }
+.guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.guide-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+h2.guide-title { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.25; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.guide-step { font-size: 13px; color: var(--muted); }
+.guide-close { flex: none; width: 34px; height: 34px; margin: -4px -6px 0 0; }
+.guide-body { display: flex; flex-direction: column; gap: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--card) 35%, transparent); }
+.guide-intro:focus { outline: none; }
+.guide-intro h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.guide-intro p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.guide-field { display: flex; flex-direction: column; gap: 8px; }
+.guide-label { font-size: 14px; font-weight: 600; }
+.guide-optional { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.guide input[type='text'], .guide textarea { margin: 0; padding: 11px 13px; font-size: 14.5px; line-height: 1.4; border-radius: 12px; background: var(--card); border: 1px solid var(--line); color: var(--ink); }
+.guide input[type='text']::placeholder, .guide textarea::placeholder { color: var(--muted); }
+.guide input[type='text']:focus, .guide textarea:focus { outline: 2px solid var(--plum); outline-offset: 0; border-color: transparent; }
+
+/* chips: any number (or one) of them is on */
+.guide-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+button.guide-chip { padding: 7px 13px; font-size: 13.5px; line-height: 1.25; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+button.guide-chip:hover:not(:disabled):not(.on) { background: var(--row-active); border-color: var(--rose); }
+button.guide-chip.on { background: var(--active-pill); border-color: var(--active-pill); color: var(--on-active); }
+button.guide-chip:focus-visible, button.guide-row:focus-visible, button.guide-style:focus-visible, button.guide-swatch:focus-visible, button.guide-drop:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+
+/* rows: a choice with a line about it, and its tick box */
+.guide-rows { display: flex; flex-direction: column; gap: 8px; }
+button.guide-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px 10px 14px; text-align: left; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+button.guide-row:hover:not(:disabled):not(.on) { background: var(--row-active); border-color: var(--rose); }
+button.guide-row.on { border-color: var(--plum); box-shadow: inset 0 0 0 1px var(--plum); }
+.guide-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.guide-row-text strong { font-size: 14.5px; font-weight: 600; }
+.guide-row-text span { font-size: 13px; line-height: 1.3; color: var(--muted); }
+.guide-tick { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--muted); }
+.guide-row.on .guide-tick { background: var(--plum); border-color: var(--plum); color: var(--on-accent); }
+
+/* colour swatches (the tick is white with a dark edge, so it shows on white and on black alike) */
+.guide-swatches { position: relative; display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 4px; }
+.guide-swatches.dim .guide-swatch { opacity: .4; }
+button.guide-swatch { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--thumb-edge); color: #fff; }
+button.guide-swatch svg { filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .95)); }
+button.guide-swatch.on { outline: 2px solid var(--plum); outline-offset: 2px; }
+button.guide-swatch.own:not(.on) { border: 1.5px dashed var(--muted); background: transparent; color: var(--ink); font-size: 17px; line-height: 1; }
+.guide .guide-color-input { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* the artistic style, chosen by picture: two columns, gold edge and a tick on the chosen one */
+.guide-styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+button.guide-style { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 8px; text-align: left; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+button.guide-style:hover:not(:disabled):not(.on) { border-color: var(--rose); }
+button.guide-style.on { border-color: var(--plum); box-shadow: 0 0 0 1px var(--plum); }
+.guide-style-pic { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 9px; overflow: hidden; background: var(--surface); }
+.guide-style-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.guide-style-tick { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--plum); color: var(--on-accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.guide-style-name { padding: 0 4px; font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+
+/* the picture that goes with the request */
+button.guide-drop { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; padding: 26px 16px; text-align: center; border-radius: 16px; border: 1.5px dashed var(--muted); background: transparent; color: var(--ink); }
+button.guide-drop svg { color: var(--plum); margin-bottom: 2px; }
+button.guide-drop strong { font-size: 15px; font-weight: 600; }
+button.guide-drop span { font-size: 13px; line-height: 1.35; color: var(--muted); }
+button.guide-drop:hover:not(:disabled), button.guide-drop.over { border-color: var(--plum); background: var(--accent-soft); }
+.guide-shown { display: flex; flex-direction: column; gap: 10px; }
+.guide-shown img { display: block; width: 100%; max-height: 190px; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); }
+.guide-shown-actions { display: flex; gap: 8px; }
+.guide .ghost.small-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.guide .ghost.small-btn:hover:not(:disabled) { border-color: var(--rose); color: var(--plum); }
+.guide-need { margin: 8px 0 0; font-size: 13px; line-height: 1.35; color: var(--danger); }
+
+/* Continue, or Back and Create my theme: always in reach under a long screen */
+.guide-foot { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 6px 0 2px; background: var(--cream); }
+.guide-foot button.primary { display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 999px; font-size: 16px; font-weight: 600; }
+.guide-actions { display: flex; align-items: center; gap: 10px; }
+.guide-foot button.guide-back { flex: none; height: 46px; padding: 0 22px; font-size: 15px; font-weight: 600; }
+.guide-note { margin: 0; font-size: 12.5px; line-height: 1.35; text-align: center; color: var(--muted); }
+.guide-note.need { color: var(--ink); }

@@ -51,6 +51,12 @@ export function versionName(c: Pick<Conversation, 'messages'>, i: number): strin
   return n === null ? 'the start' : `version ${n}`;
 }
 
+/**
+ * None of the chat's versions has anything in it: the theme is still to be made. An empty first version is not a
+ * theme made (the start of a new theme; a reply that tried something and took it back).
+ */
+export const nothingMade = (c: Pick<Conversation, 'messages'>): boolean => revisionsOf(c).every(({ snapshot: s }) => !s || (!s.css.trim() && !s.ops?.length && !s.edits?.length && !s.script?.code));
+
 /** How many numbered versions the chat has (the start not counted). */
 export const versionCount = (c: Pick<Conversation, 'messages'>): number => revisionsOf(c).length - (hasStart(c) ? 1 : 0);
 

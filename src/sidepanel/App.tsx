@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { InteractiveCheck, interactiveOn, PermissionsMenu, ScriptApproval, ScriptSettings, ScriptSetup, siteCodeOn } from './Scripts';
+import { interactiveOn, PermissionsMenu, ScriptApproval, ScriptSettings, ScriptSetup, siteCodeOn } from './Scripts';
 import { Reveal } from './Reveal';
 import { appliesOn, appliesTo, isAutoName, normalizePath, scopeOf, pageKind } from '../shared/scope';
 import { OWN_KEYS, SITE_URL } from '../shared/site';
 import { creditWords, FREE_CREDITS } from '../shared/credits';
 import { creditsAbout, modelName, PAINTER } from '../shared/creditEstimate';
-import { pickIdeas } from './ideas';
+import { GuideCards, GuideFlow, type Answers } from './Guided';
+import { emptyAnswers, guidePrompt, type GuideKind } from './guidePrompt';
 import { readActiveTab, useActiveTab, type TabInfo } from './useActiveTab';
 import { useAttachments, type Attachment } from './useAttachments';
 import { chatForTab, chatTarget, themesOn, type Pin } from './chatForTab';
@@ -19,7 +20,7 @@ import { GeminiKey } from './GeminiKey';
 import { costLine, DevBar } from './DevBar';
 import type { ClaudeTurn } from '../shared/claudePlan';
 import { FileMenu } from './FileMenu';
-import { activeIndex, editsSinceVersion, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
+import { activeIndex, editsSinceVersion, nothingMade, revisionsOf, versionCount, versionName, versionNumber, type RevisionEvent } from '../shared/revisions';
 import { DesignRow, GroupHead, HistoryView, LibraryView, siteName, type LibCtx } from './Library';
 import { applyTheme, cacheTheme, cachedTheme } from './theme';
 import {
@@ -579,7 +580,7 @@ export function App() {
   const [navBusy, setNavBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The request that just failed for a passing reason (no connection, a busy AI): "Try again" sends the same again. */
-  const [retry, setRetry] = useState<{ of: string; /** What was typed (a ready-made request is sent again as it was; a typed one only while the box still holds exactly it). */ text: string; ready?: string; adapt?: { host: string; id: string; scope: DesignScope } } | null>(null);
+  const [retry, setRetry] = useState<{ of: string; /** What was typed (a ready-made request is sent again as it was; a typed one only while the box still holds exactly it). */ text: string; ready?: string; /** A ready-made request's own pictures (a guided request's photo). */ images?: Attachment[]; adapt?: { host: string; id: string; scope: DesignScope } } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Edit Mode: the visual editor replaces the tabs until Done (or the panel closes).
   const [editMode, setEditMode] = useState(false);
@@ -615,8 +616,8 @@ export function App() {
   const levelNow = locked ? Math.min(level, FREE_LEVELS) : level;
   // (with accounts it is always allowed: signed out nothing is sent anyway, and the main button says to sign in)
   const imageKeyOn = OWN_KEYS ? !!(savedModels?.openaiKey ?? settings.openaiKey).trim() : true;
-  // (the same box in both chat modes)
-  const illustrations = allowImages && imageKeyOn;
+  // (the choice Advanced's Permissions menu shows and sets; what a request may use is settled when it is sent: bothAllowed)
+  const artChosen = allowImages && imageKeyOn;
   /** The chat's models: in Simplified mode the defaults, whatever Advanced has chosen. */
   const chatSettings = simple ? simplified(settings) : settings;
   const [dragOver, setDragOver] = useState(false);
@@ -664,8 +665,6 @@ export function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const designsSeq = useRef(0);
 
-  // Example prompts (a hand-written pool, no AI). They stay put while you switch tabs and pages, and only change when a new chat is started.
-  const [ideas, setIdeas] = useState<string[]>(() => pickIdeas(3));
   useEffect(() => {
     setError(null);
   }, [tab?.id, tab?.path]);
@@ -706,6 +705,15 @@ export function App() {
   const viewKey = current ? `c:${current.id}` : `t:${tab?.id ?? 0}`;
   const drafts = useRef<Record<string, { input: string; attachments: Attachment[] }>>({});
   const prevViewKey = useRef(viewKey);
+  /**
+   * Guided creation (docs/spec-guided-creation.md). `guideOpen`: the card whose screens show, and the chat it was
+   * opened in. `guides`: what was answered, for each card of each chat (`<chat>|<card>`). Answers stay when a card
+   * is closed, and when another chat or card is looked at meanwhile: opening the card again shows them, so a request
+   * that failed can be changed and sent once more. A chat's answers go when its theme is made.
+   */
+  const [guideOpen, setGuideOpen] = useState<{ key: string; kind: GuideKind } | null>(null);
+  const [guides, setGuides] = useState<Record<string, { step: 0 | 1; answers: Answers }>>({});
+  const guideId = (key: string, kind: GuideKind) => `${key}|${kind}`;
 
   const hostConvos = convos.filter((c) => c.host === host);
   const pageDesigns = designs;
@@ -719,15 +727,31 @@ export function App() {
   const file = autoFile ?? (host ? allDesigns.find((d) => d.id === offFile[host]) : undefined) ?? null;
   const fileOn = !!file && onHere(file);
   /**
-   * A theme installed from the website is this page's theme and no chat is open (it has none until something is asked
-   * of it). The Chat view is about it then: it can be turned off and on there, and a request changes the theme itself
-   * (the owner, 2026-12-29: once installed it belongs to the person who installed it), in a chat made for it.
+   * A theme is this page's theme and no chat is open: one installed from the website (it has no chat until something
+   * is asked of it), or one of the person's own whose chat is not there. The Chat view is about it then: it can be
+   * turned off and on there, and a request changes the theme itself (the owner, 2026-12-29: once installed it belongs
+   * to the person who installed it), in a chat made for it. It is a theme they already have, switched on or off: the
+   * cards a new theme starts from are not shown for it (docs/spec-guided-creation.md, section 3).
    */
-  const installedHere = !current && file?.community ? file : null;
+  const themeHere = !current && file ? file : null;
   /** A request made there, held while its chat is made: it is sent in that chat as soon as it has opened. */
   const tweak = useRef<{ at: number; design: string; text: string; images: Attachment[] } | null>(null);
-  /** A new design nothing has happened to yet: its chat shows the suggestions to start from, not its opening note. */
+  /** A new design nothing has happened to yet: its chat shows the cards to start from, not its opening note. */
   const blankNew = !!current && !!currentDesign && !current.messages.some((m) => m.role === 'user') && isAutoName(currentDesign.name) && !currentDesign.css.trim() && !currentDesign.ops?.length && !currentDesign.edits?.length;
+  /**
+   * The open chat's theme has nothing in it, and neither has any version of it: told from the theme and its versions,
+   * not from what was said in the chat. So a first request that failed, was stopped, or ended with nothing changed
+   * (the AI tried something and took it back) leaves the theme as new as it was.
+   */
+  const unmade = !!current && !!currentDesign && !currentDesign.css.trim() && !currentDesign.ops?.length && !currentDesign.edits?.length && !currentDesign.script?.code && nothingMade(current);
+  /**
+   * A theme is still to be made here (no theme yet, or a new one nothing was made of): the guided cards are offered.
+   * (Not for a theme that was changed by hand and then taken back to its empty start: it has a version to go forward
+   * to, so it is a theme the person has, however empty it is now.)
+   */
+  const startHere = !!host && (current ? unmade : !themeHere);
+  /** ...that one: empty now, with its versions behind it. Its chat invites a change, as a theme changed by hand does. */
+  const takenBack = blankNew && !unmade;
   /** Changed by hand in Edit Mode, nothing asked in its chat yet: the chat invites you to carry on with AI. */
   const handStarted = !!current && !!currentDesign && !blankNew && !current.messages.some((m) => m.role === 'user') && !!currentDesign.edits?.length;
   const leftFile = useRef<{ id: string; host: string; timer: number } | null>(null);
@@ -1279,15 +1303,15 @@ export function App() {
   const sendLocks = useRef(new Set<string>());
   /** Sends the message box, or a ready-made message (what is in the box then stays there). */
   const send = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }, images?: Attachment[]) => {
-    if (!adapt && installedHere) {
+    if (!adapt && themeHere) {
       const text = ready ?? input.trim();
       const held = ready ? [] : attachments;
       if (busy || !canSend || (!text && !held.length)) return;
-      tweak.current = { at: Date.now(), design: installedHere.id, text, images: held };
+      tweak.current = { at: Date.now(), design: themeHere.id, text, images: held };
       setInput('');
       setAttachments([]);
       // (its chat did not open: the request is put back where it was typed)
-      if (!(await chatFor(installedHere))) {
+      if (!(await chatFor(themeHere))) {
         tweak.current = null;
         if (!ready) (setInput(text), setAttachments(held));
       }
@@ -1314,6 +1338,26 @@ export function App() {
     void send(t.text, undefined, t.images);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, currentDesign?.id, busy, canSend]);
+  const openGuide = (kind: GuideKind) => {
+    setError(null);
+    const id = guideId(viewKey, kind);
+    setGuides((all) => ({ ...all, [id]: { step: 0, answers: all[id]?.answers ?? emptyAnswers<Attachment>() } }));
+    setGuideOpen({ key: viewKey, kind });
+  };
+  /** The guided screens show in place of the chat: only where a theme is still to be made, and never over a request under way. */
+  const guideNow = guideOpen && guideOpen.key === viewKey && startHere && !pending && !busy ? guides[guideId(guideOpen.key, guideOpen.kind)] : undefined;
+  const guideShown = guideOpen && guideNow ? { ...guideNow, kind: guideOpen.kind, id: guideId(guideOpen.key, guideOpen.kind) } : null;
+  /** "Create my theme": the answers become one request, written here in the panel, and it is sent as a typed one would be. */
+  const createFromGuide = () => {
+    const g = guideShown;
+    if (!g || busy || !canSend) return;
+    const text = guidePrompt(g.kind, g.answers, host);
+    const picture = (g.kind === 'photo' || g.kind === 'pet') && g.answers.picture;
+    // (the screen's button is off then, and says why)
+    if (picture && !visionOk) return;
+    setGuideOpen(null);
+    void send(text, undefined, picture ? [picture] : []);
+  };
   /** `adapt`: "Adapt to this page", always a new chat on the tab that is open (whatever chat is showing). */
   const sendOnce = async (ready?: string, adapt?: { host: string; id: string; scope: DesignScope }, images?: Attachment[]) => {
     if (adapt ? !tab || !host || unreachable || checking || jobsRef.current.some((j) => j.key === `t:${tab.id}`) : !tab || !canSend || busy) return;
@@ -1348,6 +1392,13 @@ export function App() {
     const requestId = crypto.randomUUID();
     const startTab: TabInfo = tab;
     const continuing = adapt ? null : current?.id ?? null;
+    // Simplified shows neither Allow Artwork nor Interactive Effects: a new theme begun there may use both. A theme
+    // there already keeps what Advanced's Permissions menu says, in either mode (docs/spec-guided-creation.md, section 4).
+    // (Nothing about approving a script changes: one that is written still runs only once the person has agreed to it.)
+    // (a new theme: none yet, or one nothing was made of. A theme there already whose chat is new, such as an installed
+    // one asked for its first change, is not new.)
+    const bothAllowed = simple && (!!adapt || !current || unmade);
+    const illustrations = (bothAllowed || allowImages) && imageKeyOn;
     const job: Job = {
       requestId,
       tabId: tab.id,
@@ -1397,7 +1448,7 @@ export function App() {
         // Allow Artwork (and an OpenAI key): the model may have pictures painted
         illustrations,
         // Interactive Effects: unticked for this website, no script is written
-        ...(interactiveOn(host ?? undefined) ? {} : { javascript: false }),
+        ...(bothAllowed || interactiveOn(host ?? undefined) ? {} : { javascript: false }),
         // "Use site's own code" (Advanced): a script may ask to run inside the site's own JavaScript
         ...(!simple && siteCodeOn(host ?? undefined) ? { siteCode: true } : {}),
         images: sentImages.map(({ mediaType, data, label }) => ({
@@ -1414,6 +1465,19 @@ export function App() {
         }
       } else {
         restore = false;
+        // A guided request that made its theme is done with: its answers go. One that ended with nothing made (the AI
+        // took its change back) keeps them, with the chat it began, so the card can be changed and sent again.
+        const made = !!(res.design.css.trim() || res.design.ops?.length || res.design.edits?.length || res.design.script?.code);
+        setGuides((all) => {
+          const mine = Object.keys(all).filter((id) => id.startsWith(`${job.key}|`));
+          if (!mine.length) return all;
+          const next = { ...all };
+          for (const id of mine) {
+            if (!made) next[`c:${res.conversation.id}|${id.slice(job.key.length + 1)}`] = next[id];
+            if (made || job.key !== `c:${res.conversation.id}`) delete next[id];
+          }
+          return next;
+        });
         chatByHost.current[res.conversation.host] = res.conversation.id;
         saveChatMemory(chatByHost.current);
         // The tab it came from now shows this chat (unless another chat was opened there meanwhile).
@@ -1447,7 +1511,7 @@ export function App() {
         if (tabIdRef.current === startTab.id && prevViewKey.current === job.key) {
           setError(failure);
           // (what was typed is back in the box, so the same is sent again; a ready-made request is sent as it was)
-          if (again) setRetry({ of: failure, text, ready, adapt });
+          if (again) setRetry({ of: failure, text, ready, adapt, ...(ready !== undefined && images ? { images } : {}) });
         }
         else addNotice({ id: `problem:${requestId}`, kind: 'problem', host: job.host, path: job.path, tabId: startTab.id, convoId: continuing, title: `Couldn’t finish on ${siteName(job.host)}`, detail: failure });
       }
@@ -1524,7 +1588,6 @@ export function App() {
 
   /** New design: the same as File → New design (an empty design with its own chat), shown in the chat. */
   const newChat = () => {
-    setIdeas((prev) => pickIdeas(3, prev));
     setView('chat');
     setError(null);
     void newFile();
@@ -1614,6 +1677,13 @@ export function App() {
   const canGoBack = canNavigate && (activeRev > 0 || editsPending);
   // new hand edits replace the versions that had been undone, so there is nothing to redo
   const canGoForward = canNavigate && !editsPending && activeRev >= 0 && activeRev < revisions.length - 1;
+  /**
+   * Undo and Redo are shown once there is a version to go to, in either direction, and both then stay where they are
+   * (the one that cannot be used is greyed). A request under way greys them; it does not take them away.
+   */
+  const hasVersions = !!current && !!currentDesign && onThisSite && (activeRev > 0 || editsPending || (activeRev >= 0 && activeRev < revisions.length - 1));
+  /** Turn off / Turn on is shown once there is something to turn off: a theme that has something in it. */
+  const canToggle = !!themeHere || (!!currentDesign && !unmade);
   /** Undo, redo, "go back to this version": the background saves hand edits first, applies it and saves the design. */
   const navigate = async (action: { action: 'stepRevision'; dir: -1 | 1 } | { action: 'restore'; messageId: string }) => {
     if (!current || navBusy) return;
@@ -1739,7 +1809,7 @@ export function App() {
                 const what = retry!;
                 setRetry(null);
                 setError(null);
-                void send(what.ready, what.adapt);
+                void send(what.ready, what.adapt, what.images);
               }}
             >
               Try again
@@ -1748,24 +1818,24 @@ export function App() {
         </p>
       )}
       <div className="thread" ref={threadRef} data-conv={currentId ?? ''}>
-        {(!current || blankNew || handStarted) && !pending && (
+        {(!current || blankNew || handStarted || unmade) && !pending && (
           <div className="intro">
             <p>
-              {handStarted && currentDesign ? (
+              {(handStarted || takenBack) && currentDesign ? (
                 <>
                   Continue <strong>{currentDesign.name}</strong> here with AI
                   <br />
-                  <span className="hint">Your changes from Edit Mode are kept. Tell me what else to change.</span>
+                  <span className="hint">{takenBack ? 'Tell me what to change.' : 'Your changes from Edit Mode are kept. Tell me what else to change.'}</span>
                 </>
-              ) : installedHere ? (
+              ) : themeHere ? (
                 <>
-                  Tweak <strong>{installedHere.name}</strong>
+                  Tweak <strong>{themeHere.name}</strong>
                   <br />
-                  <span className="hint">This theme from the Web Whimsy library is {fileOn ? 'on' : 'off'} here. Tell me what to change.</span>
+                  <span className="hint">{themeHere.community ? 'This theme from the Web Whimsy library' : 'This theme'} is {fileOn ? 'on' : 'off'} here. Tell me what to change.</span>
                 </>
               ) : host ? (
                 <>
-                  What should <strong>{host}</strong> feel like?
+                  Make <strong>{host.replace(/^www[.]/, '')}</strong> yours
                 </>
               ) : (
                 <>
@@ -1776,15 +1846,8 @@ export function App() {
                 </>
               )}
             </p>
-            {host && !installedHere && (
-              <div className="ideas">
-                {ideas.map((i) => (
-                  <button key={i} className="chip" onClick={() => setInput(i)}>
-                    {i}
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* (the four ways to start a theme; typing an idea of one's own in the box below is as good) */}
+            {startHere && <GuideCards onOpen={openGuide} />}
           </div>
         )}
 
@@ -1896,27 +1959,8 @@ export function App() {
           {newSession && <LevelChoice label="Intensity" levels={INTENSITY_LEVELS} value={levelNow} onChange={chooseLevel} disabled={busy} lockedAbove={locked ? FREE_LEVELS : undefined} onLocked={() => setUpsell('Bold and Ultra')} />}
           </Reveal>
           {newSession && locked && upsell && <Upgrade what={upsell} many account={account} flash={flash} onClose={() => setUpsell(null)} />}
-          {/* (Simplified: both boxes in sight. Advanced: one Permissions menu in the same place, so the two modes line up) */}
-          {simple && (
-          <div className="check-pair">
-          <label
-            className="art-check"
-            title={
-              imageKeyOn
-                ? 'Allows the generation of raster artwork, such as detailed illustrations and background images. May use additional credits. Vector graphics remain available when disabled.'
-                : NEEDS_FOR_IMAGES
-            }
-          >
-            <input type="checkbox" checked={illustrations} disabled={busy || !imageKeyOn} onChange={(e) => chooseImages(e.target.checked)} />
-            <span>
-              Allow Artwork
-              {!imageKeyOn && <span className="muted-inline"> (needs an OpenAI key in Settings)</span>}
-            </span>
-          </label>
-          <InteractiveCheck host={host ?? undefined} disabled={busy} />
-          </div>
-          )}
-          {!simple && <PermissionsMenu host={host ?? undefined} disabled={busy} artwork={illustrations} artworkCan={imageKeyOn} artworkWhy={NEEDS_FOR_IMAGES} setArtwork={chooseImages} design={currentDesign} flash={flash} />}
+          {/* (Simplified shows no permissions: a new theme may use artwork and effects. Advanced: one Permissions menu) */}
+          {!simple && <PermissionsMenu host={host ?? undefined} disabled={busy} artwork={artChosen} artworkCan={imageKeyOn} artworkWhy={NEEDS_FOR_IMAGES} setArtwork={chooseImages} design={currentDesign} flash={flash} />}
           {/* which models design and draw, beside the box (how hard they think is in Settings) */}
           {!simple && (
           <div className="model-row">
@@ -1949,14 +1993,14 @@ export function App() {
                 <EyeIcon size={19} />
                 Show themes
               </button>
-            ) : (
+            ) : canToggle ? (
               <button
                 className="ghost"
-                disabled={installedHere ? busy || !host : !currentDesign || busy || !host || (!designOnHere && current?.host !== host)}
-                onClick={() => (installedHere ? void toggleFile() : currentDesign && void (designOnHere ? turnThemeOff(currentDesign) : turnThemeOn(currentDesign)))}
+                disabled={themeHere ? busy || !host : !currentDesign || busy || !host || (!designOnHere && current?.host !== host)}
+                onClick={() => (themeHere ? void toggleFile() : currentDesign && void (designOnHere ? turnThemeOff(currentDesign) : turnThemeOn(currentDesign)))}
                 title={
-                  installedHere
-                    ? `Turn ${installedHere.name} ${fileOn ? 'off' : 'on'} here`
+                  themeHere
+                    ? `Turn ${themeHere.name} ${fileOn ? 'off' : 'on'} here`
                     : !currentDesign
                     ? 'This chat has no theme yet'
                     : designOnHere
@@ -1967,9 +2011,9 @@ export function App() {
                 }
               >
                 <EyeIcon size={19} />
-                {installedHere ? (fileOn ? 'Turn off' : 'Turn on') : designOnHere || !currentDesign ? 'Turn off' : 'Turn on'}
+                {themeHere ? (fileOn ? 'Turn off' : 'Turn on') : designOnHere || !currentDesign ? 'Turn off' : 'Turn on'}
               </button>
-            )}
+            ) : null}
             <button
               className="ghost"
               disabled={!canSend || !visionOk || attachments.length >= MAX_ATTACHMENTS}
@@ -2009,6 +2053,8 @@ export function App() {
               <ImageIcon size={19} />
               Attach image
             </button>
+            {hasVersions && (
+            <>
             <button
               className="ghost icon-only"
               disabled={!canGoBack}
@@ -2027,6 +2073,8 @@ export function App() {
             >
               <RedoIcon size={19} />
             </button>
+            </>
+            )}
             <input
               ref={fileInput}
               type="file"
@@ -2052,18 +2100,8 @@ export function App() {
             rows={3}
             value={input}
             disabled={!canType}
-            placeholder={
-              // (a theme begun with New theme has a chat before anything is made: it is still asked for, not changed)
-              current?.messages.some((m) => m.role === 'user')
-                ? visionOk
-                  ? 'Ask for a change… (Hint: use Snip to highlight what you want different)'
-                  : 'Ask for a change… e.g. “warmer colors, bigger headings”'
-                : current
-                ? 'Create a theme… e.g. “easier to read” or “cozy and pink”'
-                : visionOk
-                  ? 'Describe how this site should look and feel… (you can attach an image for inspiration)'
-                  : 'Describe how this site should look and feel…'
-            }
+            // (the cards above are one way to start; the box is the other, and is how a theme there already is changed)
+            placeholder={startHere ? 'Or describe your own idea...' : 'What would you like to change about your theme?'}
             onChange={(e) => setInput(e.target.value)}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files);
@@ -2117,6 +2155,26 @@ export function App() {
         </div>
       )}
       {!host && blockedNote}
+    </>
+  );
+
+  /** A guided card's screens, in the chat's place until they are closed or the theme is asked for. */
+  const guideView = guideShown && (
+    <>
+      {reachBar}
+      <GuideFlow
+        kind={guideShown.kind}
+        step={guideShown.step}
+        answers={guideShown.answers}
+        canRead={visionOk}
+        blocked={signedOut || canSend ? null : checking ? 'Connecting to this page…' : 'Web Whimsy can’t reach this page. Reload the tab and try again.'}
+        signedOut={signedOut}
+        onStep={(step) => setGuides((all) => (all[guideShown.id] ? { ...all, [guideShown.id]: { ...all[guideShown.id], step } } : all))}
+        onChange={(change) => setGuides((all) => (all[guideShown.id] ? { ...all, [guideShown.id]: { ...all[guideShown.id], answers: { ...all[guideShown.id].answers, ...change } } } : all))}
+        onClose={() => setGuideOpen(null)}
+        onCreate={createFromGuide}
+        onSignIn={() => void chrome.runtime.sendMessage({ type: 'ww:account:signIn' }).catch(() => undefined)}
+      />
     </>
   );
 
@@ -2757,7 +2815,7 @@ export function App() {
       )}
       {settingsOpen ? settingsScreen : editMode && tab?.host ? (
         <Editor key={`${tab.id}|${tab.host}|${tab.path}`} images={editorImages} claudeTurns={boxTurns} setClaudeTurns={setBoxTurns} tabId={tab.id} host={tab.host} path={tab.path} flash={flash} pinTo={edPin} fileId={file && fileOn ? file.id : undefined} chat={editorDesignId ? convoOf(editorDesignId) : undefined} onTarget={editorTarget} onExit={editorExit} exiting={editorExiting} />
-      ) : view === 'chat' ? chatView : view === 'page' ? pageView : view === 'library' ? libraryView : historyView}
+      ) : view === 'chat' ? (guideShown ? guideView : chatView) : view === 'page' ? pageView : view === 'library' ? libraryView : historyView}
     </div>
   );
 }

@@ -383,7 +383,7 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
       {header}
       <Search value={query} onChange={setQuery} label="Find a theme or site…" />
       {designs.length === 0 ? (
-        <div className="empty-note"><strong>No saved themes yet</strong>Describe a look in Chat and it will be saved here.</div>
+        <div className="empty-note"><strong>No saved themes yet</strong>Describe a look in Chat. Your saved themes will appear here.</div>
       ) : shown.length === 0 ? (
         <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a theme name.</div>
       ) : (
@@ -432,7 +432,7 @@ export function HistoryView({ convos, designsById, favicons, currentId, working,
         <button className="apply-btn new-chat-btn" onClick={onNew}>New theme</button>
       </div>
       {convos.length === 0 ? (
-        <div className="empty-note"><strong>No chats yet</strong>Your conversations with Web Whimsy will show up here.</div>
+        <div className="empty-note"><strong>No chats yet</strong>Start a conversation in Chat to see it here.</div>
       ) : shown.length === 0 ? (
         <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a chat title.</div>
       ) : (

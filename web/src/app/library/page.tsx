@@ -85,14 +85,14 @@ export default async function Library({ searchParams }: { searchParams: Promise<
         </div>
       </div>
       {sp.deleted && <Flash param="deleted">Theme deleted.</Flash>}
-      {sp.collection && <Flash param="collection">Collection deleted. Its themes are as they were.</Flash>}
+      {sp.collection && <Flash param="collection">Collection deleted. Your themes haven’t changed.</Flash>}
 
       <section aria-labelledby="saved">
         <h2 id="saved">Liked themes</h2>
-        <p className="muted small">Themes you liked, to find again. To use one, open it and press Apply.</p>
+        <p className="muted small">Open a favorite and choose Apply theme to try it on its site.</p>
         {saved.length === 0 ? (
           <div className="empty">
-            <p>Nothing liked yet. Press the heart on a theme you like.</p>
+            <p>Tap the heart on a theme to save it here.</p>
             <Link className="btn secondary" href="/explore">
               Explore themes
             </Link>
@@ -168,7 +168,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
             <h2 id="my-collections" style={{ margin: 0 }}>My collections</h2>
             <Link className="btn secondary small" href="/collections/new">New collection</Link>
           </div>
-          <p className="muted small">Bundle your published themes, such as one look made for several websites. People can apply a whole collection in one go.</p>
+          <p className="muted small">Group your published themes so people can try one look across several sites at once.</p>
           {collections.length === 0 ? (
             <p className="muted">No collections yet.</p>
           ) : (

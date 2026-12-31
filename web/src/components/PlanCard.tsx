@@ -71,24 +71,23 @@ export default function PlanCard() {
             <div><b>{creditsUsed(used)}</b> {monthly ? 'used this month' : 'used'}</div>
           </div>
           <progress max={1} value={plan.left + used > 0 ? used / (plan.left + used) : 0} aria-label={monthly ? 'Credits used this month' : 'Credits used'} />
-          {plan.left > 0 && plan.left < TOO_FEW && <p className="hint" role="status">That isn’t enough for a request: each needs at least 2 credits.</p>}
+          {plan.left > 0 && plan.left < TOO_FEW && <p className="hint" role="status">You need at least 2 credits to start an AI request.</p>}
           {plan.paused && (
             <div className="alert" role="status">
               Web Whimsy has reached its free AI usage limit for {plan.paused.kind === 'day' ? 'today' : 'this week'}. Your remaining credits are safe and will be available again when the limit resets, on <LocalTime ms={plan.paused.resets} />.
             </div>
           )}
-          {plan.paying === false && plan.plan !== 'plus' && (
+          {plan.paying === false && plan.plan !== 'plus' && typeof plan.themesLeft === 'number' && (
             <p className="hint">
-              {(plan.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with! ' : ''}
-              {typeof plan.themesLeft === 'number' ? `You ${(plan.intro ?? 0) > 0 ? 'also ' : ''}have ${plan.themesLeft === 0 ? 'no' : plan.themesLeft} decorative theme ${plan.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are always free.` : ''}
+              {plan.themesLeft || 'No'} decorative theme {plan.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are free.
             </p>
           )}
           <p className="hint">
-            {monthly && <>{creditsUsed(plan.usedEver)} used in all.{' '}</>}
-            {planLine ? `${planLine}${plan.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}` : 'Subscribe for $6.99 a month. You get 500 credits each month and unlimited themes.'}
+            {monthly && <>{creditsUsed(plan.usedEver)} used in total.{' '}</>}
+            {planLine ? `${planLine}${plan.renews ? ' Unused monthly credits expire. Credits you buy separately carry over.' : ''}` : 'Make it yours. Keep it yours. Plus includes unlimited themes, Bold & Ultra designs and 500 AI credits a month. About the price of a latte. Cancel anytime.'}
           </p>
           <div className="row">
-            {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe, $6.99 a month', true)}
+            {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe for $6.99 a month', true)}
             <Link className="btn secondary" href="/install">Get the extension</Link>
           </div>
         </>

@@ -5,7 +5,7 @@ export default function NotFound() {
   return (
     <div className="narrow stack" style={{ margin: '48px auto', textAlign: 'center' }}>
       <h1>Page not found</h1>
-      <p className="muted">This page does not exist, or it is not public. A theme that is still a draft or under review can only be seen by its maker, from their library.</p>
+      <p className="muted">This page is missing or private. Only the creator can see a draft or a theme under review. If it’s yours, look in My themes.</p>
       <div className="row" style={{ justifyContent: 'center' }}>
         <Link className="btn" href="/explore">
           Explore themes

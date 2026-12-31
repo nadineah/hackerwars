@@ -321,7 +321,7 @@ export function GuideFlow({
           <Chips label="Buttons should include" choices={buttonChoices(a)} value={a.buttons} onToggle={(id) => onChange({ buttons: toggled(a.buttons, id) })} />
           <input type="text" maxLength={MAX_OWN_STYLE} value={a.ownButtons} placeholder="or type your own, e.g. little acorns" aria-label="Buttons should include: your own" onChange={(e) => onChange({ ownButtons: e.target.value })} />
         </Field>
-        <Field label="Anything else?" note="(optional)">{more('Little details that would make this feel like you...', 2)}</Field>
+        <Field label="Anything else?" note="(optional)">{more('What would make this feel like you?', 2)}</Field>
       </>
     );
   } else if (kind === 'photo' && step === 0) {
@@ -338,7 +338,7 @@ export function GuideFlow({
         <Field label="Artistic direction">
           <StylePicker set="photo" label="Artistic direction" styles={PHOTO_STYLES} value={a.photoStyle} own={a.picture?.preview} onChange={(photoStyle) => onChange({ photoStyle })} />
         </Field>
-        <Field label="Anything else?" note="(optional)">{more('e.g. Capture the cozy lighting and little plants in my room.')}</Field>
+        <Field label="Anything else?" note="(optional)">{more('e.g. Keep the warm light and the plants on my windowsill.')}</Field>
       </>
     );
   } else if (kind === 'improve' && step === 0) {

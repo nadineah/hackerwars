@@ -9,8 +9,8 @@ import { siteUrl } from '@/lib/server';
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: { default: 'Web Whimsy: make the internet yours', template: '%s · Web Whimsy' },
-  description: 'A community library of themes for the websites you use every day. Discover one, preview it, and apply it with the Web Whimsy extension.',
-  openGraph: { title: 'Web Whimsy', description: 'Make the internet yours.', type: 'website' },
+  description: 'Browse community themes for your favorite websites. Preview a look and apply it with the Web Whimsy extension.',
+  openGraph: { title: 'Web Whimsy', description: 'Make it yours. Keep it yours.', type: 'website' },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 

@@ -156,16 +156,16 @@ async function serverPass(): Promise<string | null> {
 
 /** What our server's refusals mean, for people. */
 const WORDS: Record<string, string> = {
-  sign_in: 'Sign in to Web Whimsy to use AI (Settings, Account).',
+  sign_in: 'Sign in to Web Whimsy under Settings → Account to use AI.',
   not_open: 'Web Whimsy isn’t open yet. We’ll email you when it is.',
-  theme_limit: 'You’ve used your free themes. Accessibility themes are always free, and the themes you already have can be installed again. Subscribe in Settings, Account for unlimited themes.',
-  no_allowance: 'You’ve used up your AI credits. Subscribe for more, or add credits to your plan, in Settings, Account.',
-  plus_only: 'Bold, Ultra and the thinking settings come with a Web Whimsy plan. Subscribe in Settings, Account, or use Subtle or Themed.',
+  theme_limit: 'You’ve reached your limit for new decorative themes. Accessibility themes are always free. You can reinstall your themes anytime. See Plus in Settings → Account, or email help@webwhimsy.com if you already have Plus.',
+  no_allowance: 'You’ve used up your AI credits. Your themes still work. Go to Settings → Account to subscribe or add credits.',
+  plus_only: 'Bold, Ultra and the thinking settings come with a Web Whimsy plan. Choose Subtle or Themed, or subscribe in Settings → Account.',
   free_cap_day: freeLimitWords('day'),
   free_cap_week: freeLimitWords('week'),
   frozen: `Your account is paused. Email ${HELP_EMAIL} and we’ll sort it out.`,
-  too_many: 'That’s a lot at once. Wait a minute and try again.',
-  wait: 'That’s a lot at once. Wait a minute and try again.',
+  too_many: 'That’s a lot at once. Please try again in a minute.',
+  wait: 'That’s a lot at once. Please try again in a minute.',
   ai_off: 'Web Whimsy’s AI is taking a short break. Your themes still work; try again later.',
   busy_today: 'Web Whimsy’s AI is very busy today. Your themes still work; try again tomorrow.',
 };

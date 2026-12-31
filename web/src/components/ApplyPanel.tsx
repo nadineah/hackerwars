@@ -168,13 +168,13 @@ export default function ApplyPanel(p: Props) {
 
       {phase.t === 'sent' && (
         <div className="alert info status-line">
-          <strong>Waiting for your confirmation.</strong> Web Whimsy is asking you on this page (older versions of the extension open a small window instead). Review it and choose <em>Apply theme</em>. Nothing has changed yet.
+          <strong>Waiting for your confirmation.</strong> Review the prompt on this page or, in older versions, in a separate window. Choose <em>Apply theme</em>. Nothing has changed yet.
         </div>
       )}
 
       {phase.t === 'applied' && (
         <div className="stack">
-          <div className="alert ok"><strong>Applied.</strong> The extension confirmed version {phase.version} is installed and on for {p.siteName}.</div>
+          <div className="alert ok"><strong>Applied.</strong> Version {phase.version} is now on for {p.siteName}.</div>
           {/* (nothing more is said after "Applied": the owner, 2026-12-29, "way too verbose") */}
         </div>
       )}

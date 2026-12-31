@@ -268,7 +268,7 @@ export function UsageSection({
       </div>
 
       {grand === 0 ? (
-        <p className="hint">Nothing used yet. Counts appear here after your first request.</p>
+        <p className="hint">Nothing used yet. Your first request will appear here.</p>
       ) : (
         <Bar
           label={`Share of total tokens: ${providers.map((p) => `${PROVIDER_LABEL[p]} ${fmtTokens(totalTokens(totals[p]))}`).join(', ')}`}
@@ -361,7 +361,7 @@ export function CreditsByModel({ usage, month, monthly }: { usage: UsageStats | 
           </div>
         </div>
       ))}
-      <p className="hint">An estimate from this browser’s own count. Your exact credits are at the top, under Account.</p>
+      <p className="hint">An estimate from this browser only. Find your exact balance under Account.</p>
     </div>
   );
 }
@@ -383,7 +383,7 @@ function LevelChoice({ label, levels, value, onChange, disabled, lockedAbove, on
         aria-disabled={locked || undefined}
         className={`${className}${l.level === value ? ' on' : ''}${locked ? ' locked' : ''}${bursting ? ' burst' : ''}`.trim()}
         disabled={disabled}
-        title={locked ? `${l.name} comes with a plan` : l.hint}
+        title={locked ? `${l.name} comes with Plus` : l.hint}
         onClick={() => {
           if (locked) return onLocked?.();
           if (l.extra && l.level !== value) setBurst(true);
@@ -393,7 +393,7 @@ function LevelChoice({ label, levels, value, onChange, disabled, lockedAbove, on
       >
         {locked && <LockIcon size={12} className="level-lock" />}
         {l.name}
-        {locked && <span className="sr-only"> (comes with a plan)</span>}
+        {locked && <span className="sr-only"> (comes with Plus)</span>}
         {bursting && <UltraBurst />}
       </button>
     );
@@ -1774,12 +1774,12 @@ export function App() {
     reach === 'reload' && tab ? (
       <div className="reach-bar" role="status">
         <span className="reach-icon" aria-hidden="true">⟳</span>
-        <span className="reach-text"><strong>Web Whimsy can’t reach this tab yet.</strong> Reload it to start.</span>
+        <span className="reach-text"><strong>Can’t connect to this tab.</strong> Try reloading it.</span>
         <button className="reach-btn" onClick={() => void chrome.tabs.reload(tab.id)}>Reload tab</button>
       </div>
     ) : reach === 'never' && host ? (
       <div className="reach-bar" role="status">
-        <span className="reach-text"><strong>Web Whimsy can’t change Chrome’s own pages.</strong> Open a regular website to start.</span>
+        <span className="reach-text"><strong>Open a website to get started.</strong> Web Whimsy can’t change Chrome’s own pages.</span>
       </div>
     ) : null;
 
@@ -2243,7 +2243,7 @@ export function App() {
     setError(null);
     setView('chat');
     // (the theme's own intensity is used; without a plan that is Themed at most, and it is said)
-    if (locked && (levelOf(d) ?? DEFAULT_LEVEL) > FREE_LEVELS) flash('Adapting at Themed: Bold and Ultra come with a plan.');
+    if (locked && (levelOf(d) ?? DEFAULT_LEVEL) > FREE_LEVELS) flash('Using Themed for this site. Bold and Ultra are part of Plus.');
     void send(`Give this ${scope} the look of “${d.name}”.`, { host: d.host, id: d.id, scope });
   };
 
@@ -2309,7 +2309,7 @@ export function App() {
         <div className="empty-note">
           {sharingName ? (
             <>
-              <strong>Sharing “{sharingName}” to Web Whimsy</strong>Finish the steps on the page. Nothing is public until it’s approved.
+              <strong>Sharing “{sharingName}” to Web Whimsy</strong>Finish sharing on the website. Your theme stays private until it’s approved.
             </>
           ) : (
             <>
@@ -2336,7 +2336,7 @@ export function App() {
           )}
           {pageDesigns.length === 0 ? (
             <div className="empty-note">
-              <strong>Nothing for {siteName(host)} yet</strong>Your creations will live here and re-apply automatically.
+              <strong>Nothing for {siteName(host)} yet</strong>Themes you make here turn on automatically when you return.
             </div>
           ) : (
             <ul className="rows">
@@ -2539,10 +2539,10 @@ export function App() {
               </span>
             )}
           </h2>
-          <p className="set-sub">More thinking can give better results and takes longer.</p>
+          <p className="set-sub">Higher settings can improve results but take longer.</p>
         </summary>
-        {locked && <Upgrade what="Choosing how hard they think" account={account} flash={flash} />}
-        {locked && <p className="set-sub">Without a plan, both think at Low at every intensity.</p>}
+        {locked && <Upgrade what="Adjusting AI thinking" account={account} flash={flash} />}
+        {locked && <p className="set-sub">On the free plan, both use Low at every intensity.</p>}
         <div className={locked ? 'advanced locked' : 'advanced'}>
           {(['designer', 'art'] as const).map((who) => (
             <div key={who} className="think-group" role="group" aria-label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at each intensity`}>
@@ -2604,12 +2604,12 @@ export function App() {
           <input type="checkbox" checked={contrastFix} onChange={(e) => void setContrastPref(e.target.checked)} />
           <span>Fix text that is hard to read</span>
         </label>
-        <p className="hint">Text and icons that do not stand out are nudged darker or lighter. Backgrounds stay as they are.</p>
+        <p className="hint">Lighten or darken hard-to-read text and icons without changing backgrounds.</p>
         <label className="check-row">
           <input type="checkbox" checked={borderFix} onChange={(e) => void setBorderPref(e.target.checked)} />
           <span>Remove doubled borders</span>
         </label>
-        <p className="hint">A border drawn twice around the same thing is drawn once.</p>
+        <p className="hint">Keep a single border when two overlap.</p>
         <label className="check-row">
           <input type="checkbox" checked={playerColours} onChange={(e) => void setPlayerColoursPref(e.target.checked)} />
           <span>Keep video players in their own colours</span>
@@ -2656,13 +2656,13 @@ export function App() {
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-previews">Theme previews</h2>
-          <p className="set-sub">The small pictures in your Library.</p>
+          <p className="set-sub">Theme previews in your Library.</p>
         </summary>
         <label className="check-row">
           <input type="checkbox" checked={settings.previews} onChange={(e) => void setPreviews(e.target.checked)} />
           <span>Save a blurred preview of each theme</span>
         </label>
-        <p className="hint">Saved previews are stored locally and never sent anywhere.</p>
+        <p className="hint">Previews stay on this device and are never uploaded.</p>
         <div className="set-actions">
           <button onClick={() => void clearPreviews()}>Clear all previews</button>
         </div>

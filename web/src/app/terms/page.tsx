@@ -141,13 +141,13 @@ export default async function Terms() {
       <h2>6. Plans, credits and payment</h2>
       <ul className="stack">
         <li>
-          Designing with AI uses credits. Every account gets 50 credits once, free, to try it with, at the Subtle and Themed levels. The
-          Plus plan is $6.99 a month: it includes 500 credits each month, the Bold and Ultra levels, and the settings for how hard the AI
-          thinks. Prices are shown before you pay.
+          Designing with AI uses credits. Each account gets 50 free credits once to try the Subtle and Themed levels.
+          Plus costs $6.99 a month and includes the Bold and Ultra levels, adjustable AI thinking settings and 500 credits each month.
+          You’ll see the price before you pay.
         </li>
         <li>
-          Free credits come out of a daily and a weekly amount that all accounts share. When that amount is used up, free credits wait
-          until the next day or week begins; they are not lost. Credits you paid for are never held up by this.
+          Free AI use has daily and weekly limits shared across all accounts. If we reach either limit, you can use your remaining free
+          credits again when that day or week ends. These limits don’t affect paid credits.
         </li>
         <li>
           Each AI request uses credits according to what it really costs to run. Monthly credits that are left at the end of the month don’t
@@ -157,8 +157,10 @@ export default async function Terms() {
           With a plan you can add credits: 400 for $5, or 850 for $10. Added credits don’t expire.
         </li>
         <li>
-          Without a plan you can take two decorative themes from the gallery in all (one you have taken can be installed again at any
-          time), and as many accessibility themes as you like. With a plan you can take up to 200 a month.
+          Without a plan, you can install two different decorative themes from the gallery in total. Accessibility themes are always free,
+          and you can reinstall themes you’ve already acquired at any time. To prevent automated bulk downloads, Plus has a safeguard
+          of 200 new decorative gallery themes per calendar month. If you reach it, email <a href="mailto:help@webwhimsy.com">help@webwhimsy.com</a>
+          to get more themes.
         </li>
         <li>
           Your plan renews every month until you cancel. Cancel any time under <strong>Manage or cancel plan</strong> in your account. You keep

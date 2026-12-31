@@ -84,7 +84,7 @@ export default function CollectionForm(p: Props) {
       <div className="field">
         <label htmlFor="description">A few words about it <span className="muted">(optional)</span></label>
         <textarea id="description" name="description" rows={2} maxLength={p.limits.descriptionChars} defaultValue={p.description ?? ''} placeholder="One look for the websites you use most." />
-        <p className="hint">Everyone sees the name and these words. Plain words only: no links.</p>
+        <p className="hint">The name and description are public. Use plain text without links.</p>
       </div>
 
       <section aria-labelledby="in-it">
@@ -105,7 +105,7 @@ export default function CollectionForm(p: Props) {
             <Link className="btn secondary" href="/publish">Share a theme</Link>
           </div>
         ) : rest.length === 0 ? (
-          <p className="muted">All of your themes are in it.</p>
+          <p className="muted">You’ve added all your published themes.</p>
         ) : (
           <ul className="pick-list">{rest.map((c) => row(c, null))}</ul>
         )}

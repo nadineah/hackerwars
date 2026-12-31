@@ -59,7 +59,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       </div>
       {changed === 'changed' && <Flash param="email">Your email address is changed. Sign in with {user.email} from now on.</Flash>}
       {signout === 'failed' && <div className="alert error" role="alert">We couldn’t sign you out just now. Please try again in a moment.</div>}
-      {paid && <Flash param="paid" pop>{paid === 'topup' ? 'Purchase successful!' : 'Successfully subscribed!'} It can take a few minutes to show here and in the extension.</Flash>}
+      {paid && <Flash param="paid" pop>{paid === 'topup' ? 'Credits purchased.' : 'You’re subscribed to Plus.'} Your balance may take a few minutes to update here and in the extension.</Flash>}
       {/* (as wide as Explore and My themes, one card after another: the account itself first, then what is public of it) */}
       <div className="account-cols">
         <div className="stack">

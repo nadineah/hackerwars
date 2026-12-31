@@ -44,7 +44,7 @@ $('join').addEventListener('submit', (e) => {
   button.disabled = true;
   void fetch('/api/waitlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: $<HTMLInputElement>('join-email').value }) })
     .then((r) => {
-      $('join-note').textContent = r.ok ? 'You’re on the list. We’ll email you when it’s your turn.' : r.status === 400 ? 'That doesn’t look like an email address.' : 'That didn’t work. Try again in a little while.';
+      $('join-note').textContent = r.ok ? 'You’re on the list. We’ll email you when it’s your turn.' : r.status === 400 ? 'Check your email address and try again.' : 'We couldn’t add you to the list. Please try again later.';
       if (r.ok) $('join').hidden = true;
     })
     .catch(() => void ($('join-note').textContent = 'That didn’t work. Check your connection and try again.'))

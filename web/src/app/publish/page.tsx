@@ -20,7 +20,7 @@ export default async function Publish({ searchParams }: { searchParams: Promise<
         <>
           <Stepper current={0} steps={[{ label: 'Save changes' }, { label: 'Submit for review' }, { label: 'Sent for review' }]} />
           <p className="muted">
-            Add a name and a few details, and save. Next you add screenshots and submit it for review. Nothing is public until it is approved. Please read the <Link href="/community-guidelines">community guidelines</Link> first.
+            Name your theme, add a few details and save it. Then add screenshots and submit it for review. Your theme stays private until it’s approved. Please read the <Link href="/community-guidelines">community guidelines</Link> first.
           </p>
           <ThemeForm importDraftId={draft} importFor={me.id} extensionIds={extensionIds()} />
         </>

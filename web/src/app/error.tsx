@@ -7,7 +7,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
   return (
     <div className="narrow stack" style={{ margin: '48px auto', textAlign: 'center' }}>
       <h1>Something went wrong</h1>
-      <p className="muted">That did not work, and nothing you saved before is lost. Try again, or go back a step.</p>
+      <p className="muted">We couldn’t load this page. Try again or go back to My themes.</p>
       <div className="row" style={{ justifyContent: 'center' }}>
         <button type="button" className="btn" onClick={() => reset()}>
           Try again

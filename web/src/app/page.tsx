@@ -11,20 +11,19 @@ export default async function Home() {
   return (
     <>
       <section className="hero">
-        <h1>Make the internet yours.</h1>
+        <h1>Make it yours. Keep it yours.</h1>
         <p className="lead">
-          Web Whimsy is a library of themes for the websites you already use. Find one you love, preview it, and apply it with the
-          browser extension. Or make your own and share it.
+          A moonlit calendar. A quieter feed. Pick a theme for a site you use every day, or make your own with the Web Whimsy extension.
         </p>
         <div className="actions">
           <Link className="btn" href="/explore">Explore themes</Link>
           <Link className="btn secondary" href="/install">Get the extension</Link>
         </div>
         <ol className="steps">
-          <li><strong>Discover</strong>Browse themes by website and look.</li>
-          <li><strong>Preview</strong>See before-and-after screenshots.</li>
-          <li><strong>Apply</strong>The extension asks you to confirm, then restyles the site. Undo any time.</li>
-          <li><strong>Share</strong>Publish your own theme for everyone.</li>
+          <li><strong>Discover</strong>Find a look for your favorite site.</li>
+          <li><strong>Preview</strong>Compare the original with the theme.</li>
+          <li><strong>Apply</strong>Confirm in the extension. You can switch back anytime.</li>
+          <li><strong>Share</strong>Submit your theme for review.</li>
         </ol>
       </section>
 

@@ -1469,7 +1469,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
             {info.coveredBy && !hoverOnlyEl && !info.invisible && <p className="hint ed-covered">Something is drawn over it on the page ({info.coveredBy}), so your changes may be hidden under it.</p>}
             {info.invisible && !hoverOnlyEl && (
               <div className="ed-looks ed-appears">
-                <p className="hint">It’s an invisible layer: nothing of it shows on the page.</p>
+                <p className="hint">This layer is invisible on the page.</p>
                 <button className="ed-chip" title="Select what it lies over" onClick={() => send({ t: 'selectBeneath' })}>
                   Select what’s underneath
                 </button>
@@ -2124,7 +2124,7 @@ function IconColour({ part, slot, changePart, previewPart }: { part: PartInfo; s
   const cur = slot ? part.editSlots[slot]?.color : part.editCss.color;
   const colourable = part.iconType !== 'img' || !!part.editCss['mask-image'];
   const label = slot ? 'Icon on hover' : 'Colour';
-  if (!colourable) return slot ? null : <p className="hint">This icon is a picture, so it has its own colours. Pick a new icon below to colour it.</p>;
+  if (!colourable) return slot ? null : <p className="hint">This picture has fixed colours. Choose an icon below to change its colour.</p>;
   // a gradient paints an icon drawn as a mask (a picked icon) or as text (an icon font). A site's SVG draws its own
   // shapes: for a gradient its shape is made a mask (its own picture), and its shapes are hidden under it
   const maskNow = part.editCss['mask-image'] || part.editCss['-webkit-mask-image'];
@@ -2256,7 +2256,7 @@ function IconGroup({ part, isSelf, changePart, previewPart, host, setError, send
             const hits = iconMatches(find);
             const label = (n: string) => ICON_SET.find(([m]) => m === n)?.[1] ?? n;
             const groups = ICON_GROUPS.map((g) => ({ ...g, names: hits ? g.names.filter((n) => hits.has(n)) : g.names })).filter((g) => g.names.length);
-            if (!groups.length) return <p className="hint">No icon matches. Try another word, or use your own picture.</p>;
+            if (!groups.length) return <p className="hint">No matching icons. Try another word or use your own picture.</p>;
             return groups.map((g) => (
               <div key={g.title} className="ed-icon-group">
                 {!hits && <span className="ed-icon-head">{g.title}</span>}
@@ -2270,7 +2270,7 @@ function IconGroup({ part, isSelf, changePart, previewPart, host, setError, send
               </div>
             ));
           })()}
-          <p className="hint">The new icon takes the icon’s colour, also on hover.</p>
+          <p className="hint">The new icon keeps the original colours, including the hover colour.</p>
         </div>
       )}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void usePicture(f); }} />

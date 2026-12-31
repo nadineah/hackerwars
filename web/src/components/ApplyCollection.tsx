@@ -111,7 +111,7 @@ export default function ApplyCollection(p: Props) {
 
       {phase.t === 'old' && (
         <div className="stack">
-          <div className="alert info">Your extension is from before collections. Update it to apply them all at once, or open a theme below and apply it by itself.</div>
+          <div className="alert info">Update Web Whimsy to apply the whole collection, or open a theme below to apply it individually.</div>
           <Link className="btn secondary" href="/install">How to update</Link>
         </div>
       )}
@@ -176,7 +176,7 @@ function Results({ results, names, again }: { results: CollectionThemeResult[]; 
       {reasons.map((m) => (
         <p key={m} className="small" style={{ margin: 0 }}>{m}</p>
       ))}
-      <p className="small muted" style={{ margin: 0 }}>Undo any time: open the Web Whimsy panel on a website, and press “Turn off”.</p>
+      <p className="small muted" style={{ margin: 0 }}>To undo a change, open Web Whimsy on that site and choose “Turn off”.</p>
       <button className="btn secondary" type="button" onClick={again}>Done</button>
     </div>
   );

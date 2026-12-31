@@ -53,10 +53,10 @@ export function Upgrade({ what, many, account, flash, onClose }: { what: string;
     <div className="upgrade" role="note">
       <LockIcon size={18} className="upgrade-lock" />
       <p>
-        <strong>{what}</strong> {many ? 'come' : 'comes'} with a Web Whimsy plan, along with AI credits every month and unlimited themes.
+        <strong>{what}</strong> {many ? 'come' : 'comes'} with Plus. Get unlimited themes and 500 AI credits each month for $6.99.
       </p>
       <button className="primary" onClick={() => void go()}>
-        {account?.email ? 'See the plan' : 'Sign in'}
+        {account?.email ? 'Get Plus' : 'Sign in'}
       </button>
       {onClose && (
         <button className="upgrade-close" aria-label="Close" onClick={onClose}>
@@ -101,7 +101,7 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
         <>
           {account.ended && (
             <p className="account-unreachable sign-in-ended" role="status">
-              {account.ended === 'gone' ? 'That account no longer exists, so you were signed out.' : 'Your sign-in ended (signed out everywhere, or the password changed). Sign in again.'}
+              {account.ended === 'gone' ? 'That account no longer exists, so you were signed out.' : 'Your session ended after a password change or a sign-out on all devices. Please sign in again.'}
             </p>
           )}
           <button id="set-account" className="primary sign-in" onClick={() => void ask('ww:account:signIn')}>Sign in or create an account</button>
@@ -130,27 +130,26 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
                 <div><strong>{creditsUsed(used)}</strong> {monthly ? 'used this month' : 'used'}</div>
               </div>
               <progress className="account-meter" max={1} value={(account.left ?? 0) + used > 0 ? used / ((account.left ?? 0) + used) : 0} aria-label={monthly ? 'Credits used this month' : 'Credits used'} />
-              {(account.left ?? 0) > 0 && (account.left ?? 0) < TOO_FEW && <p className="account-paused" role="status">That isn’t enough for a request: each needs at least 2 credits.</p>}
+              {(account.left ?? 0) > 0 && (account.left ?? 0) < TOO_FEW && <p className="account-paused" role="status">You need at least 2 credits to start an AI request.</p>}
               {account.paused && <p className="account-paused" role="status">{freeLimitWords(account.paused.kind, account.paused.resets)}</p>}
               {!hasFull(account) && account.plan !== 'plus' && (
                 <p className="hint">
-                  {(account.intro ?? 0) > 0 ? 'These are your free credits to try Web Whimsy with! ' : ''}
-                  {typeof account.themesLeft === 'number' ? `You ${(account.intro ?? 0) > 0 ? 'also ' : ''}have ${account.themesLeft === 0 ? 'no' : account.themesLeft} decorative theme ${account.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are always free. ` : ''}
-                  Subscribe for $6.99 a month. You get 500 credits each month and unlimited themes.
+                  {typeof account.themesLeft === 'number' ? `${account.themesLeft === 0 ? 'No' : account.themesLeft} decorative theme ${account.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are free. ` : ''}
+                  Make it yours. Keep it yours. Plus includes unlimited themes, Bold & Ultra designs and 500 AI credits a month. About the price of a latte. Cancel anytime.
                 </p>
               )}
               {(monthly || planLine) && (
                 <p className="hint">
-                  {monthly ? `${creditsUsed(account.usedEver ?? 0)} used in all. ` : ''}
+                  {monthly ? `${creditsUsed(account.usedEver ?? 0)} used in total. ` : ''}
                   {planLine}
-                  {account.renews ? ' Monthly credits don’t carry over; credits you add do.' : ''}
+                  {account.renews ? ' Unused monthly credits expire. Credits you buy separately carry over.' : ''}
                 </p>
               )}
             </>
           )}
           {/* (what is bought, in a row of its own; the rest under it) */}
           <div className="account-actions">
-            {account.plan === 'free' && <button className="primary" onClick={() => void billing('subscribe')}>Subscribe</button>}
+            {account.plan === 'free' && <button className="primary" onClick={() => void billing('subscribe')}>Subscribe for $6.99 a month</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add 400 credits, $5</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add 850 credits, $10</button>}
           </div>

@@ -15,11 +15,11 @@ export default async function Install({ searchParams }: { searchParams: Promise<
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Get the Web Whimsy extension</h1>
-      <p className="muted">Themes from this site are applied by the Web Whimsy browser extension. The website never changes other websites by itself.</p>
+      <p className="muted">Use the extension to try themes on your favorite sites and switch back anytime.</p>
       <ExtensionStatus extensionIds={extensionIds()} />
       {theme && (
         <div className="alert info" role="status">
-          You were applying a theme. Once the extension is installed, <Link href={`/themes/${theme}`}>go back to it</Link> and press “Apply theme”.
+          After you install the extension, <Link href={`/themes/${theme}`}>return to your theme</Link> and press “Apply theme”.
         </div>
       )}
       <section className="card-surface stack" aria-labelledby="chrome">
@@ -31,7 +31,7 @@ export default async function Install({ searchParams }: { searchParams: Promise<
             </a>
           </p>
         ) : (
-          <p className="muted small">Not installed yet? The extension is not in a browser store yet, so install it from the project files (steps below).</p>
+          <p className="muted small">The extension isn’t in a browser store yet. To install it from the project files, follow these steps.</p>
         )}
         <ol className="stack">
           <li>
@@ -51,9 +51,9 @@ export default async function Install({ searchParams }: { searchParams: Promise<
       <section className="card-surface stack" aria-labelledby="what">
         <h2 id="what">What happens when you apply a theme</h2>
         <ul className="stack">
-          <li>The extension downloads that exact theme version from this site and checks it again itself.</li>
-          <li>It asks you to confirm, naming the website it will change.</li>
-          <li>You can turn it off or restore the previous look at any time from the extension.</li>
+          <li>The extension downloads the version you chose and checks it again.</li>
+          <li>It shows you which site will change and asks you to confirm.</li>
+          <li>You can turn off the theme or restore the previous look in the extension.</li>
           <li>This site only learns what you choose to send: it never receives your browsing history, page contents, cookies or tokens.</li>
         </ul>
       </section>

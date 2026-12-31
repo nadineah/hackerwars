@@ -123,7 +123,7 @@ export default function ApplyPanel(p: Props) {
   const updateAvailable = installed && installed.version < p.version;
 
   return (
-    <div className="apply-box" aria-live="polite">
+    <div className="apply-box gallery-apply" aria-live="polite">
       <h2 style={{ fontSize: '1.1rem' }}>Apply this theme</h2>
       <p className="small muted">Only <strong>{p.siteName}</strong> gets this look.</p>
 
@@ -131,7 +131,7 @@ export default function ApplyPanel(p: Props) {
 
       {phase.t === 'missing' && (
         <div className="stack">
-          <div className="alert warn">{phase.detection.message}</div>
+          <div className={phase.detection.reason === 'not-installed' ? 'install-note' : 'alert warn'}>{phase.detection.message}</div>
           <Link className="btn" href={`/install?theme=${encodeURIComponent(p.slug)}`}>Install the extension</Link>
           <button className="btn secondary" type="button" onClick={() => void check(true)}>Check again</button>
         </div>

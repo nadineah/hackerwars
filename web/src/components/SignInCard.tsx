@@ -149,7 +149,7 @@ export default function SignInCard({ next }: { next: string }) {
 
   const title = mode === 'create' ? 'Create an account' : mode === 'reset' ? 'Reset your password' : 'Sign in with email';
   return (
-    <div className="sign-in card-surface">
+    <div className="sign-in card-surface gallery-sign-in">
       {error && <div className="alert error" role="alert">{error}{unconfirmed && <> <button type="button" className="link-button" onClick={() => void resend()} disabled={busy}>Send the link again</button></>}</div>}
       {info && <div className="alert ok" role="status">{info}</div>}
       <button className="btn secondary block" type="button" onClick={() => void google()} disabled={busy}>

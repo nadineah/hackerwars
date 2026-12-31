@@ -51,7 +51,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <h1>Explore themes</h1>
+      <h1 className="explore-title">Explore themes</h1>
       <Filters q={sp.q ?? ''} site={hostname ?? ''} kind={kind ?? ''} sort={sort} tag={sp.tag} sites={sites} />
 
       {chips.length > 0 && (
@@ -89,7 +89,7 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
           {items.map((x, i) => (x.kind === 'collection' ? <CollectionCard key={x.collection.id} collection={x.collection} first={i < FIRST_ROW} /> : <ThemeCard key={x.theme.id} theme={x.theme} first={i < FIRST_ROW} />))}
         </div>
       ) : (
-        <div className="empty plain" role="status">
+        <div className="empty plain search-empty" role="status">
           <h2>{filtered ? 'No themes match yet' : 'No themes here yet'}</h2>
           <p>{filtered ? 'Try a shorter search or remove a filter.' : 'Share the first one or come back soon.'}</p>
           {filtered ? <Link className="btn secondary" href="/explore">Clear filters</Link> : <Link className="btn" href="/publish">Publish a theme</Link>}

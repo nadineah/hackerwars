@@ -93,7 +93,7 @@ export default function ApplyCollection(p: Props) {
 
   const n = p.themes.length;
   return (
-    <div className="apply-box" aria-live="polite">
+    <div className="apply-box gallery-apply" aria-live="polite">
       <h2 style={{ fontSize: '1.1rem' }}>Try the collection</h2>
       <p className="small muted">
         Choose from {n} themes or apply them all.
@@ -103,7 +103,7 @@ export default function ApplyCollection(p: Props) {
 
       {phase.t === 'missing' && (
         <div className="stack">
-          <div className="alert warn">{phase.detection.message}</div>
+          <div className={phase.detection.reason === 'not-installed' ? 'install-note' : 'alert warn'}>{phase.detection.message}</div>
           <Link className="btn" href="/install">Install the extension</Link>
           <button className="btn secondary" type="button" onClick={() => void check(true)}>Check again</button>
         </div>

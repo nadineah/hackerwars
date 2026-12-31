@@ -92,7 +92,7 @@ export default function ShareFromExtension({ extensionIds }: { extensionIds: str
   }
 
   return (
-    <section className="card-surface stack">
+    <section className="card-surface stack share-help">
       <h2>Share from Web Whimsy</h2>
       {s.at === 'old' ? (
         <div className="alert warn" role="status">Update Web Whimsy to see your themes here, or share from the extension.</div>

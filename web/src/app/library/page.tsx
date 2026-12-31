@@ -89,11 +89,11 @@ export default async function Library({ searchParams }: { searchParams: Promise<
 
       <section aria-labelledby="saved">
         <h2 id="saved">Liked themes</h2>
-        <p className="muted small">Open a favorite to try it on its site.</p>
+        {saved.length > 0 && <p className="muted small">Open a favorite to try it on its site.</p>}
         {saved.length === 0 ? (
-          <div className="empty">
+          <div className="empty liked-empty">
             <p>Choose the heart on a theme to save it here.</p>
-            <Link className="btn secondary" href="/explore">
+            <Link className="btn" href="/explore">
               Explore themes
             </Link>
           </div>
@@ -226,7 +226,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
 
       <section aria-labelledby="drafts">
         <h2 id="drafts">Drafts</h2>
-        <p className="muted small">Your drafts are private.</p>
+        {drafts.length > 0 && <p className="muted small">Your drafts are private.</p>}
         {drafts.length === 0 ? (
           <p className="muted">No drafts yet.</p>
         ) : (

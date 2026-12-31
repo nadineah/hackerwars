@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { scopeLabel, scopeOf } from '../shared/scope';
 import { scriptAsListed, type Conversation, type Design } from '../shared/types';
-import { ArrowRightIcon, CalendarIcon, SearchIcon, TrashIcon } from './Icons';
+import { ArrowRightIcon, CalendarIcon, LibraryIcon, SearchIcon, TrashIcon } from './Icons';
 import { RowMenu, type MenuItem } from './Menu';
 import { ChatIcon, CheckIcon } from './Icons';
 import { openScript, ScriptOffButton, setScriptOff } from './Scripts';
@@ -383,7 +383,11 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
       {header}
       <Search value={query} onChange={setQuery} label="Find a theme or site…" />
       {designs.length === 0 ? (
-        <div className="empty-note"><strong>Your theme collection starts here</strong>Create one in Chat or find a favorite in the gallery.</div>
+        <div className="empty-note lib-intro">
+          <span aria-hidden="true"><LibraryIcon size={24} /></span>
+          <strong>Your theme collection starts here</strong>
+          Create one in Chat or find a favorite in the gallery.
+        </div>
       ) : shown.length === 0 ? (
         <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a website or a shorter theme name.</div>
       ) : (
@@ -432,7 +436,11 @@ export function HistoryView({ convos, designsById, favicons, currentId, working,
         <button className="apply-btn new-chat-btn" onClick={onNew}>New theme</button>
       </div>
       {convos.length === 0 ? (
-        <div className="empty-note"><strong>Your chats will appear here</strong>Choose New theme to start your first one.</div>
+        <div className="empty-note lib-intro">
+          <span aria-hidden="true"><ChatIcon size={24} /></span>
+          <strong>Your chats will appear here</strong>
+          Choose New theme to start your first one.
+        </div>
       ) : shown.length === 0 ? (
         <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a website or a shorter chat title.</div>
       ) : (

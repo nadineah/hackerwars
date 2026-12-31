@@ -771,7 +771,7 @@ textarea { scrollbar-gutter: auto; }
 .contact-list a { color: var(--plum); text-decoration: none; }
 .contact-list a:hover, .contact-list a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.account-actions + .account-actions { margin-top: 8px; }
+.account-actions + .account-actions { margin-top: 8px; justify-content: center; }
 /* the account's buttons smaller than Settings' others; the paid ones side by side when they fit, each on a row of its
    own when not (a price is never cut off) */
 .settings-page .set-card .account-actions button { height: 34px; padding: 0 12px; font-size: 13.5px; }
@@ -1274,10 +1274,11 @@ html.ww-modal-open, html.ww-modal-open body { overflow: hidden; }
 .level-seg button.locked, .level-extra.locked { opacity: .62; }
 .level-seg button.locked:hover:not(:disabled), .level-extra.locked:hover:not(:disabled) { opacity: 1; }
 .level-lock { vertical-align: -1px; margin-right: 4px; }
-.plus-pitch { display: grid; gap: 9px; padding: 18px; border: 1px solid var(--rose); border-radius: 16px; background: linear-gradient(125deg, var(--accent-soft), var(--card)); color: var(--ink); }
+.plus-pitch { display: grid; gap: 9px; padding: 18px; border: 1px solid color-mix(in srgb, var(--rose) 28%, var(--line)); border-radius: 16px; background: linear-gradient(125deg, var(--accent-soft), var(--card)); color: var(--ink); }
+.plus-pitch .plus-levels, .plus-pitch strong { white-space: nowrap; }
 .plus-pitch h3 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.6rem); line-height: 1.15; letter-spacing: -.025em; text-wrap: balance; }
 .plus-pitch p { margin: 0; font-size: 1rem; line-height: 1.45; text-wrap: pretty; }
-.plus-pitch p:last-child { color: var(--muted); font-size: .875rem; }
+.plus-pitch p:last-child { text-wrap: pretty; color: color-mix(in srgb, var(--muted) 84%, var(--ink)); font-size: .875rem; }
 .set-card .plus-pitch { padding: 14px; margin-bottom: 6px; }
 .set-card .plus-pitch p { font-size: 14px; }
 .settings-page .set-card .account-actions .subscribe { height: auto; min-height: 42px; white-space: normal; flex-basis: 100%; font-size: 15px; }
@@ -1446,7 +1447,7 @@ button.guide-card:focus-visible { outline: 2px solid var(--plum); outline-offset
 .guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .guide-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 h2.guide-title { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.25; text-transform: none; letter-spacing: 0; color: var(--ink); }
-.guide-step { font-size: 13px; color: var(--muted); }
+.guide-step { font-size: 13px; color: color-mix(in srgb, var(--plum) 85%, var(--ink)); font-weight: 600; }
 .guide-close { flex: none; width: 34px; height: 34px; margin: -4px -6px 0 0; }
 .guide-body { display: flex; flex-direction: column; gap: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--card) 35%, transparent); }
 .guide-intro:focus { outline: none; }
@@ -1516,3 +1517,53 @@ button.guide-drop:hover:not(:disabled), button.guide-drop.over { border-color: v
 .guide-foot button.guide-back { flex: none; height: 46px; padding: 0 22px; font-size: 15px; font-weight: 600; }
 .guide-note { margin: 0; font-size: 12.5px; line-height: 1.35; text-align: center; color: var(--muted); }
 .guide-note.need { color: var(--ink); }
+
+.guide button.guide-chip:not(.on):not(:hover) { background: var(--surface); }
+.guide button.guide-chip.on { background: var(--plum); border-color: var(--plum); color: var(--on-accent); }
+
+/* Library and History */
+.lib .search input { border-radius: 22px; }
+.lib .lib-intro { padding: 24px 12px; text-wrap: balance; line-height: 1.45; }
+.lib-intro > span {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 12px;
+  color: var(--plum);
+  background: var(--accent-soft);
+  border-radius: 16px;
+  transform: rotate(-6deg);
+}
+.lib .explore-link {
+  justify-content: center;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  color: var(--ink);
+  background: var(--card);
+}
+.lib .explore-link svg { color: var(--plum); }
+.lib .explore-link:hover:not(:disabled) { background: var(--row-active); text-decoration: none; }
+.lib .explore-link:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+.lib .rows { gap: 6px; }
+.lib .drow { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.lib .drow.on { background-color: var(--row-active); }
+
+/* Give names more room without shrinking the preview or wrapping the row. */
+@media (max-width: 400px) {
+  .lib .drow { column-gap: 8px; }
+  .lib .drow .apply-btn { padding-inline: 9px; }
+}
+
+.editor .ed-card-body { padding-top: 10px; }
+.editor .ed-card-body .ed-group h3 { letter-spacing: .01em; text-transform: none; font-size: 14px; }
+.settings-page .theme-tile.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--plum) 52%, var(--line));
+  box-shadow: none;
+}
+.settings-page .set-fold .check-row + p.hint { margin-inline-start: 30px; }
+.settings-page .plan-badge { font-size: 12px; background: var(--accent-soft); color: var(--ink); }
+.upgrade .primary { max-width: 100%; min-height: 34px; font-weight: 650; }

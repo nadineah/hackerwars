@@ -53,7 +53,7 @@ export function Upgrade({ what, many, account, flash, onClose }: { what: string;
     <div className="upgrade" role="note">
       <LockIcon size={18} className="upgrade-lock" />
       <p>
-        <strong>{what}</strong> {many ? 'come' : 'comes'} with Plus. Get unlimited themes and 500 AI credits each month for $6.99.
+        <strong>{what} {many ? 'come' : 'comes'} with Plus.</strong> Get unlimited themes and 500 AI credits each month for $6.99.
       </p>
       <button className="primary" onClick={() => void go()}>
         {account?.email ? 'Get Plus' : 'Sign in'}
@@ -133,10 +133,18 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
               {(account.left ?? 0) > 0 && (account.left ?? 0) < TOO_FEW && <p className="account-paused" role="status">You need at least 2 credits to start an AI request.</p>}
               {account.paused && <p className="account-paused" role="status">{freeLimitWords(account.paused.kind, account.paused.resets)}</p>}
               {!hasFull(account) && account.plan !== 'plus' && (
-                <p className="hint">
-                  {typeof account.themesLeft === 'number' ? `${account.themesLeft === 0 ? 'No' : account.themesLeft} decorative theme ${account.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are free. ` : ''}
-                  Make it yours. Keep it yours. Plus includes unlimited themes, Bold & Ultra designs and 500 AI credits a month. About the price of a latte. Cancel anytime.
-                </p>
+                <>
+                  {typeof account.themesLeft === 'number' && (
+                    <p className="hint">
+                      {account.themesLeft || 'No'} decorative theme {account.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are free.
+                    </p>
+                  )}
+                  <div className="plus-pitch">
+                    <h3>Make it yours. Keep it yours.</h3>
+                    <p>Plus includes <strong>unlimited themes</strong>, Bold &amp; Ultra designs and 500 AI credits a month.</p>
+                    <p>About the price of a latte. Cancel anytime.</p>
+                  </div>
+                </>
               )}
               {(monthly || planLine) && (
                 <p className="hint">
@@ -149,7 +157,7 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
           )}
           {/* (what is bought, in a row of its own; the rest under it) */}
           <div className="account-actions">
-            {account.plan === 'free' && <button className="primary" onClick={() => void billing('subscribe')}>Subscribe for $6.99 a month</button>}
+            {account.plan === 'free' && <button className="primary subscribe" onClick={() => void billing('subscribe')}>Subscribe for $6.99 a month</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add 400 credits, $5</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add 850 credits, $10</button>}
           </div>

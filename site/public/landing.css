@@ -37,6 +37,7 @@
 /* one row: the headline, and the waitlist */
 .home-hero { flex: none; padding: clamp(10px, 2.2svh, 20px) var(--side) clamp(22px, 4.4svh, 40px); display: grid; grid-template-columns: auto minmax(300px, 440px); justify-content: space-between; align-items: center; gap: 20px 40px; }
 .home-hero > div { display: grid; align-content: center; }
+.home-hero p:not(.join-note) { max-width: 56ch; text-wrap: balance; }
 .home-hero h1 { white-space: nowrap; font-size: clamp(2.2rem, min(4.3vw, 8svh), 4.8rem); line-height: 1.02; margin: 0; font-weight: 900; letter-spacing: -.045em; }
 /* "yours", as the logo is: fat white letters on a black block, which a theme colours */
 .home-hero h1 em { position: relative; isolation: isolate; overflow: hidden; display: inline-block; vertical-align: -.31em; padding: .13em .17em .09em; border-radius: .26em; background: var(--n-ink); color: var(--n-yours, #fff); line-height: 0; transition: color .8s; }
@@ -50,8 +51,8 @@
 @keyframes shimmer { to { background-position: 100% 0; } }
 .home-hero p { font-size: 1.1rem; color: var(--n-soft); margin: clamp(4px, 1.1svh, 10px) 0 0; }
 .join { display: flex; gap: 8px; width: 100%; }
-.join input { flex: 1 1 200px; min-height: 50px; padding-inline: 22px; border-radius: 999px; background: var(--n-card); border: 1.5px solid var(--n-ink); color: var(--n-ink); }
-.join .btn { min-height: 50px; background: var(--n-ink); border-color: var(--n-ink); color: var(--n-bg); }
+.join input { min-width: 0; flex: 1 1 200px; min-height: 50px; padding-inline: 22px; border-radius: 999px; background: var(--n-card); border: 1.5px solid var(--n-ink); color: var(--n-ink); }
+.join .btn { white-space: nowrap; min-height: 50px; background: var(--n-ink); border-color: var(--n-ink); color: var(--n-bg); }
 .home-hero .join-note { font-size: .9rem; margin: clamp(4px, 1.1svh, 10px) 0 0 24px; min-height: 1.4em; }
 
 /* ---- the theme, spilling over the page */
@@ -398,7 +399,7 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
   .perch .sprite { zoom: .45; }
   .home-hero { grid-template-columns: min(100%, 560px); justify-content: center; text-align: center; gap: 10px; padding-block: 14px 24px; }
   .home-hero h1 { font-size: clamp(1.9rem, min(8.6vw, 6svh), 3.4rem); }
-  .home-hero p:not(.join-note) { font-size: .95rem; }
+  .home-hero p:not(.join-note) { font-size: .95rem; margin-inline: auto; }
   .home-hero .join-note { margin: 4px 0 0; font-size: .82rem; }
   .join input, .join .btn { min-height: 46px; }
   .join input { min-width: 0; padding-inline: 18px; }
@@ -474,3 +475,7 @@ button:is(.idea, .p-item):hover { background: var(--row-active); border-color: v
 }
 
 [hidden] { display: none !important; }
+
+@media (max-width: 365px) {
+  .home-hero .join { display: grid; grid-template-columns: minmax(0, 1fr); }
+}

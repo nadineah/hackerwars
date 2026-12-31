@@ -14,8 +14,10 @@ export default async function Install({ searchParams }: { searchParams: Promise<
   const { support } = await contact(db());
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
-      <h1>Get the Web Whimsy extension</h1>
-      <p className="muted">Use the extension to try themes on your favorite sites and switch back anytime.</p>
+      <div className="install-pitch">
+        <h1>Get the Web Whimsy extension</h1>
+        <p>Use the extension to try themes on your favorite sites and switch back anytime.</p>
+      </div>
       <ExtensionStatus extensionIds={extensionIds()} />
       {theme && (
         <div className="alert info" role="status">

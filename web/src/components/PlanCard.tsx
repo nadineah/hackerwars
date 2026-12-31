@@ -82,10 +82,19 @@ export default function PlanCard() {
               {plan.themesLeft || 'No'} decorative theme {plan.themesLeft === 1 ? 'install' : 'installs'} left. Accessibility themes are free.
             </p>
           )}
-          <p className="hint">
-            {monthly && <>{creditsUsed(plan.usedEver)} used in total.{' '}</>}
-            {planLine ? `${planLine}${plan.renews ? ' Unused monthly credits expire. Credits you buy separately carry over.' : ''}` : 'Make it yours. Keep it yours. Plus includes unlimited themes, Bold & Ultra designs and 500 AI credits a month. About the price of a latte. Cancel anytime.'}
-          </p>
+          {(monthly || planLine) && (
+            <p className="hint">
+              {monthly && <>{creditsUsed(plan.usedEver)} used in total.{' '}</>}
+              {planLine && `${planLine}${plan.renews ? ' Unused monthly credits expire. Credits you buy separately carry over.' : ''}`}
+            </p>
+          )}
+          {!planLine && plan.plan === 'free' && (
+            <div className="plus-pitch">
+              <h3>Make it yours. Keep it yours.</h3>
+              <p>Plus includes <strong>unlimited themes</strong>, Bold &amp; Ultra designs and 500 AI credits a month.</p>
+              <p>About the price of a latte. Cancel anytime.</p>
+            </div>
+          )}
           <div className="row">
             {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe for $6.99 a month', true)}
             <Link className="btn secondary" href="/install">Get the extension</Link>

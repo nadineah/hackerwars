@@ -10,14 +10,14 @@ export default async function Home() {
   const total = (await listPublishedThemes(db(), { pageSize: 1 })).total;
   return (
     <>
-      <section className="hero">
-        <h1>Make it yours. Keep it yours.</h1>
+      <section className="hero gallery-pitch">
+        <h1>Make it yours. <span>Keep it yours.</span></h1>
         <p className="lead">
           A moonlit calendar. A quieter feed. Pick a theme for a site you use every day, or make your own with the Web Whimsy extension.
         </p>
         <div className="actions">
-          <Link className="btn" href="/explore">Explore themes</Link>
-          <Link className="btn secondary" href="/install">Get the extension</Link>
+          <Link className="btn secondary" href="/explore">Explore themes</Link>
+          <Link className="btn" href="/install">Get the extension</Link>
         </div>
         <ol className="steps">
           <li><strong>Discover</strong>Find a look for your favorite site.</li>

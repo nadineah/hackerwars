@@ -13,7 +13,9 @@ const with_ = (change: Partial<GuideAnswers>): GuideAnswers => ({ ...emptyAnswer
 
 ok('four cards, in the owner\'s order and words', GUIDE_CARDS.map((c) => c.title).join('|') === 'Match my aesthetic|Inspired by a photo|Improve my experience|Add my pet' && GUIDE_CARDS.every((c) => c.steps.length === 2), GUIDE_CARDS);
 ok('lists read as a sentence does', listed(['a']) === 'a' && listed(['a', 'b']) === 'a and b' && listed(['a', 'b', 'c']) === 'a, b, and c');
-ok('the choices the owner listed are all there', AESTHETICS.length === 12 && COLORS.length === 13 && DETAILS.length === 8 && PHOTO_LOVES.length === 5 && PHOTO_STYLES.length === 8 && GOALS.length === 6 && PET_STYLES.length === 6 && PET_PARTS.length === 4);
+ok('the choices the owner listed are all there', AESTHETICS.length === 12 && COLORS.length === 13 && DETAILS.length === 8 && PHOTO_LOVES.length === 5 && PHOTO_STYLES.length === 9 && GOALS.length === 6 && PET_STYLES.length === 7 && PET_PARTS.length === 4);
+// (the last of each: a drawn picture, not a painted one. Owner, 2026-12-31)
+ok('both picture cards end with Simple drawing', PHOTO_STYLES.at(-1)!.id === 'drawn' && PET_STYLES.at(-1)!.id === 'drawn' && PHOTO_STYLES.at(-1)!.label === 'Simple drawing' && PET_STYLES.at(-1)!.label === 'Simple drawing');
 
 // ---- Match my aesthetic
 const cozy = guidePrompt('aesthetic', with_({ styles: ['romantic', 'cozy'], colors: ['green', 'pink', 'cream'], details: ['ribbons', 'flowers'] }), 'example.com');
@@ -36,7 +38,9 @@ ok('photo: a picture is needed to go on, and to send', firstScreenNeeds('photo',
 const photo = guidePrompt('photo', with_({ picture: {}, loves: ['mood', 'colors'], photoStyle: 'watercolor', more: 'Capture the cozy lighting' }), 'example.com');
 ok('photo: the attached photo, what is loved, the style, the typed words', photo === 'Use my attached photo as inspiration for this website’s theme. Capture its colors and mood and atmosphere. Interpret it in a soft watercolor style. Capture the cozy lighting. Create a cohesive design while keeping the website comfortable to use.', photo);
 ok('photo: "Match the original" (the default) stays with the photo\'s own style', /Stay close to the photo’s own style\./.test(guidePrompt('photo', with_({ picture: {} }), null)) && emptyAnswers().photoStyle === 'original');
-ok('photo: every style reads as a sentence', PHOTO_STYLES.filter((s) => s.id !== 'original').every((s) => /Interpret it in an? [a-z, ]+ style\./.test(guidePrompt('photo', with_({ picture: {}, photoStyle: s.id }), null))));
+ok('photo: Simple drawing asks for drawn pictures, not painted ones', guidePrompt('photo', with_({ picture: {}, photoStyle: 'drawn' }), null).includes('Interpret it as simple flat drawings: drawn pictures, not painted ones.'));
+ok('pet: Simple drawing asks for a drawn picture of the pet that still looks like them', guidePrompt('pet', with_({ picture: {}, petName: 'Mochi', petStyle: 'drawn' }), null).includes('Create a simple flat drawing of Mochi (a drawn picture, not a painted one) that keeps their recognizable markings and appearance.') && guidePrompt('pet', with_({ picture: {}, petStyle: 'drawn' }), null).includes('Create a simple flat drawing of them (a drawn picture, not a painted one)'));
+ok('photo: every style reads as a sentence', PHOTO_STYLES.filter((s) => s.id !== 'original' && s.id !== 'drawn').every((s) => /Interpret it in an? [a-z, ]+ style\./.test(guidePrompt('photo', with_({ picture: {}, photoStyle: s.id }), null))));
 
 // ---- Improve my experience
 const yt = guidePrompt('improve', with_({ goals: ['side'], more: 'I want to read the comments while watching a video' }), 'youtube.com');

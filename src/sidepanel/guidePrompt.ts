@@ -121,6 +121,8 @@ export const PHOTO_STYLES: readonly Choice[] = [
   { id: 'neon', label: 'Neon glow' },
   { id: 'vintage', label: 'Vintage illustration' },
   { id: 'pixel', label: 'Pixel art' },
+  // (drawn by the illustrator as an SVG, not painted: owner, 2026-12-31)
+  { id: 'drawn', label: 'Simple drawing' },
 ];
 
 // ---- Improve my experience
@@ -149,6 +151,7 @@ export const PET_STYLES: readonly Choice[] = [
   { id: 'realistic', label: 'Realistic' },
   { id: 'pixel', label: 'Pixel art' },
   { id: 'kawaii', label: 'Kawaii' },
+  { id: 'drawn', label: 'Simple drawing' },
 ];
 
 export const PET_PARTS: readonly Choice[] = [
@@ -288,7 +291,7 @@ export function guidePrompt(kind: GuideKind, a: GuideAnswers, host: string | nul
     const loves = chosen(PHOTO_LOVES, a.loves).map(said);
     if (loves.length) out.push(`Capture its ${listed(loves)}.`);
     const style = PHOTO_STYLES.find((s) => s.id === a.photoStyle);
-    out.push(!style || style.id === 'original' ? 'Stay close to the photo’s own style.' : `Interpret it in ${an(said(style))} style.`);
+    out.push(!style || style.id === 'original' ? 'Stay close to the photo’s own style.' : style.id === 'drawn' ? 'Interpret it as simple flat drawings: drawn pictures, not painted ones.' : `Interpret it in ${an(said(style))} style.`);
     if (more) out.push(sentence(more));
     out.push('Create a cohesive design while keeping the website comfortable to use.');
   } else if (kind === 'improve') {
@@ -306,7 +309,7 @@ export function guidePrompt(kind: GuideKind, a: GuideAnswers, host: string | nul
     const world = a.petParts.includes('world');
     out.push(`${world ? 'Build this website’s theme around' : 'Add'} my pet${name ? ` ${name}` : ''}${world ? '' : ' to this website'}, using the attached reference photo.`);
     const style = PET_STYLES.find((s) => s.id === a.petStyle) ?? PET_STYLES[0];
-    out.push(`Create ${an(said(style))} version of ${name || 'them'} that keeps their recognizable markings and appearance.`);
+    out.push(style.id === 'drawn' ? `Create a simple flat drawing of ${name || 'them'} (a drawn picture, not a painted one) that keeps their recognizable markings and appearance.` : `Create ${an(said(style))} version of ${name || 'them'} that keeps their recognizable markings and appearance.`);
     const parts = new Set(a.petParts);
     if (parts.has('companion')) out.push(`Include ${pet} as a little companion that keeps me company while I browse.`);
     // (decorations are worked into the site's own parts, not scattered over it: owner, 2026-12-30, "buttons changed to

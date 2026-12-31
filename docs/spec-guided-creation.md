@@ -90,3 +90,36 @@ The exact wording of every screen is in `src/sidepanel/guidePrompt.ts` (the choi
 - **Cheap tests for wording work:** `scripts/e2e/first-reply-probe.mjs` sends a recorded real first request with the
   current instructions and reads only the first reply (the pictures declared, `no_backdrop`).
   `scripts/e2e/picture-plan-probe.mjs` only asks the AI what it would make, which proved not to predict what it does.
+
+## Reference photos reach whoever makes the picture (owner, 2026-12-31)
+
+Before this, only the designer saw a photo the person attached: it described the pet or the room in words, and the
+picture was painted or drawn from those words by a model that never saw the photo. The owner: "it needs to be able to
+see these reference images along with the instruction texts."
+
+- A `<picture>` line may say `photo="1"`: the number of the person's picture it is made from ("Reference image 1"), for
+  a picture of something in the photo or one that takes its look from it. The shared instructions say so
+  (`background/sharedPrompt.ts`, submission format); the designer's paint tool takes the same number.
+- The photo is made small first (`background/index.ts` `referencePhoto`: a JPEG no longer than 768px on a side) and goes
+  with the words: to the illustrator as a picture in its request (`illustrator.ts` `FROM_PHOTO`), and to the image
+  model as the reference of an "edits" request (`images.ts` `PAINT_FROM_PHOTO`). A page screenshot is never a reference.
+- Paintings go through our server, which now takes one reference picture (a JPEG, at most about 1 MB), sends it to the
+  image model's "edits", and charges what reading it cost (`server/src/core/ai.ts` `image`, `money.ts` `imageCost`:
+  about half a credit). Until the answer says what it read, 4,000 tokens are set aside for it.
+- A picture made from the person's own photo is theirs: it is never marked as one of ours to collect.
+- Only the request that carries the photo can use it. A later request ("draw her asleep") has no photo to give,
+  and is made from words as before.
+
+Measured on 2026-12-31 with the puppy and bedroom fixtures: the pet card painted (12 credits) and drawn (10), and the
+photo card's backdrop painted from the photo (14). The painted puppy has the photo's pose, head turn and crossed paws.
+
+## Simple drawing, and Allow Artwork on the two picture cards (owner, 2026-12-31)
+
+- "Inspired by a photo" and "Add my pet" each have one more style, last in the list: **Simple drawing**, a picture drawn
+  by the illustrator (an SVG), not painted. Its thumbnails were drawn by hand (`public/styles/photo-drawn.webp`,
+  `pet-drawn.webp`), with the same subjects as the others.
+- Those two cards need Allow Artwork, whichever style is picked ("to keep it simple"). In Simplified mode a new theme
+  may always paint, so nothing changes there. In Advanced mode with Allow Artwork off, the card's second screen says so
+  above its choices, with a button that switches it on; until then "Create my theme" waits. The other two cards never
+  ask for it.
+

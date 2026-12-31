@@ -1347,6 +1347,11 @@ export function App() {
   /** The guided screens show in place of the chat: only where a theme is still to be made, and never over a request under way. */
   const guideNow = guideOpen && guideOpen.key === viewKey && startHere && !pending && !busy ? guides[guideId(guideOpen.key, guideOpen.kind)] : undefined;
   const guideShown = guideOpen && guideNow ? { ...guideNow, kind: guideOpen.kind, id: guideId(guideOpen.key, guideOpen.kind) } : null;
+  /**
+   * Whether a card's request may paint: in Simple mode a new theme always may (sendOnce, bothAllowed); in Advanced mode
+   * it is the Allow Artwork switch. The photo and pet cards wait for it (Guided.tsx).
+   */
+  const guideArt = (simple || allowImages) && imageKeyOn;
   /** "Create my theme": the answers become one request, written here in the panel, and it is sent as a typed one would be. */
   const createFromGuide = () => {
     const g = guideShown;
@@ -1355,6 +1360,7 @@ export function App() {
     const picture = (g.kind === 'photo' || g.kind === 'pet') && g.answers.picture;
     // (the screen's button is off then, and says why)
     if (picture && !visionOk) return;
+    if ((g.kind === 'photo' || g.kind === 'pet') && !guideArt) return;
     setGuideOpen(null);
     void send(text, undefined, picture ? [picture] : []);
   };
@@ -2167,6 +2173,7 @@ export function App() {
         step={guideShown.step}
         answers={guideShown.answers}
         canRead={visionOk}
+        artwork={{ on: guideArt, ...(imageKeyOn ? { turnOn: () => chooseImages(true) } : { why: NEEDS_FOR_IMAGES }) }}
         blocked={signedOut || canSend ? null : checking ? 'Connecting to this page…' : 'Web Whimsy can’t reach this page. Reload the tab and try again.'}
         signedOut={signedOut}
         onStep={(step) => setGuides((all) => (all[guideShown.id] ? { ...all, [guideShown.id]: { ...all[guideShown.id], step } } : all))}

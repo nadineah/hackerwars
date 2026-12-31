@@ -84,8 +84,13 @@ export function textCost(model: string, t: Tokens, now = Date.now()): Micro {
 /** The most a text request can plausibly cost, before it is made: everything new, the whole answer used. */
 export const worstTextCost = (model: string, inputTokens: number, maxOutput: number, now = Date.now()): Micro => textCost(model, { input: 0, output: maxOutput, cacheRead: 0, cacheWrite: inputTokens }, now);
 
-export function imageCost(usage: { input_tokens?: unknown; output_tokens?: unknown; input_tokens_details?: { text_tokens?: unknown } } | undefined, fallbackOutput: number): Micro {
+/**
+ * What a painting cost. `fallbackPicture`: the tokens a reference picture sent with the request is taken to be when the
+ * answer does not say what it read (never charged at nothing).
+ */
+export function imageCost(usage: { input_tokens?: unknown; output_tokens?: unknown; input_tokens_details?: { text_tokens?: unknown } } | undefined, fallbackOutput: number, fallbackPicture = 0): Micro {
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
   const text = Math.min(n(usage?.input_tokens), n(usage?.input_tokens_details?.text_tokens));
-  return Math.ceil(text * IMAGE.text + (n(usage?.input_tokens) - text) * IMAGE.image + (n(usage?.output_tokens) || fallbackOutput) * IMAGE.output);
+  const pictures = n(usage?.input_tokens) ? n(usage?.input_tokens) - text : fallbackPicture;
+  return Math.ceil(text * IMAGE.text + pictures * IMAGE.image + (n(usage?.output_tokens) || fallbackOutput) * IMAGE.output);
 }

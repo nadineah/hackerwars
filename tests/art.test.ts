@@ -1,6 +1,6 @@
 // Generated illustrations: tokens, the sanitizer's rule for them, and cleaning what the model asks for.
 import { bindArtNames, isArtToken, newArtToken, resolveArtTokens, tokensIn } from '../src/shared/art';
-import { cleanSpecs, generateIllustrations, imageUsage, RESTRAINT, shrinkArt } from '../src/background/images';
+import { cleanSpecs, generateIllustrations, imageUsage, PAINT_FROM_PHOTO, RESTRAINT, shrinkArt } from '../src/background/images';
 import { isAllowedCssUrl, isAllowedImgSrc, sanitizeCss, sanitizeOps } from '../src/shared/validate';
 
 let fails = 0;
@@ -66,6 +66,17 @@ ok('cleanSpecs honours a larger limit when asked', cleanSpecs(Array.from({ lengt
 
   calls.length = 0;
   await generateIllustrations(specs, 'k', undefined, { shrink, fetch: (async (url: string, init: any) => { calls.push({ url, body: init.body }); return okImg; }) as any });
+  // ---- a painting made from the user's own photo (owner, 2026-12-31): the photo goes with the words, and the picture is the person's own
+  {
+    const sentTo: { url: string; body: any }[] = [];
+    const fromPhoto = await generateIllustrations([{ id: 'mochi', prompt: 'a cream puppy, sitting, in watercolor', shape: 'square' as const, transparent: true, photo: 'QUJDRA==' }], 'k', undefined, { shrink, fetch: (async (url: string, init: any) => { sentTo.push({ url, body: init.body }); return okImg; }) as any });
+    const form = sentTo[0]?.body as FormData;
+    ok('painted from the user\'s photo: the image model is given the photo with the words, and told it is the reference', sentTo.length === 1 && sentTo[0].url.endsWith('/images/edits') && form instanceof FormData && (form.get('image[]') as Blob).type === 'image/jpeg' && (form.get('image[]') as Blob).size === 4 && String(form.get('prompt')).includes('a cream puppy, sitting, in watercolor') && String(form.get('prompt')).includes(PAINT_FROM_PHOTO) && form.get('background') === 'transparent', [sentTo[0]?.url, String(form?.get?.('prompt')).slice(0, 200)]);
+    ok('...and it is kept as the person\'s own picture (nothing of ours to collect)', fromPhoto.made.get('mochi')?.made === undefined && !!fromPhoto.made.get('mochi'), fromPhoto.made.get('mochi'));
+    sentTo.length = 0;
+    const refused = await generateIllustrations([{ id: 'mochi', prompt: 'a cream puppy', shape: 'square' as const, transparent: true, photo: 'QUJDRA==' }], 'k', undefined, { shrink, fetch: (async (url: string, init: any) => { sentTo.push({ url, body: init.body }); return url.endsWith('/images/edits') ? { ok: false, status: 400, json: async () => ({ error: { message: 'no' } }) } : okImg; }) as any });
+    ok('refused with the photo, it is not painted from the words alone (a picture that is not of their pet): the trouble is said', sentTo.length === 1 && refused.made.size === 0 && refused.problems.length === 1, { urls: sentTo.map((c) => c.url), problems: refused.problems });
+  }
   ok('without reference mode both pictures are plain generations, and with no style spec nothing extra is added', calls.length === 2 && calls.every((c) => c.url.endsWith('/images/generations')) && !JSON.parse(calls[0].body).prompt.includes('Art direction shared'));
 
   calls.length = 0;

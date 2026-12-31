@@ -24,6 +24,11 @@ const REFINE = arg('refine', '');
 const ADVANCED = arg('advanced', '').split(',').filter(Boolean);
 /** --stopped <address>: on that page a guided request is sent and stopped at once. */
 const STOPPED = arg('stopped', '');
+/** --pet-style "Simple drawing", --photo-style "Simple drawing": the style ticked on that card (Watercolor unless said). */
+const PET_STYLE = arg('pet-style', 'Watercolor');
+const PHOTO_STYLE = arg('photo-style', 'Watercolor');
+/** --artwork-off card,card: those live cards start in Advanced mode with Allow Artwork off, and switch it on from the card's own button. */
+const ARTWORK_OFF = arg('artwork-off', '').split(',').filter(Boolean);
 /** --only-live: the walk without AI is left out (it was run before). */
 const ONLY_LIVE = argv.includes('--only-live');
 /** Where each card is really sent (--live): a page that shows something without signing in. */
@@ -143,7 +148,7 @@ const ANSWER = {
     await choosePicture(PHOTO);
     await shot('photo-1');
     await pick('/^Continue$/');
-    for (const s of ['/^Colors$/', '/^Mood & atmosphere$/', '/^Watercolor$/']) await pick(s);
+    for (const s of ['/^Colors$/', '/^Mood & atmosphere$/', `/^${PHOTO_STYLE}$/`]) await pick(s);
     await write('.guide textarea', 'Capture the warm wood and the floral bedding');
     await shot('photo-2');
   },
@@ -159,7 +164,7 @@ const ANSWER = {
     await write('.guide input[type=text]', 'Mochi');
     await shot('pet-1');
     await pick('/^Continue$/');
-    for (const s of ['/^Watercolor$/', '/^Playful decorations/', '/^Sleepy & cuddly$/']) await pick(s);
+    for (const s of [`/^${PET_STYLE}$/`, '/^Playful decorations/', '/^Sleepy & cuddly$/']) await pick(s);
     await write('.guide textarea', 'She loves sunny spots and chasing butterflies');
     await shot('pet-2');
   },
@@ -255,7 +260,7 @@ try {
   ok('photo 1: the heading, the place for a picture, and Continue waits for one', s.at === '1 of 2 · Find your inspiration' && s.heading === 'Bring your inspiration online' && /^Add an inspiration image/.test(s.drop) && /A photo of your room, artwork, mood board, or anything you love\./.test(s.drop) && s.foot.join('|') === 'Continue (off)', s);
   await ANSWER.photo();
   s = await screen();
-  ok('photo 2: what is loved, eight styles as pictures in two columns, the first the person\'s own picture', s.at === '2 of 2 · Make it your own' && s.heading === 'How should we bring it to life?' && s.chips.join('|') === 'Colors|Mood & atmosphere|Patterns & textures|Objects & details|Overall aesthetic' && s.styles.join('|') === 'Match the original|Watercolor|Painterly|Storybook|Minimalist|Neon glow|Vintage illustration|Pixel art' && s.styleColumns === 2 && s.stylePics[0] === 'own', s);
+  ok('photo 2: what is loved, nine styles as pictures in two columns (the last a drawing), the first the person\'s own picture', s.at === '2 of 2 · Make it your own' && s.heading === 'How should we bring it to life?' && s.chips.join('|') === 'Colors|Mood & atmosphere|Patterns & textures|Objects & details|Overall aesthetic' && s.styles.join('|') === 'Match the original|Watercolor|Painterly|Storybook|Minimalist|Neon glow|Vintage illustration|Pixel art|Simple drawing' && s.styleColumns === 2 && s.stylePics[0] === 'own' && s.stylePics.slice(1).every((p) => !/^MISSING|^own$/.test(p)), s);
   ok('...every style has its example picture, and the chosen one has the tick', s.stylePics.every((p) => !/^MISSING/.test(p)) && s.stylesOn.join('|') === 'Watercolor' && s.ticks === 1, s);
   await pick('/^Back$/');
   s = await screen();
@@ -286,7 +291,7 @@ try {
   ok('pet 1: the heading, the place for a photo, the name, and Continue waits for the photo', s.at === '1 of 2 · Meet your companion' && s.heading === 'Who’s joining you online?' && /^Add a photo of your pet/.test(s.drop) && s.inputs[0]?.placeholder === 'e.g. Mochi' && s.foot.join('|') === 'Continue (off)', s);
   await ANSWER.pet();
   s = await screen();
-  ok('pet 2: six styles as pictures, Cute cartoon first; four ways to appear', s.at === '2 of 2 · Give them a little magic' && s.heading === 'How should your pet appear?' && s.styles.join('|') === 'Cute cartoon|Watercolor|Storybook|Realistic|Pixel art|Kawaii' && s.stylePics.every((p) => !/^MISSING|^own$/.test(p)) && s.rows.join('|') === 'Little companion|Playful decorations|Animated moments|A whole pet-inspired world', s);
+  ok('pet 2: seven styles as pictures, Cute cartoon first and Simple drawing last; four ways to appear', s.at === '2 of 2 · Give them a little magic' && s.heading === 'How should your pet appear?' && s.styles.join('|') === 'Cute cartoon|Watercolor|Storybook|Realistic|Pixel art|Kawaii|Simple drawing' && s.stylePics.every((p) => !/^MISSING|^own$/.test(p)) && s.rows.join('|') === 'Little companion|Playful decorations|Animated moments|A whole pet-inspired world', s);
   ok('...Little companion was on from the start; the choices made are on', s.stylesOn.join('|') === 'Watercolor' && s.rowsOn.join('|') === 'Little companion|Playful decorations' && s.foot.join('|') === 'Back|Create my theme ✦', s);
   ok('pet 2: "What are they like?" offers three natures to tick, before "Anything special about them?"', s.chips.join('|') === 'Sleepy & cuddly|Playful & bouncy|Curious & cheeky' && s.chipsOn.join('|') === 'Sleepy & cuddly' && s.labels.slice(-2).join('|') === 'What are they like? (optional)|Anything special about them? (optional)', s);
   for (const w of [340, 560]) {
@@ -298,6 +303,49 @@ try {
   }
   await size(420);
   await sleep(300);
+
+  // ---- a card that paints waits for Allow Artwork (owner, 2026-12-31): off in Advanced's Permissions, the card says so
+  // and offers to switch it on; in Simplified a new theme may always paint, so nothing is said there
+  {
+    const art = () => panel.run(`JSON.stringify({ note: document.querySelector('.guide-art-off')?.innerText.replace(/\\s+/g, ' ').trim() ?? null, button: document.querySelector('.guide-art-off button')?.textContent.trim() ?? null, create: document.querySelector('.guide-create')?.disabled ?? null, foot: document.querySelector('.guide-note')?.textContent.trim() ?? null })`).then(JSON.parse);
+    const next = () => panel.run(`[...document.querySelectorAll('.guide button')].find((x) => x.textContent.trim() === 'Continue')?.click()`);
+    const simplified = await art();
+    ok('Simplified: the pet card says nothing of Allow Artwork, and can be sent', simplified.note === null && simplified.create === false, simplified);
+    await panel.run(`document.querySelector('.guide-close').click()`);
+    await sleep(300);
+    await panel.run(`document.querySelector('.mode-switch').click()`);
+    await sleep(500);
+    await panel.run(`document.querySelector('.perms-btn').click()`);
+    await sleep(300);
+    const box = `[...document.querySelectorAll('.perms-menu .art-check')].find((l) => /^Allow Artwork/.test(l.textContent.trim())).querySelector('input')`;
+    if (await panel.run(`${box}.checked`)) await panel.run(`${box}.click()`);
+    await sleep(300);
+    await panel.run(`document.querySelector('.perms-btn').click()`);
+    await sleep(200);
+    await panel.run(`document.querySelector('.guide-card[data-guide="pet"]').click()`);
+    await sleep(500);
+    await next();
+    await sleep(500);
+    const off = await art();
+    ok('Advanced with Allow Artwork off: the pet card says it needs it, offers to turn it on, and waits', /Allow Artwork is off\./.test(off.note ?? '') && off.button === 'Turn on Allow Artwork' && off.create === true && off.foot === 'Turn on Allow Artwork to create this theme.', off);
+    await shot('pet-2-artwork-off');
+    await panel.run(`document.querySelector('.guide-art-off button').click()`);
+    await sleep(400);
+    const on = await art();
+    ok('...pressed, Allow Artwork is on: the note is gone and the card can be sent, its answers kept', on.note === null && on.create === false && (await panel.run(`localStorage.getItem('ww.paint')`)) === '1' && (await screen()).stylesOn.join('|') === 'Watercolor', on);
+    await panel.run(`document.querySelector('.guide-close').click()`);
+    await sleep(300);
+    await panel.run(`document.querySelector('.guide-card[data-guide="aesthetic"]').click()`);
+    await sleep(400);
+    // (a card that does not paint by itself never waits for it)
+    await panel.run(`document.querySelector('.perms-btn')?.click()`);
+    const plain = await art();
+    ok('the aesthetic card says nothing of Allow Artwork', plain.note === null, plain);
+    await panel.run(`document.querySelector('.guide-close')?.click()`);
+    await sleep(300);
+    await panel.run(`document.querySelector('.mode-switch').click()`);
+    await sleep(500);
+  }
   await closeGuide();
 
   // ---- a new theme nothing was made of: still the start
@@ -316,7 +364,7 @@ try {
     await f.reopenPanel();
     await sleep(2000);
     await size(420);
-    const advanced = ADVANCED.includes(kind);
+    const advanced = ADVANCED.includes(kind) || ARTWORK_OFF.includes(kind);
     if ((await panel.run(`document.querySelector('.mode-switch').getAttribute('aria-checked')`)) !== String(advanced)) {
       await panel.run(`document.querySelector('.mode-switch').click()`);
       await sleep(600);
@@ -328,8 +376,26 @@ try {
     }
     await f.shot(f.page, `${kind}-0-page-before`);
     await shot(`${kind}-0-start`);
+    if (ARTWORK_OFF.includes(kind)) {
+      await panel.run(`document.querySelector('.perms-btn').click()`);
+      await sleep(300);
+      const box = `[...document.querySelectorAll('.perms-menu .art-check')].find((l) => /^Allow Artwork/.test(l.textContent.trim())).querySelector('input')`;
+      if (await panel.run(`${box}.checked`)) await panel.run(`${box}.click()`);
+      await sleep(300);
+      await panel.run(`document.querySelector('.perms-btn').click()`);
+      await sleep(200);
+    }
     await open(kind);
     await ANSWER[kind]();
+    if (ARTWORK_OFF.includes(kind)) {
+      const waits = await js("({ note: !!document.querySelector('.guide-art-off'), create: document.querySelector('.guide-create')?.disabled })");
+      ok(`${kind}: with Allow Artwork off the card waits and offers to turn it on`, waits.note && waits.create === true, waits);
+      await shot(`${kind}-2-artwork-off`);
+      await panel.run(`document.querySelector('.guide-art-off button').click()`);
+      await sleep(400);
+      const goes = await js("({ note: !!document.querySelector('.guide-art-off'), create: document.querySelector('.guide-create')?.disabled, paint: localStorage.getItem('ww.paint') })");
+      ok(`${kind}: turned on from the card, it can be sent`, !goes.note && goes.create === false && goes.paint === '1', goes);
+    }
     const used0 = (await f.transcript()).length;
     await pick('/^Create my theme/');
     await sleep(1200);

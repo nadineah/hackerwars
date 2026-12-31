@@ -88,7 +88,23 @@ export function cleanMessages(raw: unknown): { body: Record<string, unknown>; mo
 const IMAGE_SIZES: Record<string, number> = { '1024x1024': 1, '1536x1024': 1.5, '1024x1536': 1.5, '1536x1536': 2.25, '2560x1440': 3.5, '1440x2560': 3.5 };
 const IMAGE_TOKENS: Record<string, number> = { low: 272, medium: 1056, high: 4160 };
 
-export function cleanImage(raw: unknown): { body: Record<string, unknown>; tokens: number } {
+/**
+ * A picture of the person's own that a painting is made from: a JPEG, as the extension sends it (made small first:
+ * about 100 KB), base64. It is read by the image model and billed as input (money.ts imageCost).
+ */
+const MAX_REFERENCE_CHARS = 1_400_000;
+/** What reading a reference picture is taken to cost before the answer says (generous: set aside, then settled at what it was). */
+export const REFERENCE_TOKENS = 4_000;
+function readReference(raw: unknown): Uint8Array | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw !== 'string' || raw.length > MAX_REFERENCE_CHARS || !/^[A-Za-z0-9+/]+=*$/.test(raw)) throw new BadRequest('That reference picture is not available.');
+  const bytes = Uint8Array.from(Buffer.from(raw, 'base64'));
+  // (a JPEG: FF D8 FF; nothing else is passed on)
+  if (bytes.length < 100 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new BadRequest('That reference picture is not available.');
+  return bytes;
+}
+
+export function cleanImage(raw: unknown): { body: Record<string, unknown>; tokens: number; reference: Uint8Array | null } {
   if (!isObject(raw)) throw new BadRequest('Not a request.');
   const prompt = typeof raw.prompt === 'string' ? raw.prompt.slice(0, 6000) : '';
   const size = String(raw.size);
@@ -98,6 +114,7 @@ export function cleanImage(raw: unknown): { body: Record<string, unknown>; token
   return {
     body: { model: IMAGE_MODEL, prompt, size, quality, n: 1, background: transparent ? 'transparent' : 'auto', output_format: transparent ? 'webp' : 'jpeg', output_compression: 95 },
     tokens: Math.ceil(IMAGE_TOKENS[quality] * IMAGE_SIZES[size]),
+    reference: readReference(raw.reference),
   };
 }
 
@@ -586,10 +603,21 @@ export async function openai(ai: Ai, who: string | Who, raw: unknown, out: Out, 
 
 /** A painted picture. */
 export async function image(ai: Ai, who: string | Who, raw: unknown, out: Out): Promise<void> {
-  const { body, tokens } = cleanImage(raw);
+  const { body, tokens, reference } = cleanImage(raw);
+  /** What reading the person's own picture is taken to cost, until the answer says. */
+  const read = reference ? REFERENCE_TOKENS : 0;
   // once asked for, a picture is painted and billed: it is not stopped when the person leaves
-  await answered(out, (begin) => paid(ai, who, IMAGE_MODEL, imageCost(undefined, tokens), imageCost(undefined, tokens), 0, async () => {
-    const res = await ai.fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ai.keys.openai}` }, body: JSON.stringify(body) });
+  await answered(out, (begin) => paid(ai, who, IMAGE_MODEL, imageCost(undefined, tokens, read), imageCost(undefined, tokens, read), 0, async () => {
+    // (painted from the person's own picture: the image model's "edits" takes the picture with the words, as a form)
+    const form = (): FormData => {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(body)) fd.append(k, String(v));
+      fd.append('image[]', new Blob([reference!], { type: 'image/jpeg' }), 'reference.jpg');
+      return fd;
+    };
+    const res = reference
+      ? await ai.fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { authorization: `Bearer ${ai.keys.openai}` }, body: form() })
+      : await ai.fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ai.keys.openai}` }, body: JSON.stringify(body) });
     const ours = res.status === 401 || res.status === 403;
     if (ours) ai.warn(`OpenAI refused our key: ${res.status}`);
     const text = ours ? JSON.stringify({ error: { message: 'Pictures are not available right now.' } }) : await res.text();
@@ -602,7 +630,7 @@ export async function image(ai: Ai, who: string | Who, raw: unknown, out: Out): 
     } catch {
       /* it was painted all the same */
     }
-    return imageCost(usage, tokens);
+    return imageCost(usage, tokens, read);
   }));
 }
 

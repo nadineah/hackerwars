@@ -1517,6 +1517,9 @@ button.guide-drop:hover:not(:disabled), button.guide-drop.over { border-color: v
 .guide-foot button.guide-back { flex: none; height: 46px; padding: 0 22px; font-size: 15px; font-weight: 600; }
 .guide-note { margin: 0; font-size: 12.5px; line-height: 1.35; text-align: center; color: var(--muted); }
 .guide-note.need { color: var(--ink); }
+/* a card that paints, while Allow Artwork is off: said above its choices, with the way to switch it on */
+.guide-art-off { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.4; }
+.guide-art-off .primary { height: 38px; padding: 0 16px; font-size: 14px; }
 
 .guide button.guide-chip:not(.on):not(:hover) { background: var(--surface); }
 .guide button.guide-chip.on { background: var(--plum); border-color: var(--plum); color: var(--on-accent); }

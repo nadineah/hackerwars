@@ -53,6 +53,7 @@ import type {
   Usage,
   PaintMessage,
   PaintResponse,
+  ImageAttachment,
 } from '../shared/types';
 import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, thinkingAt, DEFAULT_LEVEL, FREE_LEVELS, ULTRA_LEVEL } from '../shared/types';
 import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } from './versions';
@@ -720,6 +721,31 @@ async function handleMutate(msg: MutateMessage): Promise<({ conversationId?: str
   }
 }
 
+/** The longest side of a user's picture as it is sent on to whoever makes a picture from it. */
+const REFERENCE_PX = 768;
+/**
+ * The user's own picture of that number ("Reference image 2": its place among what they attached), made small for the
+ * model that makes a picture from it: a JPEG no longer than REFERENCE_PX on a side, base64. A picture of the page (a
+ * screenshot) is never a reference. Where it cannot be made smaller it goes as it came (the panel shrank it already).
+ */
+export async function referencePhoto(images: ImageAttachment[] | undefined, n: number): Promise<string | undefined> {
+  const img = images?.[n - 1];
+  if (!img?.data || img.label === 'screenshot') return undefined;
+  try {
+    const bitmap = await createImageBitmap(await (await fetch(`data:${img.mediaType};base64,${img.data}`)).blob());
+    const k = Math.min(1, REFERENCE_PX / Math.max(bitmap.width, bitmap.height));
+    if (k === 1) return img.data;
+    const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * k)), Math.max(1, Math.round(bitmap.height * k)));
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 })).arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch {
+    return img.data;
+  }
+}
+
 /** Screenshot of the tab's visible area as base64 JPEG (no data: prefix). */
 /** When the last screenshot was taken: Chrome takes at most two a second, and refuses one sooner (seen 2026-12-23: a close-up right after the view was lost). */
 let lastCapture = 0;
@@ -792,7 +818,7 @@ async function paintOne(msg: PaintMessage, tally?: (u: Usage) => void): Promise<
   if (!/^[a-z0-9-]{1,30}$/.test(id) || !prompt) return { ok: false, error: 'A picture needs an id and a description.' };
   const shape = msg.shape === 'wide' || msg.shape === 'tall' ? msg.shape : 'square';
   const writes: Promise<unknown>[] = [];
-  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : msg.quality === 'low' ? 'low' : 'medium', ...(msg.size === 'small' || msg.size === 'medium' || msg.size === 'large' ? { size: msg.size } : {}), ...(typeof msg.editOf === 'string' && msg.editOf ? { editOf: msg.editOf } : {}) } }], settings.openaiKey, (u) => (tally?.(u), writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined))));
+  const { pictures, problems } = await paintPictures([{ id, paint: { prompt, shape, transparent: msg.transparent !== false, quality: msg.quality === 'high' ? 'high' : msg.quality === 'low' ? 'low' : 'medium', ...(msg.size === 'small' || msg.size === 'medium' || msg.size === 'large' ? { size: msg.size } : {}), ...(typeof msg.editOf === 'string' && msg.editOf ? { editOf: msg.editOf } : {}), ...(typeof msg.photo === 'string' && msg.photo ? { photo: msg.photo } : {}) } }], settings.openaiKey, (u) => (tally?.(u), writes.push(enqueue(() => addUsage('openai', IMAGE_MODEL, u)).catch(() => undefined))));
   await Promise.all(writes);
   const made = pictures[0];
   if (!made || !('token' in made)) return { ok: false, error: problems[0] ?? 'The picture could not be painted.' };
@@ -1351,21 +1377,31 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
    */
   const illustrated = new Map<string, Promise<string>>();
   // (asked twice in a turn, once named in the design and once with the tool: drawn once)
-  const illustrate = (ask: string): Promise<string> => {
-    const had = illustrated.get(ask);
+  const illustrate = (ask: string, photo = 0): Promise<string> => {
+    const key = photo ? `${ask}\nphoto ${photo}` : ask;
+    const had = illustrated.get(key);
     if (had) return had;
-    const made = illustrateOnce(ask);
-    illustrated.set(ask, made);
-    made.catch(() => illustrated.delete(ask));
+    const made = illustrateOnce(ask, photo);
+    illustrated.set(key, made);
+    made.catch(() => illustrated.delete(key));
     return made;
   };
-  const illustrateOnce = async (ask: string): Promise<string> => {
+  /** The user's own pictures of this request, made small once, for whoever makes a picture from one (referencePhoto). */
+  const photos = new Map<number, Promise<string | undefined>>();
+  const photoOf = (n: number): Promise<string | undefined> => {
+    if (!photos.has(n)) photos.set(n, referencePhoto(msg.images, n));
+    return photos.get(n)!;
+  };
+  const illustrateOnce = async (ask: string, photo: number): Promise<string> => {
     // the illustrator chosen in Settings (with one's own keys and none for it: the design's own model draws)
     const model = keyFor(settings, settings.artModel) ? settings.artModel : designInput.model;
+    // (a picture named as made from the user's photo: the photo goes with the words, when this illustrator reads pictures)
+    const from = photo && supportsImages(model) ? await photoOf(photo) : undefined;
     return askIllustrator({
       apiKey: keyFor(settings, model) || designInput.apiKey,
       model,
       ask,
+      ...(from ? { photo: from } : {}),
       signal,
       effort: full ? thinkingAt(settings.thinking, 'art', level) : 'low',
       level,
@@ -1375,7 +1411,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
       },
     });
   };
-  const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u), illustrate, { embedded: (token) => assetsHolder.assets?.dataOf(token), swapped: (w) => void swaps.push(w), repaint: { agreed: repaintAgreed, asked: () => void (asksRepaint = true), isAsked: () => asksRepaint }, scripts: msg.javascript !== false });
+  const look = chatAnswer(msg.tabId, originOf(page.url), (u) => tallyImage(turnCost, u), illustrate, { embedded: (token) => assetsHolder.assets?.dataOf(token), swapped: (w) => void swaps.push(w), repaint: { agreed: repaintAgreed, asked: () => void (asksRepaint = true), isAsked: () => asksRepaint }, scripts: msg.javascript !== false, photo: photoOf });
   const answer = (c: ToolCall) => (c.name === 'behavior' ? behaviorCall(c, msg.tabId, desk) : look(c));
   let agent: Awaited<ReturnType<typeof designAgentStart>> | undefined;
   /** The design engine's session, when it made this turn (its design is all element edits and a stylesheet of its own). */
@@ -1687,7 +1723,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
 // ---- the chat's Claude as an agent (docs/spec-claude-agent.md) ------------------------------------------------------
 
 /** Answers the chat's tool calls: the page (reading, trying, screenshots) and the image model (painting). */
-function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, illustrate?: (ask: string) => Promise<string>, pictures?: { embedded: (token: string) => string | undefined; swapped: (swap: { from: string; to: string }) => void; repaint?: { agreed: boolean; asked: () => void; isAsked: () => boolean }; /** Interactive Effects is ticked: the illustrator may make a picture with a script of its own. */ scripts?: boolean }): (c: ToolCall) => Promise<ToolAnswer> {
+function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, illustrate?: (ask: string, photo?: number) => Promise<string>, pictures?: { embedded: (token: string) => string | undefined; swapped: (swap: { from: string; to: string }) => void; repaint?: { agreed: boolean; asked: () => void; isAsked: () => boolean }; /** Interactive Effects is ticked: the illustrator may make a picture with a script of its own. */ scripts?: boolean; /** The user's own picture of that number, made small, for a painting made from it. */ photo?: (n: number) => Promise<string | undefined> }): (c: ToolCall) => Promise<ToolAnswer> {
   return async (c) => {
     // (every tool looks at, or works on, the page: on another site it would be the wrong one)
     if (!(await stillOn(tabId, origin))) throw new AiFailure('page', LEFT_THE_PAGE);
@@ -1711,7 +1747,9 @@ function chatAnswer(tabId: number, origin: string, tally?: (u: Usage) => void, i
         pictures.repaint.asked();
         return { id: c.id, text: 'Not painted: the user has not said yes to having it painted again. Change nothing now: tell them in your reply that this picture would have to be painted again by the image model (a new picture, alike but not the same, for a little of their allowance), and ask whether to go ahead.', error: true };
       }
-      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? ''), size: String(c.input.size ?? '') }, tally);
+      // (named as made from the user's own picture: the picture goes to the image model with the words)
+      const from = Number.isInteger(c.input.photo) && Number(c.input.photo) >= 1 && !replaces ? await pictures?.photo?.(Number(c.input.photo)) : undefined;
+      const r = await paintOne({ type: 'ww:paint', id, prompt: String(c.input.prompt ?? ''), shape: String(c.input.shape ?? ''), transparent: c.input.transparent !== false, quality: String(c.input.quality ?? ''), size: String(c.input.size ?? ''), ...(from ? { photo: from } : {}) }, tally);
       if (!r.ok) return { id: c.id, text: `It could not be painted: ${r.error}`, error: true };
       // (painted again with the user's yes: it takes the old one's place in the saved design)
       if (replaces) pictures?.swapped({ from: replaces, to: r.token });
@@ -1759,11 +1797,14 @@ async function storeArt(p: { data: string; still?: string; w: unknown; h: unknow
  * The picture tool (docs/spec-picture-tool.md): Claude draws a picture once, looks at its parts, and changes it with
  * commands. The SVG work happens in the page's content script (it needs a DOM); every result is stored as a new picture.
  */
-async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: string) => Promise<string>, embedded?: (token: string) => string | undefined, painted?: () => void, scripts = false): Promise<ToolAnswer> {
+async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: string, photo?: number) => Promise<string>, embedded?: (token: string) => string | undefined, painted?: () => void, scripts = false): Promise<ToolAnswer> {
   const work = async (w: PictureWork): Promise<PictureDone> =>
     ((await chrome.tabs.sendMessage(tabId, { type: 'ww:picture', work: w }).catch(() => null)) as PictureDone | null) ?? { ok: false, error: 'The page did not answer: pictures are drawn with the page open.' };
+  /** The user's own picture this one is made from (its number among what they attached), or 0. */
+  const photo = Number.isInteger(c.input.photo) && Number(c.input.photo) >= 1 ? Number(c.input.photo) : 0;
+  // (a picture made from the user's own is theirs: it is no picture of ours to collect, remakeOrigin.ts)
   const keep = (d: PictureDone, prompt: string, parent?: ArtRecord): Promise<string> =>
-    storeArt({ data: svgDataUrl(d.svg!), ...(d.still ? { still: svgDataUrl(d.still) } : {}), w: d.w, h: d.h, prompt, made: collectible('ai', parent).made });
+    storeArt({ data: svgDataUrl(d.svg!), ...(d.still ? { still: svgDataUrl(d.still) } : {}), w: d.w, h: d.h, prompt, made: photo && !parent ? undefined : collectible('ai', parent).made });
   const fail = (text: string): ToolAnswer => ({ id: c.id, text, error: true });
   try {
     const described = typeof c.input.describe === 'string' && c.input.describe.trim() ? c.input.describe.trim() : '';
@@ -1784,9 +1825,9 @@ async function pictureAnswer(c: ToolCall, tabId: number, illustrate?: (ask: stri
           const g = await generateInSandbox(code);
           return g.ok && g.svg ? { svg: g.svg, scripted: true } : { error: g.error ?? 'The script made no picture.' };
         };
-        let made = await drawing(await illustrate(ask));
+        let made = await drawing(await illustrate(ask, photo));
         // a script that failed: asked once more, told why (a design should not be left without its picture)
-        if (made.error) made = await drawing(await illustrate(`${ask}\n\nYour script did not make the picture: ${made.error} Reply again with the SVG itself, or with a corrected script.`));
+        if (made.error) made = await drawing(await illustrate(`${ask}\n\nYour script did not make the picture: ${made.error} Reply again with the SVG itself, or with a corrected script.`, photo));
         if (!made.svg) return fail(made.error ? `The illustrator's script made no picture (${made.error}): describe it again.` : 'The illustrator sent no picture: describe it again, or draw it yourself (draw).');
         svg = made.svg;
         byScript = !!made.scripted;

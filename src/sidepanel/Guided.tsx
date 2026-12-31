@@ -221,6 +221,7 @@ export function GuideFlow({
   step,
   answers,
   canRead,
+  artwork,
   blocked,
   signedOut,
   onStep,
@@ -234,6 +235,12 @@ export function GuideFlow({
   answers: Answers;
   /** The chosen model reads pictures (a picture cannot be added otherwise). */
   canRead: boolean;
+  /**
+   * Whether this request may paint (Allow Artwork). The photo and pet cards need it, whichever style is picked (owner,
+   * 2026-12-31: with it off the pictures quietly came out drawn, whatever style was chosen). `turnOn`: switches it on
+   * from here; absent when it cannot be (`why` says what is missing).
+   */
+  artwork: { on: boolean; turnOn?: () => void; why?: string };
   /** Why nothing can be sent from this page right now, in words; null when it can. */
   blocked: string | null;
   signedOut: boolean;
@@ -264,8 +271,22 @@ export function GuideFlow({
   // (a picture card cannot go on with a model that reads no pictures, also when the picture was put in before the model
   // was changed: the request would carry a picture nothing can look at)
   const blind = (kind === 'photo' || kind === 'pet') && !canRead ? 'The selected model can’t read images. Choose another Designer model.' : null;
+  const artOff = (kind === 'photo' || kind === 'pet') && !artwork.on;
   const firstNeeds = firstScreenNeeds(kind, a) ?? blind;
-  const needs = createNeeds(kind, a) ?? blind;
+  const needs = createNeeds(kind, a) ?? blind ?? (artOff ? 'Turn on Allow Artwork to create this theme.' : null);
+  /** Said above the choices of a card that paints, while painting is off, with the way to switch it on. */
+  const artNote = artOff ? (
+    <div className="guide-art-off" role="status">
+      <span>
+        <strong>Allow Artwork is off.</strong> {artwork.turnOn ? 'This card makes pictures, so it needs it on.' : (artwork.why ?? 'This card makes pictures, so it needs it on.')}
+      </span>
+      {artwork.turnOn && (
+        <button type="button" className="primary" onClick={artwork.turnOn}>
+          Turn on Allow Artwork
+        </button>
+      )}
+    </div>
+  ) : null;
   const more = (placeholder: string, rows = 3) => <textarea rows={rows} maxLength={MAX_MORE} value={a.more} placeholder={placeholder} onChange={(e) => onChange({ more: e.target.value })} />;
 
   let heading = '';
@@ -401,6 +422,7 @@ export function GuideFlow({
           <h3>{heading}</h3>
           {sub && <p>{sub}</p>}
         </div>
+        {step === 1 && artNote}
         {body}
       </div>
       <footer className="guide-foot">

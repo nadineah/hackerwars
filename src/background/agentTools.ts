@@ -189,6 +189,7 @@ export const CHAT_PAINT_TOOL: ToolDef = {
     properties: {
       ...(PAINT_TOOL.input_schema as { properties: Record<string, unknown> }).properties,
       replaces: { type: 'string', description: 'Exact token of the existing painted picture to replace. Requires explicit agreement after you asked in the previous reply to repaint it; otherwise the request is refused.' },
+      photo: { type: 'integer', description: 'The number of the reference image the user attached that this picture is made from (what is in it, or its look): the image model is then given that photo with your words.' },
     },
   },
 };

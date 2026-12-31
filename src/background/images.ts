@@ -30,7 +30,16 @@ export interface IllustrationSpec {
   use?: string;
   /** An existing picture's token (ww-asset-art:...) to change instead of painting from scratch. */
   editOf?: string;
+  /**
+   * The user's own picture this one is painted from (base64 JPEG, made small: index.ts referencePhoto). It goes to the
+   * image model beside the words (owner, 2026-12-31: a pet was painted from a description alone).
+   */
+  photo?: string;
 }
+
+/** Said with a painting that is made from the user's own picture. */
+export const PAINT_FROM_PHOTO =
+  "The attached photo is the reference. What the description takes from it (a subject, its colours, its style, its mood), take from the photo itself. A subject from it is painted so that it is recognisably the same one (its colours and markings, its proportions, what makes it itself), in the style described. Paint only what is described: not the photo's background or anything else in it, unless the description asks for it.";
 
 const SIZES: Record<Shape, string> = { wide: '1536x1024', tall: '1024x1536', square: '1024x1024' };
 /** High quality (a page background): as large as the image model paints reliably, so it stays sharp across a whole window. */
@@ -183,7 +192,27 @@ async function paintImage(spec: IllustrationSpec, apiKey: string, signal: AbortS
   let res: Response | undefined;
   const base = spec.editOf ? deps.existing?.get(spec.editOf) : undefined;
   const baseMatch = base ? /^data:(image\/(?:webp|png|jpeg));base64,(.+)$/.exec(base.data) : null;
-  if (baseMatch && apiKey !== VIA_ACCOUNT) {
+  if (spec.photo && !base) {
+    // Painted from the user's own picture: the picture goes with the words. Through our server (it takes the picture
+    // and charges what reading it costs: server/src/core/ai.ts image), or with one's own key straight to the image model.
+    const prompt = `${style}${spec.prompt}${style ? '' : houseStyle(spec.prompt)}\n\n${PAINT_FROM_PHOTO}\n\n${RESTRAINT} ${NO_TEXT}`;
+    const common = { model: IMAGE_MODEL, size: paintSize(spec.shape, spec.quality), quality: spec.quality ?? 'medium', background: spec.transparent ? 'transparent' : 'auto', output_format: fmt.output_format };
+    if (apiKey === VIA_ACCOUNT) {
+      res = await askServer('/ai/image', { body: JSON.stringify({ ...common, prompt, n: 1, output_compression: RECEIVED_QUALITY, reference: spec.photo }), signal });
+    } else {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(common)) fd.append(k, v);
+      fd.append('image[]', new Blob([Uint8Array.from(atob(spec.photo), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }), 'reference.jpg');
+      fd.append('prompt', prompt);
+      fd.append('n', '1');
+      fd.append('output_compression', String(RECEIVED_QUALITY));
+      const r = await f('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { authorization: `Bearer ${apiKey}` }, body: fd });
+      // (refused with the picture: said so, as our server does. Painted from the words alone it would be charged for
+      // and shown as the picture of their pet, without being it.)
+      if (!r.ok) throw await failure(r, false);
+      res = r;
+    }
+  } else if (baseMatch && apiKey !== VIA_ACCOUNT) {
     const bin = Uint8Array.from(atob(baseMatch[2]), (c) => c.charCodeAt(0));
     const fd = new FormData();
     fd.append('model', IMAGE_MODEL);
@@ -240,7 +269,8 @@ async function paintImage(spec: IllustrationSpec, apiKey: string, signal: AbortS
   const small = await (deps.shrink ?? shrinkArt)(b64, spec.shape, spec.size, spec.quality);
   // (a picture changed keeps saying what it shows, not the change: "make it blue")
   // for Remake: a new picture, or a version of one our AI made; one changed from the person's own picture is theirs, never sent
-  const made = !spec.editOf ? madeNext(undefined, 'ai') : base?.made ? madeNext(base.made, 'ai') : undefined;
+  // (one painted from the person's own picture is theirs too)
+  const made = spec.photo && !base ? undefined : !spec.editOf ? madeNext(undefined, 'ai') : base?.made ? madeNext(base.made, 'ai') : undefined;
   return { record: { ...small, prompt: (base?.prompt || spec.prompt).slice(0, 200), ...(made ? { made } : {}) }, b64, type: fmt.type };
 }
 

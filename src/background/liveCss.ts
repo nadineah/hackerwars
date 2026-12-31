@@ -28,6 +28,12 @@ export interface NamedPicture {
   h?: number;
   /** type="svg" on its line: drawn by the illustrator as an SVG even when painted pictures are allowed. */
   drawn?: boolean;
+  /**
+   * photo="2" on its line: it shows something from the user's own picture of that number ("Reference image 2"), so
+   * whoever makes it is given that picture too, beside the words (owner, 2026-12-31: a pet was drawn from a description
+   * alone, by a model that never saw the pet).
+   */
+  photo?: number;
 }
 const PICTURE = /<picture\b([^>]*)>([^<]{3,2000})<\/picture>/gi;
 
@@ -40,7 +46,8 @@ export function picturesWritten(text: string): NamedPicture[] {
     if (!name || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)) continue;
     const w = Number(attr('w'));
     const h = Number(attr('h'));
-    out.push({ name: name.toLowerCase(), describe: m[2].replace(/\s+/g, ' ').trim(), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}), ...(attr('type')?.toLowerCase() === 'svg' ? { drawn: true } : {}) });
+    const photo = Number(attr('photo'));
+    out.push({ name: name.toLowerCase(), describe: m[2].replace(/\s+/g, ' ').trim(), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}), ...(attr('type')?.toLowerCase() === 'svg' ? { drawn: true } : {}), ...(Number.isInteger(photo) && photo >= 1 && photo <= 8 ? { photo } : {}) });
   }
   return out;
 }

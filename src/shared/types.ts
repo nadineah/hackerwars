@@ -590,7 +590,7 @@ export type ClaudeMessage = {
   spent?: number;
 };
 /** The Claude box: paint one picture now (Claude sees it before using it). */
-export type PaintMessage = { type: 'ww:paint'; id: string; prompt: string; shape?: string; transparent?: boolean; quality?: string; /** How large it shows (small, medium, large): it is kept at that size. */ size?: string; /** A stored picture's token: it is changed as the prompt says, the rest kept. */ editOf?: string };
+export type PaintMessage = { type: 'ww:paint'; id: string; prompt: string; shape?: string; transparent?: boolean; quality?: string; /** How large it shows (small, medium, large): it is kept at that size. */ size?: string; /** A stored picture's token: it is changed as the prompt says, the rest kept. */ editOf?: string; /** The user's own picture it is painted from (base64 JPEG, made small). */ photo?: string };
 export type PaintResponse = { ok: true; token: string; image: string; w: number; h: number } | { ok: false; error: string };
 /**
  * One step of a Claude box request: lookups Claude asked for, an answer to apply (painted pictures already stored, drawn

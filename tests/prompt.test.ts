@@ -137,5 +137,8 @@ ok('Edit Mode\'s AI: a script only where <javascript> allows one, given whole wi
 // ---- placing an accent picture (2026-12-24): beside a part of a row it is a layer of its own, never under a bar
 ok('an accent beside a part of a row is laid beside it as a layer, and never placed under a bar that stays in place', /it is laid beside that part as a layer of its own, so nothing of the site moves/.test(SHARED_PROMPT) && /Never place it under a bar that stays in place \(the page context lists them\)/.test(SHARED_PROMPT) && !/Do not insert it among the header/.test(SHARED_PROMPT));
 
+// (owner, 2026-12-31: whoever makes a picture from the user's photo is given the photo)
+ok('a picture made from the user\'s photo (what is in it, or its look) names the photo by its number, and is still described in full', /whether it shows something that is in it \(their pet, their room, a thing they showed you\) or takes its look from it/.test(SHARED_PROMPT) && /add photo="1", the number of that reference image/.test(SHARED_PROMPT) && /Whoever makes the picture is then given the photo with your words\. Describe it in full all the same/.test(SHARED_PROMPT));
+
 console.log(fails ? `${fails} FAILED` : 'ALL OK');
 process.exit(fails ? 1 : 0);

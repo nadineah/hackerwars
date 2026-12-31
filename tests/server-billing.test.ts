@@ -224,6 +224,26 @@ function memory() {
   const pic = await ask({ prompt: 'a lake', size: '2560x1440', quality: 'medium' }, 'u1', image as typeof messages);
   ok('a picture costs what it used', pic.status === 200 && still - balance(m.accounts.get('u1')!, NOW) === imageCost({ input_tokens: 50, input_tokens_details: { text_tokens: 50 }, output_tokens: 3700 }, 0), pic);
 
+  // ---- a picture painted from the person's own photo (owner, 2026-12-31): the photo goes to the image model, and what reading it cost is charged
+  {
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString('base64');
+    ok('a reference picture: a JPEG as the extension sends it is taken; anything else is refused', cleanImage({ prompt: 'x', size: '1024x1024', quality: 'medium', reference: jpeg }).reference?.length === 404 && cleanImage({ prompt: 'x', size: '1024x1024', quality: 'medium' }).reference === null && !!why(() => cleanImage({ prompt: 'x', size: '1024x1024', quality: 'medium', reference: Buffer.alloc(400, 1).toString('base64') })) && !!why(() => cleanImage({ prompt: 'x', size: '1024x1024', quality: 'medium', reference: 'https://example.com/a.jpg' })) && !!why(() => cleanImage({ prompt: 'x', size: '1024x1024', quality: 'medium', reference: { url: 'x' } })) && !!why(() => cleanImage({ prompt: 'x', size: '1024x1024', quality: 'medium', reference: 'A'.repeat(1_400_004) })));
+    const had = balance(m.accounts.get('u1')!, NOW);
+    sent.length = 0;
+    const used = { input_tokens: 1250, input_tokens_details: { text_tokens: 50 }, output_tokens: 1056 };
+    reply = () => Response.json({ data: [{ b64_json: 'AA' }], usage: used });
+    const fromPhoto = await ask({ prompt: 'the puppy, in watercolor', size: '1024x1024', quality: 'medium', background: 'transparent', reference: jpeg }, 'u1', image as typeof messages);
+    const call = sent[0];
+    const form = call?.init?.body as FormData;
+    ok('painted from a photo: the image model\'s edits is asked, with the photo and the same words and settings', fromPhoto.status === 200 && sent.length === 1 && call.url === 'https://api.openai.com/v1/images/edits' && form instanceof FormData && (form.get('image[]') as Blob).size === 404 && (form.get('image[]') as Blob).type === 'image/jpeg' && form.get('prompt') === 'the puppy, in watercolor' && form.get('size') === '1024x1024' && form.get('n') === '1' && form.get('background') === 'transparent' && form.get('output_format') === 'webp' && !('content-type' in call.init.headers), [fromPhoto, call?.url]);
+    ok('...and it costs what was used, the photo read at the picture price', had - balance(m.accounts.get('u1')!, NOW) === imageCost(used, 0) && imageCost(used, 0) === 50 * 5 + 1200 * 8 + 1056 * 30, had - balance(m.accounts.get('u1')!, NOW));
+    reply = () => Response.json({ data: [{ b64_json: 'AA' }] });
+    const before2 = balance(m.accounts.get('u1')!, NOW);
+    await ask({ prompt: 'the puppy', size: '1024x1024', quality: 'medium', reference: jpeg }, 'u1', image as typeof messages);
+    ok('an answer that does not say what it read is charged for the photo all the same', before2 - balance(m.accounts.get('u1')!, NOW) === imageCost(undefined, 1056, 4000) && imageCost(undefined, 1056, 4000) === 4000 * 8 + 1056 * 30, before2 - balance(m.accounts.get('u1')!, NOW));
+    sent.length = 0;
+  }
+
   m.limits.on = false;
   ok('the off switch stops AI for everyone', (await ask(good)).error === 'ai_off');
   m.limits.on = true;

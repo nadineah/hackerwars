@@ -980,8 +980,10 @@ export const picturesInTurn =
 /** Pictures the illustrator was started on while the reply was still being written (by name and description). */
 export type EarlyPictures = Map<string, Promise<ToolAnswer | null>>;
 /** A picture as it was asked for: its name, whether an SVG was asked for (type="svg"), and its description. */
-const earlyKey = (p: { name: string; describe: string; drawn?: unknown }): string => `${p.name.toLowerCase()}\n${p.drawn === true ? 'svg' : ''}\n${p.describe}`;
-const describedInput = (p: { describe: string; w?: unknown; h?: unknown }) => ({ describe: p.describe, about: p.describe.slice(0, 120), ...(p.w ? { w: p.w } : {}), ...(p.h ? { h: p.h } : {}) });
+/** The number of the user's picture a named picture is made from (liveCss.ts NamedPicture.photo), or 0. */
+const photoOf = (p: { photo?: unknown }): number => (Number.isInteger(p.photo) && Number(p.photo) >= 1 ? Number(p.photo) : 0);
+const earlyKey = (p: { name: string; describe: string; drawn?: unknown; photo?: unknown }): string => `${p.name.toLowerCase()}\n${p.drawn === true ? 'svg' : ''}\n${p.describe}${photoOf(p) ? `\nphoto ${photoOf(p)}` : ''}`;
+const describedInput = (p: { describe: string; w?: unknown; h?: unknown; photo?: unknown }) => ({ describe: p.describe, about: p.describe.slice(0, 120), ...(p.w ? { w: p.w } : {}), ...(p.h ? { h: p.h } : {}), ...(photoOf(p) ? { photo: photoOf(p) } : {}) });
 /** Starts the illustrator on a picture as soon as the design names it (at most a few a turn). */
 const startEarly = (early: EarlyPictures, answer: (c: ToolCall) => Promise<ToolAnswer>, painted: boolean, signal?: AbortSignal) => (p: NamedPicture): void => {
   const key = earlyKey(p);
@@ -994,12 +996,12 @@ const startEarly = (early: EarlyPictures, answer: (c: ToolCall) => Promise<ToolA
  * the image model (a small one as a cut-out on a transparent background, a larger one as a painted rectangle). One
  * named with type="svg" is always drawn.
  */
-function pictureCall(p: { name: string; describe: string; w?: unknown; h?: unknown; drawn?: unknown }, painted: boolean, id: string): ToolCall {
+function pictureCall(p: { name: string; describe: string; w?: unknown; h?: unknown; drawn?: unknown; photo?: unknown }, painted: boolean, id: string): ToolCall {
   if (!painted || p.drawn === true) return { id, name: 'picture', input: describedInput(p) };
   const w = Number(p.w) || 0;
   const h = Number(p.h) || 0;
   const shape = w && h ? (w / h > 1.3 ? 'wide' : w / h < 0.77 ? 'tall' : 'square') : 'square';
-  return { id, name: 'paint_picture', input: { id: p.name.toLowerCase(), prompt: p.describe, shape, transparent: !!w && !!h && Math.max(w, h) <= 400 } };
+  return { id, name: 'paint_picture', input: { id: p.name.toLowerCase(), prompt: p.describe, shape, transparent: !!w && !!h && Math.max(w, h) <= 400, ...(photoOf(p) ? { photo: photoOf(p) } : {}) } };
 }
 
 /**
@@ -1007,7 +1009,7 @@ function pictureCall(p: { name: string; describe: string; w?: unknown; h?: unkno
  * where its CSS and ops use them. A name nothing drew shows nothing. Answers with what was drawn, for the designer.
  */
 export async function declaredPictures(input: Record<string, unknown>, answer: (c: ToolCall) => Promise<ToolAnswer>, early?: EarlyPictures, painted = false, signal?: AbortSignal): Promise<string> {
-  const asked = (Array.isArray(input.pictures) ? input.pictures : []).filter((p): p is { name: string; describe: string; w?: unknown; h?: unknown; drawn?: unknown } => !!p && typeof p === 'object' && typeof (p as { name?: unknown }).name === 'string' && typeof (p as { describe?: unknown }).describe === 'string');
+  const asked = (Array.isArray(input.pictures) ? input.pictures : []).filter((p): p is { name: string; describe: string; w?: unknown; h?: unknown; drawn?: unknown; photo?: unknown } => !!p && typeof p === 'object' && typeof (p as { name?: unknown }).name === 'string' && typeof (p as { describe?: unknown }).describe === 'string');
   const css = typeof input.css === 'string' ? input.css : '';
   const opsText = JSON.stringify(input.ops ?? null);
   // the names this submission uses; each is a picture it names itself, or one named earlier in this turn

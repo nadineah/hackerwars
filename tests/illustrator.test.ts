@@ -2,7 +2,7 @@
 // for room on our server, and how much a drawing may write.
 import { JSDOM } from 'jsdom';
 import { AiFailure } from '../src/shared/failure';
-import { answersMouse, askIllustrator, changeRequest, drawingLimit, INLINE_FOR_MOUSE, MOTION, PICTURE_SCRIPT, pictureScript, readChange } from '../src/background/illustrator';
+import { answersMouse, askIllustrator, changeRequest, drawingLimit, FROM_PHOTO, INLINE_FOR_MOUSE, MOTION, PICTURE_SCRIPT, pictureScript, readChange } from '../src/background/illustrator';
 import { generatorWorker } from '../src/sandbox/worker';
 import { inlineSvg } from '../src/shared/inlineSvg';
 import { notNow, ROOM, roomFreed, whenThereIsRoom } from '../src/background/net';
@@ -128,6 +128,21 @@ const PEBBLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><g 
   answers.push({ status: 'completed', output: text('<svg>one</svg>'), usage });
   const first = await askIllustrator({ apiKey: 'k', model: 'gpt-6.2-sol', ask: 'Draw a pebble', effort: 'low', onUsage: () => void counted++ });
   ok('a drawing by Sol at low is asked for with 8,000 tokens at most', first === '<svg>one</svg>' && sent.join() === '8000' && counted === 1, { first, sent, counted });
+  // ---- a drawing made from the user's own photo: the photo goes with the words (owner, 2026-12-31)
+  {
+    const usual = g.fetch;
+    const bodies: string[] = [];
+    g.fetch = async (u: string, init: { body: string }) => (bodies.push(init.body), usual(u, init));
+    answers.push({ status: 'completed', output: text('<svg>pet</svg>'), usage }, { status: 'completed', output: text('<svg>plain</svg>'), usage });
+    await askIllustrator({ apiKey: 'k', model: 'gpt-6.2-sol', ask: 'Draw the puppy', photo: 'QUJDRA==', effort: 'low', onUsage: () => undefined });
+    await askIllustrator({ apiKey: 'k', model: 'gpt-6.2-sol', ask: 'Draw a pebble', effort: 'low', onUsage: () => undefined });
+    g.fetch = usual;
+    const [withPhoto, without] = bodies;
+    ok('a drawing from the user\'s photo sends the photo with the words, and says it is the reference', withPhoto.includes('data:image/jpeg;base64,QUJDRA==') && withPhoto.includes('Draw the puppy') && withPhoto.includes(JSON.stringify(FROM_PHOTO).slice(1, 60)), withPhoto.slice(0, 600));
+    ok('...and a drawing from words alone sends no picture and no such note', !without.includes('input_image') && !without.includes('image/jpeg') && !without.includes(FROM_PHOTO.slice(0, 40)), without.slice(0, 400));
+    sent.length = 0;
+    counted = 0;
+  }
   sent.length = 0;
   counted = 0;
   answers.push({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: text('<svg>cut'), usage }, { status: 'completed', output: text('<svg>whole</svg>'), usage });

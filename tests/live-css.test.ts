@@ -164,6 +164,9 @@ ok('a comment not yet closed is not read', workingOn('/* Header */ header{} /* V
   // ---- with painted pictures allowed, a line marked type="svg" is still drawn by the illustrator
   const mixed = picturesWritten('<picture name="scene" w="1600" h="900">a calm meadow</picture>\n<picture name="garland" type="svg" w="1200" h="80">a leafy garland</picture>');
   ok('type="svg" on a picture line is read', mixed.length === 2 && !mixed[0].drawn && mixed[1].drawn === true, mixed);
+  // ---- a picture made from the user's own photo names it by its number (owner, 2026-12-31)
+  const fromPhoto = picturesWritten('<picture name="mochi" photo="1" w="220" h="220">a cream puppy, sitting</picture>\n<picture name="mochi-nap" type="svg" photo=\'2\' w="200" h="120">the same puppy asleep</picture>\n<picture name="meadow" w="1600" h="900">a calm meadow</picture>\n<picture name="odd" photo="0" w="10" h="10">nothing of a photo</picture>\n<picture name="far" photo="99" w="10" h="10">no such photo</picture>');
+  ok('photo="N" on a picture line is read, with or without type="svg"; a line without it, or with a number no photo has, names none', fromPhoto.length === 5 && fromPhoto[0].photo === 1 && !fromPhoto[0].drawn && fromPhoto[1].photo === 2 && fromPhoto[1].drawn === true && fromPhoto[2].photo === undefined && fromPhoto[3].photo === undefined && fromPhoto[4].photo === undefined, fromPhoto);
   const tools: string[] = [];
   const make = async (c: ToolCall) => {
     tools.push(c.name);

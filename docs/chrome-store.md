@@ -69,7 +69,7 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 **Data collected** (tick these):
 - *Personally identifiable information:* the email address, to sign in.
 - *Authentication information:* the sign-in with Google, kept on the person's computer.
-- *Website content:* the text, layout and sometimes a screenshot of a page the person asks to redesign.
+- *Website content:* the text, layout and pictures (screenshots) of a page the person asks to redesign. (Changed 2026-12-31: "sometimes a screenshot" understated it; the chat sends one with every design and after each change. The privacy page says the same since that day.)
 - *Website content* (also): the pictures our AI makes for the person, and their changed versions, with the AI's description of each (Remake, docs/spec-remake.md). Only once collecting is switched on, and only after the Terms and Privacy pages say so. (Off in the extension since 2026-12-24: nothing is sent. Leave this line out of the listing unless it is turned on again.)
 - *User activity:* no. *Web history:* no (which websites have designs is only kept on their computer). *Financial information:* no (paid on Stripe's website).
 

@@ -12,7 +12,7 @@ export default async function Privacy() {
   return (
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Privacy Policy</h1>
-      <p className="muted small">Effective December 26, 2026</p>
+      <p className="muted small">Effective December 31, 2026</p>
       <p>
         WEB WHIMSY LLC (“Web Whimsy”, “we”) runs webwhimsy.com, the Web Whimsy browser extension and its theme gallery. This page explains what we collect, why, who
         else handles it, and the choices you have. Questions: <a href={`mailto:${support}`}>{support}</a>
@@ -78,9 +78,10 @@ export default async function Privacy() {
       </p>
       <ul className="stack">
         <li>
-          <strong>Screenshots are off unless you switch them on.</strong> Even then, none is ever taken in a private window, of a tab that
-          isn’t showing, of another site than the one you’re designing, or of sign-in, account, payment, mail or message pages. Typed text is
-          masked first.
+          <strong>Pictures of the page go with it.</strong> So that the AI can see what it is designing and check its own work, the
+          extension sends it pictures of the page as you see it: when you ask for a design, and again after each change it makes. None is
+          ever taken in a private window, of a tab that isn’t showing, or of another site than the one you’re designing. A picture shows
+          whatever is on the screen at that moment, including anything typed into the page.
         </li>
         <li>
           <strong>We don’t keep your pages or chats.</strong> Our server passes them on and keeps only what the request cost. Your designs,
@@ -88,7 +89,7 @@ export default async function Privacy() {
         </li>
         <li>
           <strong>Nothing happens in the background.</strong> Page content is read only when you ask for a design. Applying a saved design
-          or a shared theme doesn’t send the page anywhere.
+          or a shared theme doesn’t send the page anywhere. (A design that uses a Google font loads that font from Google: see below.)
         </li>
       </ul>
 
@@ -130,6 +131,7 @@ export default async function Privacy() {
         <li><strong>OpenAI Moderation:</strong> every picture you upload (profile photo, screenshots, pictures in themes) is checked by OpenAI’s moderation service before it is kept. And when you submit a theme to the public library, its title, description, tags, notes and pictures (screenshots, uploaded pictures, and the drawings in its style sheet, turned into pictures) are sent to OpenAI’s moderation service to be checked, before a person reviews it. Only what you submitted is sent, not your account details.</li>
         <li><strong>Project Arachnid Shield (Canadian Centre for Child Protection):</strong> pictures you upload or submit to the public library (and the drawings in a submitted style sheet, turned into pictures) are compared with its records of known child sexual abuse material, by their fingerprint, before anything else looks at them. Only the picture is sent, not your account details.</li>
         <li><strong>NCMEC (the National Center for Missing &amp; Exploited Children):</strong> if child sexual abuse material is found, we report it to NCMEC’s CyberTipline as US law requires, with the information the law asks for, which can include account details.</li>
+        <li><strong>Google Fonts:</strong> a design can use one of Google’s fonts. While such a design is on, your browser loads the font from Google each time you open that website, which tells Google your network address and which website the font is for. Nothing else about the page is sent.</li>
         <li><strong>Stripe:</strong> payments.</li>
         <li><strong>Resend:</strong> sending our other emails, such as notices about your themes and messages to our team.</li>
         <li><strong>Zoho:</strong> our email inbox.</li>

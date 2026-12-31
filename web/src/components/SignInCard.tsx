@@ -14,7 +14,7 @@ const WORDS: Record<string, string> = {
   'auth/wrong-password': 'That email and password don’t match. Check them, or reset your password.',
   'auth/user-not-found': 'That email and password don’t match. Check them, or reset your password.',
   'auth/invalid-email': 'Enter a valid email address.',
-  'auth/email-already-in-use': 'There is already an account with this email. Sign in instead (with Google, if that is how you made it).',
+  'auth/email-already-in-use': 'This email is already registered. If you joined with Google, choose Continue with Google.',
   'auth/weak-password': `Choose a longer password (at least ${MIN_PASSWORD} characters).`,
   'auth/too-many-requests': 'Too many tries. Wait a few minutes, or reset your password.',
   'auth/user-disabled': 'This account can’t sign in.',
@@ -77,7 +77,7 @@ export default function SignInCard({ next }: { next: string }) {
   const failed = (e: unknown) => {
     const code = codeOf(e);
     const shown = e && typeof e === 'object' && 'shown' in e ? String(e.shown) : '';
-    setError(shown || whyClosed(e) || WORDS[code] || 'We could not sign you in. Please try again.');
+    setError(shown || whyClosed(e) || WORDS[code] || 'We couldn’t sign you in. Try again.');
     setBusy(false);
   };
   // our own emails (from a Web Whimsy address, in our look); their link opens /sign-in/action, then back here
@@ -127,7 +127,7 @@ export default function SignInCard({ next }: { next: string }) {
       if (!user.emailVerified) {
         setUnconfirmed(user);
         setWaiting(user);
-        setError('Confirm your email first: open the link we sent you when you made the account.');
+        setError('Open the link in your welcome email to confirm your address first.');
         return setBusy(false);
       }
       await finishSignIn(user, next);
@@ -171,7 +171,7 @@ export default function SignInCard({ next }: { next: string }) {
           </div>
         )}
         <button className="btn block" type="submit" disabled={busy}>
-          {busy ? 'One moment…' : mode === 'create' ? 'Create account' : mode === 'reset' ? 'Send me a reset link' : 'Sign in'}
+          {busy ? 'One moment…' : mode === 'create' ? 'Create account' : mode === 'reset' ? 'Send reset link' : 'Sign in'}
         </button>
       </form>
       <p className="hint sign-in-switch">

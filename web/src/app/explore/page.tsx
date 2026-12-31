@@ -90,8 +90,8 @@ export default async function Explore({ searchParams }: { searchParams: Promise<
         </div>
       ) : (
         <div className="empty plain" role="status">
-          <h2>{filtered ? 'Nothing matches those filters' : 'No themes have been published yet'}</h2>
-          <p>{filtered ? 'Try a different search or clear the filters.' : 'Check back soon, or publish the first one.'}</p>
+          <h2>{filtered ? 'No themes match yet' : 'No themes here yet'}</h2>
+          <p>{filtered ? 'Try a shorter search or remove a filter.' : 'Share the first one or come back soon.'}</p>
           {filtered ? <Link className="btn secondary" href="/explore">Clear filters</Link> : <Link className="btn" href="/publish">Publish a theme</Link>}
         </div>
       )}

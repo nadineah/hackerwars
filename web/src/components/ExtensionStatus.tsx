@@ -10,10 +10,10 @@ export default function ExtensionStatus({ extensionIds }: { extensionIds: string
     detectExtension(extensionIds).then(setD);
   }, [extensionIds]);
   if (d === 'checking') return <div className="alert info" role="status">Checking for the extension…</div>;
-  if (d.found) return <div className="alert ok" role="status">The Web Whimsy extension is installed and working in this browser (version {d.ping.extensionVersion}). You can apply themes now.</div>;
+  if (d.found) return <div className="alert ok" role="status">Web Whimsy {d.ping.extensionVersion} is ready. You can apply themes now.</div>;
   return (
     <div className="alert warn" role="status">
-      {d.message} If you just loaded it, reload the extension at chrome://extensions and refresh this page.
+      {d.message} Just installed it? Reload Web Whimsy at chrome://extensions, then refresh this page.
     </div>
   );
 }

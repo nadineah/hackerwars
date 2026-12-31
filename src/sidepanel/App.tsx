@@ -1825,7 +1825,7 @@ export function App() {
                 <>
                   Continue <strong>{currentDesign.name}</strong> here with AI
                   <br />
-                  <span className="hint">{takenBack ? 'Tell me what to change.' : 'Your changes from Edit Mode are kept. Tell me what else to change.'}</span>
+                  <span className="hint">{takenBack ? 'Tell me what to change.' : 'Your edits are still here. What else would you like to change?'}</span>
                 </>
               ) : themeHere ? (
                 <>
@@ -1839,10 +1839,10 @@ export function App() {
                 </>
               ) : (
                 <>
-                  Open a website and I’ll help you reimagine it.
+                  Open a website to give it a new look.
                   {/* Chrome hides the address of its own pages from extensions, so this shows for any page that is not a normal website. */}
                   <br />
-                  <span className="hint">(Google does not allow extensions to make changes to this page)</span>
+                  <span className="hint">Chrome doesn’t allow changes on this page.</span>
                 </>
               )}
             </p>
@@ -2336,7 +2336,7 @@ export function App() {
           )}
           {pageDesigns.length === 0 ? (
             <div className="empty-note">
-              <strong>Nothing for {siteName(host)} yet</strong>Themes you make here turn on automatically when you return.
+              <strong>Nothing for {siteName(host)} yet</strong>Your themes turn on when you come back.
             </div>
           ) : (
             <ul className="rows">
@@ -2513,7 +2513,7 @@ export function App() {
       <section className="set-card" aria-labelledby="set-appearance">
         <div className="set-head">
           <h2 id="set-appearance">Appearance</h2>
-          <p className="set-sub">Changes the look of this panel.</p>
+          <p className="set-sub">Pick a color palette for this panel.</p>
         </div>
         <div className="theme-tiles" role="radiogroup" aria-label="Theme">
           {THEME_OPTIONS.map((t) => (
@@ -2532,17 +2532,17 @@ export function App() {
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-thinking">
-            How hard the AI thinks
+            AI thinking levels
             {locked && (
               <span className="plan-badge">
-                <LockIcon size={12} /> Plan
+                <LockIcon size={12} /> Plus
               </span>
             )}
           </h2>
-          <p className="set-sub">Higher settings can improve results but take longer.</p>
+          <p className="set-sub">Higher settings take longer and may improve results.</p>
         </summary>
-        {locked && <Upgrade what="Adjusting AI thinking" account={account} flash={flash} />}
-        {locked && <p className="set-sub">On the free plan, both use Low at every intensity.</p>}
+        {locked && <Upgrade what="Choosing a thinking level" account={account} flash={flash} />}
+        {locked && <p className="set-sub">Both models use Low on the free plan.</p>}
         <div className={locked ? 'advanced locked' : 'advanced'}>
           {(['designer', 'art'] as const).map((who) => (
             <div key={who} className="think-group" role="group" aria-label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at each intensity`}>
@@ -2598,34 +2598,34 @@ export function App() {
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-readability">Readability and borders</h2>
-          <p className="set-sub">Applies as soon as you change it.</p>
+          <p className="set-sub">Changes apply right away.</p>
         </summary>
         <label className="check-row">
           <input type="checkbox" checked={contrastFix} onChange={(e) => void setContrastPref(e.target.checked)} />
-          <span>Fix text that is hard to read</span>
+          <span>Improve text contrast</span>
         </label>
-        <p className="hint">Lighten or darken hard-to-read text and icons without changing backgrounds.</p>
+        <p className="hint">Adjust text and icons without changing backgrounds.</p>
         <label className="check-row">
           <input type="checkbox" checked={borderFix} onChange={(e) => void setBorderPref(e.target.checked)} />
           <span>Remove doubled borders</span>
         </label>
-        <p className="hint">Keep a single border when two overlap.</p>
+        <p className="hint">Show one border where two overlap.</p>
         <label className="check-row">
           <input type="checkbox" checked={playerColours} onChange={(e) => void setPlayerColoursPref(e.target.checked)} />
-          <span>Keep video players in their own colours</span>
+          <span>Keep original video controls</span>
         </label>
-        <p className="hint">A theme's colours and fonts stop at the edge of a video player, so its controls stay as the site made them.</p>
+        <p className="hint">Keep the site’s colors and fonts inside video players.</p>
         <label className="check-row">
           <input type="checkbox" checked={siteThemesToo} onChange={(e) => void setSiteThemesTooPref(e.target.checked)} />
-          <span>Also tidy themes from the website</span>
+          <span>Include gallery themes</span>
         </label>
-        <p className="hint">Borders and video players are tidied on themes Web Whimsy's AI made or changed. Themes installed from the website were drawn and checked by hand, so they are left as they are unless this is on. Skipping it keeps pages quicker.</p>
+        <p className="hint">Also apply the border and video fixes to gallery themes. Leave this off for faster pages.</p>
       </details>
 
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-act">Clicking and typing</h2>
-          <p className="set-sub">To test a theme, Web Whimsy can click things and type into fields (like a search box). The first time on a site, it asks you on the page.</p>
+          <p className="set-sub">Web Whimsy asks before testing a site for the first time. Tests can include clicks and typing in fields like search boxes.</p>
         </summary>
         <label className="check-row">
           <input
@@ -2656,7 +2656,7 @@ export function App() {
       <details className="set-card set-fold">
         <summary className="set-head">
           <h2 id="set-previews">Theme previews</h2>
-          <p className="set-sub">Theme previews in your Library.</p>
+          <p className="set-sub">Choose whether to save thumbnails in your Library.</p>
         </summary>
         <label className="check-row">
           <input type="checkbox" checked={settings.previews} onChange={(e) => void setPreviews(e.target.checked)} />

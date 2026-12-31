@@ -89,10 +89,10 @@ export default async function Library({ searchParams }: { searchParams: Promise<
 
       <section aria-labelledby="saved">
         <h2 id="saved">Liked themes</h2>
-        <p className="muted small">Open a favorite and choose Apply theme to try it on its site.</p>
+        <p className="muted small">Open a favorite to try it on its site.</p>
         {saved.length === 0 ? (
           <div className="empty">
-            <p>Tap the heart on a theme to save it here.</p>
+            <p>Choose the heart on a theme to save it here.</p>
             <Link className="btn secondary" href="/explore">
               Explore themes
             </Link>
@@ -129,7 +129,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       <section aria-labelledby="published">
         <h2 id="published">My published themes</h2>
         {published.length === 0 ? (
-          <p className="muted">You have not published a theme yet.</p>
+          <p className="muted">Your published themes will appear here.</p>
         ) : (
           <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
             {published.map((t) => (
@@ -199,7 +199,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       {inReview.length > 0 && (
         <section aria-labelledby="in-review">
           <h2 id="in-review">Awaiting review</h2>
-          <p className="muted small">Sent for review and private until approved. You can keep working on a new version in the meantime.</p>
+          <p className="muted small">Private until approved. You can start a new version while we review this one.</p>
           <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
             {inReview.map((t) => (
               <Row
@@ -226,9 +226,9 @@ export default async function Library({ searchParams }: { searchParams: Promise<
 
       <section aria-labelledby="drafts">
         <h2 id="drafts">Drafts</h2>
-        <p className="muted small">Only you can see drafts.</p>
+        <p className="muted small">Your drafts are private.</p>
         {drafts.length === 0 ? (
-          <p className="muted">No drafts.</p>
+          <p className="muted">No drafts yet.</p>
         ) : (
           <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
             {drafts.map((t) => (

@@ -160,7 +160,7 @@ export default function ThemeForm({ themeId, initial, importDraftId, importFor =
             <>
               <input type="hidden" name="hostname" value={v.hostname} />
               <input id="hostname" value={siteName(v.hostname)} disabled />
-              <p className="hint">The website of a theme cannot be changed. Create a new theme for another site.</p>
+              <p className="hint">This theme is tied to one website. Create a new theme for a different site.</p>
             </>
           ) : (
             <input id="hostname" name="hostname" required value={v.hostname} onChange={(e) => set('hostname', e.target.value)} placeholder="www.example.com" autoCapitalize="none" spellCheck={false} aria-invalid={bad('hostname')} />
@@ -205,9 +205,9 @@ export default function ThemeForm({ themeId, initial, importDraftId, importFor =
         </fieldset>
         <div className="field">
           <label htmlFor="tags">Tags</label>
-          <input id="tags" name="tags" value={v.tags} onChange={(e) => set('tags', e.target.value)} placeholder="cozy, serif, minimal" aria-describedby="tags-hint" />
+          <input id="tags" name="tags" value={v.tags} onChange={(e) => set('tags', e.target.value)} placeholder="cozy, pastel, cottagecore" aria-describedby="tags-hint" />
           <p className="hint" id="tags-hint">
-            Comma separated, or pick below. Up to {LIMITS.tags} tags ({Math.min(picked.length, LIMITS.tags)} used).
+            Choose below or separate tags with commas. Up to {LIMITS.tags} tags ({Math.min(picked.length, LIMITS.tags)} used).
             {picked.length > LIMITS.tags && <strong> Only the first {LIMITS.tags} are kept: {picked.slice(LIMITS.tags).join(', ')} will be left out.</strong>}
             {picked.some((t) => t.length > LIMITS.tagChars) && <strong> A tag can be up to {LIMITS.tagChars} characters.</strong>}
           </p>
@@ -232,7 +232,7 @@ export default function ThemeForm({ themeId, initial, importDraftId, importFor =
         </div>
         <div className="field">
           <label htmlFor="compatNotes">Notes for the moderator <span className="muted small">(optional, not shown on the theme page)</span></label>
-          <textarea id="compatNotes" name="compatNotes" value={v.compatNotes} onChange={(e) => set('compatNotes', e.target.value)} maxLength={400} style={{ minHeight: 70 }} placeholder="Which pages you tried it on, and anything that does not look right yet." />
+          <textarea id="compatNotes" name="compatNotes" value={v.compatNotes} onChange={(e) => set('compatNotes', e.target.value)} maxLength={400} style={{ minHeight: 70 }} placeholder="Which pages did you try? What still needs work?" />
         </div>
       </fieldset>
 

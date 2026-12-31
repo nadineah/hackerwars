@@ -28,13 +28,13 @@ type Phase =
   | { t: 'failed'; code?: ErrorCode | string; message: string };
 
 const FRIENDLY: Record<string, string> = {
-  unavailable: 'This theme is no longer available (it was unpublished or removed).',
+  unavailable: 'This theme is no longer available.',
   'invalid-theme': 'The extension rejected this theme because it did not pass its safety checks.',
   integrity: 'The theme failed an integrity check, so it was not installed.',
-  'too-old': 'Your extension is too old for this theme. Please update it.',
+  'too-old': 'Update Web Whimsy to use this theme.',
   network: 'The extension could not download the theme. Check your connection and try again.',
   'unsupported-target': 'Your extension cannot use themes on this website. Try updating it.',
-  busy: 'Another theme request is waiting for your confirmation. Answer it in the Web Whimsy dialog first.',
+  busy: 'Finish the other theme request in Web Whimsy first.',
   declined: 'You declined the request, so nothing changed.',
   timeout: 'The extension did not answer in time. Is it enabled?',
 };
@@ -125,7 +125,7 @@ export default function ApplyPanel(p: Props) {
   return (
     <div className="apply-box" aria-live="polite">
       <h2 style={{ fontSize: '1.1rem' }}>Apply this theme</h2>
-      <p className="small muted">Applies to <strong>{p.siteName}</strong> only, through the Web Whimsy extension.</p>
+      <p className="small muted">Only <strong>{p.siteName}</strong> gets this look.</p>
 
       {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension<span className="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>}
 
@@ -133,7 +133,7 @@ export default function ApplyPanel(p: Props) {
         <div className="stack">
           <div className="alert warn">{phase.detection.message}</div>
           <Link className="btn" href={`/install?theme=${encodeURIComponent(p.slug)}`}>Install the extension</Link>
-          <button className="btn secondary" type="button" onClick={() => void check(true)}>I installed it: check again</button>
+          <button className="btn secondary" type="button" onClick={() => void check(true)}>Check again</button>
         </div>
       )}
 
@@ -168,7 +168,7 @@ export default function ApplyPanel(p: Props) {
 
       {phase.t === 'sent' && (
         <div className="alert info status-line">
-          <strong>Waiting for your confirmation.</strong> Review the prompt on this page or, in older versions, in a separate window. Choose <em>Apply theme</em>. Nothing has changed yet.
+          <strong>Waiting for your confirmation.</strong> Check the prompt here or in a separate window. Choose <em>Apply theme</em>. Nothing has changed yet.
         </div>
       )}
 

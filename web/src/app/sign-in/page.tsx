@@ -17,9 +17,9 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   return (
     <div className="sign-in-page">
       <h1>Sign in or create an account</h1>
-      <p className="muted">{forExtension ? 'Then you go straight back to the Web Whimsy extension.' : 'One account for the website and the extension.'}</p>
+      <p className="muted">{forExtension ? 'After signing in, you’ll return to the extension.' : 'One account for your gallery and extension.'}</p>
       {sp.signout === 'failed' && <div className="alert error" role="alert" style={{ maxWidth: 440, margin: '16px auto 0' }}>We couldn’t finish signing you out, so this browser may still be signed in. Please try again in a moment.</div>}
-      {sp.confirmed && <div className="alert ok" role="status" style={{ maxWidth: 440, margin: '16px auto 0' }}>Thanks: your email is confirmed, or your password changed. Sign in below.</div>}
+      {sp.confirmed && <div className="alert ok" role="status" style={{ maxWidth: 440, margin: '16px auto 0' }}>You’re all set. Sign in to continue.</div>}
       <SignInCard next={next} />
     </div>
   );

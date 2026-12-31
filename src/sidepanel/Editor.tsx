@@ -1477,7 +1477,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
             )}
             {hoverOnlyEl && (
               <div className="ed-looks ed-appears">
-                <p className="hint">{hoverOnly ? 'Bringing it back… If it stays gone, point at it on the page.' : 'It appears on hover, and stays shown while selected.'}</p>
+                <p className="hint">{hoverOnly ? 'Bringing it back… If it stays gone, point at it on the page.' : 'This appears on hover and stays visible while selected.'}</p>
                 <button className="ed-chip" title="Select what it covers (the hover lets go)" onClick={() => {
                     toNormal.current = true;
                     send({ t: 'selectBeneath' });
@@ -1496,7 +1496,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
                     </button>
                   ))}
                 </div>
-                {look !== 'normal' && <p className="hint">{look === 'hover' ? 'Editing its hover look.' : 'Editing its focus look.'}</p>}
+                {look !== 'normal' && <p className="hint">{look === 'hover' ? 'Editing how it looks on hover.' : 'Editing how it looks in focus.'}</p>}
 
               </div>
             )}
@@ -1516,7 +1516,7 @@ function EditorView({ tabId, host, path, onExit, exiting, flash, pinTo, fileId, 
       ) : (
         <div className="ed-empty">
           <strong>Nothing selected</strong>
-          <span>Click an element on the page, or pick one in the list above.</span>
+          <span>Select something on the page or in the list above.</span>
         </div>
       )}
       {ready && !lookMode && (
@@ -1745,7 +1745,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
     <>
         <Group title={pictureFirst ? 'Box around the image' : 'Background and border'}>
           {currentGradient('text', val) ? (
-            <p className="hint">The background shows through the text gradient. Make the text one colour to give it a background.</p>
+            <p className="hint">Use a solid text color to add a background.</p>
           ) : (
             <ColorRow label="Background" prop="background-color" val={val} change={change} preview={preview} clear gradient="background" keepPicture={() => pictureToKeep(host, info)} extra={canBgImage && !pictureFirst ? bgImage.button : undefined} />
           )}
@@ -2224,7 +2224,7 @@ function IconGroup({ part, isSelf, changePart, previewPart, host, setError, send
   const original = () => changePart(part, [{ patch: clearReplace() }, ...(t === 'svg' ? [{ patch: { visibility: null }, slot: 'shapes' as Slot }] : [])], 'Original icon');
   return (
     <Group title={isSelf ? 'Icon' : 'Icon inside it'}>
-      {!keep && <p className="hint">This icon cannot be found again after a reload, so changes to it cannot be kept. Try selecting the icon itself.</p>}
+      {!keep && <p className="hint">These changes won’t last after a reload. Try selecting the icon itself.</p>}
       <IconColour part={part} changePart={changePart} previewPart={previewPart} />
       <Row label="Size">
         <span className="ed-inline">
@@ -2381,7 +2381,7 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
         {n ? ` ${n}` : ''}
       </h3>
       <p className="hint">{hoverOnly ? 'A layer over it while pointed at.' : 'A layer over it all the time.'}</p>
-      {!keep && <p className="hint">This overlay cannot be found again after a reload, so changes to it cannot be kept.</p>}
+      {!keep && <p className="hint">Changes to this overlay won’t last after a reload.</p>}
       {/* the Hover look: a layer the site does not show on hover (only when pressed or focused) cannot be seen while edited */}
       {hoverOnly && !paintsNow(part) && (
         <div className="ed-warn" role="status">
@@ -2508,7 +2508,7 @@ function ListBullets({ info, val, change, preview }: { info: SelectionInfo; val:
   );
 }
 
-const FILTERS: [string, string][] = [['', 'As it is'], ['grayscale(1)', 'Black and white'], ['sepia(0.75)', 'Sepia'], ['saturate(1.7)', 'Vivid'], ['saturate(0.45)', 'Muted'], ['brightness(0.75)', 'Darker'], ['brightness(1.2)', 'Brighter'], ['blur(3px)', 'Soft blur'], ['invert(1)', 'Inverted']];
+const FILTERS: [string, string][] = [['', 'Original'], ['grayscale(1)', 'Black and white'], ['sepia(0.75)', 'Sepia'], ['saturate(1.7)', 'Vivid'], ['saturate(0.45)', 'Muted'], ['brightness(0.75)', 'Darker'], ['brightness(1.2)', 'Brighter'], ['blur(3px)', 'Soft blur'], ['invert(1)', 'Inverted']];
 
 function ImageLook({ val, change }: { val: (p: string) => string; change: Change }) {
   const now = val('filter');
@@ -2587,7 +2587,7 @@ function MoveGroup({ info, val, change, send, moveOn, problem, clearProblem }: {
           <Choice value={layout ? 'layout' : 'free'} options={[['layout', 'In the layout'], ['free', 'Free']]} onPick={(v) => setMode(v as MoveMode)} />
         </Row>
       )}
-      {moveOn && <p className="hint ed-move-how">{layout ? 'Drag it, and drop it where the green line shows.' : 'Drag it on the page to place it. Arrow keys nudge it.'}</p>}
+      {moveOn && <p className="hint ed-move-how">{layout ? 'Drop it on the green line.' : 'Drag to move. Use arrow keys to nudge.'}</p>}
       {!info.multi && info.repeated && <p className="hint">One of {info.repeated} alike here: Earlier and Later move it among the others.</p>}
       {m.canLayout && (
         <div className="ed-move-steps" role="group" aria-label="Move it in the layout">
@@ -2726,7 +2726,7 @@ function PositionPane({ info, val, change, send, moveOn, problem, clearProblem }
               Delete
             </button>
           </div>
-          <p className="hint">Hide keeps the element’s space.</p>
+          <p className="hint">Hidden elements still take up space.</p>
         </Group>
       )}
     </div>
@@ -2794,7 +2794,7 @@ function BehaviorGroup({ b, added, change, setError }: { b: Behavior; added: boo
       {fields.map((f) => (
         <BehaviorInput key={`${b.type}-${f.key}`} f={f} value={fieldValue(b, f)} save={(v) => save(f, v)} />
       ))}
-      {!fields.length && <p className="hint">Nothing to set; how it looks is in its styles.</p>}
+      {!fields.length && <p className="hint">Use the style controls to change its appearance.</p>}
       <button className="ed-chip ed-act" title="It stops doing this; the element stays" onClick={() => change({}, `${name} off`, { behavior: null })}>
         Take it off
       </button>

@@ -23,7 +23,7 @@ type Phase =
 
 const FRIENDLY: Record<string, string> = {
   unavailable: 'This collection is no longer available.',
-  busy: 'Another request is waiting for your confirmation. Answer it in the Web Whimsy dialog first.',
+  busy: 'Finish the other request in Web Whimsy first.',
   network: 'The extension could not reach the library. Check your connection and try again.',
   timeout: 'The extension did not answer in time. Is it enabled?',
 };
@@ -94,9 +94,9 @@ export default function ApplyCollection(p: Props) {
   const n = p.themes.length;
   return (
     <div className="apply-box" aria-live="polite">
-      <h2 style={{ fontSize: '1.1rem' }}>Apply the whole collection</h2>
+      <h2 style={{ fontSize: '1.1rem' }}>Try the collection</h2>
       <p className="small muted">
-        All {n} themes in one go. You choose which to apply.
+        Choose from {n} themes or apply them all.
       </p>
 
       {phase.t === 'detecting' && <p className="status-line muted">Looking for the extension<span className="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>}
@@ -105,7 +105,7 @@ export default function ApplyCollection(p: Props) {
         <div className="stack">
           <div className="alert warn">{phase.detection.message}</div>
           <Link className="btn" href="/install">Install the extension</Link>
-          <button className="btn secondary" type="button" onClick={() => void check(true)}>I installed it: check again</button>
+          <button className="btn secondary" type="button" onClick={() => void check(true)}>Check again</button>
         </div>
       )}
 
@@ -127,7 +127,7 @@ export default function ApplyCollection(p: Props) {
 
       {phase.t === 'sent' && (
         <div className="alert info status-line">
-          <strong>Waiting for your confirmation.</strong> Web Whimsy is asking you on this page. Tick the themes you want and choose <em>Apply</em>. Nothing has changed yet.
+          <strong>Waiting for your confirmation.</strong> Select the themes you want in the prompt, then choose <em>Apply</em>. Nothing has changed yet.
         </div>
       )}
 
@@ -160,8 +160,8 @@ function Results({ results, names, again }: { results: CollectionThemeResult[]; 
   return (
     <div className="stack">
       <div className={`alert ${applied ? 'ok' : 'info'}`}>
-        <strong>{applied ? `${applied} ${applied === 1 ? 'theme' : 'themes'} applied.` : 'No theme was applied.'}</strong>
-        {applied > 0 && ' Each is on for its own website.'}
+        <strong>{applied ? `${applied} ${applied === 1 ? 'theme' : 'themes'} applied.` : 'No new themes applied.'}</strong>
+        {applied > 0 && ' Each is active on its own site.'}
       </div>
       <ul className="apply-results">
         {results.map((r) => (

@@ -158,8 +158,8 @@ async function serverPass(): Promise<string | null> {
 const WORDS: Record<string, string> = {
   sign_in: 'Sign in to Web Whimsy under Settings → Account to use AI.',
   not_open: 'Web Whimsy isn’t open yet. We’ll email you when it is.',
-  theme_limit: 'You’ve reached your limit for new decorative themes. Accessibility themes are always free. You can reinstall your themes anytime. See Plus in Settings → Account, or email help@webwhimsy.com if you already have Plus.',
-  no_allowance: 'You’ve used up your AI credits. Your themes still work. Go to Settings → Account to subscribe or add credits.',
+  theme_limit: 'You’ve reached your decorative theme limit. Reinstalls are free. Accessibility themes are always free. Find Plus in Settings → Account. Already on Plus? Email help@webwhimsy.com.',
+  no_allowance: 'You’ve used up your AI credits. Your themes still work. Get Plus or add credits in Settings → Account.',
   plus_only: 'Bold, Ultra and the thinking settings come with a Web Whimsy plan. Choose Subtle or Themed, or subscribe in Settings → Account.',
   free_cap_day: freeLimitWords('day'),
   free_cap_week: freeLimitWords('week'),

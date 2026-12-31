@@ -173,15 +173,15 @@ function composer(): HTMLElement[] {
     chatTheme = null;
     render();
   } })];
-  return [check, el('p', { cls: 'p-fine', text: 'In the real thing, ask for anything.' })];
+  return [check, el('p', { cls: 'p-fine', text: 'In the extension, describe your own look.' })];
 }
 
 function pageView(): HTMLElement[] {
-  if (!theme) return nothing('Nothing here yet', 'Designs for this page live here, and come back every time you visit.');
+  if (!theme) return nothing('Nothing here yet', 'Themes you save here return when you visit.');
   return [
     el('span', { cls: 'p-label', text: 'On this page' }),
     el('div', { cls: 'p-item on' }, thumb(theme), el('span', { cls: 'p-item-words' }, el('b', { text: theme.name }), el('small', { text: on ? 'On' : 'Off' })), toggle(`${theme.name} on this page`)),
-    el('p', { cls: 'p-note', text: on ? 'Switch it off to see the page as it usually is.' : 'It’s saved. Switch it back on any time.' }),
+    el('p', { cls: 'p-note', text: on ? 'Turn it off to see the original page.' : 'Your theme is saved. Turn it on anytime.' }),
   ];
 }
 
@@ -203,7 +203,7 @@ function ago(at: number): string {
 const nothing = (title: string, text: string): HTMLElement[] => [el('div', { cls: 'p-empty' }, el('b', { text: title }), el('span', { text }), el('button', { cls: 'p-soft', text: 'Pick a look', attrs: { type: 'button' }, on: () => go('chat') }))];
 
 function historyView(): HTMLElement[] {
-  if (!past.length) return nothing('No chats yet', 'Pick a look, and it shows up here so you can come back to it.');
+  if (!past.length) return nothing('No chats yet', 'Pick a look to start a chat you can revisit.');
   return [
     el('span', { cls: 'p-label', text: 'Your chats' }),
     ...past.map(({ theme: t, at }) => el('button', { cls: 'p-item', attrs: { type: 'button' }, on: () => {

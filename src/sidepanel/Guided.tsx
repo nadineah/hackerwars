@@ -123,7 +123,7 @@ function PictureBox({ title, about, picture, onChange, canRead }: { title: strin
   const [reading, setReading] = useState(false);
   const take = async (files: File[]) => {
     const file = files.find((f) => f.type.startsWith('image/'));
-    if (!file) return setProblem('That is not an image. Choose a PNG, JPEG, GIF or WebP.');
+    if (!file) return setProblem('Choose a PNG, JPEG, GIF or WebP image.');
     setReading(true);
     try {
       onChange(await toAttachment(file));
@@ -191,7 +191,7 @@ function PictureBox({ title, about, picture, onChange, canRead }: { title: strin
           <span>{about}</span>
         </button>
       )}
-      {!canRead && <p className="guide-need" role="status">The selected model can’t read images. Pick another model first.</p>}
+      {!canRead && <p className="guide-need" role="status">Choose a model that supports images first.</p>}
       {problem && <p className="guide-need" role="alert">{problem}</p>}
     </div>
   );
@@ -263,7 +263,7 @@ export function GuideFlow({
   const a = answers;
   // (a picture card cannot go on with a model that reads no pictures, also when the picture was put in before the model
   // was changed: the request would carry a picture nothing can look at)
-  const blind = (kind === 'photo' || kind === 'pet') && !canRead ? 'The selected model can’t read images. Pick another model first.' : null;
+  const blind = (kind === 'photo' || kind === 'pet') && !canRead ? 'Choose a model that supports images first.' : null;
   const firstNeeds = firstScreenNeeds(kind, a) ?? blind;
   const needs = createNeeds(kind, a) ?? blind;
   const more = (placeholder: string, rows = 3) => <textarea rows={rows} maxLength={MAX_MORE} value={a.more} placeholder={placeholder} onChange={(e) => onChange({ more: e.target.value })} />;
@@ -326,7 +326,7 @@ export function GuideFlow({
     );
   } else if (kind === 'photo' && step === 0) {
     heading = 'Bring your inspiration online';
-    sub = 'Love the look of your bedroom, favorite outfit, or a beautiful piece of art? Turn it into a website theme.';
+    sub = 'Try a favorite outfit, a sunny windowsill or a painting you love.';
     body = <PictureBox title="Add an inspiration image" about="A photo of your room, artwork, mood board, or anything you love." picture={a.picture} canRead={canRead} onChange={(picture) => onChange({ picture })} />;
   } else if (kind === 'photo') {
     heading = 'How should we bring it to life?';
@@ -343,7 +343,7 @@ export function GuideFlow({
     );
   } else if (kind === 'improve' && step === 0) {
     heading = 'What would make this site better?';
-    sub = 'Choose what you’d like to improve.';
+    sub = 'Pick as many goals as you like.';
     body = <Rows label="What to improve" choices={GOALS} value={a.goals} onToggle={(id) => onChange({ goals: toggled(a.goals, id) })} />;
   } else if (kind === 'improve') {
     heading = 'What would your ideal page look like?';
@@ -358,10 +358,10 @@ export function GuideFlow({
     );
   } else if (step === 0) {
     heading = 'Who’s joining you online?';
-    sub = 'Bring your favorite little companion along as you browse.';
+    sub = 'Turn a favorite photo into a little companion for your page.';
     body = (
       <>
-        <PictureBox title="Add a photo of your pet" about="Choose a clear photo that shows their personality." picture={a.picture} canRead={canRead} onChange={(picture) => onChange({ picture })} />
+        <PictureBox title="Add a photo of your pet" about="Pick a clear shot of their face and markings." picture={a.picture} canRead={canRead} onChange={(picture) => onChange({ picture })} />
         <Field label="What’s their name?" note="(optional)">
           <input type="text" maxLength={MAX_PET_NAME} value={a.petName} placeholder="e.g. Mochi" onChange={(e) => onChange({ petName: e.target.value })} />
         </Field>

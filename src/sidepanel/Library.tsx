@@ -183,7 +183,7 @@ export function DesignRow({ d, ctx }: { d: Design; ctx: LibCtx }) {
   if (d.script?.code) keep.push({ label: 'View script', title: 'Opens this theme’s JavaScript in a tab of its own.', onSelect: () => openScript(d.script!.code, { title: d.name, about: d.script!.about, reviewed: scriptAsListed(d) }) });
   // (its script off, the look stays, and on again: here in the menu, not only in Advanced mode's Permissions. Owner, 2026-12-29)
   if (d.script?.code) keep.push(d.script.off ? { label: 'Turn on JavaScript', title: 'This theme’s script is off; its look is on.', onSelect: () => void setScriptOff(d, false).catch(() => undefined) } : { label: 'Turn off JavaScript', title: 'Stops this theme’s script. Its look stays.', onSelect: () => void setScriptOff(d, true).catch(() => undefined) });
-  if (convo) away.push({ label: 'Clear chat', title: 'Empties this theme’s chat. The theme stays exactly as it is, but you can no longer go back to its earlier versions.', onSelect: () => act.clearChat(d), disabled: ctx.busy });
+  if (convo) away.push({ label: 'Clear chat', title: 'Clears the chat and removes access to older versions. Your current theme stays as it is.', onSelect: () => act.clearChat(d), disabled: ctx.busy });
   if (act.canUndoClear(d)) away.push({ label: 'Undo clear chat', onSelect: () => act.undoClearChat(d), disabled: ctx.busy });
   if (d.community) away.push({ label: 'Report theme…', onSelect: () => act.reportTheme(d) });
   away.push({ label: d.community ? 'Remove theme' : 'Delete', onSelect: () => act.remove(d), danger: true });
@@ -383,9 +383,9 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
       {header}
       <Search value={query} onChange={setQuery} label="Find a theme or site…" />
       {designs.length === 0 ? (
-        <div className="empty-note"><strong>No saved themes yet</strong>Describe a look in Chat. Your saved themes will appear here.</div>
+        <div className="empty-note"><strong>Your theme collection starts here</strong>Create one in Chat or find a favorite in the gallery.</div>
       ) : shown.length === 0 ? (
-        <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a theme name.</div>
+        <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a website or a shorter theme name.</div>
       ) : (
         <>
           <CollectionGroup list={collections} ctx={ctx} />
@@ -393,7 +393,7 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
         </>
       )}
       <button className="explore-link" onClick={onExplore}>
-        Explore community themes <ArrowRightIcon size={18} />
+        Explore the theme gallery <ArrowRightIcon size={18} />
       </button>
     </div>
   );
@@ -410,7 +410,7 @@ function dayLabel(t: number, now: number): string {
   const diff = Math.round((dayStart(now) - dayStart(t)) / 86_400_000);
   if (diff <= 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  if (diff < 7) return 'Earlier This Week';
+  if (diff < 7) return 'Earlier this week';
   return new Date(t).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 const timeOf = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -432,9 +432,9 @@ export function HistoryView({ convos, designsById, favicons, currentId, working,
         <button className="apply-btn new-chat-btn" onClick={onNew}>New theme</button>
       </div>
       {convos.length === 0 ? (
-        <div className="empty-note"><strong>No chats yet</strong>Start a conversation in Chat to see it here.</div>
+        <div className="empty-note"><strong>Your chats will appear here</strong>Choose New theme to start your first one.</div>
       ) : shown.length === 0 ? (
-        <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a site name or part of a chat title.</div>
+        <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a website or a shorter chat title.</div>
       ) : (
         groups.map((g) => (
           <section key={g.label} className="group">

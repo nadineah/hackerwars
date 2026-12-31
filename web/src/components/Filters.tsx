@@ -21,7 +21,7 @@ export default function Filters({ q, site, kind, sort, tag, sites }: Props) {
     <form ref={form} className="filters" action="/explore" method="get" role="search" aria-label="Find themes" key={[q, site, kind, sort, tag].join('|')}>
       <div className="filters-search">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <input type="search" name="q" defaultValue={q} placeholder="Search themes, websites or makers" aria-label="Search" maxLength={80} enterKeyHint="search" />
+        <input type="search" name="q" defaultValue={q} placeholder="Try “kawaii”, “cozy” or a website" aria-label="Search themes, websites or creators" maxLength={80} enterKeyHint="search" />
       </div>
       <div className="filters-picks">
         <Dropdown name="site" label="Website" value={site} on={!!site} onPick={submit} options={[['', 'All websites'], ...sites.map((s): [string, string] => [s.hostname, s.name])]} />

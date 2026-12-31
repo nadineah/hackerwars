@@ -53,10 +53,10 @@ export function Upgrade({ what, many, account, flash, onClose }: { what: string;
     <div className="upgrade" role="note">
       <LockIcon size={18} className="upgrade-lock" />
       <p>
-        <strong>{what} {many ? 'come' : 'comes'} with Plus.</strong> Get unlimited themes and 500 AI credits each month for $6.99.
+        <strong>{what} {many ? 'come' : 'comes'} with Plus.</strong> Unlimited themes and 500 AI credits for $6.99 a month.
       </p>
       <button className="primary" onClick={() => void go()}>
-        {account?.email ? 'Get Plus' : 'Sign in'}
+        {account?.email ? 'Subscribe to Plus' : 'Sign in'}
       </button>
       {onClose && (
         <button className="upgrade-close" aria-label="Close" onClick={onClose}>
@@ -81,7 +81,7 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
     <section className="set-card" aria-labelledby="set-account" aria-busy="true">
       <div className="set-head">
         <h2 id="set-account">Account</h2>
-        <p className="set-sub">Looking up your account…</p>
+        <p className="set-sub">Loading your account…</p>
       </div>
     </section>
   );
@@ -116,7 +116,7 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
           {account.unreachable && (
             <>
               <p className="account-unreachable" role="status">
-                Your credits can’t be shown right now. {account.unreachable === 'offline' ? 'Check your internet connection.' : 'Try again in a moment.'}
+                We couldn’t load your balance. {account.unreachable === 'offline' ? 'Check your internet connection.' : 'Try again in a moment.'}
               </p>
               <div className="set-actions">
                 <button onClick={() => window.dispatchEvent(new Event(REFRESH))}>Try again</button>
@@ -157,7 +157,7 @@ export function AccountCard({ account, flash }: { account: AccountState | null; 
           )}
           {/* (what is bought, in a row of its own; the rest under it) */}
           <div className="account-actions">
-            {account.plan === 'free' && <button className="primary subscribe" onClick={() => void billing('subscribe')}>Subscribe for $6.99 a month</button>}
+            {account.plan === 'free' && <button className="primary subscribe" onClick={() => void billing('subscribe')}>Subscribe to Plus · $6.99/month</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup5')}>Add 400 credits, $5</button>}
             {account.plan === 'plus' && <button className="primary" onClick={() => void billing('topup10')}>Add 850 credits, $10</button>}
           </div>

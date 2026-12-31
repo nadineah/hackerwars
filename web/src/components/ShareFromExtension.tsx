@@ -54,21 +54,21 @@ export default function ShareFromExtension({ extensionIds }: { extensionIds: str
       return (
         <section className="card-surface stack">
           <h2>No designs to share yet</h2>
-          <p>Open any website, make a design in the Web Whimsy panel, and come back here: it will be listed for you to share.</p>
+          <p>Create a theme on a site you love, then come back here to share it.</p>
         </section>
       );
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = s.designs.filter((d) => words.every((w) => `${d.name} ${d.hostname} ${d.path ?? ''}`.toLowerCase().includes(w)));
     return (
       <section className="stack">
-        <h2>Pick a design to share</h2>
-        <p className="muted">These are the designs in your Web Whimsy extension. Only the one you choose is sent to us, and nothing is public until it is approved.</p>
+        <h2>Choose a theme to share</h2>
+        <p className="muted">Only the theme you choose is sent to us. It stays private until approved.</p>
         {error && <div className="alert error" role="alert">{error}</div>}
         <div className="field">
-          <label htmlFor="share-search">Search your designs</label>
-          <input id="share-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or website, e.g. youtube" autoComplete="off" />
+          <label htmlFor="share-search">Search your themes</label>
+          <input id="share-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Theme name or website" autoComplete="off" />
         </div>
-        {shown.length === 0 && <p className="muted">No designs match “{q.trim()}”.</p>}
+        {shown.length === 0 && <p className="muted">No themes match “{q.trim()}”.</p>}
         <ul className="grid share-pick">
           {shown.map((d) => (
             <li key={d.id} className="theme-card">
@@ -80,37 +80,37 @@ export default function ShareFromExtension({ extensionIds }: { extensionIds: str
                   {d.path ? ` · ${d.path} only` : ''} · changed <LocalTime ms={d.updatedAt} />
                 </span>
                 <button type="button" className="btn small" disabled={!!busy} onClick={() => void share(s.extensionId, d.id)}>
-                  {busy === d.id ? 'Getting it ready…' : 'Share this design'}
+                  {busy === d.id ? 'Getting it ready…' : 'Share this theme'}
                 </button>
               </div>
             </li>
           ))}
         </ul>
-        <p className="muted small">Not listed? Library themes you applied cannot be shared as your own, and a design needs some changes before it can be shared.</p>
+        <p className="muted small">Missing a theme? You can share your own work once you’ve made changes. Gallery themes can’t be shared as your own.</p>
       </section>
     );
   }
 
   return (
     <section className="card-surface stack">
-      <h2>Themes are shared from the extension</h2>
+      <h2>Share from Web Whimsy</h2>
       {s.at === 'old' ? (
-        <div className="alert warn" role="status">Your Web Whimsy extension is running, but it is an older version that cannot list your designs here. Update it, or share from its panel as below.</div>
+        <div className="alert warn" role="status">Update Web Whimsy to see your themes here, or share from the extension.</div>
       ) : s.at === 'missing' && s.why === 'unsupported-browser' ? (
-        <div className="alert warn" role="status">This browser cannot talk to the extension. Open this page in Chrome, Edge, Brave or Arc, where Web Whimsy is installed.</div>
+        <div className="alert warn" role="status">Open this page in Chrome, Edge, Brave or Arc with Web Whimsy installed.</div>
       ) : (
         <div className="alert warn" role="status">
-          We could not find the Web Whimsy extension in this browser. Your designs live in the extension, so it has to be installed and switched on for this page to list them. If it is installed, check it is turned on at chrome://extensions, then refresh this page.
+          We couldn’t find your extension. If it’s installed, turn it on at chrome://extensions and refresh this page.
         </div>
       )}
-      <p>Or share from the extension itself:</p>
+      <p>You can also share from the extension.</p>
       <ol className="stack">
         <li>Open a website you restyled with Web Whimsy.</li>
-        <li>In the Web Whimsy panel, find your design in the list and press <strong>Share</strong>.</li>
-        <li>This page opens with your design attached. Add a name and details, save, then add screenshots and submit it for review.</li>
+        <li>Find your theme in Web Whimsy and choose <strong>Share</strong>.</li>
+        <li>On the page that opens, add the details and save. Then add screenshots and submit for review.</li>
       </ol>
       <p className="muted small">
-        Do not have the extension yet? <Link href="/install">Get it here</Link>.
+        Need the extension? <Link href="/install">Get Web Whimsy</Link>.
       </p>
     </section>
   );

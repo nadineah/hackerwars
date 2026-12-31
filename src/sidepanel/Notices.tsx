@@ -50,7 +50,7 @@ export function Notices({ notices, favicons, onGo, onDismiss }: Props) {
       )}
       {notices.length >= FOLD_AT && unfolded && (
         <button className="notice-collapse" onClick={() => setUnfolded(false)}>
-          Fold up
+          Collapse updates
         </button>
       )}
     </div>

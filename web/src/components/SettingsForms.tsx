@@ -26,7 +26,7 @@ export function ProfileForm({ username, displayName, bio }: { username: string; 
   return (
     <form action={action} className="stack">
       <div className="field">
-        <label htmlFor="displayName">Name (not shown publicly)</label>
+        <label htmlFor="displayName">Name (private)</label>
         <input id="displayName" name="displayName" defaultValue={displayName} required maxLength={40} aria-invalid={state?.field === 'displayName'} />
       </div>
       <div className="field">
@@ -59,7 +59,7 @@ export function AvatarForm({ hasAvatar }: { hasAvatar: boolean }) {
         <div className="field">
           <label htmlFor="avatar">Avatar image</label>
           <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required onChange={(e) => { const f = e.target.files?.[0]; setBig(f ? tooBig(f) : ''); if (f && tooBig(f)) e.target.value = ''; }} />
-          <p className="hint">PNG, JPEG or WebP, up to 4 MB. We check every picture automatically before anyone can see it.</p>
+          <p className="hint">PNG, JPEG or WebP up to 4 MB. We automatically check images before they appear on your profile.</p>
         </div>
         {big ? <Msg state={{ error: big }} /> : <Msg state={state} />}
         <div className="row">
@@ -87,7 +87,7 @@ export function EmailForm({ current }: { current: string }) {
   return (
     <form action={action} className="stack">
       <p className="small muted" style={{ margin: 0 }}>
-        You sign in with <strong>{current}</strong>. It is never shown publicly.
+        You sign in with <strong>{current}</strong>. This address stays private.
       </p>
       <div className="field">
         <label htmlFor="new-email">New email address</label>

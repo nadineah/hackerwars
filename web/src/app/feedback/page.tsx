@@ -13,8 +13,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
     <div className="narrow stack" style={{ margin: '0 auto' }}>
       <h1>Feedback</h1>
       <p className="muted" style={{ margin: 0 }}>
-        Found a bug, or something the AI keeps getting wrong? Have an idea? Tell us here. The more exactly you describe what you did and what
-        happened, the sooner we can fix it.
+        Have an idea or spot a problem? Tell us what you tried and what happened.
       </p>
       <FeedbackForm version={version} username={me?.username ?? ''} email={me?.email ?? ''} />
     </div>

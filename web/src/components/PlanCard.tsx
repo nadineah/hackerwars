@@ -40,8 +40,8 @@ export default function PlanCard() {
 
   useEffect(() => {
     void fetch('/api/account')
-      .then(async (r) => (r.ok ? setPlan((await r.json()) as Plan) : setProblem('Your credits can’t be shown right now. Try again in a moment.')))
-      .catch(() => setProblem('Your credits can’t be shown right now. Check your connection.'));
+      .then(async (r) => (r.ok ? setPlan((await r.json()) as Plan) : setProblem('We couldn’t load your balance. Try again in a moment.')))
+      .catch(() => setProblem('We couldn’t load your balance. Check your connection.'));
   }, []);
 
   const go = async (what: string) => {
@@ -62,7 +62,7 @@ export default function PlanCard() {
   return (
     <div className="stack" aria-live="polite">
       {problem && <div className="alert error" role="alert">{problem}</div>}
-      {!plan && !problem && <p className="muted">Looking up your credits…</p>}
+      {!plan && !problem && <p className="muted">Loading your balance…</p>}
       {plan && (
         <>
           {/* (credits come every month only on a plan: without one, what was used is all that was ever used) */}
@@ -96,7 +96,7 @@ export default function PlanCard() {
             </div>
           )}
           <div className="row">
-            {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe for $6.99 a month', true)}
+            {plan.plan === 'plus' ? [button('topup5', 'Add 400 credits, $5', true), button('topup10', 'Add 850 credits, $10', true), button('manage', 'Manage or cancel plan')] : button('subscribe', 'Subscribe to Plus · $6.99/month', true)}
             <Link className="btn secondary" href="/install">Get the extension</Link>
           </div>
         </>

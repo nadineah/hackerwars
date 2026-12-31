@@ -75,18 +75,18 @@ export async function detectExtension(extensionIds: string[]): Promise<Detection
   // (the owner, 2026-12-28: Chrome without the extension was told to use a Chromium-based browser)
   if (!canMessageExtensions()) {
     return isChromium()
-      ? { found: false, reason: 'not-installed', message: 'The Web Whimsy extension was not found in this browser.' }
+      ? { found: false, reason: 'not-installed', message: 'We couldn’t find Web Whimsy in this browser.' }
       : { found: false, reason: 'unsupported-browser', message: 'Use a Chromium-based browser (Chrome, Edge, Brave, Arc) to apply themes.' };
   }
-  if (extensionIds.length === 0) return { found: false, reason: 'not-configured', message: 'This site is not configured with an extension id yet.' };
+  if (extensionIds.length === 0) return { found: false, reason: 'not-configured', message: 'This site isn’t set up to connect to Web Whimsy yet.' };
   for (const id of extensionIds) {
     const r = await sendToExtension(id, { type: 'whimsyweb:ping', protocol: PROTOCOL }, 2500);
     if (r.ok && 'extensionVersion' in r) {
-      if (r.protocol !== PROTOCOL) return { found: false, reason: 'incompatible', message: 'Your extension speaks a different version. Please update it.' };
+      if (r.protocol !== PROTOCOL) return { found: false, reason: 'incompatible', message: 'Update Web Whimsy to connect to this site.' };
       return { found: true, extensionId: id, ping: r };
     }
   }
-  return { found: false, reason: 'not-installed', message: 'The Web Whimsy extension was not detected in this browser.' };
+  return { found: false, reason: 'not-installed', message: 'We couldn’t find Web Whimsy in this browser.' };
 }
 
 export async function fetchInstalled(extensionId: string): Promise<InstalledTheme[]> {

@@ -38,11 +38,11 @@ export default function FeedbackForm({ version = '', username = '', email = '' }
       </fieldset>
       <div className="field">
         <label htmlFor="fb-where">Which website were you on? <span className="muted small">(optional)</span></label>
-        <input id="fb-where" name="where" maxLength={FEEDBACK.short} placeholder="For example docs.google.com" autoComplete="off" />
+        <input id="fb-where" name="where" maxLength={FEEDBACK.short} placeholder="e.g. docs.google.com" autoComplete="off" />
       </div>
       <div className="field">
         <label htmlFor="fb-what">{ai ? 'What did you ask for, and what did the AI do?' : 'What happened?'}</label>
-        <textarea id="fb-what" name="what" required minLength={FEEDBACK.min} maxLength={FEEDBACK.max} style={{ minHeight: 130 }} placeholder={ai ? 'I asked for … and it …' : 'The steps that lead to it help us most.'} onChange={(e) => setN(e.target.value.trim().length)} aria-describedby="fb-what-count" />
+        <textarea id="fb-what" name="what" required minLength={FEEDBACK.min} maxLength={FEEDBACK.max} style={{ minHeight: 130 }} placeholder={ai ? 'I asked for … but the theme …' : 'What did you do just before it happened?'} onChange={(e) => setN(e.target.value.trim().length)} aria-describedby="fb-what-count" />
         <p className="hint counter" id="fb-what-count" aria-live="polite">{n < FEEDBACK.min ? 'Required' : `${n} / ${FEEDBACK.max}`}</p>
       </div>
       <div className="field">

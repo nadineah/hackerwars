@@ -51,6 +51,11 @@ await mkdir(out, { recursive: true });
 await cp(path.join(here, 'public'), out, { recursive: true });
 await writeFile(path.join(out, 'site.css'), (await readFile(path.join(here, '../src/shared/tokens.css'), 'utf8')) + (await readFile(path.join(here, '../web/src/app/globals.css'), 'utf8')));
 for (const f of ['theme.js', 'visit.js', 'contact.js']) await cp(path.join(here, '../web/public', f), path.join(out, f));
+// An address is asked for on this page: what is done with it is one click away (the policy and the terms are the
+// library's own pages, open before launch: web/src/lib/gate.ts).
+const THEME_PICK_AT = '<div class="theme-pick"';
+const LEGAL_LINKS = '<nav class="legal-links" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>';
+if (!page('', '').includes(THEME_PICK_AT)) throw new Error('The header has no theme picker to put the legal links beside.');
 await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the internet yours', `<main>
 <div class="worlds" id="worlds" aria-hidden="true"></div>
 <div class="first">
@@ -91,7 +96,7 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 <article class="feature"><div class="demo" id="collect"></div><span class="feature-icon">${icon('LibraryIcon', 24)}</span><h2>Keep your favorites.</h2><p>Switch between themes you’ve made and themes you’ve installed.</p></article>
 </section>
 <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-name"><div class="lightbox-card"><div id="lightbox-shot"></div><div class="lightbox-foot"><span id="lightbox-name"></span><button class="p-icon" id="lightbox-close" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>${[['prev', 'Previous picture', 'M15 5l-7 7 7 7'], ['next', 'Next picture', 'M9 5l7 7-7 7']].map(([id, name, d]) => `<button class="lightbox-nav ${id}" id="lightbox-${id}" type="button" aria-label="${name}" title="${name}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}</dialog>
-</main>`, '<script src="/home.js"></script>').replace('/home.css', '/landing.css').replace('<body>', '<body class="home">'));
+</main>`, '<script src="/home.js"></script>').replace('/home.css', '/landing.css').replace('<body>', '<body class="home">').replace(THEME_PICK_AT, `${LEGAL_LINKS}${THEME_PICK_AT}`));
 // (/privacy is the library's own page, web/src/app/privacy, so there is one privacy policy)
 await writeFile(path.join(out, 'admin.html'), plain('Admin', `<div id="status" role="status" hidden></div>
 <div class="sign-in-page" id="signed-out"><h1>Admin</h1><div class="sign-in card-surface"><button class="btn secondary block" id="sign-in" type="button">${google} Continue with Google</button></div></div>

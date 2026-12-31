@@ -17,6 +17,14 @@
 .home .site-header { background: var(--n-bg); border-color: var(--n-line); backdrop-filter: none; z-index: 30; }
 .home .site-header .container { flex-wrap: nowrap; padding-block: 0; }
 .home .theme-pick { margin-left: auto; }
+/* the privacy policy and the terms, beside the theme picker: small, and in the page's own colours */
+.home .legal-links { margin-left: auto; display: flex; gap: clamp(10px, 1.6vw, 18px); font-size: .9rem; white-space: nowrap; }
+.home .legal-links a { color: var(--n-soft); text-decoration: none; transition: color .8s; }
+.home .legal-links a:hover, .home .legal-links a:focus-visible { color: var(--n-ink); text-decoration: underline; text-underline-offset: 3px; }
+.home .legal-links + .theme-pick { margin-left: clamp(10px, 1.6vw, 18px); }
+/* (the narrowest phones: the policy stays, which links to the terms; the header never runs off the side) */
+@media (max-width: 400px) { .home .legal-links a + a { display: none; } }
+@media (max-width: 340px) { .home .site-header .container { gap: 6px; } .home .legal-links { font-size: .8rem; } .home .legal-links + .theme-pick { margin-left: 0; } }
 /* plain, until a theme colours them; from one theme to another, the colours themselves fade (world.ts, colorTop) */
 [data-hue] :is(.home .theme-pick, .home-hero h1 em) { transition: color .8s, --t-1 .9s ease, --t-2 .9s ease, --t-mid .9s ease, --t-3 .9s ease, --t-glow .9s ease; }
 .home .theme-pick button::before { content: ''; position: absolute; inset: -2px; z-index: -1; border-radius: 50%; opacity: 0; transition: opacity .8s; background: linear-gradient(135deg, var(--t-2, #888), var(--t-mid, #888)); }

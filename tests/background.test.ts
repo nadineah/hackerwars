@@ -1089,6 +1089,24 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;  ok
   const dropped = await dropOrphanChats();
   ok('the clean-up deletes only chats whose design is gone; a chat of an existing design, or with no design named, stays', dropped === 1 && !mem['convo:c-orphan'] && !!mem['convo:c-keep'] && !!mem['convo:c-none'], { dropped, left: convos().map((c) => c.id) });
 
+  // a screenshot is never taken of a private window, whoever asks for it (the Screenshot button, Snip, Edit Mode's AI):
+  // the privacy page says so (pre-release audit, 2026-12-31: only the chat's own look refused it before)
+  {
+    const tabs = (globalThis as any).chrome.tabs;
+    const [realGet, realShot, realUpdated, realActivated] = [tabs.get, tabs.captureVisibleTab, tabs.onUpdated, tabs.onActivated];
+    let shots = 0;
+    tabs.captureVisibleTab = async () => (shots++, 'data:image/jpeg;base64,AAAA');
+    tabs.onUpdated ??= { addListener() {}, removeListener() {} };
+    tabs.onActivated ??= { addListener() {}, removeListener() {} };
+    tabs.get = async () => ({ id: 1, windowId: 1, active: true, url: 'https://b.com/p', incognito: true });
+    const refused = await send({ type: 'ww:capture', tabId: 1 });
+    ok('a screenshot of a private window is refused, and none is taken', refused?.ok === false && /private window/.test(refused.error) && shots === 0, [refused, shots]);
+    tabs.get = async () => ({ id: 1, windowId: 1, active: true, url: 'https://b.com/p', incognito: false });
+    const taken = await send({ type: 'ww:capture', tabId: 1 });
+    ok('...and an ordinary window is photographed as before', taken?.ok === true && taken.data === 'AAAA' && shots === 1, [taken, shots]);
+    Object.assign(tabs, { get: realGet, captureVisibleTab: realShot, onUpdated: realUpdated, onActivated: realActivated });
+  }
+
   console.log(fails ? `${fails} FAILED` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

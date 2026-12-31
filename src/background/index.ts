@@ -735,6 +735,9 @@ async function capture(msg: CaptureMessage): Promise<CaptureResponse> {
     let before: chrome.tabs.Tab;
     try {
       before = await chrome.tabs.get(msg.tabId);
+      // (never of a private window, whoever asks: the AI's own look, Edit Mode's, or the person's Screenshot and Snip.
+      // The privacy page says so; the chat's look said it for itself only, below)
+      if (before.incognito) return { ok: false, error: 'Screenshots are never taken in private windows.' };
       if (!before.active) return { ok: false, error: 'Switch back to that tab to take a screenshot of it.' };
       dataUrl = await chrome.tabs.captureVisibleTab(before.windowId, { format: 'jpeg', quality: 70 });
     } finally {

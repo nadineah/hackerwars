@@ -44,7 +44,7 @@ export default paintedCollection({
     },
     {
       site: 'youtube', intensity: 'ultra', scene: 'scene-day', logo: 'holly', chip: 'brush-pine', shelf: [['fawn-sit', 8, 70], ['cookies', 76, 42], ['cocoa', 150, 44]], shelfSteam: 162, drift: snow,
-      title: 'Hearthside Christmas for YouTube · Bold',
+      title: 'Hearthside Christmas for YouTube · Ultra',
       description: 'YouTube moves into a snowy Christmas cottage: a watercolour winter morning behind your videos with snow drifting down, cream cards and holly red, holly beside the logo, the chosen filter on a pine-green brush stroke, and a shelf with a reindeer fawn, cookies and steaming cocoa above the results.',
       url: 'https://www.youtube.com/results?search_query=christmas+cottage',
       compatNotes: "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The shelf shows on search and browse pages, not on watch pages; nothing takes a click, and the snow and the steam stop when your device asks for reduced motion. YouTube's own video player is left as it is.",

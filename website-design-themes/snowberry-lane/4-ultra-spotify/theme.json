@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "snowberry-lane-ultra-spotify",
-  "title": "Snowberry Lane for Spotify · Bold",
+  "title": "Snowberry Lane for Spotify · Ultra",
   "collection": "Snowberry Lane",
   "collectionSlug": "snowberry-lane",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Bold",
+  "intensity": "Ultra",
   "site": "Spotify",
   "hostname": "open.spotify.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Spotify on a snowy night: a watercolour village under a deep blue sky behind everything with snow drifting through it, night-blue panels and berry pink, and up in the top bar a little street lantern glowing beside a sleeping white bunny.",
   "tags": [
     "snowberry-lane",
-    "bold",
+    "ultra",
     "winter",
     "watercolour",
     "night",

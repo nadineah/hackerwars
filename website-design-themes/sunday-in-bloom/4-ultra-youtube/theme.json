@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "sunday-in-bloom-ultra-youtube",
-  "title": "Sunday in Bloom for YouTube · Bold",
+  "title": "Sunday in Bloom for YouTube · Ultra",
   "collection": "Sunday in Bloom",
   "collectionSlug": "sunday-in-bloom",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Bold",
+  "intensity": "Ultra",
   "site": "YouTube",
   "hostname": "www.youtube.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "YouTube moves into a cottage garden on a spring morning: a watercolour garden behind your videos, every video on cream paper, apple blossom swaying beside the logo, petals drifting down, and a little windowsill under the top bar with wildflowers, a sleeping tabby cat and a steaming cup of tea.",
   "tags": [
     "sunday-in-bloom",
-    "bold",
+    "ultra",
     "cottagecore",
     "watercolour",
     "cat",

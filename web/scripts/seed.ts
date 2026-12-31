@@ -77,11 +77,12 @@ async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: st
     const report = validateCommunityCss(css);
     if (!report.ok) throw new Error(`${s.title}: CSS is invalid: ${report.errors.map((e) => e.message).join('; ')}`);
 
-    // (a theme is known by its title. Those once called "… · Ultra" are called "… · Bold" since 2026-12-31
-    // (rename-ultra.ts): in a library where that was not run yet, the theme is found under its old title and renamed
-    // here, never made a second time. No look has both a Bold and an Ultra theme for one website.)
+    // (a theme is known by its title. The themes called "… · Ultra" were called "… · Bold" for a few hours on
+    // 2026-12-31 (name-levels.ts puts a library right): one still under the other word is found and renamed here,
+    // never made a second time. No look has both a Bold and an Ultra theme for one website.)
     const mine = await db.find('themes', ['ownerId', '==', studio.userId]);
-    const existing = mine.find((t) => t.title === s.title) ?? mine.find((t) => t.title === s.title.replace(/· Bold$/, '· Ultra'));
+    const other = s.title.replace(/· (Ultra|Bold)$/, (_, w) => (w === 'Ultra' ? '· Bold' : '· Ultra'));
+    const existing = mine.find((t) => t.title === s.title) ?? mine.find((t) => t.title === other);
     // Retired (not in website-design-themes/library.json): taken offline the way an owner unpublishes, so it can be
     // republished from the dashboard; never created. Its files stay in the repo and in seed/.
     if (s.retired) {
@@ -106,6 +107,10 @@ async function addPreviews(db: ReturnType<typeof openDb>, userId: string, id: st
       await themes.updateMeta(db, studio.userId, id, { title: s.title, description: s.description, tags: s.tags, appearance: s.appearance, license: s.license, compatNotes: s.compatNotes });
       if (latest?.hash === newHash && t.status === 'published') {
         if (replacing(slugBase)) await addPreviews(db, studio.userId, id, s, slugBase);
+        // (its listing changed all the same, a title or a tag: that went to the working copy above, and is published
+        // here, or the public would keep the old words)
+        const now = await db.get('themes', id);
+        if (now && themes.metaChanged(now)) await themes.publish(db, studio.userId, id, { permissionConfirmed: true });
         unchanged++;
         continue;
       }

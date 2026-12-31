@@ -83,17 +83,21 @@ address (an HMAC with a server secret, never the address): which account holds i
 - Not stopped: someone with several different email addresses. The shared limits on free AI are the backstop.
 - Tests: `tests/server-claims.test.ts`; in the emulator, `server/emulator-free-test.mjs`.
 
-## Ultra is not offered in version 1 (owner, 2026-12-31)
+## Ultra is Advanced mode's, with fewer pictures and three saves (owner, 2026-12-31)
 
-The owner: "I think cutting it is best... by hiding." Ultra is the least tried path and the dearest (six pictures, up
-to five saves).
+For a few hours that day Ultra was hidden altogether and its themes were called Bold; the owner then decided: "let's
+turn it on but only have it in advanced mode", "cap the number of pics... more animations but less pics", "cap at 3
+save rounds". The front page and the library's themes are made around four levels.
 
-- `shared/types.ts` `ULTRA_OFFERED = false`: the panel's Intensity shows Subtle, Themed and Bold (`OFFERED_LEVELS`),
-  and so do the thinking settings. A level kept from before, or an Ultra theme being given to another site, is made at
-  Bold (`offeredLevel`, in the panel and again in the background's `within`). Everything that makes an Ultra design is
-  kept (the instructions, its five saves, its picture limits): `true` brings it back.
-- What a plan includes is said as "Bold" alone: the panel (the locked level, the Account card, `plus_only`), the
-  website (the plan card, the Terms), the server's plan sentences (`planwords.ts`), the store listing text.
-- The Studio's themes that were called "… · Ultra" are called "… · Bold", with the tag `bold`
-  (`web/scripts/rename-ultra.ts`, run once on the live library; `website-design-themes/_tools/build.mjs` `shown`).
-  Their ids, folders and CSS are unchanged; their old links still work.
+- Simplified shows Subtle, Themed and Bold; Advanced shows Ultra beside them (`shared/types.ts` `levelsIn`). A level
+  kept from Advanced, or an Ultra theme given to another site, is made at Bold from Simplified (`levelIn`, in the panel
+  and again in the background's `within`), and is Ultra again in Advanced.
+- A first Ultra design draws at most four pictures besides its background scene, the drawn button shapes among them,
+  and goes past Bold with motion (`anthropic.ts` `MUST_HAVE[4]`, `ULTRA_PASS`; the shared instructions say "a few
+  pictures"). Someone who asks for more still gets them. It had no number: six drawings in one design.
+- It is saved at most three times, as every level is (`index.ts` `ULTRA_SAVES`; it was five).
+- What a plan includes is "Bold and Ultra" everywhere, as before; only Simplified's locked Bold says "Bold comes with
+  Plus".
+- The Studio's themes are "… · Ultra" again (`web/scripts/name-levels.ts` puts a library right; the seed finds a theme
+  under either word).
+- A real run: `scripts/e2e/ultra-run.mjs` (spends credits).

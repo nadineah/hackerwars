@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "fairy-garden-ultra-pinterest",
-  "title": "Fairy Garden for Pinterest · Bold",
+  "title": "Fairy Garden for Pinterest · Ultra",
   "collection": "Fairy Garden",
   "collectionSlug": "fairy-garden",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Bold",
+  "intensity": "Ultra",
   "site": "Pinterest",
   "hostname": "www.pinterest.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Pinterest as an enchanted garden: a meadow of flowers and toadstools behind your pins, fairy lights glowing along the top bar, a blossom tucked on every pin, petals and fairy dust drifting, butterflies fluttering by, and a little fairy hovering in the corner beside a ring of toadstools.",
   "tags": [
     "fairy-garden",
-    "bold",
+    "ultra",
     "fairycore",
     "garden",
     "mushrooms",

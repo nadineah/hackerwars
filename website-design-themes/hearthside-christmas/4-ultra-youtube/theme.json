@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "hearthside-christmas-ultra-youtube",
-  "title": "Hearthside Christmas for YouTube · Bold",
+  "title": "Hearthside Christmas for YouTube · Ultra",
   "collection": "Hearthside Christmas",
   "collectionSlug": "hearthside-christmas",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Bold",
+  "intensity": "Ultra",
   "site": "YouTube",
   "hostname": "www.youtube.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "YouTube moves into a snowy Christmas cottage: a watercolour winter morning behind your videos with snow drifting down, cream cards and holly red, holly beside the logo, the chosen filter on a pine-green brush stroke, and a shelf with a reindeer fawn, cookies and steaming cocoa above the results.",
   "tags": [
     "hearthside-christmas",
-    "bold",
+    "ultra",
     "christmas",
     "holiday",
     "reindeer",

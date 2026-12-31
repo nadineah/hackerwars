@@ -99,7 +99,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(100vh + 
 const twitchUltra = {
   site: 'twitch',
   intensity: 'ultra',
-  title: 'Matcha Latte for Twitch · Bold',
+  title: 'Matcha Latte for Twitch · Ultra',
   description: 'Twitch as a cosy matcha café: sage shapes, an iced matcha, a bowl and a whisk behind the streams, an oat-milk top bar, cream stream cards with soft shadows, tea leaves drifting down, and a bamboo whisk busily whisking a bowl of matcha by your channels.',
   url: 'https://www.twitch.tv/directory/category/just-chatting',
   compatNotes: 'Checked signed out on Twitch category and channel pages, in Twitch’s dark and light modes. The whisk, bowl and leaves never take a click, and stop moving when your device asks for reduced motion.',

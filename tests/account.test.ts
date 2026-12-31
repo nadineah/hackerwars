@@ -88,7 +88,7 @@ let life = '3600';
   ok('when a limit starts afresh, in the person’s own time', /^today at /.test(whenResets(new Date(2026, 11, 16, 19).getTime(), noon)) && /^tomorrow at /.test(whenResets(new Date(2026, 11, 17, 1).getTime(), noon)) && /^on Monday at /.test(whenResets(new Date(2026, 11, 21, 1).getTime(), noon)), [whenResets(new Date(2026, 11, 16, 19).getTime(), noon), whenResets(new Date(2026, 11, 21, 1).getTime(), noon)]);
   ok('the day’s limit on free AI, in the words asked for', a.wordsFor('free_cap_day') === 'Web Whimsy has reached its free AI usage limit for today. Your remaining credits are safe and will be available again when the limit resets.' && a.wordsFor('free_cap_day', Date.now() + 3_600_000).startsWith(a.wordsFor('free_cap_day') + ' It resets t'), a.wordsFor('free_cap_day', Date.now() + 3_600_000));
   ok('...and the week’s', a.wordsFor('free_cap_week') === 'Web Whimsy has reached its free AI usage limit for this week. Your remaining credits are safe and will be available again when the limit resets.' && freeLimitWords('week', new Date(2026, 11, 21, 1).getTime(), noon).endsWith(' It resets on Monday at ' + new Date(2026, 11, 21, 1).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.'));
-  ok('what comes with a plan is said so', /^Bold and the thinking settings come with a Web Whimsy plan/.test(a.wordsFor('plus_only')) && a.wordsFor('no such code') === '');
+  ok('what comes with a plan is said so', /Bold, Ultra and the thinking settings come with a Web Whimsy plan/.test(a.wordsFor('plus_only')) && a.wordsFor('no such code') === '');
   server = () => Response.json({ plan: 'plus', left: 4_200_000, renews: 1 });
 
   // the sign-in ended (the account was deleted): signed out. Being offline is not that

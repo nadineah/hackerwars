@@ -364,14 +364,14 @@ function memory() {
   await subEvent('c1', 100, { cancel_at_period_end: true });
   const cancelled = await said();
   ok('cancelled to stop at the month’s end: said, with when', cancelled.ends === MONTH && cancelled.planPaused === null && cancelled.renews === MONTH, cancelled);
-  ok('...in the words both apps show', planWords(cancelled, () => 'D') === 'Your plan is cancelled and ends on D. Until then you keep its credits and Bold.');
+  ok('...in the words both apps show', planWords(cancelled, () => 'D') === 'Your plan is cancelled and ends on D. Until then you keep its credits, Bold and Ultra.');
   await subEvent('c2', 99, { cancel_at_period_end: false });
   ok('...a late message never undoes a newer one', (await said()).ends === MONTH);
   await subEvent('c3', 101, { cancel_at_period_end: false });
   ok('...undone (renewed again): renews', (await said()).ends === null && planWords(await said(), () => 'D') === 'Your plan renews on D.');
   await subEvent('c4', 102, { pause_collection: { behavior: 'void', resumes_at: (MONTH + 30 * 86_400_000) / 1000 } });
   const pausedNow = await said();
-  ok('paused: said, with when it resumes', pausedNow.planPaused?.resumes === MONTH + 30 * 86_400_000 && /^Your plan is paused until R: no payments are taken and no new monthly credits come\. This month’s credits and Bold last until M\.$/.test(planWords(pausedNow, (ms) => (ms === MONTH ? 'M' : 'R'))), pausedNow);
+  ok('paused: said, with when it resumes', pausedNow.planPaused?.resumes === MONTH + 30 * 86_400_000 && /^Your plan is paused until R: no payments are taken and no new monthly credits come\. This month’s credits, Bold and Ultra last until M\.$/.test(planWords(pausedNow, (ms) => (ms === MONTH ? 'M' : 'R'))), pausedNow);
   const pausedAcc = s.accounts.get('u1')!;
   ok('...a paused plan keeps its paid month', paying(pausedAcc, NOW) && hasPlan(pausedAcc, MONTH - 1));
   ok('...but nothing after it', !hasPlan(pausedAcc, MONTH + 1));
@@ -381,8 +381,8 @@ function memory() {
   // a renewal whose payment failed: Stripe tries again (past_due), and may stop trying (unpaid)
   await subEvent('f1', 110, { status: 'past_due' });
   const failed = await said();
-  ok('a failed renewal payment is said, with what to do', failed.paymentFailed === true && /^Your last payment didn’t go through\. Update your card under Manage or cancel plan to keep your plan\. This month’s credits and Bold last until M\.$/.test(planWords(failed, () => 'M')), failed);
-  ok('...past the paid month: nothing, and said so', !hasPlan(s.accounts.get('u1')!, MONTH + 1) && planWords({ ...failed, renews: null }, () => 'M') === 'Your last payment didn’t go through. Update your card under Manage or cancel plan to keep your plan. Bold and new monthly credits are on hold until a payment goes through.');
+  ok('a failed renewal payment is said, with what to do', failed.paymentFailed === true && /^Your last payment didn’t go through\. Update your card under Manage or cancel plan to keep your plan\. This month’s credits, Bold and Ultra last until M\.$/.test(planWords(failed, () => 'M')), failed);
+  ok('...past the paid month: nothing, and said so', !hasPlan(s.accounts.get('u1')!, MONTH + 1) && planWords({ ...failed, renews: null }, () => 'M') === 'Your last payment didn’t go through. Update your card under Manage or cancel plan to keep your plan. Bold, Ultra and new monthly credits are on hold until a payment goes through.');
   await subEvent('f2', 111, { status: 'unpaid' });
   ok('...still so once Stripe stops trying', (await said()).paymentFailed === true);
   await subEvent('f3', 112, { status: 'active' });

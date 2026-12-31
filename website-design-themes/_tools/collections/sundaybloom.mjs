@@ -155,7 +155,7 @@ ${KEYFRAMES}
 const youtubeUltra = {
   site: 'youtube',
   intensity: 'ultra',
-  title: 'Sunday in Bloom for YouTube · Bold',
+  title: 'Sunday in Bloom for YouTube · Ultra',
   description: 'YouTube moves into a cottage garden on a spring morning: a watercolour garden behind your videos, every video on cream paper, apple blossom swaying beside the logo, petals drifting down, and a little windowsill under the top bar with wildflowers, a sleeping tabby cat and a steaming cup of tea.',
   url: 'https://www.youtube.com/results?search_query=cottage+garden',
   compatNotes: "Checked signed out on YouTube's home, search and watch pages, in YouTube's light and dark modes (the theme is always light). The windowsill, the blossom and the petals never take a click, and stop moving when your device asks for reduced motion. The windowsill shows on search and browse pages, not on watch pages. YouTube's own video player is left as it is.",

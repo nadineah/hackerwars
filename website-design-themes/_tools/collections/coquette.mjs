@@ -114,7 +114,7 @@ function roseBody2() {
 const pinterestUltra = {
   site: 'pinterest',
   intensity: 'ultra',
-  title: 'Coquette Bows for Pinterest · Bold',
+  title: 'Coquette Bows for Pinterest · Ultra',
   description: 'Pinterest as the prettiest dressing room: a boudoir of bows and roses behind your pins, lace and pearls under the top bar, a satin bow tied on every pin, bows and hearts drifting down, cherries swaying, sparkles twinkling, and a little bunny peeking up to say hello.',
   url: 'https://www.pinterest.com/search/pins/?q=coquette%20aesthetic',
   compatNotes: 'Checked signed in on Pinterest’s home feed, search results and a pin’s own page, in Pinterest’s light mode. The bunny, bows, cherries and hearts never take a click, and stop moving when your device asks for reduced motion.',

@@ -222,7 +222,7 @@ ytd-rich-item-renderer:hover{transform:translateY(-4px) rotate(-.4deg)}
 const pinterestUltra = {
   site: 'pinterest',
   intensity: 'ultra',
-  title: 'Kawaii Dream for Pinterest · Bold',
+  title: 'Kawaii Dream for Pinterest · Ultra',
   description: 'Pinterest as a pastel spring festival: Mount Fuji and blossom behind your pins, every pin a candy-coloured sticker card, petals drifting down, a paper lantern swaying by your profile, and a lucky cat, a rice ball and a dango keeping you company in the side bar.',
   url: 'https://www.pinterest.com/search/pins/?q=cherry%20blossom%20aesthetic',
   compatNotes: "Checked signed in on Pinterest's home feed, Explore, search results, a pin's own page, your boards, and the notifications and Create panels, in Pinterest's light mode. The characters, lantern and petals never take a click; only the petals and the lantern move, and they stop when your device asks for reduced motion.",

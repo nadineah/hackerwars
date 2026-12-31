@@ -101,7 +101,7 @@ ${sideNavFade('#f8f0fe')}
 const robloxUltra = {
   site: 'roblox',
   intensity: 'ultra',
-  title: 'Y2K Sparkle for Roblox · Bold',
+  title: 'Y2K Sparkle for Roblox · Ultra',
   description: 'Roblox as a 2000s dreamland: a cotton-candy sky of chrome hearts, butterflies and stars behind the games, a candy-gradient top bar, holographic game tiles that glow when you reach for them, glitter twinkling everywhere, butterflies fluttering by and a chrome heart bobbing in the corner.',
   url: 'https://www.roblox.com/charts',
   compatNotes: 'Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The butterflies, heart and glitter never take a click, and stop moving when your device asks for reduced motion.',

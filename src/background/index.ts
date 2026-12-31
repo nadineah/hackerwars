@@ -55,7 +55,7 @@ import type {
   PaintResponse,
   ImageAttachment,
 } from '../shared/types';
-import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, offeredLevel, thinkingAt, DEFAULT_LEVEL, FREE_LEVELS, ULTRA_LEVEL } from '../shared/types';
+import { AUTO_MODEL, MAX_ATTACHMENTS, providerOf, supportsImages, clampLevel, levelOf, levelIn, thinkingAt, DEFAULT_LEVEL, FREE_LEVELS, ULTRA_LEVEL } from '../shared/types';
 import { saveVersion, setReply, updateReply, waitForVersion, type TurnContext } from './versions';
 import { runAgent, type ToolAnswer, type ToolCall } from './agent';
 import { adaptLevel, themeLook } from './adapt';
@@ -1300,9 +1300,9 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   // (how many pictures are made together: more for an account that pays, whose server limit is higher)
   picturesAtOnce(full);
   if (!full && fresh1 && !adaptSrc && clampLevel(msg.level) > FREE_LEVELS) return { ok: false, error: wordsFor('plus_only') };
-  // (Ultra is not offered in version 1: asked for all the same, by a level kept from before or an Ultra theme being
-  // adapted, the design is made at Bold)
-  const within = (l: number): number => (full ? offeredLevel(l) : Math.min(l, FREE_LEVELS));
+  // (Ultra is Advanced's: asked for from Simplified, by a level kept from Advanced or an Ultra theme being adapted,
+  // the design is made at Bold)
+  const within = (l: number): number => (full ? levelIn(l, msg.simple === true) : Math.min(l, FREE_LEVELS));
   const session = !fresh1 ? undefined : { level: within(adaptSrc ? adaptLevel(adaptSrc) : clampLevel(msg.level)) };
   /** The level the design itself has (what is saved with it); `level`: the one this turn is made at. */
   const ownLevel = session?.level ?? levelOf(existing?.session) ?? levelOf(base) ?? DEFAULT_LEVEL;
@@ -2226,12 +2226,13 @@ const MAX_TRIES = 3;
 const SCRIPT_TRIES = 5;
 /**
  * How many times a new design is saved with submit_design, the design itself counted (a behaviour or a changed picture
- * is saved by its own tool, one call each, and is not a fix pass) (owner, 2026-12-24): three from Subtle to Bold, five at
- * Ultra, which is told to take the design further over a few rounds. A design is mostly saved twice (itself, then one
- * fix; Ultra two or three times): this only stops an AI that keeps finding something more to fix.
+ * is saved by its own tool, one call each, and is not a fix pass) (owner, 2026-12-24): three at every level. Ultra had
+ * five until 2026-12-31 (owner: "cap at 3 save rounds"); it is still told to take the design further after its first
+ * save, and uses all three. A design is mostly saved twice (itself, then one fix): this only stops an AI that keeps
+ * finding something more to fix.
  */
 const NEW_SAVES = 3;
-const ULTRA_SAVES = 5;
+const ULTRA_SAVES = 3;
 
 /**
  * Close-ups of what a fix's new rules style (content/closeUps.ts): each part pointed at or focused first when the rule
@@ -2447,7 +2448,7 @@ async function agentCheck(ctx: TurnContext, scope: DesignScope, agent: Awaited<R
     // (a follow-up reads what was so before the turn apart from what its own change did: faultLines.ts)
     return input.refinement ? oldFaultsApart(text, known) : text;
   };
-  const firstLook = await saved(agent.submitId, note(`${agent.submitId ? 'Saved and applied: the page shows it now.' : 'The picture you changed is in the saved design now, and the page shows it.'}${ultra ? ' This is Ultra: from this look, take it further over a few rounds (more of the scene, more pictures, more motion, the parts still plain).' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and painted pictures are allowed. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Name it in a <picture> line (type="svg", with w and h) and place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart);
+  const firstLook = await saved(agent.submitId, note(`${agent.submitId ? 'Saved and applied: the page shows it now.' : 'The picture you changed is in the saved design now, and the page shows it.'}${ultra ? ' This is Ultra: from this look, take it further in the two saves that are left (more of the scene, more motion, the parts still plain), with no more pictures than the number said.' : ''}${noPicture ? (input.illustrations ? ' Now the picture: this design has none yet, and painted pictures are allowed. Paint the background the setting lives in (a scene behind the whole page) with paint_picture, then place it with an edit.' : ' Now the picture: this design has none yet, and at this intensity the user expects one: the background the setting lives in, behind the whole page. Name it in a <picture> line (type="svg", with w and h) and place it with an edit.') : ''}${agent.drawn ? ` ${agent.drawn}` : ''}${notSaved(firstProblems)}${await pictureNote(ctx.tabId)}${firstReport}\nLook closer where it needs it. To fix or improve something, call submit_design with change "edit" and only the rules that change: they are added on top of the saved design (sending the whole design again costs about ten times as much: only for a new direction), and to undo a rule of the saved design, name its selector under remove${input.refinement ? '' : '; with last: true on a fix that needs no further look from you, the turn ends with its reply'}. What you see wrong, you fix now with an edit (a picture of yours hidden, cut off or written over is wrong): never end by offering to fix it. When you are done, end with the one message the user reads: a brief summary of everything you did this turn.`), firstAdded, turnStart);
   // (nothing was submitted: a picture of the design was changed with the picture tool alone, so there is no call to
   // answer, and the look is told as a message)
   if (agent.submitId) agent.run.pending.push(firstLook);

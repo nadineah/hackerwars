@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "panda-tea-house-ultra-youtube",
-  "title": "Panda Tea House for YouTube · Bold",
+  "title": "Panda Tea House for YouTube · Ultra",
   "collection": "Panda Tea House",
   "collectionSlug": "panda-tea-house",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Bold",
+  "intensity": "Ultra",
   "site": "YouTube",
   "hostname": "www.youtube.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "YouTube moves into the bamboo grove: a tea house behind your videos, a panda asleep in the corner and another peeking in, lanterns swaying under a roof-green header, and every video a rice-paper card.",
   "tags": [
     "panda-tea-house",
-    "bold",
+    "ultra",
     "panda",
     "bamboo",
     "cozy",

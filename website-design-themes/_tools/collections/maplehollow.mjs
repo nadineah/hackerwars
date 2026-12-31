@@ -42,7 +42,7 @@ export default paintedCollection({
     },
     {
       site: 'roblox', intensity: 'ultra', scene: 'scene-day', titlePic: 'leaf', shelf: [['basket', 8, 50], ['fox-sit', 76, 74], ['mushrooms', 156, 54]], drift: fall,
-      title: 'Maple Hollow for Roblox · Bold',
+      title: 'Maple Hollow for Roblox · Ultra',
       description: 'Roblox moves into an autumn woodland: a watercolour wood behind the games, leaves drifting down, oat-cream cards and maple red, a maple leaf beside the page title and above it a shelf with apples, a fox cub and toadstools.',
       url: 'https://www.roblox.com/charts',
       compatNotes: "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The pictures sit in the page and never take a click; the falling leaves stop when your device asks for reduced motion.",

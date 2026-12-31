@@ -79,8 +79,9 @@ import {
   type UsageTotals,
   totalTokens,
   usageMonth,
-  OFFERED_LEVELS,
-  offeredLevel,
+  INTENSITY_LEVELS,
+  levelsIn,
+  levelIn,
   DEFAULT_LEVEL,
   NEW_DESIGN_LEVEL,
   FREE_LEVELS,
@@ -524,8 +525,7 @@ export function App() {
         localStorage.setItem('ww.levelSince', '2');
       }
       const saved = localStorage.getItem('ww.level');
-      // (Ultra kept from before it was taken out of version 1: Bold)
-      return saved ? offeredLevel(clampLevel(saved)) : NEW_DESIGN_LEVEL;
+      return saved ? clampLevel(saved) : NEW_DESIGN_LEVEL;
     } catch {
       return NEW_DESIGN_LEVEL;
     }
@@ -612,10 +612,11 @@ export function App() {
   }, []);
   const [settings, setSettings] = useState<Settings>({ apiKey: '', openaiKey: '', model: DEFAULT_MODEL, artModel: DEFAULT_ART_MODEL, thinking: DEFAULT_THINKING, editor: DEFAULT_EDITOR_AI, theme: cachedTheme(), previews: true });
   const account = useAccount();
-  // Without a plan (the server said so): Bold and the thinking settings are shown locked. A level chosen before
+  // Without a plan (the server said so): Bold, Ultra and the thinking settings are shown locked. A level chosen before
   // (while paying) is kept for later, and Themed is used meanwhile.
   const locked = !OWN_KEYS && !!account?.email && !hasFull(account);
-  const levelNow = locked ? Math.min(level, FREE_LEVELS) : level;
+  // (Ultra is Advanced's: in Simplified a level kept from there is Bold, and is Ultra again back in Advanced)
+  const levelNow = levelIn(locked ? Math.min(level, FREE_LEVELS) : level, simple);
   // (with accounts it is always allowed: signed out nothing is sent anyway, and the main button says to sign in)
   const imageKeyOn = OWN_KEYS ? !!(savedModels?.openaiKey ?? settings.openaiKey).trim() : true;
   // (the choice Advanced's Permissions menu shows and sets; what a request may use is settled when it is sent: bothAllowed)
@@ -1964,9 +1965,9 @@ export function App() {
           )}
           </Reveal>
           <Reveal open={newSession}>
-          {newSession && <LevelChoice label="Intensity" levels={OFFERED_LEVELS} value={levelNow} onChange={chooseLevel} disabled={busy} lockedAbove={locked ? FREE_LEVELS : undefined} onLocked={() => setUpsell('Bold')} />}
+          {newSession && <LevelChoice label="Intensity" levels={levelsIn(simple)} value={levelNow} onChange={chooseLevel} disabled={busy} lockedAbove={locked ? FREE_LEVELS : undefined} onLocked={() => setUpsell(simple ? 'Bold' : 'Bold and Ultra')} />}
           </Reveal>
-          {newSession && locked && upsell && <Upgrade what={upsell} account={account} flash={flash} onClose={() => setUpsell(null)} />}
+          {newSession && locked && upsell && <Upgrade what={upsell} many={upsell !== 'Bold'} account={account} flash={flash} onClose={() => setUpsell(null)} />}
           {/* (Simplified shows no permissions: a new theme may use artwork and effects. Advanced: one Permissions menu) */}
           {!simple && <PermissionsMenu host={host ?? undefined} disabled={busy} artwork={artChosen} artworkCan={imageKeyOn} artworkWhy={NEEDS_FOR_IMAGES} setArtwork={chooseImages} design={currentDesign} flash={flash} />}
           {/* which models design and draw, beside the box (how hard they think is in Settings) */}
@@ -2252,7 +2253,7 @@ export function App() {
     setError(null);
     setView('chat');
     // (the theme's own intensity is used; without a plan that is Themed at most, and it is said)
-    if (locked && (levelOf(d) ?? DEFAULT_LEVEL) > FREE_LEVELS) flash('Using Themed for this site. Bold is part of Plus.');
+    if (locked && (levelOf(d) ?? DEFAULT_LEVEL) > FREE_LEVELS) flash('Using Themed for this site. Bold and Ultra are part of Plus.');
     void send(`Give this ${scope} the look of “${d.name}”.`, { host: d.host, id: d.id, scope });
   };
 
@@ -2557,7 +2558,7 @@ export function App() {
             <div key={who} className="think-group" role="group" aria-label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at each intensity`}>
               <span className="think-head">{who === 'designer' ? 'Designer' : 'Illustrator'}</span>
               <div className="think-grid">
-                {OFFERED_LEVELS.map((l, i) => (
+                {INTENSITY_LEVELS.map((l, i) => (
                   <Fragment key={l.level}>
                     <span className="think-level">{l.name}</span>
                     <Stepper label={`${who === 'designer' ? 'Designer' : 'Illustrator'} thinking at ${l.name}`} value={locked ? 'low' : settings.thinking[who][i]} options={THINKING} disabled={locked} onChange={(t) => void chooseThinking(who, i, t)} />

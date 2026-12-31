@@ -80,7 +80,7 @@ const designer = () => asked.filter((a) => a.path === '/ai/messages' && JSON.str
   // ---- without a plan
   await signIn('free', FREE);
   const bold = await send({ type: 'ww:generate', tabId: 1, prompt: 'a bold forest', scope: 'site', level: 3, requestId: 'g1' });
-  ok('without a plan, a new design at Bold is refused in words, and no AI is asked', !bold.ok && /^Bold and the thinking settings come with a Web Whimsy plan/.test(bold.error) && asked.length === 0, [bold, asked.length]);
+  ok('without a plan, a new design at Bold is refused in words, and no AI is asked', !bold.ok && /Bold, Ultra and the thinking settings come with a Web Whimsy plan/.test(bold.error) && asked.length === 0, [bold, asked.length]);
   const ultra = await send({ type: 'ww:generate', tabId: 1, prompt: 'everything', scope: 'site', level: 4, requestId: 'g2' });
   ok('...and at Ultra', !ultra.ok && /come with a Web Whimsy plan/.test(ultra.error) && asked.length === 0);
   const themed = await send({ type: 'ww:generate', tabId: 1, prompt: 'a forest', scope: 'site', level: 2, requestId: 'g3' });

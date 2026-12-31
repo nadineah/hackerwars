@@ -160,7 +160,7 @@ const WORDS: Record<string, string> = {
   not_open: 'Web Whimsy isn’t open yet. We’ll email you when it is.',
   theme_limit: 'You’ve reached your decorative theme limit. Reinstalls are free. Accessibility themes are always free. Find Plus in Settings → Account. Already on Plus? Email help@webwhimsy.com.',
   no_allowance: 'You’ve used up your AI credits. Your themes still work. Get Plus or add credits in Settings → Account.',
-  plus_only: 'Bold and the thinking settings come with a Web Whimsy plan. Choose Subtle or Themed, or subscribe in Settings → Account.',
+  plus_only: 'Bold, Ultra and the thinking settings come with a Web Whimsy plan. Choose Subtle or Themed, or subscribe in Settings → Account.',
   free_cap_day: freeLimitWords('day'),
   free_cap_week: freeLimitWords('week'),
   frozen: `Your account is paused. Email ${HELP_EMAIL} and we’ll sort it out.`,

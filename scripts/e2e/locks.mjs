@@ -1,4 +1,4 @@
-// What the panel shows of the free tier: Bold locked, the way to the plan, the thinking settings locked, the
+// What the panel shows of the free tier: Bold and Ultra locked, the way to the plan, the thinking settings locked, the
 // account card of a free account, and free AI waiting at a limit. The panel is the real one (dist-e2e); only what the
 // server says of the account is put in its place (the live server does not say yet until it is deployed). No AI is used.
 //   node scripts/e2e/locks.mjs
@@ -34,8 +34,8 @@ try {
   const after = await look();
   say('after pressing Bold:', JSON.stringify(after));
   await f.shot(f.panel, '2-free-bold-pressed');
-  // (Ultra is not offered in version 1: there is no such button)
-  say('an Ultra button (none is expected):', await f.panel.run(`[...document.querySelectorAll('.intensity button')].some((b) => /^Ultra/.test(b.textContent.trim()))`));
+  // (Ultra is Advanced's: Simplified, where this runs, has no such button)
+  say('an Ultra button in Simplified (none is expected):', await f.panel.run(`[...document.querySelectorAll('.level-row button')].some((b) => /^Ultra/.test(b.textContent.trim()))`));
 
   say('settings:', await f.press('/Settings/'));
   await sleep(900);

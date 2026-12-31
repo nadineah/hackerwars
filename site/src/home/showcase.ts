@@ -64,10 +64,10 @@ export const CARDS: Record<string, { site: string; level?: string; note?: string
     { site: 'Roblox', note: 'Builds anything except a cozy homepage' },
     { site: 'Spotify', note: 'Always dark' },
   ],
-  panda: [{ site: 'Google Calendar', level: 'Subtle' }, { site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Bold' }, { site: 'YouTube', level: 'Bold' }],
-  night: [{ site: 'YouTube', level: 'Subtle' }, { site: 'Wikipedia', level: 'Themed' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Bold' }],
-  kawaii: [{ site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Themed' }, { site: 'Pinterest', level: 'Bold' }, { site: 'Roblox', level: 'Subtle' }],
-  storybook: [{ site: 'Google Calendar', level: 'Themed' }, { site: 'Twitch', level: 'Bold' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Subtle' }],
+  panda: [{ site: 'Google Calendar', level: 'Subtle' }, { site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Bold' }, { site: 'YouTube', level: 'Ultra' }],
+  night: [{ site: 'YouTube', level: 'Subtle' }, { site: 'Wikipedia', level: 'Themed' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Ultra' }],
+  kawaii: [{ site: 'YouTube', level: 'Bold' }, { site: 'Twitch', level: 'Themed' }, { site: 'Pinterest', level: 'Ultra' }, { site: 'Roblox', level: 'Subtle' }],
+  storybook: [{ site: 'Google Calendar', level: 'Themed' }, { site: 'Twitch', level: 'Ultra' }, { site: 'Roblox', level: 'Bold' }, { site: 'Spotify', level: 'Subtle' }],
 };
 
 /** The word under a card's picture: only the websites as they usually are have one. */

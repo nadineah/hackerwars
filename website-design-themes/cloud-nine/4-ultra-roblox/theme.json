@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "cloud-nine-ultra-roblox",
-  "title": "Cloud Nine for Roblox · Bold",
+  "title": "Cloud Nine for Roblox · Ultra",
   "collection": "Cloud Nine",
   "collectionSlug": "cloud-nine",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Bold",
+  "intensity": "Ultra",
   "site": "Roblox",
   "hostname": "www.roblox.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "Roblox high in a pastel sky: a rainbow, smiling clouds and heart balloons behind the games, a sky-gradient top bar, rainbow-rimmed game tiles, clouds drifting by, stars twinkling, heart balloons floating up and a sleepy cloud bobbing in the corner.",
   "tags": [
     "cloud-nine",
-    "bold",
+    "ultra",
     "clouds",
     "rainbow",
     "pastel",

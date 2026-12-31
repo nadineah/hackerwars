@@ -46,7 +46,7 @@ export default paintedCollection({
     },
     {
       site: 'roblox', intensity: 'ultra', scene: 'scene-day', titlePic: 'heart', shelf: [['balloon', 10, 74], ['hog-sit', 50, 70], ['chocolates', 128, 42], ['cupcake', 196, 50]], drift: hearts,
-      title: "Sweetheart Post for Roblox · Bold",
+      title: "Sweetheart Post for Roblox · Ultra",
       description: "Roblox moves into a rose garden for Valentine's Day: a watercolour garden behind the games with little hearts drifting down, milk-cream cards and strawberry red, a heart beside the page title and above it a shelf with a heart balloon, a hedgehog, chocolates and a cupcake.",
       url: 'https://www.roblox.com/charts',
       compatNotes: "Checked signed out on Roblox's charts and a game's page, in Roblox's light and dark modes (the theme is always light). The pictures sit in the page and never take a click; the drifting hearts stop when your device asks for reduced motion.",

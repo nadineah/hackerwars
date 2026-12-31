@@ -91,7 +91,7 @@ export default function PlanCard() {
           {!planLine && plan.plan === 'free' && (
             <div className="plus-pitch">
               <h3>Make it yours. Keep it yours.</h3>
-              <p>Plus includes <strong>unlimited themes</strong>, <span className="plus-levels">Bold</span> designs and 500 AI credits a month.</p>
+              <p>Plus includes <strong>unlimited themes</strong>, <span className="plus-levels">Bold &amp; Ultra</span> designs and 500 AI credits a month.</p>
               <p>About the price of a latte. Cancel anytime.</p>
             </div>
           )}

@@ -153,7 +153,7 @@ body:has(input[aria-label="Title"]) header#gb::before,body:has(input[aria-label=
 const robloxUltra = {
   site: 'roblox',
   intensity: 'ultra',
-  title: 'Cloud Nine for Roblox · Bold',
+  title: 'Cloud Nine for Roblox · Ultra',
   description: 'Roblox high in a pastel sky: a rainbow, smiling clouds and heart balloons behind the games, a sky-gradient top bar, rainbow-rimmed game tiles, clouds drifting by, stars twinkling, heart balloons floating up and a sleepy cloud bobbing in the corner.',
   url: 'https://www.roblox.com/charts',
   compatNotes: 'Checked signed out on Roblox’s Charts, a game’s page and Marketplace, in Roblox’s light and dark modes. The clouds, balloons and stars never take a click, and stop moving when your device asks for reduced motion.',

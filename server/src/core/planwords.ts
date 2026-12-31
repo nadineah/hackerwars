@@ -16,15 +16,15 @@ export interface PlanState {
 
 export function planWords(p: PlanState, day: (ms: number) => string): string {
   if (p.plan === 'plus' && p.paymentFailed) {
-    const month = p.renews ? ` This month’s credits and Bold last until ${day(p.renews)}.` : ' Bold and new monthly credits are on hold until a payment goes through.';
+    const month = p.renews ? ` This month’s credits, Bold and Ultra last until ${day(p.renews)}.` : ' Bold, Ultra and new monthly credits are on hold until a payment goes through.';
     return `Your last payment didn’t go through. Update your card under Manage or cancel plan to keep your plan.${month}`;
   }
   if (p.plan === 'plus' && p.planPaused) {
     const until = p.planPaused.resumes ? ` until ${day(p.planPaused.resumes)}` : '';
-    const month = p.renews ? ` This month’s credits and Bold last until ${day(p.renews)}.` : '';
+    const month = p.renews ? ` This month’s credits, Bold and Ultra last until ${day(p.renews)}.` : '';
     return `Your plan is paused${until}: no payments are taken and no new monthly credits come.${month}`;
   }
-  if (p.plan === 'plus' && p.ends) return `Your plan is cancelled and ends on ${day(p.ends)}. Until then you keep its credits and Bold.`;
+  if (p.plan === 'plus' && p.ends) return `Your plan is cancelled and ends on ${day(p.ends)}. Until then you keep its credits, Bold and Ultra.`;
   if (p.plan === 'plus' && p.renews) return `Your plan renews on ${day(p.renews)}.`;
   if (p.renews) return `Your plan ends on ${day(p.renews)}.`;
   return '';

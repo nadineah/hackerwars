@@ -75,7 +75,7 @@ const behind = (extra) => `content:"";position:fixed;${extra}`;
 const youtubeUltra = {
   site: 'youtube',
   intensity: 'ultra',
-  title: 'Panda Tea House for YouTube · Bold',
+  title: 'Panda Tea House for YouTube · Ultra',
   description: 'YouTube moves into the bamboo grove: a tea house behind your videos, a panda asleep in the corner and another peeking in, lanterns swaying under a roof-green header, and every video a rice-paper card.',
   url: 'https://www.youtube.com/hashtag/panda',
   compatNotes: "Checked signed out on YouTube's home, search, hashtag, watch, channel, playlists and Shorts pages, with the side menu, settings menu and search suggestions open, in light and in dark mode. The pandas, lanterns and leaves never take a click, and stop moving when your device asks for reduced motion. The corner pandas step aside on watch pages. Also checked signed in on the home feed, Subscriptions, the You page and a watch page with comments, with the account, notifications and Create menus open, in light mode. YouTube's own video player is left as it is.",

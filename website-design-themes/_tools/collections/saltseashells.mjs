@@ -46,7 +46,7 @@ export default paintedCollection({
     },
     {
       site: 'twitch', intensity: 'ultra', scene: 'scene-day', side: 'seal-sit', brush: 'brush-coral', banner: 'kelp', bannerAt: 'bottom', bannerFlip: false, drift: bubbles, sideBg: '#eef4f2',
-      title: 'Salt & Seashells for Twitch · Bold',
+      title: 'Salt & Seashells for Twitch · Ultra',
       description: 'Twitch moves to the seaside: a watercolour shore with a lighthouse behind the streams, bubbles drifting, sand-cream cards and sea-teal, a seal pup at the foot of your channel list, sea grass swaying up from the bottom of the category banner and its name on a coral brush stroke.',
       url: 'https://www.twitch.tv/directory/category/art',
       compatNotes: "Checked signed out on Twitch's home, a category and a channel page, in Twitch's light and dark modes (the theme is always light). The pictures never take a click or cover anything; the bubbles and the seal's breathing stop when your device asks for reduced motion.",

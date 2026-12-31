@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "strawberry-milk-ultra-youtube",
-  "title": "Strawberry Milk for YouTube · Bold",
+  "title": "Strawberry Milk for YouTube · Ultra",
   "collection": "Strawberry Milk",
   "collectionSlug": "strawberry-milk",
   "official": true,
@@ -9,7 +9,7 @@
     "username": "whimsyweb-studio",
     "displayName": "Web Whimsy Studio"
   },
-  "intensity": "Bold",
+  "intensity": "Ultra",
   "site": "YouTube",
   "hostname": "www.youtube.com",
   "pathScope": {
@@ -20,7 +20,7 @@
   "description": "YouTube at the sweetest picnic: a daisy meadow and gingham blanket behind your videos, a strawberry-milk gingham header with strawberries swaying from it, a strawberry friend hopping in the corner, a milk carton peeking up to say hi, and strawberries and daisies tumbling past.",
   "tags": [
     "strawberry-milk",
-    "bold",
+    "ultra",
     "strawberry",
     "gingham",
     "pink",

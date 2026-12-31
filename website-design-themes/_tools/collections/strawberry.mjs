@@ -98,7 +98,7 @@ body:has(input[aria-label="Title"]) header#gb::before{display:none}
 const youtubeUltra = {
   site: 'youtube',
   intensity: 'ultra',
-  title: 'Strawberry Milk for YouTube · Bold',
+  title: 'Strawberry Milk for YouTube · Ultra',
   description: 'YouTube at the sweetest picnic: a daisy meadow and gingham blanket behind your videos, a strawberry-milk gingham header with strawberries swaying from it, a strawberry friend hopping in the corner, a milk carton peeking up to say hi, and strawberries and daisies tumbling past.',
   url: 'https://www.youtube.com/hashtag/strawberry',
   compatNotes: 'Checked signed out on YouTube hashtag, search and watch pages, with YouTube in light and in dark mode. The strawberries, carton and daisies never take a click, the corner friends step aside on watch pages, and everything stops moving when your device asks for reduced motion.',

@@ -99,7 +99,7 @@ ${sideNavFade('#f0f7ea')}
 const pinterestUltra = {
   site: 'pinterest',
   intensity: 'ultra',
-  title: 'Fairy Garden for Pinterest · Bold',
+  title: 'Fairy Garden for Pinterest · Ultra',
   description: 'Pinterest as an enchanted garden: a meadow of flowers and toadstools behind your pins, fairy lights glowing along the top bar, a blossom tucked on every pin, petals and fairy dust drifting, butterflies fluttering by, and a little fairy hovering in the corner beside a ring of toadstools.',
   url: 'https://www.pinterest.com/search/pins/?q=fairycore',
   compatNotes: 'Checked signed in on Pinterest’s search results and a pin’s own page, in Pinterest’s light mode. The fairy, butterflies, petals and lights never take a click, and stop moving when your device asks for reduced motion.',

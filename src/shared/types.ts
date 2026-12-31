@@ -680,7 +680,7 @@ export interface Conversation {
 
 /** How far a redesign goes. Every level is explained to the model; images are allowed separately. */
 export const INTENSITY_LEVELS = [
-  { level: 1, name: 'Subtle', hint: 'New colours, fonts and shapes; the layout stays' },
+  { level: 1, name: 'Subtle', hint: 'New colors, fonts and shapes; the layout stays' },
   { level: 2, name: 'Themed', hint: 'A cohesive themed setting' },
   { level: 3, name: 'Bold', hint: 'A bold rework of the page' },
   // (an extra beside the others: it goes as far as it can and costs accordingly, said under the row when chosen)

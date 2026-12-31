@@ -12,7 +12,7 @@ import { POP_STYLE, colourPop, type ColourPop } from './colourPop';
 export interface TrackHandlers {
   /** A step while a circle is dragged or a colour picked (not kept). */
   onPreview: (g: Gradient) => void;
-  /** A change to keep: what changed ("moved", "colour", "colour added", "colour removed"). */
+  /** A change to keep: what changed ("moved", "color", "color added", "color removed"). */
   onChange: (g: Gradient, what: string) => void;
 }
 
@@ -56,7 +56,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
   const el = document.createElement('div');
   el.className = 'gt';
   el.setAttribute('role', 'group');
-  el.setAttribute('aria-label', `${label} colours`);
+  el.setAttribute('aria-label', `${label} colors`);
   const style = document.createElement('style');
   style.textContent = STYLE;
   const track = document.createElement('div');
@@ -107,7 +107,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
       anchor: () => circle(i),
       ignore: track,
       host: el,
-      label: `${label} colour ${i + 1}`,
+      label: `${label} color ${i + 1}`,
       transparent: true,
       onInput: (c) => {
         const n = withColour(i, c);
@@ -118,7 +118,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
         pop = null;
         picking = -1;
         showPicking();
-        if (c) keep((g = withColour(i, c)), 'colour');
+        if (c) keep((g = withColour(i, c)), 'color');
         else paint(g);
         circle(i)?.focus();
       },
@@ -152,17 +152,17 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
       b.style.left = `${at[i]}%`;
       b.style.setProperty('--c', c);
       b.setAttribute('role', 'slider');
-      b.setAttribute('aria-label', `${label} colour ${i + 1}`);
+      b.setAttribute('aria-label', `${label} color ${i + 1}`);
       b.setAttribute('aria-valuemin', '0');
       b.setAttribute('aria-valuemax', '100');
       b.setAttribute('aria-valuenow', String(Math.round(at[i])));
       b.setAttribute('aria-valuetext', `${Math.round(at[i])}%`);
-      b.title = `Colour ${i + 1} at ${Math.round(at[i])}%: drag to move, click to change${g.stops.length > 2 ? ', drag off to remove' : ''}`;
+      b.title = `Color ${i + 1} at ${Math.round(at[i])}%: drag to move, click to change${g.stops.length > 2 ? ', drag off to remove' : ''}`;
       b.addEventListener('pointerdown', (e) => grab(e, i, b));
       b.addEventListener('keydown', (e) => key(e, i));
       track.append(b);
     });
-    hint.textContent = g.stops.length >= MAX_STOPS ? `Drag the circles to place each colour · up to ${MAX_STOPS} colours` : 'Drag the circles to place each colour · click the bar to add one';
+    hint.textContent = g.stops.length >= MAX_STOPS ? `Drag the circles to place each color · up to ${MAX_STOPS} colors` : 'Drag the circles to place each color · click the bar to add one';
     if (focused >= 0) (track.children[Math.min(focused, track.children.length - 1)] as HTMLElement | undefined)?.focus();
   };
 
@@ -211,7 +211,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
       if (!moved) return wasOpen ? undefined : openPicker(i);
       g = off ? removeStop(now, i)! : now;
       render();
-      keep(g, off ? 'colour removed' : 'moved');
+      keep(g, off ? 'color removed' : 'moved');
     };
     b.addEventListener('pointermove', move);
     b.addEventListener('pointerup', up);
@@ -227,7 +227,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
     if (!n) return;
     g = n;
     render();
-    keep(g, 'colour added');
+    keep(g, 'color added');
   });
 
   const key = (e: KeyboardEvent, i: number) => {
@@ -240,7 +240,7 @@ export function gradientTrack(start: Gradient, handlers: TrackHandlers, label = 
     else if (e.key === 'End') n = moveStop(g, i, 100);
     else if (e.key === 'Delete' || e.key === 'Backspace') {
       n = removeStop(g, i);
-      what = 'colour removed';
+      what = 'color removed';
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       return picking === i ? closePicker() : openPicker(i);

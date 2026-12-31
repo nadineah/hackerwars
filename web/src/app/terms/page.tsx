@@ -157,9 +157,9 @@ export default async function Terms() {
           With a plan you can add credits: 400 for $5, or 850 for $10. Added credits don’t expire.
         </li>
         <li>
-          Without a plan, you can install two different decorative themes from the gallery in total. Accessibility themes are always free,
+          Without a plan, you can install two different decorative themes in total. Accessibility themes are always free,
           and you can reinstall themes you’ve already acquired at any time. To prevent automated bulk downloads, Plus has a safeguard
-          of 200 new decorative gallery themes per calendar month. If you reach it, email <a href="mailto:help@webwhimsy.com">help@webwhimsy.com</a>
+          of 200 newly installed decorative themes per calendar month. If you reach it, email <a href={`mailto:${support}`}>{support}</a>
           to get more themes.
         </li>
         <li>

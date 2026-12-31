@@ -22,7 +22,7 @@ export function ModelSelect({ label, value, options, onChange, hint, disabled, t
 }
 
 /** The two model menus beside a message box (the chat's in Advanced, Edit Mode's): their names and what each one does. */
-export const DESIGNER_MENU = { label: 'Designer', title: 'The AI that designs. It reads the page and writes the look (colours, type, layout, motion) and the changes you ask for. A stronger model gives richer results and may use more credits.' };
+export const DESIGNER_MENU = { label: 'Designer', title: 'The AI that designs. It reads the page and writes the look (colors, type, layout, motion) and the changes you ask for. A stronger model gives richer results and may use more credits.' };
 export const ILLUSTRATOR_MENU = { label: 'Image Illustrator', title: 'The AI that draws. Every drawn picture (backgrounds, decorations, icons) is made and changed by it. Painted artwork is separate: that is Allow Artwork.' };
 
 /**

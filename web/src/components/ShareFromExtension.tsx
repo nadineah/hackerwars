@@ -86,7 +86,7 @@ export default function ShareFromExtension({ extensionIds }: { extensionIds: str
             </li>
           ))}
         </ul>
-        <p className="muted small">Missing a theme? You can share your own work once you’ve made changes. Gallery themes can’t be shared as your own.</p>
+        <p className="muted small">Missing a theme? You can share your own work once you’ve made changes. Installed themes can’t be shared as your own.</p>
       </section>
     );
   }

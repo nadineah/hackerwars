@@ -138,7 +138,7 @@ function said(e: unknown, nothingChanged = true): string {
   return nothingChanged && f.kind !== 'refused' ? `${f.words} Nothing was changed.` : f.words;
 }
 
-const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Web Whimsy first (Settings, Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : provider === 'gemini' ? 'Gemini' : 'Anthropic'} API key in Settings first.`);
+const noAi = (provider: string): string => (ACCOUNT.api ? 'Sign in to Web Whimsy first (Settings → Account).' : `Add your ${provider === 'openai' ? 'OpenAI' : provider === 'gemini' ? 'Gemini' : 'Anthropic'} API key in Settings first.`);
 
 /** The settings, with the Web Whimsy account in place of API keys when someone is signed in. */
 async function aiSettings(): ReturnType<typeof getSettings> {
@@ -1172,7 +1172,7 @@ async function generateTurn(msg: BackgroundMessage, signal: AbortSignal, turnId:
   // (with the engine on, its designer reads the pictures: the classic model's abilities say nothing about it)
   const readsImages = engineAi ? engineCfg.designer.provider !== 'anthropic' || supportsImages(engineCfg.designer.model || settings.model) : supportsImages(settings.model);
   if (images.length && !readsImages) {
-    return { ok: false, error: 'The selected model can’t read images. Pick an image-capable model in Settings.' };
+    return { ok: false, error: 'The selected model can’t read images. Choose another Designer model.' };
   }
 
   let page: PageContext;

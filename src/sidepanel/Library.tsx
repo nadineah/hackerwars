@@ -386,7 +386,7 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
         <div className="empty-note lib-intro">
           <span aria-hidden="true"><LibraryIcon size={24} /></span>
           <strong>Your theme collection starts here</strong>
-          Create one in Chat or find a favorite in the gallery.
+          Create one in Chat or install one from the website.
         </div>
       ) : shown.length === 0 ? (
         <div className="empty-note"><strong>Nothing matches “{query.trim()}”</strong>Try a website or a shorter theme name.</div>
@@ -397,7 +397,7 @@ export function LibraryView({ designs, ctx, query, setQuery, onExplore, header }
         </>
       )}
       <button className="explore-link" onClick={onExplore}>
-        Explore the theme gallery <ArrowRightIcon size={18} />
+        Explore community themes <ArrowRightIcon size={18} />
       </button>
     </div>
   );

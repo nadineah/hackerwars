@@ -116,7 +116,7 @@ export function colourPop(o: ColourPopOptions): ColourPop {
   const row = div('cp-row');
   const now = div('cp-now');
   const field = document.createElement('input');
-  field.setAttribute('aria-label', 'Hex colour');
+  field.setAttribute('aria-label', 'Hex color');
   field.spellcheck = false;
   field.maxLength = 7;
   row.append(now, field);
@@ -125,7 +125,7 @@ export function colourPop(o: ColourPopOptions): ColourPop {
   if (Dropper) {
     const drop = document.createElement('button');
     drop.type = 'button';
-    drop.title = 'Pick a colour from the screen';
+    drop.title = 'Pick a color from the screen';
     drop.setAttribute('aria-label', drop.title);
     drop.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l5 5M13.5 5.5l5 5L9 20H4v-5z"/></svg>';
     drop.addEventListener('click', () => {

@@ -20,7 +20,7 @@ export interface Attachment extends ImageAttachment {
 }
 
 const MAX_EDGE = 1568; // larger images are downscaled by the API anyway; this saves upload size + tokens
-const NO_VISION = 'The selected model can’t read images. Pick an image-capable model in Settings.';
+const NO_VISION = 'The selected model can’t read images. Choose another Designer model.';
 const FULL = `You can attach up to ${MAX_ATTACHMENTS} images per message.`;
 
 /** Downscales to MAX_EDGE and re-encodes as JPEG (transparent areas become white). */

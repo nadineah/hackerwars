@@ -2021,7 +2021,7 @@ export function App() {
               title={
                 visionOk
                   ? 'Capture this tab and send it with your next message (uses more credits)'
-                  : 'The selected model can’t read images. Pick another model in Settings.'
+                  : 'The selected model can’t read images. Choose another Designer model.'
               }
             >
               <CameraIcon size={19} />
@@ -2034,7 +2034,7 @@ export function App() {
               title={
                 visionOk
                   ? 'Drag over just the part of the page you want to show (uses more credits)'
-                  : 'The selected model can’t read images. Pick another model in Settings.'
+                  : 'The selected model can’t read images. Choose another Designer model.'
               }
             >
               <ScissorsIcon size={19} />
@@ -2047,7 +2047,7 @@ export function App() {
               title={
                 visionOk
                   ? 'Attach inspiration images (or paste / drag them in)'
-                  : 'The selected model can’t read images. Pick another model in Settings.'
+                  : 'The selected model can’t read images. Choose another Designer model.'
               }
             >
               <ImageIcon size={19} />
@@ -2322,7 +2322,7 @@ export function App() {
           <GroupHead host={host} count={pageDesigns.length} favicons={favicons} />
           {(contrastFixed > 0 || bordersFixed > 0) && (
             <p className="hint">
-              {[bordersFixed > 0 ? `${bordersFixed} doubled border${bordersFixed === 1 ? '' : 's'} removed` : '', contrastFixed > 0 ? `${contrastFixed} text colour${contrastFixed === 1 ? '' : 's'} made readable` : '']
+              {[bordersFixed > 0 ? `${bordersFixed} doubled border${bordersFixed === 1 ? '' : 's'} removed` : '', contrastFixed > 0 ? `${contrastFixed} text color${contrastFixed === 1 ? '' : 's'} made readable` : '']
                 .filter(Boolean)
                 .join(' · ')}{' '}
               on this page.
@@ -2429,7 +2429,7 @@ export function App() {
   const setPlayerColoursPref = async (on: boolean) => {
     setPlayerColours(on);
     await savePrefs({ playerColours: on });
-    flash(on ? 'Video players keep their colours' : 'Video player colours off');
+    flash(on ? 'Video players keep their colors' : 'Video player colors off');
   };
   const setSiteThemesTooPref = async (on: boolean) => {
     setSiteThemesToo(on);
@@ -2617,9 +2617,9 @@ export function App() {
         <p className="hint">Keep the site’s colors and fonts inside video players.</p>
         <label className="check-row">
           <input type="checkbox" checked={siteThemesToo} onChange={(e) => void setSiteThemesTooPref(e.target.checked)} />
-          <span>Include gallery themes</span>
+          <span>Also tidy installed themes</span>
         </label>
-        <p className="hint">Also apply the border and video fixes to gallery themes. Leave this off for faster pages.</p>
+        <p className="hint">Also apply the border and video fixes to themes you installed. Leave this off for faster pages.</p>
       </details>
 
       <details className="set-card set-fold">

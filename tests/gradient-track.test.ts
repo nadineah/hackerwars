@@ -41,21 +41,21 @@ ok('dragging moves the colour, kept once when let go', changes.length === 1 && c
 // a click on the bar adds a colour there
 mouse('pointerdown', track, 50);
 const added = changes[1]?.[0];
-ok('a click on the bar adds a colour there', changes[1]?.[1] === 'colour added' && added?.stops.length === 3 && JSON.stringify(added.at) === '[0,25,50]', changes[1]);
+ok('a click on the bar adds a colour there', changes[1]?.[1] === 'color added' && added?.stops.length === 3 && JSON.stringify(added.at) === '[0,25,50]', changes[1]);
 
 // keys move the focused circle, Delete takes it away
 const mid = stops()[1];
 key(mid, 'ArrowRight', true);
 ok('Shift+arrow moves it 10%', JSON.stringify(changes[2]?.[0].at) === '[0,35,50]', changes[2]);
 key(stops()[1], 'Delete');
-ok('Delete takes it away', changes[3]?.[1] === 'colour removed' && changes[3][0].stops.length === 2, changes[3]);
+ok('Delete takes it away', changes[3]?.[1] === 'color removed' && changes[3][0].stops.length === 2, changes[3]);
 
 // dragged off the bar: taken away, but never below two colours
 t.set({ kind: 'linear', angle: 90, stops: ['#000000', '#888888', '#ffffff'] });
 mouse('pointerdown', stops()[1], 100);
 mouse('pointermove', stops()[1], 100, 180);
 mouse('pointerup', stops()[1], 100, 180);
-ok('dragged off the bar, it is taken away', changes[4]?.[1] === 'colour removed' && changes[4][0].stops.length === 2, changes[4]);
+ok('dragged off the bar, it is taken away', changes[4]?.[1] === 'color removed' && changes[4][0].stops.length === 2, changes[4]);
 t.set(start);
 mouse('pointerdown', stops()[0], 0);
 mouse('pointermove', stops()[0], 0, 180);
@@ -75,7 +75,7 @@ hex.value = '#ff0000';
 hex.dispatchEvent(new (dom.window as any).Event('input'));
 ok('while a colour is picked, its circle shows it at once', stops()[1].style.getPropertyValue('--c') === '#ff0000' && changes.length === 6, stops()[1].style.getPropertyValue('--c'));
 document.body.dispatchEvent(new (dom.window as any).Event('pointerdown', { bubbles: true }));
-ok('the picked colour is kept for that circle (once, when it closes)', changes[6]?.[1] === 'colour' && changes[6][0].stops[1] === '#ff0000' && changes.length === 7 && !t.el.querySelector('.cp'), changes[6]);
+ok('the picked colour is kept for that circle (once, when it closes)', changes[6]?.[1] === 'color' && changes[6][0].stops[1] === '#ff0000' && changes.length === 7 && !t.el.querySelector('.cp'), changes[6]);
 mouse('pointerdown', stops()[0], 0);
 mouse('pointerup', stops()[0], 0);
 const esc = t.el.querySelector('.cp') as HTMLElement;

@@ -27,7 +27,7 @@ const page = (title, body, script = '') => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<meta name="description" content="Create a theme for the sites you use every day, or choose one from the Web Whimsy gallery.">
+<meta name="description" content="Create a theme for the sites you use every day, or install one made by the community.">
 <link rel="icon" href="/logo.png">
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/home.css">
@@ -88,7 +88,7 @@ await writeFile(path.join(out, 'index.html'), page('Web Whimsy: make the interne
 <section class="features" aria-label="What it does">
 <article class="feature"><div class="demo dream" aria-hidden="true"><div class="dream-ask"><span class="dream-words" id="dream-words"></span></div><div class="dream-site" id="dream-site"></div></div><span class="feature-icon">${icon('ChatIcon', 24)}</span><h2>Dream it up.</h2><p>Start with a photo or a few words, like “a reading nook on a rainy afternoon.”</p></article>
 <article class="feature"><div class="demo make"><div class="make-card" id="make-card"><span><svg width="54" height="46" viewBox="0 0 54 46" aria-hidden="true"><path d="M27 43C4 29 2 17 5 10C9 2 21 1 27 11C33 1 45 2 49 10C52 17 50 29 27 43Z" fill="var(--make, #ff8fba)"/><path d="M12 12q3 -5 8 -4" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></span><b></b><small></small><i></i><i></i><i></i><i></i></div><div class="make-tools">${[['Pink', '#ff8fba'], ['Gold', '#f5b75a'], ['Green', '#8fd4a4'], ['Blue', '#7fc4f5'], ['Violet', '#b39bff']].map(([n, c], i) => `<button type="button" data-color="${c}" aria-label="${n}" aria-pressed="${!i}"></button>`).join('')}<input id="make-round" type="range" min="0" max="44" value="16" aria-label="Corners"></div></div><span class="feature-icon">${icon('PencilIcon', 24)}</span><h2>Fine-tune the details.</h2><p>Try a softer pink, round the corners or move things around until they feel right.</p></article>
-<article class="feature"><div class="demo" id="collect"></div><span class="feature-icon">${icon('LibraryIcon', 24)}</span><h2>Keep your favorites.</h2><p>Switch between themes you’ve made and ones you’ve found in the gallery.</p></article>
+<article class="feature"><div class="demo" id="collect"></div><span class="feature-icon">${icon('LibraryIcon', 24)}</span><h2>Keep your favorites.</h2><p>Switch between themes you’ve made and themes you’ve installed.</p></article>
 </section>
 <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-name"><div class="lightbox-card"><div id="lightbox-shot"></div><div class="lightbox-foot"><span id="lightbox-name"></span><button class="p-icon" id="lightbox-close" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>${[['prev', 'Previous picture', 'M15 5l-7 7 7 7'], ['next', 'Next picture', 'M9 5l7 7-7 7']].map(([id, name, d]) => `<button class="lightbox-nav ${id}" id="lightbox-${id}" type="button" aria-label="${name}" title="${name}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}</dialog>
 </main>`, '<script src="/home.js"></script>').replace('/home.css', '/landing.css').replace('<body>', '<body class="home">'));

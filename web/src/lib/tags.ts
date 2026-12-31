@@ -3,7 +3,7 @@
 
 /** What a theme is for, beyond its looks: Explore's "Any kind" filter. */
 export const KINDS = [
-  { tag: 'accessibility', label: 'Accessibility', hint: 'Easier to see or read: contrast, larger text, calmer colours, colour-blind friendly.' },
+  { tag: 'accessibility', label: 'Accessibility', hint: 'Easier to see or read: contrast, larger text, calmer colors, color-blind friendly.' },
   { tag: 'productivity', label: 'Productivity', hint: 'Fewer distractions, so you can focus on what you came for.' },
 ] as const;
 
@@ -15,7 +15,7 @@ export const INTENSITY_TAGS: readonly string[] = ['subtle', 'themed', 'bold', 'u
 /** Ready-made tags, grouped for the share form. All are valid tags as they are (lowercase, under 24 characters). */
 export const SUGGESTED_TAGS: { group: string; tags: string[] }[] = [
   { group: 'Style', tags: ['cozy', 'cute', 'minimal', 'pastel', 'bold', 'calm', 'watercolour', 'kawaii', 'cottagecore', 'y2k', 'retro', 'dark-mode'] },
-  { group: 'Colour', tags: ['pink', 'purple', 'blue', 'green', 'beige', 'black', 'rainbow', 'colours-only'] },
+  { group: 'Color', tags: ['pink', 'purple', 'blue', 'green', 'beige', 'black', 'rainbow', 'colours-only'] },
   { group: 'Season', tags: ['spring', 'summer', 'autumn', 'winter', 'holiday', 'christmas', 'halloween', 'valentines'] },
   { group: 'Accessibility', tags: ['high-contrast', 'large-text', 'dyslexia', 'colour-blind', 'low-vision', 'eye-comfort'] },
   { group: 'Productivity', tags: ['focus', 'distraction-free', 'reading', 'no-shorts'] },

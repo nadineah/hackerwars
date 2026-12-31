@@ -1599,7 +1599,7 @@ function TreeLevel({ id, depth, tree, expanded, selectedId, alsoSelected, onTogg
               <span className="ed-swatch-slot">
               {n.bg?.text ? (
                 // text: an "A" in its text colour, on its background colour if it has one
-                <span className={!n.bg.color ? 'ed-swatch text clear' : seeThrough(n.bg.color) ? 'ed-swatch text alpha' : 'ed-swatch text'} style={{ color: n.bg.text, ...(n.bg.color ? (seeThrough(n.bg.color) ? { '--c': markerColor(n.bg.color) } : { background: n.bg.color }) : {}) } as React.CSSProperties} title={`Text colour ${n.bg.text}${n.bg.color ? ` on ${n.bg.color}` : ''}`} aria-hidden="true">
+                <span className={!n.bg.color ? 'ed-swatch text clear' : seeThrough(n.bg.color) ? 'ed-swatch text alpha' : 'ed-swatch text'} style={{ color: n.bg.text, ...(n.bg.color ? (seeThrough(n.bg.color) ? { '--c': markerColor(n.bg.color) } : { background: n.bg.color }) : {}) } as React.CSSProperties} title={`Text color ${n.bg.text}${n.bg.color ? ` on ${n.bg.color}` : ''}`} aria-hidden="true">
                   A
                 </span>
               ) : n.bg && (
@@ -1707,7 +1707,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
           ))}
         </select>
       </Row>
-      <ColorRow label="Text colour" prop="color" val={val} change={change} preview={preview} gradient="text" fit={textFit(info, val)} note="The text shows the gradient through itself, so a background of its own is not shown." />
+      <ColorRow label="Text color" prop="color" val={val} change={change} preview={preview} gradient="text" fit={textFit(info, val)} note="The text shows the gradient through itself, so a background of its own is not shown." />
       <NumRow label="Line height" prop="line-height" val={val} change={change} preview={preview} min={0.6} max={4} step={0.05} unitless />
       <NumRow label="Letter spacing" unit="px" prop="letter-spacing" val={(p) => (val(p) === 'normal' ? '0' : val(p))} change={change} preview={preview} min={-5} max={30} step={0.5} />
       <Row label="Align">
@@ -1763,14 +1763,14 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
                 ))}
               </select>
               <Paint
-                label="Border colour"
+                label="Border color"
                 colour={val('border-top-color')}
                 g={borderGrad}
                 // no border yet (no width, or no line): nothing to colour; it shows none
                 disabled={!bordered}
                 none={!bordered}
                 onPreview={(v) => preview({ 'border-color': v })}
-                onCommit={(v) => change({ 'border-color': v }, 'Border colour')}
+                onCommit={(v) => change({ 'border-color': v }, 'Border color')}
                 grad={{
                   disabled: !bordered,
                   // a gradient border is drawn under the background: a picture the design shows there is carried into
@@ -1779,7 +1779,7 @@ function OptionsPane({ info, val, change, changeSets, preview, changePart, previ
                     void pictureToKeep(host, info).then((under) =>
                       change({ ...gradientPatch('border', startGradient(toHex(val('border-top-color'))), borderFill(val)), ...(under && !info.editCss['background-image'] ? { 'background-image': under } : {}) }, 'Border gradient'),
                     ),
-                  toSolid: () => change({ ...gradientPatch('border', null, borderFill(val)), 'border-color': firstColour(borderGrad) ?? val('border-top-color') }, 'Border: solid colour'),
+                  toSolid: () => change({ ...gradientPatch('border', null, borderFill(val)), 'border-color': firstColour(borderGrad) ?? val('border-top-color') }, 'Border: solid color'),
                   onPreview: (n) => preview(gradientPatch('border', n, borderFill(val))),
                   onChange: (n, what) => change(gradientPatch('border', n, borderFill(val)), `Border gradient ${what}`),
                 }}
@@ -1996,7 +1996,7 @@ function StatePane({ info, state, val, change, changeSets, preview, changePart, 
   /** The quick effects, each what it sets in the hover look. */
   const effects: { name: string; title: string; css: Record<string, string> }[] = [
     { name: 'Lift', title: 'Rises a little, with a soft shadow', css: { translate: '0 -2px', 'box-shadow': '0 6px 18px rgba(0,0,0,.18)' } },
-    { name: 'Glow', title: 'A glow in its own colour', css: { 'box-shadow': `0 0 0 3px ${rgbaOf(accent, 0.25)}, 0 0 16px ${rgbaOf(accent, 0.45)}` } },
+    { name: 'Glow', title: 'A glow in its own color', css: { 'box-shadow': `0 0 0 3px ${rgbaOf(accent, 0.25)}, 0 0 16px ${rgbaOf(accent, 0.45)}` } },
     { name: 'Shade', title: darkGround ? 'A little lighter' : 'A little darker', css: { filter: darkGround ? 'brightness(1.15)' : 'brightness(0.92)' } },
     { name: 'Grow', title: 'A little bigger', css: { scale: '1.05' } },
     ...(textish ? [{ name: 'Underline', title: 'Its words underlined', css: { 'text-decoration-line': 'underline' } }] : []),
@@ -2030,14 +2030,14 @@ function StatePane({ info, state, val, change, changeSets, preview, changePart, 
             </span>
           </Row>
         )}
-        {textish && <ColorRow label="Text colour" prop="color" val={sv} change={ch} preview={pv} gradient="text" fit={textFit(info, sv)} />}
+        {textish && <ColorRow label="Text color" prop="color" val={sv} change={ch} preview={pv} gradient="text" fit={textFit(info, sv)} />}
         {currentGradient('text', sv) ? (
           <p className="hint">The background shows through the text gradient.</p>
         ) : (
           <ColorRow label="Background" prop="background-color" val={sv} change={ch} preview={pv} clear gradient="background" />
         )}
         {bordered ? (
-          <ColorRow label="Border colour" prop="border-color" val={(p) => mine[p] ?? (p === 'border-color' ? val('border-top-color') : val(p))} change={ch} preview={pv} gradient="border" />
+          <ColorRow label="Border color" prop="border-color" val={(p) => mine[p] ?? (p === 'border-color' ? val('border-top-color') : val(p))} change={ch} preview={pv} gradient="border" />
         ) : (
           <ColorRow label={state === 'focus' ? 'Focus ring' : 'Outline'} prop="outline-color" val={(p) => mine[p] ?? ''} change={(patch, l) => ch({ ...patch, 'outline-style': 'solid', 'outline-width': state === 'focus' ? '3px' : '2px', 'outline-offset': '2px' }, l)} preview={(patch) => pv({ ...patch, 'outline-style': 'solid', 'outline-width': state === 'focus' ? '3px' : '2px', 'outline-offset': '2px' })} />
         )}
@@ -2123,8 +2123,8 @@ function colourSets(part: PartInfo, c: string, slot?: Slot): PartPatch[] {
 function IconColour({ part, slot, changePart, previewPart }: { part: PartInfo; slot?: Slot; changePart: ChangePart; previewPart: PreviewPart }) {
   const cur = slot ? part.editSlots[slot]?.color : part.editCss.color;
   const colourable = part.iconType !== 'img' || !!part.editCss['mask-image'];
-  const label = slot ? 'Icon on hover' : 'Colour';
-  if (!colourable) return slot ? null : <p className="hint">This picture has fixed colours. Choose an icon below to change its colour.</p>;
+  const label = slot ? 'Icon on hover' : 'Color';
+  if (!colourable) return slot ? null : <p className="hint">This picture has fixed colors. Choose an icon below to change its color.</p>;
   // a gradient paints an icon drawn as a mask (a picked icon) or as text (an icon font). A site's SVG draws its own
   // shapes: for a gradient its shape is made a mask (its own picture), and its shapes are hidden under it
   const maskNow = part.editCss['mask-image'] || part.editCss['-webkit-mask-image'];
@@ -2156,17 +2156,17 @@ function IconColour({ part, slot, changePart, previewPart }: { part: PartInfo; s
     <Row label={label}>
       <span className="ed-inline">
         <Paint
-          label={slot ? 'Icon colour on hover' : 'Icon colour'}
+          label={slot ? 'Icon color on hover' : 'Icon color'}
           colour={cur ?? part.computed.color}
           g={g}
           disabled={!keepable(part)}
           onPreview={(v) => previewPart(part, colourSets(part, v, slot))}
-          onCommit={(v) => changePart(part, colourSets(part, v, slot), slot ? 'Icon colour on hover' : 'Icon colour')}
+          onCommit={(v) => changePart(part, colourSets(part, v, slot), slot ? 'Icon color on hover' : 'Icon color')}
           grad={
             canGrad
               ? {
                   toGradient: () => changePart(part, gradSets(startGradient(toHex(cur ?? part.computed.color))), 'Icon gradient'),
-                  toSolid: () => changePart(part, gradSets(null), 'Icon: solid colour'),
+                  toSolid: () => changePart(part, gradSets(null), 'Icon: solid color'),
                   onPreview: (n) => previewPart(part, gradSets(n)),
                   onChange: (n, what) => changePart(part, gradSets(n), `Icon gradient ${what}`),
                 }
@@ -2174,7 +2174,7 @@ function IconColour({ part, slot, changePart, previewPart }: { part: PartInfo; s
           }
         />
         {cur && !g && (
-          <button className="ed-chip" onClick={(e) => (e.preventDefault(), changePart(part, [{ patch: { color: null }, slot }], slot ? 'Icon hover colour off' : 'Original icon colour'))} title={slot ? 'No hover colour of its own' : 'Its original colour'}>
+          <button className="ed-chip" onClick={(e) => (e.preventDefault(), changePart(part, [{ patch: { color: null }, slot }], slot ? 'Icon hover color off' : 'Original icon color'))} title={slot ? 'No hover color of its own' : 'Its original color'}>
             Clear
           </button>
         )}
@@ -2270,7 +2270,7 @@ function IconGroup({ part, isSelf, changePart, previewPart, host, setError, send
               </div>
             ));
           })()}
-          <p className="hint">The new icon keeps the original colours, including the hover colour.</p>
+          <p className="hint">The new icon keeps the original colors, including the hover color.</p>
         </div>
       )}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void usePicture(f); }} />
@@ -2391,10 +2391,10 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
           </button>
         </div>
       )}
-      <Row label="Colour">
+      <Row label="Color">
         <span className="ed-inline">
           <Paint
-            label="Overlay colour"
+            label="Overlay color"
             colour={cur ? hex : ''}
             none={!cur}
             g={grad ? { ...grad, stops: grad.stops.map((c) => (/^transparent$|^rgba\([^)]*,\s*0\)$/.test(c) ? 'transparent' : toHex(c))) } : null}
@@ -2403,14 +2403,14 @@ function OverlayGroup({ part, changePart, previewPart, showLook, look, send, slo
               setHex(v);
               previewPart(part, sets(v, alpha));
             }}
-            onCommit={(v) => changePart(part, sets(v, alpha), 'Overlay colour')}
+            onCommit={(v) => changePart(part, sets(v, alpha), 'Overlay color')}
             restore={() => {
               setHex(toHex(firstStop || cur || '#000000'));
               cancelPreview();
             }}
             grad={{
               toGradient: () => changePart(part, gradSets(startGradient(hex === '#000000' ? '' : hex)), 'Overlay gradient'),
-              toSolid: () => changePart(part, gradSets(null), 'Overlay: solid colour'),
+              toSolid: () => changePart(part, gradSets(null), 'Overlay: solid color'),
               onPreview: (n) => previewPart(part, gradSets(n)),
               onChange: (n, what) => changePart(part, gradSets(n), `Overlay gradient ${what}`),
             }}
@@ -2465,8 +2465,8 @@ function FieldExtras({ info, val, change, preview }: { info: SelectionInfo; val:
   const accent = (tag === 'input' && ['checkbox', 'radio', 'range'].includes(type)) || tag === 'progress';
   if (!texty && !accent) return null;
   return (
-    <Group title={texty ? 'Field' : 'Control colour'}>
-      {texty && <ColorRow label="Placeholder" prop="color" val={() => info.editSlots.placeholder?.color ?? info.computed['placeholder-color']} change={(patch) => change(patch, 'Placeholder colour', { slot: 'placeholder' })} preview={(patch) => preview(patch, 'placeholder')} />}
+    <Group title={texty ? 'Field' : 'Control color'}>
+      {texty && <ColorRow label="Placeholder" prop="color" val={() => info.editSlots.placeholder?.color ?? info.computed['placeholder-color']} change={(patch) => change(patch, 'Placeholder color', { slot: 'placeholder' })} preview={(patch) => preview(patch, 'placeholder')} />}
       {texty && <ColorRow label="Typing cursor" prop="caret-color" val={(p) => (val(p) === 'auto' ? val('color') : val(p))} change={change} preview={preview} />}
       {accent && <ColorRow label="Accent" prop="accent-color" val={(p) => (val(p) === 'auto' ? '' : val(p))} change={change} preview={preview} />}
     </Group>
@@ -2503,7 +2503,7 @@ function ListBullets({ info, val, change, preview }: { info: SelectionInfo; val:
           <input type="text" className="ed-num" value={sym} maxLength={3} aria-label="Bullet symbol" onChange={(e) => setSym(e.target.value)} onBlur={() => sym !== symbol && setSymbol(sym)} onKeyDown={(e) => e.key === 'Enter' && setSymbol(sym)} />
         </Row>
       )}
-      <ColorRow label="Bullet colour" prop="color" val={() => info.editSlots.marker?.color ?? val('color')} change={(patch) => change(patch, 'Bullet colour', { slot: 'marker' })} preview={(patch) => preview(patch, 'marker')} />
+      <ColorRow label="Bullet color" prop="color" val={() => info.editSlots.marker?.color ?? val('color')} change={(patch) => change(patch, 'Bullet color', { slot: 'marker' })} preview={(patch) => preview(patch, 'marker')} />
     </Group>
   );
 }
@@ -3045,7 +3045,7 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
                     // a picture there stays on top: the gradient is only the box's background behind it
                     toGradient: () => void (keepPicture ? keepPicture() : Promise.resolve(undefined)).then((under) => change(gp(startGradient(none ? '' : hex), under), `${label} gradient`)),
                     // back to one colour: the gradient's first
-                    toSolid: () => change({ ...gp(null), [prop]: firstColour(g) ?? hex }, `${label}: solid colour`),
+                    toSolid: () => change({ ...gp(null), [prop]: firstColour(g) ?? hex }, `${label}: solid color`),
                     onPreview: (n) => preview(gp(n)),
                     onChange: (n, what) => change(gp(n), `${label} gradient ${what}`),
                   }
@@ -3063,7 +3063,7 @@ function ColorRow({ label, prop, val, change, preview, clear, gradient, note, fi
       </Row>
       {/* a background's strength: shown (and changed) so a see-through colour is not mistaken for a solid one */}
       {clear && (g || !none) && (
-        <Row label={g ? 'Gradient opacity' : 'Colour opacity'}>
+        <Row label={g ? 'Gradient opacity' : 'Color opacity'}>
           <span className="ed-inline ed-slider">
             <input type="range" min={0} max={100} value={Math.round(a * 100)} aria-label={`${label} opacity`} onChange={(e) => { const s = Number(e.target.value) / 100; setA(s); preview(withStrength(s)); }} onPointerUp={keepStrength} onKeyUp={keepStrength} />
             <span className="hint ed-val">{Math.round(a * 100)}%</span>
@@ -3201,7 +3201,7 @@ function Paint({ label, colour, none, g, disabled, onPreview, onCommit, grad, al
     if (pop.current) return pop.current.close(true);
     openPicker();
   };
-  const name = g ? `${label}: gradient. Edit it` : none ? `${label}: none. Pick a colour` : `${label}: pick a colour`;
+  const name = g ? `${label}: gradient. Edit it` : none ? `${label}: none. Pick a color` : `${label}: pick a color`;
   return (
     <>
       <button ref={swatch} type="button" className={picking || (g && gOpen) ? 'ed-paint-sw open' : 'ed-paint-sw'} style={{ background: held && !g ? swatchFill(held, false, null) : swatchFill(colour, none, g) }} disabled={disabled} aria-label={name} title={name} aria-expanded={picking || (!!g && gOpen)} onClick={(e) => (e.preventDefault(), click())} />
@@ -3303,10 +3303,10 @@ function GradientPop({ anchor, g, label, title, note, onPreview, onChange, onClo
 
 function GradientToggle({ on, label, onToggle, disabled, dot }: { on: boolean; label: string; onToggle: () => void; disabled?: boolean; dot?: string }) {
   return (
-    <button className={on ? 'ed-chip ed-grad-toggle on' : 'ed-chip ed-grad-toggle'} aria-pressed={on} disabled={disabled} title={on ? `Make the ${label.toLowerCase()} one colour again` : `Use a gradient for the ${label.toLowerCase()}`} onClick={(e) => (e.preventDefault(), onToggle())}>
+    <button className={on ? 'ed-chip ed-grad-toggle on' : 'ed-chip ed-grad-toggle'} aria-pressed={on} disabled={disabled} title={on ? `Make the ${label.toLowerCase()} one color again` : `Use a gradient for the ${label.toLowerCase()}`} onClick={(e) => (e.preventDefault(), onToggle())}>
       {/* Gradient: a little gradient; Solid colour: the colour it would become */}
       <span className="ed-grad-swatch" aria-hidden="true" style={on && dot ? { background: dot } : undefined} />
-      {on ? 'Solid colour' : 'Gradient'}
+      {on ? 'Solid color' : 'Gradient'}
     </button>
   );
 }
@@ -3338,7 +3338,7 @@ function GradientEditor({ g, label, note, onPreview, onChange }: { g: Gradient; 
     <div className="ed-grad" role="group" aria-label={`${label} gradient`}>
       <GradientTrackView g={g} label={`${label} gradient`} onPreview={onPreview} onChange={onChange} />
       <div className="ed-grad-row">
-        <button className="ed-grad-btn" title="Swap the colours around" aria-label="Reverse the gradient" onClick={() => onChange(reverseGradient(g), 'reversed')}>
+        <button className="ed-grad-btn" title="Swap the colors around" aria-label="Reverse the gradient" onClick={() => onChange(reverseGradient(g), 'reversed')}>
           ⇄
         </button>
         <select aria-label={`${label} gradient direction`} value={known ? dir : ''} onChange={(e) => onChange(e.target.value === 'radial' ? { ...g, kind: 'radial' } : { ...g, kind: 'linear', angle: Number(e.target.value) }, 'direction')}>
@@ -4398,7 +4398,7 @@ function withAlpha(hex: string, alpha: number): string {
 }
 
 /** How a colour of the drawing is used now: a colour, a gradient, or none (see-through). */
-const paintKind = (v: string): 'Colour' | 'Gradient' | 'None' => (v === 'transparent' ? 'None' : parseGradient(v) ? 'Gradient' : 'Colour');
+const paintKind = (v: string): 'Color' | 'Gradient' | 'None' => (v === 'transparent' ? 'None' : parseGradient(v) ? 'Gradient' : 'Color');
 const CHECKED = 'repeating-conic-gradient(#d9d4de 0 25%, #fff 0 50%) 50% / 10px 10px';
 
 /** Edit SVG image: opens the editor for a drawing (a stored picture by its token, or one drawn into the design's CSS). */
@@ -4444,7 +4444,7 @@ function SvgEditButton({ owner, host, source, place, setError }: { owner: string
 
 /** One colour of the drawing (or of a part): its swatch, and when picked, a colour, a gradient or none. */
 function PaintSwatches({ colours, now, set, name = (c) => c }: { colours: string[]; now: (c: string) => string; set: (c: string, v: string) => void; /** What a colour is called (its id may be a place in a list). */ name?: (c: string) => string }) {
-  if (!colours.length) return <p className="hint">It has no colours of its own to change.</p>;
+  if (!colours.length) return <p className="hint">It has no colors of its own to change.</p>;
   // each colour of the drawing: the panel's own control (a swatch with the picker, Gradient / Solid colour)
   return (
     <span className="ed-svg-paints">
@@ -4452,7 +4452,7 @@ function PaintSwatches({ colours, now, set, name = (c) => c }: { colours: string
         const v = now(c);
         const g = parseGradient(v);
         const none = v === 'transparent';
-        const label = `Colour ${name(c)}`;
+        const label = `Color ${name(c)}`;
         return (
           <span key={c} className="ed-svg-paint-item">
             <Paint
@@ -4989,7 +4989,7 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
                   </span>
                 )}
               </Row>
-              <Row label="Colours">
+              <Row label="Colors">
                 <PaintSwatches
                   key={`p${selKey}`}
                   colours={partColours}
@@ -5021,7 +5021,7 @@ function SvgDialog({ host, source, setError: tellPanel, onClose, onSave }: { hos
               {/* every colour it uses now, in a list that can be folded away when there are many */}
               <details className="ed-svg-colours" open>
                 <summary>
-                  <span>Colours · {wholePaints.length}</span>
+                  <span>Colors · {wholePaints.length}</span>
                   <span className="ed-svg-dots" aria-hidden="true">
                     {wholePaints.slice(0, 10).map((p, n) => (
                       <i key={n} style={{ background: p.v === 'transparent' ? CHECKED : p.v }} />

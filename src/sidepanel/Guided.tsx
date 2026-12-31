@@ -191,7 +191,7 @@ function PictureBox({ title, about, picture, onChange, canRead }: { title: strin
           <span>{about}</span>
         </button>
       )}
-      {!canRead && <p className="guide-need" role="status">Choose a model that supports images first.</p>}
+      {!canRead && <p className="guide-need" role="status">The selected model can’t read images. Choose another Designer model.</p>}
       {problem && <p className="guide-need" role="alert">{problem}</p>}
     </div>
   );
@@ -263,7 +263,7 @@ export function GuideFlow({
   const a = answers;
   // (a picture card cannot go on with a model that reads no pictures, also when the picture was put in before the model
   // was changed: the request would carry a picture nothing can look at)
-  const blind = (kind === 'photo' || kind === 'pet') && !canRead ? 'Choose a model that supports images first.' : null;
+  const blind = (kind === 'photo' || kind === 'pet') && !canRead ? 'The selected model can’t read images. Choose another Designer model.' : null;
   const firstNeeds = firstScreenNeeds(kind, a) ?? blind;
   const needs = createNeeds(kind, a) ?? blind;
   const more = (placeholder: string, rows = 3) => <textarea rows={rows} maxLength={MAX_MORE} value={a.more} placeholder={placeholder} onChange={(e) => onChange({ more: e.target.value })} />;

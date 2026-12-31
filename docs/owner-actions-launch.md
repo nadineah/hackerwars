@@ -79,6 +79,11 @@ Accounts linked to a sandbox customer get a new live one by themselves the first
 - Set the spending caps for the volume you expect (dashboard): everyone's free AI is $15 a day and $75 a week now,
   and all AI together $25 a day.
 - Make sure someone reads `help@webwhimsy.com`.
+- Decide what the home page is once sign-ups are open (pre-release audit of 2026-12-31, finding W-2, in
+  `PRE_RELEASE_AUDIT.md`): `https://webwhimsy.com/` is always the static waitlist page (`site/dist/index.html` is served
+  before the website), with no link to sign in, to the themes or to the extension. The website's own home page
+  (`web/src/app/page.tsx`) is never shown there until that file is no longer built and the headers `firebase.json`
+  sets for `/` go with it.
 
 ## For the next session (Claude)
 

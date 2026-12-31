@@ -34,7 +34,9 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 >
 > Web Whimsy changes how websites look in your browser only. Nobody else sees it, and nothing on the website itself changes.
 >
-> Designing with AI takes a subscription: $6.99 a month. Using themes from the gallery doesn't; you can get one free every month.
+> Every account starts with 50 free AI credits. Web Whimsy Plus is $6.99 a month: 500 AI credits each month, the Bold and Ultra levels, and unlimited themes. Without a plan you can install two decorative themes other people made; accessibility themes are always free.
+
+> (Changed 2026-12-31 by the pre-release audit, finding C-1; owner to read before pasting. The sentence before it said AI needs a subscription and that one theme a month is free: neither is what the product does. It gives 50 free credits once, and two free decorative themes in all: `server/src/core/money.ts`.)
 
 **Website:** https://webwhimsy.com **Support:** help@webwhimsy.com **Privacy policy:** https://webwhimsy.com/privacy
 
@@ -77,7 +79,7 @@ Everything to paste into the developer dashboard. Make the file to upload with `
 
 ## For the reviewers
 
-> Web Whimsy needs an account. A new account has 50 free AI credits (about 8 to 15 designs); a plan gives 500 a month. Test account: (make one for them: a Google account they can use, invited on the admin dashboard, with credits). To try it: open the side panel on en.wikipedia.org, sign in under Settings, and type "a cozy storybook look". Press Turn off to see the original again. To try a script: in chrome://extensions open Web Whimsy's details and turn on "Allow User Scripts", then on en.wikipedia.org type "when I click anywhere, make a small ripple appear at that spot", read the script in the dialog and press "Save and Enable JavaScript".
+> Web Whimsy needs an account. A new account has 50 free AI credits (about 3 to 6 designs: the ones made on 2026-12-30 cost 6 to 23 credits each); a plan gives 500 a month. Test account: (make one for them: a Google account they can use, invited on the admin dashboard, with credits). To try it: open the side panel on en.wikipedia.org, sign in under Settings, and type "a cozy storybook look". Press Turn off to see the original again. To try a script: in chrome://extensions open Web Whimsy's details and turn on "Allow User Scripts", then on en.wikipedia.org type "when I click anywhere, make a small ripple appear at that spot", read the script in the dialog and press "Save and Enable JavaScript".
 
 Put the test account's password only in the dashboard's own box for it.
 

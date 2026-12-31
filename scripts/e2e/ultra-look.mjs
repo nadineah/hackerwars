@@ -1,5 +1,5 @@
 // A look at Intensity's Ultra in the real panel (no AI is used): before, during its burst, and after; that choosing it
-// moves nothing in the row; and the word about tokens under the row.   node scripts/e2e/ultra-look.mjs
+// moves nothing in the row; and the word about credits under the row.   node scripts/e2e/ultra-look.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleep, start } from './flows-lib.mjs';

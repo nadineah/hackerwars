@@ -684,7 +684,7 @@ export const INTENSITY_LEVELS = [
   { level: 2, name: 'Themed', hint: 'A cohesive themed setting' },
   { level: 3, name: 'Bold', hint: 'A bold rework of the page' },
   // (an extra beside the others: it goes as far as it can and costs accordingly, said under the row when chosen)
-  { level: 4, name: 'Ultra', hint: 'Maximum creative transformation', warning: 'May use significantly more tokens.', extra: true },
+  { level: 4, name: 'Ultra', hint: 'Maximum creative transformation', warning: 'May use significantly more credits.', extra: true },
 ] as const;
 /** The level that goes as far as it can (shown apart from the others, with a warning). */
 export const ULTRA_LEVEL = 4;

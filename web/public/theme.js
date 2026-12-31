@@ -1,8 +1,8 @@
 (function () {
   var KEY = 'ww-theme';
   var root = document.documentElement;
-  // (there used to be a third, After Hours: it was dark)
-  var want = function (t) { return t === 'dark' || t === 'afterhours' ? 'dark' : 'light'; };
+  // After Hours is panel-only. Older website preferences fall back to Light.
+  var want = function (t) { return t === 'dark' ? 'dark' : 'light'; };
   var chosen = null; // (the choice in this page, also when it cannot be stored)
   var saved = function () { if (chosen) return chosen; try { return localStorage.getItem(KEY); } catch (e) { return null; } };
   var put = function (t) { root.dataset.theme = want(t); };

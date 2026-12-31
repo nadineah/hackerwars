@@ -10,7 +10,7 @@ export default function ThemeSync() {
   useEffect(() => {
     try {
       const t = localStorage.getItem('ww-theme');
-      if (t) document.documentElement.dataset.theme = t === 'dark' || t === 'afterhours' ? 'dark' : 'light';
+      if (t) document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
     } catch {
       /* the default stays */
     }
